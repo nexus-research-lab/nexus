@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 后台子智能体运行期间，子任务卡片会显示它当前在做什么。Nexus 启动 runtime 时打开 `agentProgressSummaries`。每次摘要结束 30 秒后，runtime 会沿用该子智能体自己的上下文 fork 一次，生成一句三到五个词的动作描述（例如 “Running auth module tests”），通过 `task_progress` 推送到卡片；fork 复用子智能体的 prompt cache，不调用工具。nxs 需要包含同名改动的版本才会生效。
+
 ### Changed
 
 - 自动整理记忆（AutoDream）的最短间隔从 24 小时改为 1 小时：Nexus 为每个 Agent 写入默认 `memory.dream.minHours: 1`，已显式设置的值不覆盖。是否整理仍需自上次整理以来至少 5 个会话有更新，宿主每 10 分钟检查一次。

@@ -114,6 +114,19 @@ func TestBuildClaudeOptionsDoNotClaimNXSProviderOwnership(t *testing.T) {
 	}
 }
 
+// TestBuildAgentClientOptionsEnablesAgentProgressSummaries 验证两种 runtime 都请求后台子智能体进度摘要。
+func TestBuildAgentClientOptionsEnablesAgentProgressSummaries(t *testing.T) {
+	for _, kind := range []string{runtimeKindNXS, runtimeKindClaude} {
+		options, err := BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{}, AgentClientOptionsInput{RuntimeKind: kind, WorkspacePath: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if enabled := options.System.AgentProgressSummaries; enabled == nil || !*enabled {
+			t.Fatalf("%s: agentProgressSummaries = %v, want true", kind, enabled)
+		}
+	}
+}
+
 type fakeRuntimeAdmissionResolver struct {
 	err error
 }
