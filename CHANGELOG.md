@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- 自动整理记忆（AutoDream）的最短间隔从 24 小时改为 1 小时：Nexus 为每个 Agent 写入默认 `memory.dream.minHours: 1`，已显式设置的值不覆盖。是否整理仍需自上次整理以来至少 5 个会话有更新，宿主每 10 分钟检查一次。
+
 ### Removed
 
 - AutoDream 宿主预检只读取 `memory.dream.enabled`，删除对旧键 `memory.dreamEnabled` 与 `autoDreamEnabled` 的兜底：nxs 加载设置时已拒绝这些键，兜底分支永远不会生效。

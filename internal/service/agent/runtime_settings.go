@@ -135,6 +135,8 @@ func projectDefaultMemorySettings(settings map[string]any) {
 	memorySettings["summary"] = summarySettings
 	dreamSettings := objectSetting(memorySettings, "dream")
 	setDefault(dreamSettings, "enabled", true)
+	// 托管 Agent 每小时最多整理一次（nxs 默认 24h 对齐 cc）；会话数门槛仍由 nxs 默认值把关。
+	setDefault(dreamSettings, "minHours", 1)
 	memorySettings["dream"] = dreamSettings
 	settings["memory"] = memorySettings
 }
