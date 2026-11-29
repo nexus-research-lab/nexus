@@ -44,17 +44,10 @@ func autoDreamEnabled(catalog agentCatalog, agentValue protocol.Agent) (bool, er
 	if err != nil {
 		return false, err
 	}
-	if memorySettings, ok := settings["memory"].(map[string]any); ok {
-		if dreamSettings, ok := memorySettings["dream"].(map[string]any); ok {
-			if enabled, ok := dreamSettings["enabled"].(bool); ok {
-				return enabled, nil
-			}
-		}
-		if enabled, ok := memorySettings["dreamEnabled"].(bool); ok {
-			return enabled, nil
-		}
-	}
-	enabled, _ := settings["autoDreamEnabled"].(bool)
+	// 只认 memory.dream.enabled；旧键已被 nxs 在加载时拒绝，这里不再兜底。
+	memorySettings, _ := settings["memory"].(map[string]any)
+	dreamSettings, _ := memorySettings["dream"].(map[string]any)
+	enabled, _ := dreamSettings["enabled"].(bool)
 	return enabled, nil
 }
 
