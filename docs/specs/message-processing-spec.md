@@ -156,7 +156,7 @@ summary 文案：
 
 生成开关：
 
-- Nexus 启动 DM/Room bridge 时必须把 owner 当前后台模型选择投影给 runtime，但默认关闭 ToolUseSummary；仅当启动环境显式设置 `CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES=1` 时才生成。
+- Nexus 启动 DM/Room bridge 时必须把 owner 当前后台模型选择投影给 runtime。ToolUseSummary 与 Claude Code 一致为显式开启：nxs 与 Claude Code 都只在启动环境设置 `CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES=1` 时生成，Nexus 不写也不覆盖这个变量。
 - nxs 使用同一 Provider 下的后台模型；Claude Code 使用其原生小模型/ToolUseSummary 通道。
 - 后台模型缺失、解析失败、协议不兼容或属于另一 Provider 时回退当前主模型，不能阻断主会话启动。
 - bridge 只负责生成和转发；Nexus message processor 是 ephemeral/durable 边界的唯一真相源。
