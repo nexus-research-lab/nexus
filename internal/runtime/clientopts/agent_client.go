@@ -372,7 +372,8 @@ func BuildAgentClientOptionsWithConfig(
 	return options, runtimeConfig, nil
 }
 
-// backgroundModelRuntimeEnv 把 owner 后台模型投影给当前 bridge，并默认关闭纯展示的工具摘要。
+// backgroundModelRuntimeEnv 把 owner 后台模型投影给当前 bridge。工具摘要开关不在这里：nxs 与
+// Claude Code 都只在显式设置 CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES 时生成，宿主不覆盖用户的选择。
 // 后台模型缺失、解析失败或属于另一 Provider 时回退主模型，不能阻断 Agent 启动。
 func backgroundModelRuntimeEnv(
 	ctx context.Context,
@@ -415,7 +416,7 @@ func backgroundModelRuntimeEnv(
 	if selectedModel == "" {
 		return nil
 	}
-	env := map[string]string{claudeEmitToolUseSummariesEnvName: "0"}
+	env := map[string]string{}
 	if runtimeProfileForKind(runtimeKind).isNXS() {
 		env[nexusBackgroundModelEnvName] = selectedModel
 	} else {

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 工具摘要（工具组折叠标题与执行中进度文案）改为与 Claude Code 一致的显式开启：只在启动环境设置 `CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES=1` 时生成。此前 Nexus 总是强制写 `0`，用户设置 `1` 也不生效；未配置主模型时又反过来走了 nxs 的默认开启。
 - `nexusctl` / `nexuscfg` 的 shim 目录从 `app/.agents/bin` 改为 `app/bin`，避免与 Agent 工作区的 `.agents/` 约定混淆；非 Windows 平台不再写 `.cmd` 文件。旧目录在启动时删除，shim 每次启动自动重建。
 - Computer Use 的本地状态（已安装版本、启用状态、进程 token、截图产物）从 `app/data/computer-use` 迁到 `app/computer-use`，不再由数据库文件位置推导。启动时整体迁移，已安装的 CUA 无需重装。此前使用 Postgres 等非文件数据库时，这些状态会落到进程工作目录下的错误路径。
 
