@@ -98,3 +98,14 @@ it("discards a custom MCP tool snapshot after access loss, including while retry
   await act(async () => retry.resolve(catalog));
   expect(view.result.current.catalog).toEqual(catalog);
 });
+
+it("keeps the custom MCP catalog without reading while the server is disabled", async () => {
+  vi.mocked(getCustomMCPToolsApi).mockResolvedValueOnce(catalog);
+  const view = renderHook(({ enabled }) => useCustomMCPTools(useMemo(() => ({ ...custom, enabled }), [enabled])), {
+    initialProps: { enabled: true }, wrapper: I18nProvider,
+  });
+  await waitFor(() => expect(view.result.current.catalog).toEqual(catalog));
+  view.rerender({ enabled: false });
+  expect(view.result.current.loading).toBe(false);
+  expect(getCustomMCPToolsApi).toHaveBeenCalledTimes(1);
+});

@@ -25,8 +25,11 @@ export interface AppEventRefreshOptions {
   refresh: () => Promise<unknown>;
   /** 窗口重新获得焦点时补读；用于存在无推送状态（如外部连接就绪度）的资源。 */
   revalidateOnFocus?: boolean;
-  /** 订阅消息；退订消息由 `subscribe_` 前缀推导，默认订阅全局应用事件。 */
-  subscription?: WebSocketMessage;
+  /**
+   * 订阅消息；退订消息由 `subscribe_` 前缀推导，默认订阅全局应用事件。
+   * `null` 只监听共享连接上由会话/Room 绑定已投递的事件，不额外订阅。
+   */
+  subscription?: WebSocketMessage | null;
 }
 
 export function useAppEventRefresh({
@@ -106,9 +109,9 @@ export function useAppEventRefresh({
     onMessage: handleMessage,
   });
 
-  const subscriptionKey = JSON.stringify(subscription);
+  const subscriptionKey = subscription ? JSON.stringify(subscription) : null;
   useEffect(() => {
-    if (!enabled || state !== "connected") {
+    if (!enabled || state !== "connected" || !subscriptionKey) {
       return;
     }
     const message = JSON.parse(subscriptionKey) as WebSocketMessage;

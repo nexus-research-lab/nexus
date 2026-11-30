@@ -3,7 +3,7 @@
  * OUTPUT: static/virtual feed 共用的单轮 loaded/live 状态；历史 Assistant 行不得独立宣告正在增长。
  * POS: Room feed 的纯轮次解析边界，不拥有 Agent 排序或 runtime 状态。
  */
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 
 import type {
   AgentConversationRuntimePhase,
@@ -16,17 +16,8 @@ import type {
   PermissionDecisionPayload,
 } from "@/types/conversation/interaction/permission";
 import type { SessionRoundIndexItem } from "@/types/conversation/history";
-import type { ConversationRoundScrollHandleRef } from "@/features/conversation/shared/timeline/scroll/round-scroll";
+import type { ConversationFeedRefs } from "@/features/conversation/shared/feed/conversation-feed-model";
 
-interface GroupConversationFeedRefs {
-  bottomAnchorRef: RefObject<HTMLDivElement | null>;
-  feedRef?: RefObject<HTMLDivElement | null>;
-  isBottomScrollActive?: () => boolean;
-  isFollowingLatest?: () => boolean;
-  isUserScrollActive?: () => boolean;
-  roundScrollRef?: ConversationRoundScrollHandleRef;
-  scrollRef?: RefObject<HTMLDivElement | null>;
-}
 
 export interface GroupConversationRoundSource {
   /** 驻留窗口与最新内容之间的断点；窗口止于该轮次时它不是会话的最后一轮。 */
@@ -65,7 +56,7 @@ export interface GroupConversationRoundRenderer {
 export interface GroupConversationFeedProps {
   isMobileLayout: boolean;
   leadingContent?: ReactNode;
-  refs: GroupConversationFeedRefs;
+  refs: ConversationFeedRefs;
   renderer: GroupConversationRoundRenderer;
   source: GroupConversationRoundSource;
 }

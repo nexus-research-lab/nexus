@@ -2,7 +2,7 @@
 
 ## 数据流
 
-`GroupConversationFeedProps` 按 `refs`、`source`、`renderer` 分组。普通列表与虚拟列表都通过 `resolveGroupConversationRound` 产生轮次状态，并由 `GroupConversationRound` 渲染。
+`GroupConversationFeedProps` 按 `refs`、`source`、`renderer` 分组。普通列表与虚拟列表都通过 `resolveGroupConversationRound` 产生轮次状态，并由 `GroupConversationRound` 渲染。根节点、虚拟滚动与锚定策略复用 shared `conversation-feed-frame.tsx`，Room 只提供 root 计数阈值、导航别名和含 pending slot 的估高，不复制 Virtualizer 装配。
 
 ## 约束
 
