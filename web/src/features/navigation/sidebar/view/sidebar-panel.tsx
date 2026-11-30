@@ -185,7 +185,7 @@ export function SidebarPanel({
           <div className="flex min-h-0 flex-1">
             <nav
               aria-label={navigationLabel}
-              className="shell-navigation-rail flex min-h-0 shrink-0 flex-col"
+              className="shell-navigation-rail -mb-1.5 flex min-h-0 shrink-0 flex-col pb-1.5"
             >
               <div className="w-full shrink-0">
                 <SidebarPrimaryTabs
