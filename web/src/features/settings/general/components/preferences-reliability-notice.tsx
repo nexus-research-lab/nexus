@@ -1,14 +1,14 @@
 /**
  * INPUT: Preferences 失败的 Problem/Impact/Recovery 文案和已确认安全的对账动作。
  * OUTPUT: 持续、可读、不自动消失的设置恢复提示。
- * POS: General/Runtime Preferences 共用视图；不推断结果或自动重放 PATCH。
+ * POS: Preferences 恢复动作投影；卡片视图复用 settings/shared，不推断结果或自动重放 PATCH。
  */
 "use client";
 
 import { RefreshCw } from "lucide-react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { UiResourceState } from "@/shared/ui/display/resource-state";
+import { SettingsReliabilityNotice } from "../../shared/settings-reliability-notice";
 
 import type {
   PreferenceFeedback,
@@ -51,33 +51,11 @@ export function PreferencesReliabilityNotice({
             onClick: recovery.checkLatest,
           }
     : undefined;
-  if (success) {
-    return (
-      <UiResourceState
-        className="min-h-0 px-3 py-2.5"
-        data-preferences-reliability={feedback.tone}
-        description={feedback.message}
-        size="sm"
-        state="success"
-        title={feedback.title}
-        urgency="polite"
-        variant="card"
-      />
-    );
-  }
-
   return (
-    <UiResourceState
-      className="min-h-0 px-3 py-2.5"
-      data-preferences-reliability={feedback.tone}
-      impact={feedback.impact}
+    <SettingsReliabilityNotice
+      dataAttributes={{ "data-preferences-reliability": feedback.tone }}
+      feedback={feedback}
       primaryAction={primaryAction}
-      size="sm"
-      state="error"
-      title={feedback.title}
-      tone={feedback.tone === "warning" ? "warning" : "danger"}
-      urgency="polite"
-      variant="card"
     />
   );
 }

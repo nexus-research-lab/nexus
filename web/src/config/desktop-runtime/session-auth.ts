@@ -7,6 +7,7 @@ import {
 } from "./desktop-location";
 import { markDesktopPerformance, notifyDesktopWebFatal } from "./lifecycle";
 import { getDesktopRuntimeConfig, isDesktopRuntime } from "./runtime-config";
+import { claimSessionOnce } from "@/shared/lib/browser/session-once";
 
 const DESKTOP_SESSION_TOKEN_HEADER = "X-Nexus-Desktop-Token";
 const DESKTOP_SESSION_TOKEN_INVALID_DETAIL = "桌面会话 token 无效";
@@ -76,12 +77,6 @@ function shouldReloadForDesktopSessionToken(input: string): boolean {
     desktopRequestPath(input),
     currentDesktopLocationPath(),
   ].join(":");
-  try {
-    if (window.sessionStorage.getItem(key) === "1") return false;
-    window.sessionStorage.setItem(key, "1");
-    return true;
-  } catch {
-    // 存储不可用时不能证明刷新已受限，因此保持当前页面，避免无限重载。
-    return false;
-  }
+  // 存储不可用时不能证明刷新已受限，因此保持当前页面，避免无限重载。
+  return claimSessionOnce(key);
 }

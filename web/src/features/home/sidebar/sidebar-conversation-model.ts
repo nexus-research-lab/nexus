@@ -14,6 +14,7 @@ import type {
 } from "@/types/app/launcher";
 
 import type { RoomActivityStatus } from "../room-activity-resource";
+import { getIntlLocale } from "@/shared/i18n/locale-settings";
 
 export interface SidebarConversationItem {
   id: string;
@@ -92,7 +93,7 @@ export function sortConversationItems(
     if (left.lastActivityAt !== right.lastActivityAt) {
       return right.lastActivityAt - left.lastActivityAt;
     }
-    return left.title.localeCompare(right.title, resolveIntlLocale(locale));
+    return left.title.localeCompare(right.title, getIntlLocale(locale));
   });
 }
 
@@ -231,7 +232,7 @@ function formatSidebarTime(timestamp: number, locale: Locale): string {
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const itemDayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const dayDelta = Math.floor((todayStart - itemDayStart) / 86_400_000);
-  const intlLocale = resolveIntlLocale(locale);
+  const intlLocale = getIntlLocale(locale);
 
   if (dayDelta <= 0) {
     return date.toLocaleTimeString(intlLocale, {
@@ -253,10 +254,6 @@ function formatSidebarTime(timestamp: number, locale: Locale): string {
     day: "numeric",
     month: "numeric",
   }).format(date);
-}
-
-function resolveIntlLocale(locale: Locale): string {
-  return locale === "zh" ? "zh-CN" : "en-US";
 }
 
 function capitalizeFirst(value: string, locale: string): string {

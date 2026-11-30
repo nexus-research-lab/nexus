@@ -14,20 +14,9 @@ import {
   type UpdateUserPreferencesParams,
   type UserPreferences,
 } from "@/types/settings/preferences";
+import type { SettingsReliabilityFeedback } from "../../shared/settings-reliability-feedback";
 
-export type PreferenceFeedback =
-  | {
-    impact: string;
-    message?: never;
-    title: string;
-    tone: "error" | "warning";
-  }
-  | {
-    impact?: never;
-    message: string;
-    title: string;
-    tone: "success";
-  };
+export type PreferenceFeedback = SettingsReliabilityFeedback;
 
 export interface PreferenceRecoveryControls {
   canCompare: boolean;

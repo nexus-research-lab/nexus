@@ -1,6 +1,7 @@
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import type { Locale } from "@/shared/i18n/messages";
 import type { GoalCompletionReceipt } from "@/types/conversation/message/entity";
+import { getIntlLocale } from "@/shared/i18n/locale-settings";
 
 export function buildGoalCompletionReceiptItems(
   receipt: GoalCompletionReceipt,
@@ -15,7 +16,7 @@ export function buildGoalCompletionReceiptItems(
   }
   if (Number.isFinite(receipt.actual_tokens) && receipt.actual_tokens! >= 0) {
     items.push(t("message.goal_tokens_used", {
-      count: Math.trunc(receipt.actual_tokens!).toLocaleString(locale === "zh" ? "zh-CN" : "en-US"),
+      count: Math.trunc(receipt.actual_tokens!).toLocaleString(getIntlLocale(locale)),
     }));
   }
   return items;

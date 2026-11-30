@@ -41,8 +41,3 @@ export interface WorkspaceLiveFileState {
   diff_stats?: WorkspaceDiffStats | null;
   updated_at: number;
 }
-
-export interface WorkspaceActivityItem extends WorkspaceLiveFileState {
-  event_type: WorkspaceLiveEvent['type'];
-  id: string;
-}

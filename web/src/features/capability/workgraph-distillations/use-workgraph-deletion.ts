@@ -2,6 +2,7 @@
 // OUTPUT: Independent pending/unconfirmed locks and read-only reconciliation.
 // POS: Named WorkGraph deletion recovery; GET never replays deletion.
 import { useCallback, useRef, useState } from "react";
+import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
 import { deleteWorkGraphWorkflowApi } from "@/lib/api/conversation/execution-api";
 import { projectMutationFailure, type MutationFailureEffect } from "@/lib/error-message";
 import { useI18n } from "@/shared/i18n/i18n-context";
@@ -14,9 +15,9 @@ export function useWorkGraphDeletion({ onDeleted, onRefresh, reportFeedback }: {
   reportFeedback: (feedback: FeedbackBannerProps | null) => void;
 }) {
   const { t } = useI18n();
-  const pendingRef = useRef(false);
+  const { pendingAction, runCommand } = usePendingCommand<"delete">();
+  const busy = pendingAction !== null;
   const recoveryRef = useRef<{ id: string; effect: MutationFailureEffect } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackBannerProps | null>(null);
   const reconcile = useCallback((items: readonly WorkGraphWorkflow[]) => {
@@ -46,10 +47,11 @@ export function useWorkGraphDeletion({ onDeleted, onRefresh, reportFeedback }: {
       tone: "warning",
     });
   }, [onRefresh, reportFeedback, t]);
-  const remove = async (item: WorkGraphWorkflow) => {
-    if (item.built_in || pendingRef.current || recoveryRef.current) return;
-    pendingRef.current = true;
-    setBusy(true);
+  const remove = (item: WorkGraphWorkflow) => {
+    if (item.built_in || recoveryRef.current) return;
+    return runCommand("delete", () => deleteWorkflow(item));
+  };
+  const deleteWorkflow = async (item: WorkGraphWorkflow) => {
     try {
       await deleteWorkGraphWorkflowApi(item.id);
     } catch (reason) {
@@ -69,9 +71,6 @@ export function useWorkGraphDeletion({ onDeleted, onRefresh, reportFeedback }: {
       if (!notApplied) setFeedback(nextFeedback);
       reportFeedback(nextFeedback);
       return;
-    } finally {
-      pendingRef.current = false;
-      setBusy(false);
     }
     onDeleted(item.id);
     reportFeedback(null);

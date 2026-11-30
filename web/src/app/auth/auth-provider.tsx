@@ -2,6 +2,7 @@
  * INPUT: 服务端认证状态、登录/登出命令、401 与跨标签页 owner 变化。
  * OUTPUT: 在 owner 客户端状态完成隔离后发布的 Auth Context 与运行时配置刷新。
  * POS: 应用认证装配层；业务缓存身份由 auth-owner-scope 推进，同 owner 的存储失效交回导航 Store 同步。
+ *      窗口聚焦只做带冷却的后台复核：不切换 loading，结果与当前快照等价时保留原对象，不触发全应用重渲染。
  */
 
 "use client";
@@ -12,6 +13,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -42,6 +44,9 @@ const DEFAULT_UNAUTHORIZED_STATUS: AuthStatus = {
   auth_method: null,
 };
 
+// 聚焦复核的最短间隔；身份变化仍会在下一次聚焦或任意 401 时反映到当前窗口。
+const AUTH_FOCUS_REFRESH_COOLDOWN_MS = 15_000;
+
 const RUNTIME_OPTIONS_SCOPE_REFRESH_ERROR =
   "登录状态已更新，但当前账号的运行配置没有加载成功。已有账户数据没有被修改；刷新页面后重试。";
 
@@ -50,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [isBootstrapped, setIsBootstrapped] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const lastStatusReadAtRef = useRef(0);
   const hidePreviousOwnerSurface = useCallback((scopeChanged: boolean) => {
     if (!scopeChanged) {
       return;
@@ -62,8 +68,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus(null);
   }, []);
 
-  const refreshStatus = useCallback(async (): Promise<AuthStatus> => {
-    setLoading(true);
+  const readStatus = useCallback(async (
+    { background }: { background: boolean },
+  ): Promise<AuthStatus> => {
+    lastStatusReadAtRef.current = Date.now();
+    if (!background) {
+      setLoading(true);
+    }
     let superseded = false;
     try {
       return await runAuthStatusBootstrap(
@@ -75,7 +86,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             scopeChanged,
           );
           startTransition(() => {
-            setStatus(nextStatus);
+            setStatus((current) => (
+              isSameAuthStatus(current, nextStatus) ? current : nextStatus
+            ));
             setError(runtimeOptionsError);
             setIsBootstrapped(true);
           });
@@ -94,11 +107,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       throw err;
     } finally {
-      if (!superseded) {
+      if (!superseded && !background) {
         setLoading(false);
       }
     }
   }, [hidePreviousOwnerSurface]);
+
+  const refreshStatus = useCallback(
+    () => readStatus({ background: false }),
+    [readStatus],
+  );
 
   useEffect(() => {
     void refreshStatus().catch((err) => {
@@ -162,14 +180,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener(AUTH_REQUIRED_EVENT, handleAuthRequired);
     window.addEventListener("storage", handleOwnerScopeStorageChange);
-    const refreshOnFocus = () => { void refreshStatus().catch(() => undefined); };
+    const refreshOnFocus = () => {
+      if (Date.now() - lastStatusReadAtRef.current < AUTH_FOCUS_REFRESH_COOLDOWN_MS) {
+        return;
+      }
+      void readStatus({ background: true }).catch(() => undefined);
+    };
     window.addEventListener("focus", refreshOnFocus);
     return () => {
       window.removeEventListener(AUTH_REQUIRED_EVENT, handleAuthRequired);
       window.removeEventListener("storage", handleOwnerScopeStorageChange);
       window.removeEventListener("focus", refreshOnFocus);
     };
-  }, [refreshStatus]);
+  }, [readStatus, refreshStatus]);
 
   const login = useCallback(async (username: string, password: string): Promise<AuthStatus> => {
     const nextStatus = await loginApi({ username, password });
@@ -220,6 +243,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AUTH_CONTEXT.Provider>
   );
+}
+
+function isSameAuthStatus(current: AuthStatus | null, next: AuthStatus): boolean {
+  if (!current) {
+    return false;
+  }
+  const keys = new Set([...Object.keys(current), ...Object.keys(next)]) as Set<keyof AuthStatus>;
+  return [...keys].every((key) => Object.is(current[key], next[key]));
 }
 
 async function refreshRuntimeOptionsForOwnerChange(

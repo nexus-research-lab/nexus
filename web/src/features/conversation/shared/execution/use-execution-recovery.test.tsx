@@ -70,3 +70,14 @@ it("previews submitted dependencies, confirms the exact revision, and reconciles
   expect(api.retry).toHaveBeenCalledOnce();
   expect(api.read).toHaveBeenCalledWith("session", "execution", requestId);
 });
+
+it("keeps the shared action identity stable until its state or scope changes", () => {
+  const refresh = vi.fn();
+  const { result, rerender } = renderHook(({ session }) => useExecutionRecovery(session, "execution", refresh), { initialProps: { session: "first" } });
+  const first = result.current;
+  rerender({ session: "first" });
+  expect(result.current).toBe(first);
+  rerender({ session: "second" });
+  expect(result.current).not.toBe(first);
+  expect(result.current.run).not.toBe(first.run);
+});

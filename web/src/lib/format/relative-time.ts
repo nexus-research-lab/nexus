@@ -3,6 +3,7 @@
 // POS: Pure relative-time formatter; rendering lifecycle and refresh cadence belong to consumers.
 
 import type { Locale } from "@/shared/i18n/messages";
+import { getIntlLocale } from "@/shared/i18n/locale-settings";
 
 interface RelativeTimeUnit {
   seconds: number;
@@ -36,15 +37,11 @@ export function formatRelativeTime(
       && (!compact || candidate.unit !== "second"),
   );
   return unit
-    ? new Intl.RelativeTimeFormat(resolveIntlLocale(locale), {
+    ? new Intl.RelativeTimeFormat(getIntlLocale(locale), {
       numeric: "always",
       style: compact ? "narrow" : "long",
     }).format(-Math.floor(elapsedSeconds / unit.seconds), unit.unit)
     : formatJustNow(locale);
-}
-
-function resolveIntlLocale(locale: Locale): string {
-  return locale === "zh" ? "zh-CN" : "en-US";
 }
 
 function formatJustNow(locale: Locale): string {
