@@ -92,6 +92,7 @@ function AgentContactsPage() {
         actions={actions}
         communication={communication}
         agents={controller.contactAgents}
+        creatingAgent={controller.editor.isOpeningCreate}
         state={presentation.content}
       />
     );
@@ -103,6 +104,7 @@ function AgentContactsPage() {
         actions={actions}
         communication={communication}
         agents={controller.contactAgents}
+        creatingAgent={controller.editor.isOpeningCreate}
         state={presentation.content}
       />
 
@@ -135,11 +137,13 @@ function ContactsPageContent({
   actions,
   communication,
   agents,
+  creatingAgent,
   state,
 }: {
   actions: ContactsPageActions;
   communication: AgentCommunicationResource;
   agents: ComponentProps<typeof ContactsDirectory>["agents"];
+  creatingAgent: boolean;
   state: ContactsPageContentState;
 }) {
   const { t } = useI18n();
@@ -181,6 +185,7 @@ function ContactsPageContent({
         <WorkspacePageFrame contentPaddingClassName="p-0">
           <ContactsDirectory
             agents={agents}
+            creatingAgent={creatingAgent}
             onCreateAgent={actions.onCreateAgent}
             onOpenAgent={actions.onOpenAgent}
             onOpenDirectRoom={actions.onOpenDirectRoom}
