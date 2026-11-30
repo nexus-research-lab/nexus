@@ -10,12 +10,11 @@ import { createPortal } from "react-dom";
 import { Check, CircleAlert, LoaderCircle } from "lucide-react";
 
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { useAnchoredOverlayLayer } from "@/shared/ui/overlay/anchored-overlay-layer";
 import { resolveUiAnchoredOverlayPosition } from "@/shared/ui/overlay/anchored-overlay-layout";
 import { OPEN_OVERLAY_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contract";
-import { focusAfterAnchoredOverlayExit } from "@/shared/ui/overlay/overlay-focus-navigation";
+import { useAnchoredOverlayTabExit } from "@/shared/ui/overlay/use-anchored-overlay-tab-exit";
 
 import type { AgentOptionsPersistenceState } from "@/features/agents/options/agent-options-editor-model";
 import { UiIconButton } from "@/shared/ui/button/button";
@@ -53,18 +52,15 @@ export function AgentOptionsPersistenceStatus({
     const root = overlayRef.current;
     if (!detailsOpen || !isError || !positioned || !root) return;
     root.focus({ preventScroll: true });
-    // 非模态只读详情只管理退出键，不把整个文本区域伪装成可点击控件。
-    const handleTabExit = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || event.defaultPrevented || isImeKeyboardEvent(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      closeDetails();
-      triggerRef.current?.focus();
-      focusAfterAnchoredOverlayExit([root], event.shiftKey);
-    };
-    root.addEventListener("keydown", handleTabExit);
-    return () => root.removeEventListener("keydown", handleTabExit);
-  }, [closeDetails, detailsOpen, isError, overlayRef, positioned]);
+  }, [detailsOpen, isError, overlayRef, positioned]);
+  // 非模态只读详情只管理退出键，不把整个文本区域伪装成可点击控件。
+  useAnchoredOverlayTabExit({
+    active: detailsOpen && isError && positioned,
+    anchorRef: triggerRef,
+    onClose: closeDetails,
+    overlayRef,
+    scope: "anywhere",
+  });
 
   const StatusIcon = state.phase === "saving"
     ? LoaderCircle

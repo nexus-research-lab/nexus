@@ -19,9 +19,8 @@ import {
 import { createPortal } from "react-dom";
 
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
 import { getTabbableElements } from "@/shared/lib/browser/focus-navigation";
-import { focusAfterAnchoredOverlayExit } from "@/shared/ui/overlay/overlay-focus-navigation";
+import { useAnchoredOverlayTabExit } from "@/shared/ui/overlay/use-anchored-overlay-tab-exit";
 import type { AvatarIconFamily } from "@/lib/avatar";
 import { cn } from "@/shared/ui/class-name";
 import { useAnchoredOverlayLayer } from "@/shared/ui/overlay/anchored-overlay-layer";
@@ -127,20 +126,13 @@ export function IconPickerPopover({
     if (!isOpen || disabled || !positioned || !root) return;
     const choices = getTabbableElements(root);
     (choices.find((choice) => choice.getAttribute("aria-pressed") === "true") ?? choices[0] ?? root).focus({ preventScroll: true });
-    const handleTabBoundary = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || event.defaultPrevented || isImeKeyboardEvent(event)) return;
-      const currentChoices = getTabbableElements(root);
-      const boundary = event.shiftKey ? currentChoices[0] : currentChoices.at(-1);
-      if (currentChoices.length && document.activeElement !== boundary && document.activeElement !== root) return;
-      event.preventDefault();
-      event.stopPropagation();
-      closePicker();
-      triggerRef.current?.focus();
-      focusAfterAnchoredOverlayExit([root], event.shiftKey);
-    };
-    root.addEventListener("keydown", handleTabBoundary);
-    return () => root.removeEventListener("keydown", handleTabBoundary);
-  }, [closePicker, disabled, isOpen, overlayRef, positioned]);
+  }, [disabled, isOpen, overlayRef, positioned]);
+  useAnchoredOverlayTabExit({
+    active: isOpen && !disabled && positioned,
+    anchorRef: triggerRef,
+    onClose: closePicker,
+    overlayRef,
+  });
 
   const selectIcon = useCallback((iconId: string) => {
     pendingAvatarRef.current = null;

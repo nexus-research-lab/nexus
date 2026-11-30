@@ -10,6 +10,7 @@ import type {
 import { formatTokens } from "@/lib/format/token-count";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import type { FeedbackBannerProps } from "@/shared/ui/feedback/feedback-banner-contract";
+import { getIntlLocale } from "@/shared/i18n/locale-settings";
 
 export interface PasswordDraft {
   currentPassword: string;
@@ -131,7 +132,8 @@ function getAuthMethodLabelKey(value: string): TranslationKey {
   return AUTH_METHOD_LABEL_KEYS[value] ?? "settings.personal.auth_method_local";
 }
 
-function getRoleLabelKey(value: string): TranslationKey | null {
+/** 组织角色的唯一文案映射；未知角色由调用方决定显示原值还是成员回退。 */
+export function getOrganizationRoleLabelKey(value: string): TranslationKey | null {
   return ROLE_LABEL_KEYS[value] ?? null;
 }
 
@@ -247,7 +249,7 @@ function displayValue(value?: string | null): string {
 }
 
 function resolveRoleLabel(role: string, translate: TranslateFn): string {
-  const labelKey = getRoleLabelKey(role);
+  const labelKey = getOrganizationRoleLabelKey(role);
   return labelKey ? translate(labelKey) : displayValue(role);
 }
 
@@ -266,7 +268,7 @@ function formatUpdatedAt(value: string, locale: "zh" | "en"): string {
   if (!Number.isFinite(date.getTime())) {
     return "--";
   }
-  return date.toLocaleString(locale === "zh" ? "zh-CN" : "en-US", {
+  return date.toLocaleString(getIntlLocale(locale), {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",

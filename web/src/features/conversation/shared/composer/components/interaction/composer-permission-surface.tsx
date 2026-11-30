@@ -60,6 +60,7 @@ import {
   ALLOW_TASK_MENU_VALUE,
   buildComposerPermissionScopeItems,
 } from "./composer-permission-scope-items";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
 
 export interface ComposerPermissionSurfaceProps {
   interactionDisabled: boolean;
@@ -344,7 +345,7 @@ export function ComposerPermissionSurface({
         disabled={interactionDisabled}
         onChange={(event) => setFeedback(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing || !trimmedFeedback) return;
+          if (event.key !== "Enter" || isImeKeyboardEvent(event.nativeEvent) || !trimmedFeedback) return;
           event.preventDefault();
           respond("deny");
         }}

@@ -5,6 +5,7 @@ import {
   formatSkillUpdateCheckNotice,
   type SkillUpdateCheckNotice,
 } from "../controller/skill-update-check-model";
+import { getIntlLocale } from "@/shared/i18n/locale-settings";
 
 type SkillCatalogLocalization = Pick<I18nContextValue, "locale" | "t">;
 
@@ -128,7 +129,7 @@ function formatCheckedTime(
     return localization.t("capability.skills_never_checked");
   }
   return new Date(value).toLocaleString(
-    localization.locale === "zh" ? "zh-CN" : "en-US",
+    getIntlLocale(localization.locale),
     {
       day: "2-digit",
       hour: "2-digit",

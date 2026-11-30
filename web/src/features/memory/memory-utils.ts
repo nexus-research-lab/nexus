@@ -1,3 +1,4 @@
+import { getIntlLocale, type Locale } from "@/shared/i18n/locale-settings";
 const FRONTMATTER_PATTERN = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/;
 
 export const MEMORY_STALE_AFTER_DAYS = 1;
@@ -14,12 +15,12 @@ export function memoryAgeDays(modifiedAt: string, now = Date.now()): number {
   return Math.max(0, Math.floor((now - timestamp) / 86_400_000));
 }
 
-export function formatMemoryModifiedTime(modifiedAt: string, locale: string): string {
+export function formatMemoryModifiedTime(modifiedAt: string, locale: Locale): string {
   const timestamp = Date.parse(modifiedAt);
   if (!Number.isFinite(timestamp)) {
     return "-";
   }
-  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US", {
+  return new Intl.DateTimeFormat(getIntlLocale(locale), {
     month: "short",
     day: "numeric",
     hour: "2-digit",

@@ -50,6 +50,7 @@ import {
   type WorkspaceReconciledMutation,
   type WorkspaceUploadOutcome,
 } from "./workspace-command-recovery";
+import { writeTextToClipboard } from "@/shared/lib/browser/clipboard";
 
 type WorkspaceCommand =
   | "upload"
@@ -617,9 +618,9 @@ export function useWorkspaceCommands({
     if (!workspaceRoot.trim()) {
       throw new Error(t("room.workspace_copy_path_failed"));
     }
-    await navigator.clipboard.writeText(
-      joinLocalWorkspacePath(workspaceRoot, entry.path),
-    );
+    if (!await writeTextToClipboard(joinLocalWorkspacePath(workspaceRoot, entry.path))) {
+      throw new Error(t("room.workspace_copy_path_failed"));
+    }
     return true as const;
   }), [runCommand, t, workspaceRoot]);
 

@@ -16,6 +16,7 @@ import {
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import type { Locale } from "@/shared/i18n/locale-settings";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import type { MemoryDocument } from "@/types/memory/memory";
@@ -44,7 +45,7 @@ interface MemoryDocumentHeaderProps {
   deleteBusy: boolean;
   deleting: boolean;
   document: MemoryDocument;
-  locale: string;
+  locale: Locale;
   onBack: () => void;
   onDelete: () => void;
   runtimeWriting: boolean;

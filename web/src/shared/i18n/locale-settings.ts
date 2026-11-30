@@ -5,6 +5,11 @@ export type Locale = "zh" | "en";
 export const DEFAULT_LOCALE: Locale = "zh";
 export const LOCALE_STORAGE_KEY = "nexus-locale";
 
+/** Intl/toLocale* 使用的 BCP 47 标签；界面语言与格式化区域只在这里对应。 */
+export function getIntlLocale(locale: Locale): string {
+  return locale === "zh" ? "zh-CN" : "en-US";
+}
+
 export function detectInitialLocale(): Locale {
   if (typeof window === "undefined") return DEFAULT_LOCALE;
   try {
