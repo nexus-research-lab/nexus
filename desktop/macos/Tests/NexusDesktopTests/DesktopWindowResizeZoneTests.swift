@@ -16,8 +16,8 @@ final class DesktopWindowResizeZoneTests: XCTestCase {
   }
 
   func testHeaderInteriorStaysDraggable() {
-    XCTAssertFalse(DesktopWindowResizeZone.contains(CGPoint(x: 400, y: 20), in: size))
-    XCTAssertFalse(DesktopWindowResizeZone.contains(CGPoint(x: 20, y: 30), in: size))
-    XCTAssertFalse(DesktopWindowResizeZone.contains(CGPoint(x: 10, y: 24), in: size))
+    XCTAssertFalse(DesktopWindowResizeZone.contains(CGPoint(x: 400, y: 24), in: size))
+    XCTAssertFalse(DesktopWindowResizeZone.contains(CGPoint(x: 24, y: 30), in: size))
+    XCTAssertFalse(DesktopWindowResizeZone.contains(CGPoint(x: 10, y: 28), in: size))
   }
 }

@@ -118,10 +118,11 @@ final class DesktopWindowInteractionState {
   }
 }
 
-/// 系统在窗口边缘与角落显示缩放光标的命中带；落在其中的按下必须留给 AppKit 缩放窗口。
+/// 可能出现系统缩放光标的边角候选带。AppKit 实际命中带随系统版本变化，
+/// 候选带内仍以按下瞬间的光标为准：缩放光标交给 AppKit，普通箭头继续拖窗。
 enum DesktopWindowResizeZone {
-  static let edgeInset: CGFloat = 5
-  static let cornerLength: CGFloat = 16
+  static let edgeInset: CGFloat = 8
+  static let cornerLength: CGFloat = 20
 
   /// `point` 与 `size` 使用内容视图左上角为原点的坐标系。
   static func contains(_ point: CGPoint, in size: CGSize) -> Bool {
@@ -241,7 +242,12 @@ final class DesktopWindow: NSWindow {
           let contentView else {
       return false
     }
-    return DesktopWindowResizeZone.contains(contentPoint, in: contentView.bounds.size)
+    guard DesktopWindowResizeZone.contains(contentPoint, in: contentView.bounds.size) else {
+      return false
+    }
+    // 只有 AppKit 已经把光标切成缩放样式时才放行；箭头说明此处不在系统缩放带内，
+    // 放行会落到 WKWebView，既不缩放也不拖窗。
+    return NSCursor.current !== NSCursor.arrow
   }
 
   private func isWindowControl(at point: CGPoint) -> Bool {
