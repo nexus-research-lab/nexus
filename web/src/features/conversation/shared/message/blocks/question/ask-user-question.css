@@ -29,8 +29,10 @@
   box-shadow: 0 0 0 2px var(--ring);
 }
 
+/* 行间留 2px 缝：连续选中的多选项各自一块底色，不会糊成一整片。 */
 .ask-user-question-options {
   display: grid;
+  gap: 2px;
 }
 
 /* 行与行之间只画一根直的细分隔线（不随行圆角弯曲），选中态靠整行底色，不套选项卡片。 */
@@ -41,7 +43,7 @@
 .ask-user-question-option + .ask-user-question-option::before {
   content: "";
   position: absolute;
-  top: 0;
+  top: -1.5px;
   right: 8px;
   left: 8px;
   height: 1px;
@@ -61,8 +63,9 @@
     opacity var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
-.ask-user-question-option:not([data-read-only="true"]):hover,
-.ask-user-question-custom-answer:not([data-read-only="true"]):hover {
+/* 悬停只提亮未选中的行；已选中的行保持选中底色，不随悬停变浅。 */
+.ask-user-question-option:not([data-read-only="true"]):not([data-selected="true"]):hover,
+.ask-user-question-custom-answer:not([data-read-only="true"]):not([data-selected="true"]):hover {
   background: var(--interaction-hover-background);
 }
 
