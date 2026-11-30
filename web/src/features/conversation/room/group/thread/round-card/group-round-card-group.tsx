@@ -14,10 +14,7 @@ import type {
   RoomAgentExecutionState,
   RoomPendingAgentSlotState,
 } from "@/types/agent/agent-conversation";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
 import { GroupAgentReply } from "./group-agent-reply";
 import {
@@ -36,7 +33,6 @@ interface GroupRoundCardGroupProps {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onPermissionResponse: (payload: PermissionDecisionPayload) => boolean;
   onStopAgentRound: (agentRoundId: string) => void;
   pendingPermissions: PendingPermission[];
   pendingSlots: RoomPendingAgentSlotState[];
@@ -52,7 +48,6 @@ function GroupRoundCardGroupInner({
   onOpenAgentContact,
   onOpenSubagentTask,
   onOpenWorkspaceFile,
-  onPermissionResponse,
   onStopAgentRound,
   pendingPermissions,
   pendingSlots,
@@ -139,7 +134,6 @@ function GroupRoundCardGroupInner({
               onOpenAgentContact={onOpenAgentContact}
               onOpenSubagentTask={onOpenSubagentTask}
               onOpenWorkspaceFile={onOpenWorkspaceFile}
-              onPermissionResponse={onPermissionResponse}
               onStopAgentRound={
                 stopAgentRoundId
                   ? () => onStopAgentRound(stopAgentRoundId)
