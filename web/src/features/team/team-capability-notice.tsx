@@ -2,7 +2,7 @@
 // OUTPUT: 在线服务不可用时的单行紧凑提醒、重试动作与关闭逻辑；可用或明确关闭时不渲染。
 // POS: 聊天目录、联系人目录与建群弹窗共用的在线不可用单行提示。
 
-import { CloudOff, X } from "lucide-react";
+import { CloudOff, LoaderCircle, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { isTeamCapabilityUnavailable, useAuth } from "@/shared/auth/auth-context";
@@ -55,10 +55,7 @@ export function TeamCapabilityNotice({ className }: { className?: string }) {
           type="button"
         >
           {pending ? (
-            <span
-              aria-hidden="true"
-              className={cn("inline-block h-3 w-3", getUiSpinnerClassName({ size: "sm" }))}
-            />
+            <LoaderCircle aria-hidden="true" className={getUiSpinnerClassName({ size: "xs" })} />
           ) : null}
           <span>{t("sidebar.retry")}</span>
         </button>

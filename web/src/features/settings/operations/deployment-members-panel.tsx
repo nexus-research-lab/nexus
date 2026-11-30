@@ -3,7 +3,7 @@
 // POS: 运营的部署用户页面；不读取组织身份或替用户加入组织。
 "use client";
 
-import { Plus, RefreshCw } from "lucide-react";
+import { LoaderCircle, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   createControlDeploymentMemberApi,
@@ -205,7 +205,7 @@ export function DeploymentMembersPanel() {
             <UiDialogFooter>
               <UiButton type="button" variant="surface" disabled={busy} onClick={close}>{t("common.cancel")}</UiButton>
               <UiButton type="submit" variant="solid" tone="primary" disabled={busy}>
-                {busy ? <span className={getUiSpinnerClassName({ size: "sm" })} /> : null}
+                {busy ? <LoaderCircle aria-hidden className={getUiSpinnerClassName({ size: "sm" })} /> : null}
                 {t(busy ? "deployment_members.creating" : "deployment_members.create")}
               </UiButton>
             </UiDialogFooter>

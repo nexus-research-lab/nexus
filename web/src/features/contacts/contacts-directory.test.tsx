@@ -37,6 +37,19 @@ function directory(items = largeDirectory) {
 }
 
 describe("ContactsDirectory", () => {
+  it("shows a visible spinner and blocks repeat clicks while the create dialog is loading", async () => {
+    const onCreateAgent = vi.fn();
+    render(<I18N_CONTEXT.Provider value={{ locale: "en", setLocale: vi.fn(), t: (key) => key }}>
+      <ContactsDirectory agents={agents} creatingAgent onCreateAgent={onCreateAgent} onOpenAgent={vi.fn()} onOpenDirectRoom={vi.fn()} />
+    </I18N_CONTEXT.Provider>);
+    const create = screen.getByRole("button", { name: "contacts.new_agent" });
+    expect(create.getAttribute("aria-busy")).toBe("true");
+    // 旋转类只能落在真实图形上；空 span 没有任何可见形状。
+    expect(create.querySelector("svg.animate-spin")).not.toBeNull();
+    await userEvent.click(create);
+    expect(onCreateAgent).not.toHaveBeenCalled();
+  });
+
   it("owns one search/create entry and keeps exact commands after a business-tag filter and view switch", async () => {
     const user = userEvent.setup();
     const actions = directory();

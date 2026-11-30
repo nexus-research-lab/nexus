@@ -5,7 +5,7 @@
  */
 "use client";
 
-import { LayoutGrid, List, Plus } from "lucide-react";
+import { LayoutGrid, List, LoaderCircle, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { AGENT_PERMISSION_MODES } from "@/lib/agent-options";
@@ -16,6 +16,7 @@ import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-hea
 import { UiButton } from "@/shared/ui/button/button";
 import { UiFilterSelect } from "@/shared/ui/menu/filter-select";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
+import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import { UiPanel } from "@/shared/ui/panel";
 import {
   WORKSPACE_CATALOG_GRID_CLASS_NAME,
@@ -41,6 +42,8 @@ interface ContactsDirectoryProps {
   onOpenDirectRoom: (agentId: string) => void;
   onCreateAgent: () => void;
   onOpenAgent: (agentId: string) => void;
+  /** 新建入口已点击、弹窗依赖仍在加载；按钮显示忙碌并阻止重复点击。 */
+  creatingAgent?: boolean;
 }
 
 /** 少量 Agent 一眼可见，筛选与视图切换只在目录达到这个规模后出现。 */
@@ -48,6 +51,7 @@ export const CONTACTS_DIRECTORY_FILTER_THRESHOLD = 8;
 
 export function ContactsDirectory({
   agents,
+  creatingAgent = false,
   onOpenDirectRoom,
   onCreateAgent,
   onOpenAgent,
@@ -115,8 +119,17 @@ export function ContactsDirectory({
         placeholder={t("common.search_agents")}
         value={searchQuery}
       />
-      <UiButton className="shrink-0" onClick={onCreateAgent} size="md" variant="outline">
-        <Plus aria-hidden className="h-4 w-4" />
+      <UiButton
+        aria-busy={creatingAgent || undefined}
+        className="shrink-0"
+        disabled={creatingAgent}
+        onClick={onCreateAgent}
+        size="md"
+        variant="outline"
+      >
+        {creatingAgent
+          ? <LoaderCircle aria-hidden className={getUiSpinnerClassName({ size: "md" })} />
+          : <Plus aria-hidden className="h-4 w-4" />}
         {t("contacts.new_agent")}
       </UiButton>
     </div>
