@@ -25,11 +25,20 @@ function render(children: ReactNode) {
 
 it("retains the original CSS bounds and projects the effective resize range", () => {
   expect(getRoomSidePanelWidthStyle("thread")).toEqual({ minWidth: "360px", maxWidth: "560px" });
-  expect(getRoomSidePanelWidthStyle("auxiliary")).toEqual({ minWidth: "min(520px, 46vw)", maxWidth: "min(860px, 54vw)" });
-  expect(getRoomSidePanelWidthRange("thread", 56, 1600, 1600)).toEqual({ min: 480, max: 560, value: 560 });
-  expect(getRoomSidePanelWidthRange("auxiliary", 56, 1000, 1000)).toEqual({ min: 460, max: 540, value: 540 });
-  expect(getRoomSidePanelWidthRange("thread", 56, 600, 1600)).toEqual({ min: 360, max: 360, value: 360 });
-  expect(getRoomSidePanelWidthRange("auxiliary", 56, 0, 1000)).toBeNull();
+  expect(getRoomSidePanelWidthStyle("auxiliary")).toEqual({ minWidth: "min(520px, 40%)", maxWidth: "min(860px, 56%)" });
+  expect(getRoomSidePanelWidthRange("thread", 56, 1600)).toEqual({ min: 480, max: 560, value: 560 });
+  expect(getRoomSidePanelWidthRange("auxiliary", 56, 1000)).toEqual({ min: 400, max: 560, value: 560 });
+  expect(getRoomSidePanelWidthRange("auxiliary", 56, 1600)).toEqual({ min: 520, max: 860, value: 860 });
+  expect(getRoomSidePanelWidthRange("thread", 56, 600)).toEqual({ min: 360, max: 360, value: 360 });
+  expect(getRoomSidePanelWidthRange("auxiliary", 56, 0)).toBeNull();
+});
+
+it("keeps the auxiliary separator draggable when an expanded sidebar narrows the split container", () => {
+  // 1280px 窗口展开主侧栏后，分栏容器约 870px；旧的视口限宽会让 min 与 max 同为 520px。
+  const range = getRoomSidePanelWidthRange("auxiliary", 56, 870);
+  expect(range?.min).toBeCloseTo(348);
+  expect(range?.max).toBeCloseTo(487.2);
+  expect(range!.max - range!.min).toBeGreaterThan(100);
 });
 
 it("moves immediately from a CSS-capped width and updates geometry without rewriting the saved preference", async () => {
@@ -71,11 +80,11 @@ it("moves immediately from a CSS-capped width and updates geometry without rewri
   expect(handle.getAttribute("aria-valuenow")).toBe("420");
   expect(changed).toHaveBeenCalledTimes(3);
   rerender(<Harness kind="auxiliary" />);
-  expect(handle.getAttribute("aria-valuenow")).toBe("520");
-  vi.stubGlobal("innerWidth", 1000);
+  expect(handle.getAttribute("aria-valuenow")).toBe("480");
+  containerWidth = 1000;
   fireEvent(window, new Event("resize"));
-  expect(handle.getAttribute("aria-valuemin")).toBe("460");
-  expect(handle.getAttribute("aria-valuemax")).toBe("540");
+  expect(handle.getAttribute("aria-valuemin")).toBe("400");
+  expect(handle.getAttribute("aria-valuemax")).toBe("560");
   expect(changed).toHaveBeenCalledTimes(3);
 
   containerWidth = 0;

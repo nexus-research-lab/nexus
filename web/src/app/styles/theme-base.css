@@ -199,3 +199,9 @@
     }
   }
 }
+
+/* 分栏调整期间整页统一显示 col-resize，避免越过按钮/输入框时被子元素光标覆盖；由 useDocumentResizeCursor 写入。 */
+:root[data-resize-cursor="col-resize"],
+:root[data-resize-cursor="col-resize"] * {
+  cursor: col-resize !important;
+}

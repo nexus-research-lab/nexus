@@ -1,4 +1,4 @@
-// INPUT: 右栏类型、受控百分比与原布局 owner 的宽度更新入口。
+// INPUT: 右栏类型、受控百分比与原布局 owner 的宽度更新入口；尺寸参照为百分比容器。
 // OUTPUT: 基于实际百分比容器的像素调整范围、面板关联和唯一 CSS 限制。
 // POS: Room 布局几何适配；键盘像素请求转换回原百分比，不拥有第二份宽度偏好。
 
@@ -11,17 +11,14 @@ import { getRoomSidePanelWidthRange, getRoomSidePanelWidthStyle, type RoomSidePa
 export function useRoomSidePanelResize(kind: RoomSidePanelKind, widthPercent: number, onWidthChange: (percent: number) => void) {
   const panelId = useId();
   const [panel, setPanel] = useState<HTMLElement | null>(null);
-  const [geometry, setGeometry] = useState({ containerWidth: 0, viewportWidth: 0 });
+  const [containerWidth, setContainerWidth] = useState(0);
   useLayoutEffect(() => {
     const container = panel?.parentElement;
     if (!container) return;
     let disposed = false;
     const update = () => {
       if (disposed) return;
-      const containerWidth = container.getBoundingClientRect().width;
-      const viewportWidth = window.innerWidth;
-      setGeometry((current) => current.containerWidth === containerWidth && current.viewportWidth === viewportWidth
-        ? current : { containerWidth, viewportWidth });
+      setContainerWidth(container.getBoundingClientRect().width);
     };
     update();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
@@ -33,10 +30,10 @@ export function useRoomSidePanelResize(kind: RoomSidePanelKind, widthPercent: nu
       window.removeEventListener("resize", update);
     };
   }, [panel]);
-  const range = panel ? getRoomSidePanelWidthRange(kind, widthPercent, geometry.containerWidth, geometry.viewportWidth) : null;
+  const range = panel ? getRoomSidePanelWidthRange(kind, widthPercent, containerWidth) : null;
   const control: PanelResizeControl | null = range ? {
     ...range,
-    onChange: (width) => onWidthChange(width / geometry.containerWidth * 100),
+    onChange: (width) => onWidthChange(width / containerWidth * 100),
   } : null;
   return { panelId, panelRef: setPanel, control, widthStyle: getRoomSidePanelWidthStyle(kind) };
 }

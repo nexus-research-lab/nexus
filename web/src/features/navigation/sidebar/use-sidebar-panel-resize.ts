@@ -1,5 +1,5 @@
 // INPUT: 侧栏元素、持久宽度与指针事件。
-// OUTPUT: 仅主按钮在面板内侧边缘启动的 resize 状态与宽度提交。
+// OUTPUT: 仅主按钮在面板内侧边缘启动的 resize 状态与宽度提交；热区悬停与拖动期间锁定整页光标。
 // POS: 侧栏拖拽交互所有者，宽度约束仍由 Store 持有。
 
 import {
@@ -9,6 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
+
+import { useDocumentResizeCursor } from "@/shared/lib/browser/use-document-resize-cursor";
 
 const SIDEBAR_RESIZE_HOTZONE_WIDTH = 8;
 const MODAL_ROOT_SELECTOR = "[data-modal-root='true']";
@@ -33,6 +35,8 @@ export function useSidebarPanelResize({
   const isDraggingRef = useRef(false);
   const startXRef = useRef(0);
   const startWidthRef = useRef(0);
+  // 面板本身的 cursor 会被目录行、按钮等子元素覆盖，拖出面板后也不再命中；统一交给整页光标锁。
+  useDocumentResizeCursor(isResizing || isResizeHotzoneActive);
 
   const handlePointerDown = useCallback(
     (event: ReactPointerEvent) => {

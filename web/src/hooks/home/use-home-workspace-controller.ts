@@ -80,7 +80,7 @@ export function useHomeWorkspaceController({
     const nextPercent = ((bounds.right - event.clientX) / bounds.width) * 100;
     setSidePanelWidthPercent(clampHomeSidePanelWidthPercent(nextPercent));
   }, []);
-  const { isDragging, startDragging } = useMouseDrag(handleResizeMove);
+  const { isDragging, startDragging } = useMouseDrag(handleResizeMove, true, { cursor: "col-resize" });
   const handleSidePanelWidthChange = useCallback((width: number) => {
     if (Number.isFinite(width)) setSidePanelWidthPercent(clampHomeSidePanelWidthPercent(width));
   }, []);

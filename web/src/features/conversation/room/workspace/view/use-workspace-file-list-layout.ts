@@ -43,7 +43,7 @@ export function useWorkspaceFileListLayout(enabled = true) {
       setWidth(clampWidth(bounds.right - event.clientX, spec));
     }
   }, [spec]);
-  const { isDragging, startDragging, stopDragging } = useMouseDrag(handleMove, enabled);
+  const { isDragging, startDragging, stopDragging } = useMouseDrag(handleMove, enabled, { cursor: "col-resize" });
   const changeWidth = useCallback((next: number) => {
     if (enabled && Number.isFinite(next)) setWidth(clampWidth(next, spec));
   }, [enabled, spec]);

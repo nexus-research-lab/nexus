@@ -26,3 +26,16 @@ it.each(["mouseup", "outside-release", "blur", "hidden"])("ends a drag on %s", (
   fireEvent.mouseMove(window, { buttons: 1, clientX: 300 });
   expect(onMove).toHaveBeenCalledTimes(1);
 });
+
+it("locks the page cursor only while a cursor-owning drag is active", () => {
+  const root = document.documentElement;
+  const { result, unmount } = renderHook(() => useMouseDrag(vi.fn(), true, { cursor: "col-resize" }));
+  expect(root.getAttribute("data-resize-cursor")).toBeNull();
+  act(() => result.current.startDragging());
+  expect(root.getAttribute("data-resize-cursor")).toBe("col-resize");
+  fireEvent.mouseUp(window, { button: 0, buttons: 0 });
+  expect(root.getAttribute("data-resize-cursor")).toBeNull();
+  act(() => result.current.startDragging());
+  unmount();
+  expect(root.getAttribute("data-resize-cursor")).toBeNull();
+});
