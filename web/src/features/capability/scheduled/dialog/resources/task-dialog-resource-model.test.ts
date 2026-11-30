@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { Agent, AgentSession } from "@/types/agent/agent";
 import type { RoomAggregate, RoomContextAggregate } from "@/types/conversation/room";
 import type { TaskFormDraft } from "../scheduled-task-dialog-types";

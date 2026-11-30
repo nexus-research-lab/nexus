@@ -3,7 +3,7 @@
 // POS: Execution 展示身份回归；不改变图拓扑或运行身份。
 
 import { describe, expect, it } from "vitest";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { ExecutionGraphNodeView } from "@/types/conversation/execution";
 import { resolveExecutionAgent, resolveExecutionGraphNodeAgent } from "./execution-process-model";
 

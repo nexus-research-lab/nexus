@@ -12,7 +12,8 @@ import type { AgentOptionsInlineEditor } from "@/features/agents/options/agent-o
 import type { AgentPrivateDomainView } from "@/features/agents/private-domain/agent-private-domain-view";
 import type { AgentMemoryView } from "@/features/memory/agent-memory-view";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES, type Locale } from "@/shared/i18n/messages";
+import { type Locale } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { Agent, AgentIdentityDraft, AgentNameValidationResult, AgentOptions } from "@/types/agent/agent";
 import { RoomAgentAboutSurface } from "./room-agent-about-surface";
 

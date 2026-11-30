@@ -2,14 +2,15 @@
 // OUTPUT: 首次访问才加载、已访问页保留草稿、作用域变化和原始导航/尺寸命令回归。
 // POS: 右栏装配 DOM 测试；不重建文件、编辑器或 Execution 领域状态机。
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { ExecutionWorkGraphSurface } from "@/features/conversation/shared/execution/execution-workgraph-surface";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { MESSAGES, type Locale } from "@/shared/i18n/messages";
+import { type Locale } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { RoomWorkspaceView } from "../../workspace/room-workspace-view";
 import type { RoomAgentAboutSurface } from "../room-agent-about-surface";
 import type { RoomSubagentTaskSurface } from "../room-subagent-task-surface";
@@ -83,20 +84,21 @@ it("keeps task mounting conditional and forwards exact request and file commands
   expect(boundaries.mount).not.toHaveBeenCalled();
   const requested = { hostAgentId: "worker", key: 7, toolUseId: "tool-7" };
   rendered.rerender(view({ ...props, activeSurfaceTab: "subagents", subagentRequest: requested }));
-  expect(boundaries.mount.mock.calls).toEqual([["Task"]]);
+  // 辅助面板按首次打开懒加载；等待分块解析后再断言挂载。
+  await waitFor(() => expect(boundaries.mount.mock.calls).toEqual([["Task"]]));
   expect(boundaries.task).toHaveBeenLastCalledWith(expect.objectContaining({
     requestedHostAgentId: "worker", requestKey: 7, requestedTaskToolUseId: "tool-7", source: props.subagentTaskSource,
   }));
-  await user.click(screen.getByRole("button", { name: "Open task file" }));
+  await user.click(await screen.findByRole("button", { name: "Open task file" }));
   expect(props.onOpenWorkspaceFile).toHaveBeenLastCalledWith("/task.md", "worker");
   await user.click(screen.getByRole("button", { name: "Close tasks" }));
   expect(props.onClose).toHaveBeenCalledOnce();
   rendered.rerender(view({ ...props, activeSurfaceTab: "workspace" }));
   expect(boundaries.unmount).toHaveBeenCalledWith("Task");
-  await user.click(screen.getByRole("button", { name: "Open workspace file" }));
+  await user.click(await screen.findByRole("button", { name: "Open workspace file" }));
   expect(props.onOpenWorkspaceFile).toHaveBeenLastCalledWith("/notes.md");
   rendered.rerender(view(props));
-  await user.click(screen.getByRole("button", { name: "Open graph file" }));
+  await user.click(await screen.findByRole("button", { name: "Open graph file" }));
   expect(props.onOpenWorkspaceFile).toHaveBeenLastCalledWith("/graph.md", "producer");
   expect(props.onOpenWorkspaceFile).toHaveBeenCalledTimes(3);
   expect(boundaries.graph).toHaveBeenLastCalledWith(expect.objectContaining({

@@ -2,10 +2,11 @@
  * INPUT: assistant 消息中持久化的完整 WorkGraph Draft/命名图快照。
  * OUTPUT: 对话内紧凑草图卡片，以及按需加载 exact 来源图骨架（节点运行详情按需读取）并完整解释读取失败的扁平对照弹窗。
  * POS: 普通 DM/Room WorkGraph authoring 最终回复视图；来源读取失败不改变草图、命名图或源 Execution。
+ *      完整画布只在打开对照弹窗时懒加载，不进入消息流首屏分块。
  */
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
 import {
   CheckCircle2,
   GitCompareArrows,
@@ -14,7 +15,6 @@ import {
   RotateCcw,
 } from "lucide-react";
 
-import { ExecutionWorkGraphCanvas } from "@/features/conversation/shared/execution/execution-workgraph-canvas";
 import { NamedWorkGraphSketch } from "@/features/conversation/shared/execution/named-workgraph-sketch";
 import { projectWorkGraphWorkflowCanvasExecution } from "@/features/conversation/shared/execution/workgraph-workflow-canvas-model";
 import { useExecutionNodeDetailLoader } from "@/features/conversation/shared/execution/use-execution-node-detail";
@@ -36,6 +36,10 @@ import { UiTabs } from "@/shared/ui/navigation/tabs";
 import { UiPanel } from "@/shared/ui/panel";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type { ExecutionView } from "@/types/conversation/execution";
+
+const ExecutionWorkGraphCanvas = lazy(() => import(
+  "@/features/conversation/shared/execution/execution-workgraph-canvas"
+).then((module) => ({ default: module.ExecutionWorkGraphCanvas })));
 import type { WorkGraphArtifactContent } from "@/types/conversation/message/content";
 import type {
   WorkGraphWorkflow,
@@ -203,19 +207,11 @@ function WorkGraphCompareDialog({
       title={t("execution.workflow_artifact_source")}
     >
       {loading ? (
-        <div className={cn(
-          "grid h-full place-items-center",
-          getUiTypographyClassName({ role: "metadata", tone: "muted" }),
-        )}>
-          <span className="inline-flex items-center gap-2">
-            <LoaderCircle
-              className={getUiSpinnerClassName({ size: "md", tone: "muted" })}
-            />
-            {t("execution.workflow_artifact_loading_source")}
-          </span>
-        </div>
+        <CompareCanvasLoading label={t("execution.workflow_artifact_loading_source")} />
       ) : source ? (
-        <ExecutionWorkGraphCanvas currentId={null} directory={{}} execution={source} loadNodeDetail={loadSourceNodeDetail} taskRuns={[]} />
+        <Suspense fallback={<CompareCanvasLoading label={t("common.loading")} />}>
+          <ExecutionWorkGraphCanvas currentId={null} directory={{}} execution={source} loadNodeDetail={loadSourceNodeDetail} taskRuns={[]} />
+        </Suspense>
       ) : failed ? (
         <div className="grid h-full place-items-center px-6">
           <UiResourceState
@@ -243,7 +239,9 @@ function WorkGraphCompareDialog({
         ? t("execution.workflow_artifact_saved")
         : t("execution.workflow_artifact_draft")}
     >
-      <ExecutionWorkGraphCanvas currentId={null} directory={{}} execution={draftExecution} taskRuns={[]} />
+      <Suspense fallback={<CompareCanvasLoading label={t("common.loading")} />}>
+        <ExecutionWorkGraphCanvas currentId={null} directory={{}} execution={draftExecution} taskRuns={[]} />
+      </Suspense>
     </CompareCanvasPanel>
   );
 
@@ -329,4 +327,20 @@ function workGraphArtifactPreview(
     dependencies: graph.dependencies,
     expires_at: graph.updated_at,
   };
+}
+
+function CompareCanvasLoading({ label }: { label: string }) {
+  return (
+    <div className={cn(
+      "grid h-full place-items-center",
+      getUiTypographyClassName({ role: "metadata", tone: "muted" }),
+    )}>
+      <span className="inline-flex items-center gap-2">
+        <LoaderCircle
+          className={getUiSpinnerClassName({ size: "md", tone: "muted" })}
+        />
+        {label}
+      </span>
+    </div>
+  );
 }

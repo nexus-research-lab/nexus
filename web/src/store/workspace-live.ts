@@ -2,17 +2,16 @@
  * Workspace Live Store
  *
  * [INPUT]: 依赖 zustand，依赖 @/types/app/workspace-live
- * [OUTPUT]: 对外提供 useWorkspaceLiveStore、正文 revision 投影与 owner reset
+ * [OUTPUT]: 对外提供 useWorkspaceLiveStore、正文 revision 投影与 owner reset；只保留每个 Agent + path 的当前快照
  * [POS]: store 层的 owner-scoped workspace 实时状态，驱动文件树/编辑器动态反馈
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
 import { create } from 'zustand';
 
-import { WorkspaceActivityItem, WorkspaceLiveEvent, WorkspaceLiveFileState } from '@/types/app/workspace-live';
+import { WorkspaceLiveEvent, WorkspaceLiveFileState } from '@/types/app/workspace-live';
 
 interface WorkspaceLiveStoreState {
-  recent_events: WorkspaceActivityItem[];
   file_states: Record<string, WorkspaceLiveFileState>;
   apply_event: (event: WorkspaceLiveEvent) => void;
   mark_file_seen: (agentId: string, path: string) => void;
@@ -25,7 +24,6 @@ function buildKey(agentId: string, path: string) {
 }
 
 export const useWorkspaceLiveStore = create<WorkspaceLiveStoreState>()((set) => ({
-  recent_events: [],
   file_states: {},
 
   apply_event: (event) => {
@@ -37,25 +35,7 @@ export const useWorkspaceLiveStore = create<WorkspaceLiveStoreState>()((set) => 
     set((state) => {
       if (event.type === 'file_deleted') {
         const { [key]: _, ...restFileStates } = state.file_states;
-        return {
-          recent_events: [
-            {
-              id: `${key}:${event.type}:${event.version}:${nextUpdatedAt}`,
-              event_type: event.type,
-              agent_id: event.agent_id,
-              path: event.path,
-              status: 'deleted' as const,
-              version: event.version,
-              source: event.source,
-              live_content: null,
-              content_revision: null,
-              diff_stats: null,
-              updated_at: nextUpdatedAt,
-            },
-            ...state.recent_events,
-          ].slice(0, 24),
-          file_states: restFileStates,
-        };
+        return { file_states: restFileStates };
       }
 
       const previousFileState = state.file_states[key];
@@ -67,22 +47,6 @@ export const useWorkspaceLiveStore = create<WorkspaceLiveStoreState>()((set) => 
       );
 
       return {
-        recent_events: [
-          {
-            id: `${key}:${event.type}:${event.version}:${nextUpdatedAt}`,
-            event_type: event.type,
-            agent_id: event.agent_id,
-            path: event.path,
-            status: nextStatus,
-            version: event.version,
-            source: event.source,
-            live_content: nextLiveContent,
-            content_revision: nextContentRevision,
-            diff_stats: event.diff_stats,
-            updated_at: nextUpdatedAt,
-          },
-          ...state.recent_events,
-        ].slice(0, 24),
         file_states: {
           ...state.file_states,
           [key]: {
@@ -108,12 +72,7 @@ export const useWorkspaceLiveStore = create<WorkspaceLiveStoreState>()((set) => 
       const nextFileStates = { ...state.file_states };
       delete nextFileStates[key];
 
-      return {
-        recent_events: [
-          ...state.recent_events.filter((item) => !(item.agent_id === agentId && item.path === path)),
-        ],
-        file_states: nextFileStates,
-      };
+      return { file_states: nextFileStates };
     });
   },
 
@@ -147,20 +106,12 @@ export const useWorkspaceLiveStore = create<WorkspaceLiveStoreState>()((set) => 
         return state;
       }
 
-      return {
-        recent_events: state.recent_events.map((item) => (
-          item.agent_id === normalizedAgentId && item.status === 'writing'
-            ? { ...item, status: 'updated' as const, updated_at: settledAt }
-            : item
-        )),
-        file_states: nextFileStates,
-      };
+      return { file_states: nextFileStates };
     });
   },
 
   clear_agent: (agentId) => {
     set((state) => ({
-      recent_events: state.recent_events.filter((item) => item.agent_id !== agentId),
       file_states: Object.fromEntries(
         Object.entries(state.file_states).filter(([, value]) => value.agent_id !== agentId),
       ),
@@ -170,10 +121,7 @@ export const useWorkspaceLiveStore = create<WorkspaceLiveStoreState>()((set) => 
 
 /** Auth owner 变化时清空旧连接留下的文件事件与内容快照。 */
 export function resetWorkspaceLiveOwnerScope(): void {
-  useWorkspaceLiveStore.setState({
-    recent_events: [],
-    file_states: {},
-  });
+  useWorkspaceLiveStore.setState({ file_states: {} });
 }
 
 function resolveLiveContent(

@@ -184,7 +184,7 @@ export function usePairingsController() {
               tone: "success",
               title: t("capability.channel_pairing_updated_title"),
               message: t("capability.channel_pairing_updated_message", {
-                name: pairingDisplayName(updated),
+                name: pairingDisplayName(updated, pairingLabels),
               }),
             }
           : {
@@ -202,7 +202,7 @@ export function usePairingsController() {
         }
       }
     });
-  }, [recovery, refresh, runCommand, t]);
+  }, [pairingLabels, recovery, refresh, runCommand, t]);
 
   const deletePairing = useCallback(async (item: PairingView) => {
     if (recovery) {
@@ -226,7 +226,7 @@ export function usePairingsController() {
               tone: "success",
               title: t("capability.channel_pairing_deleted_title"),
               message: t("capability.channel_pairing_deleted_message", {
-                name: pairingDisplayName(item),
+                name: pairingDisplayName(item, pairingLabels),
               }),
             }
           : {
@@ -244,7 +244,7 @@ export function usePairingsController() {
         }
       }
     });
-  }, [recovery, refresh, runCommand, t]);
+  }, [pairingLabels, recovery, refresh, runCommand, t]);
 
   const confirmDelete = useCallback(() => {
     const target = deleteTarget;

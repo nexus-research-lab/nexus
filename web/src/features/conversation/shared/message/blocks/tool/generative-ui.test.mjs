@@ -114,7 +114,7 @@ test("show_widget 工具块渲染为仅允许脚本的 iframe", async () => {
   const { ContentToolBlock } = await import("@/features/conversation/shared/message/item/view/content/content-tool-block.tsx");
   const { THEME_CONTEXT } = await import("@/shared/theme/theme-context.ts");
   const { I18N_CONTEXT } = await import("@/shared/i18n/i18n-context.ts");
-  const { MESSAGES } = await import("@/shared/i18n/messages.ts");
+  const { MESSAGES } = await import("@/shared/i18n/messages.test-support.ts");
   const toolUse = {
     type: "tool_use",
     id: "widget-render-1",

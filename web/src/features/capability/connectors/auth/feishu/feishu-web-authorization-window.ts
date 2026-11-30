@@ -1,4 +1,12 @@
-import { MESSAGES, DEFAULT_LOCALE, type Locale } from "@/shared/i18n/messages";
+import type { Locale } from "@/shared/i18n/messages";
+
+/** 打开窗口时由调用方按当前语言投影的加载页文案；本模块不读取翻译目录。 */
+export interface FeishuAuthWindowCopy {
+  description: string;
+  loading: string;
+  locale: Locale;
+  title: string;
+}
 
 const FEISHU_AUTH_WINDOW_NAME = "nexus-feishu-docx-auth";
 const FEISHU_AUTH_WINDOW_FEATURES =
@@ -6,7 +14,7 @@ const FEISHU_AUTH_WINDOW_FEATURES =
 
 type FeishuAuthWindowOpener = () => Window | null;
 type FeishuAuthNavigationScheduler = (navigate: () => void) => void;
-type FeishuAuthLoadingRenderer = (popup: Window, locale: Locale) => void;
+type FeishuAuthLoadingRenderer = (popup: Window, copy: FeishuAuthWindowCopy) => void;
 
 function openFeishuAuthWindow(): Window | null {
   return window.open(
@@ -20,11 +28,10 @@ function scheduleFeishuAuthNavigation(navigate: () => void): void {
   window.setTimeout(navigate, 50);
 }
 
-function renderFeishuAuthLoadingPage(popup: Window, locale: Locale): void {
-  const messages = MESSAGES[locale];
+function renderFeishuAuthLoadingPage(popup: Window, copy: FeishuAuthWindowCopy): void {
   const document = popup.document;
-  document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
-  document.title = messages["capability.connector_flow_feishu_window_title"];
+  document.documentElement.lang = copy.locale === "zh" ? "zh-CN" : "en";
+  document.title = copy.title;
   document.body.replaceChildren();
   document.body.style.cssText = [
     "margin:0",
@@ -63,11 +70,11 @@ function renderFeishuAuthLoadingPage(popup: Window, locale: Locale): void {
   ].join(";");
 
   const title = document.createElement("h1");
-  title.textContent = messages["capability.connector_flow_feishu_window_loading"];
+  title.textContent = copy.loading;
   title.style.cssText = "margin:0 0 8px;font-size:18px";
 
   const description = document.createElement("p");
-  description.textContent = messages["capability.connector_flow_feishu_window_description"];
+  description.textContent = copy.description;
   description.style.cssText = "margin:0;color:#666;line-height:1.6;font-size:14px";
 
   panel.append(indicator, title, description);
@@ -91,7 +98,7 @@ export class FeishuWebAuthorizationWindow {
       renderFeishuAuthLoadingPage,
   ) {}
 
-  open(url: string, locale: Locale = DEFAULT_LOCALE): boolean {
+  open(url: string, copy: FeishuAuthWindowCopy): boolean {
     const normalizedUrl = url.trim();
     if (!normalizedUrl) {
       return false;
@@ -106,7 +113,7 @@ export class FeishuWebAuthorizationWindow {
       this.currentUrl = "";
       try {
         popup.opener = null;
-        this.loadingRenderer(popup, locale);
+        this.loadingRenderer(popup, copy);
       } catch {
         // 即时加载提示失败不应阻止用户继续授权。
       }

@@ -3,7 +3,7 @@
 // POS: Channel 授权 DOM 合同；事件校验、写锁与命令受理由 model/presenter 测试负责。
 
 import userEvent from "@testing-library/user-event";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 

@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { PairingView } from "@/lib/api/capability/channel-api";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { Agent } from "@/types/agent/agent";
 import { filterPairings, groupPairings } from "./pairing-model";
 

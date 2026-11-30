@@ -5,7 +5,7 @@
  */
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getLatestExecutionApi } from "@/lib/api/conversation/execution-api";
 import { getErrorMessage, getResourceFailure } from "@/lib/error-message";
@@ -188,18 +188,23 @@ export function useExecutionResource({
     return () => document.removeEventListener("visibilitychange", readWhenVisible);
   }, [read]);
 
-  return {
-    dismiss: () => {
-      if (rawExecution && !ACTIVE_EXECUTION_STATUSES.has(rawExecution.status)) {
-        setDismissedExecutionId(rawExecution.id);
-      }
-    },
-    error: visibleSnapshot.error,
+  const dismiss = useCallback(() => {
+    if (rawExecution && !ACTIVE_EXECUTION_STATUSES.has(rawExecution.status)) {
+      setDismissedExecutionId(rawExecution.id);
+    }
+  }, [rawExecution]);
+  const refresh = useCallback(() => void read(false), [read]);
+  const { error, lastSuccessfulAt, loading } = visibleSnapshot;
+
+  // 资源对象经 Context 传给整个 Room 表面；只在可见事实变化时更换身份，避免无关重渲染级联。
+  return useMemo(() => ({
+    dismiss,
+    error,
     execution,
-    isLoading: visibleSnapshot.loading,
-    isStale: Boolean(visibleSnapshot.error && execution),
-    lastSuccessfulAt: visibleSnapshot.lastSuccessfulAt,
-    refresh: () => void read(false),
+    isLoading: loading,
+    isStale: Boolean(error && execution),
+    lastSuccessfulAt,
+    refresh,
     sessionKey,
-  };
+  }), [dismiss, error, execution, lastSuccessfulAt, loading, refresh, sessionKey]);
 }

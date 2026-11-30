@@ -4,7 +4,7 @@
 
 "use client";
 
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 
 import {
   applyTheme,
@@ -19,9 +19,14 @@ import { syncSidebarSkyPreference } from "./sidebar-sky-preference";
 import { writeThemePreference } from "./theme-storage";
 import { ThemeOverlay } from "./theme-overlay";
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
+// 排版订阅放在独立叶子组件，排版变化只同步文档变量，不重渲染 Provider 或主题消费者。
+function ChatTypographyDocumentSync() {
   const typography = useChatTypography((state) => state.typography);
   useEffect(() => { applyChatTypography(typography); }, [typography]);
+  return null;
+}
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     window.addEventListener("storage", syncChatTypography);
     window.addEventListener("storage", syncSidebarSkyPreference);
@@ -37,13 +42,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     writeThemePreference(THEME_STORAGE_KEY, theme);
   }, [theme]);
 
-  const value: ThemeContextValue = {
-    theme,
-    setTheme,
-  };
+  const value = useMemo<ThemeContextValue>(() => ({ theme, setTheme }), [theme]);
 
   return (
     <THEME_CONTEXT.Provider value={value}>
+      <ChatTypographyDocumentSync />
       {children}
       <ThemeOverlay />
     </THEME_CONTEXT.Provider>

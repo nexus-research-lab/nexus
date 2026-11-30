@@ -4,7 +4,7 @@
  * POS: Conversation-scoped continuation owner; never matches responsibility by Agent name alone.
  */
 import { ExecutionRetryConfirmation } from "./execution-retry-confirmation";
-import { type ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton } from "@/shared/ui/button/button";
 import type { ExecutionResource } from "./use-execution-resource";
@@ -14,7 +14,8 @@ import { ContinuationContext, useSharedExecutionContinuation } from "./execution
 
 export function ExecutionContinuationProvider({ resource, children }: { resource: ExecutionResource; children: ReactNode }) {
   const action = useExecutionRecovery(resource.sessionKey ?? "", resource.execution?.id ?? "", resource.refresh);
-  return <ContinuationContext.Provider value={{ resource, action }}>{children}<ExecutionRetryConfirmation action={action} /></ContinuationContext.Provider>;
+  const value = useMemo(() => ({ resource, action }), [action, resource]);
+  return <ContinuationContext.Provider value={value}>{children}<ExecutionRetryConfirmation action={action} /></ContinuationContext.Provider>;
 }
 
 

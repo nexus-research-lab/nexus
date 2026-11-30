@@ -25,3 +25,18 @@ it("applies a live theme even when stored preferences cannot be read or written"
   expect(document.documentElement.dataset.theme).toBe("dark");
   expect(screen.getByRole("button").textContent).toBe("dark");
 });
+
+it("applies typography changes without re-rendering theme consumers", () => {
+  let renders = 0;
+  function Consumer() {
+    useTheme();
+    renders += 1;
+    return null;
+  }
+  render(<ThemeProvider><Consumer /></ThemeProvider>);
+  const before = renders;
+  act(() => useChatTypography.getState().setTypography({ ...DEFAULT_CHAT_TYPOGRAPHY, fontSize: DEFAULT_CHAT_TYPOGRAPHY.fontSize + 1 }));
+  expect(renders).toBe(before);
+  expect(document.documentElement.style.getPropertyValue("--chat-font-size"))
+    .toBe(`${DEFAULT_CHAT_TYPOGRAPHY.fontSize + 1}px`);
+});

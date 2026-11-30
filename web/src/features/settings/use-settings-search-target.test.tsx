@@ -6,7 +6,8 @@ import { MemoryRouter } from "react-router-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
-import { MESSAGES, type TranslationKey } from "@/shared/i18n/messages";
+import { type TranslationKey } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { useSettingsNavigation } from "./use-settings-navigation";
 import { useSettingsSearchTarget } from "./use-settings-search-target";
 

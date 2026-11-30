@@ -6,7 +6,8 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import type { QRCodeToDataURLOptions } from "qrcode";
 import { beforeEach, expect, it, vi } from "vitest";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { MESSAGES, type Locale } from "@/shared/i18n/messages";
+import { type Locale } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { UiQRCode } from "./qr-code";
 
 const { toDataURL } = vi.hoisted(() => ({

@@ -64,6 +64,8 @@ export function GenerativeUIBlock({
     status: "loading",
   });
   const objectUrlsRef = useRef(new Map<string, string>());
+  // Blob URL 的所有权随挂载周期结束；卸载后到达的图片响应不得再创建 URL。
+  const imageLifecycleRef = useRef<AbortController | null>(null);
   const updateRevisionRef = useRef(0);
   const input = toolUse.input ?? {};
   const title = typeof input.title === "string" ? input.title.trim() : "";
@@ -88,6 +90,7 @@ export function GenerativeUIBlock({
       workspaceAgentId,
       objectUrlsRef.current,
       getWorkspaceFilePreviewUrl,
+      imageLifecycleRef.current?.signal,
     );
     if (updateRevision !== updateRevisionRef.current) {
       return;
@@ -125,6 +128,20 @@ export function GenerativeUIBlock({
     }, FINAL_HEIGHT_SETTLE_MS);
   }, [cancelHeightSettle]);
 
+  // 必须先于发送更新的 effect 声明，使首次发送已拿到本挂载周期的 signal。
+  useEffect(() => {
+    const lifecycle = new AbortController();
+    imageLifecycleRef.current = lifecycle;
+    const objectUrls = objectUrlsRef.current;
+    return () => {
+      lifecycle.abort();
+      for (const objectUrl of objectUrls.values()) {
+        URL.revokeObjectURL(objectUrl);
+      }
+      objectUrls.clear();
+    };
+  }, []);
+
   useEffect(() => {
     if (complete) {
       sendWidgetUpdate();
@@ -139,13 +156,6 @@ export function GenerativeUIBlock({
   }, [cancelHeightSettle, complete, widgetCode]);
 
   useEffect(() => cancelHeightSettle, [cancelHeightSettle]);
-
-  useEffect(() => () => {
-    for (const objectUrl of objectUrlsRef.current.values()) {
-      URL.revokeObjectURL(objectUrl);
-    }
-    objectUrlsRef.current.clear();
-  }, []);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {

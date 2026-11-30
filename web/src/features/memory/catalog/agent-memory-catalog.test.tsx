@@ -6,7 +6,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { MemorySnapshot } from "@/types/memory/memory";
 import { AgentMemoryCatalog } from "./agent-memory-catalog";
 import { projectMemoryCatalog, type MemoryFilter } from "./memory-catalog-model";

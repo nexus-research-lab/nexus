@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PairingView } from "@/lib/api/capability/channel-api";
 import { getRoomContexts, listRooms } from "@/lib/api/conversation/room-resource-api";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { PairingSessionTarget } from "./pairing-session-target";
 
 vi.mock("@/lib/api/conversation/room-resource-api", () => ({ listRooms: vi.fn(), getRoomContexts: vi.fn() }));

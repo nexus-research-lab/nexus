@@ -1,9 +1,12 @@
 /**
  * INPUT: 头像标识、名称与稳定 Room identity。
- * OUTPUT: 图片路径、内置组合头像 SVG、完整 Unicode 姓名缩写与默认图标编号。
- * POS: 跨目录、聊天和 Launcher 的身份投影；尺寸与图片失败回退由公共 Avatar 持有。
+ * OUTPUT: 图片路径、内置组合头像 SVG（素材就绪后）、完整 Unicode 姓名缩写与默认图标编号。
+ * POS: 跨目录、聊天和 Launcher 的身份投影；尺寸、图片失败回退与 Humation 就绪订阅由公共 Avatar 持有。
  */
-import { getHumationAvatarSrc } from "@/shared/lib/humation/avatar";
+import {
+  isHumationAvatarId,
+  resolveHumationAvatarSrc,
+} from "@/shared/lib/humation/humation-avatar-loader";
 import { splitTextGraphemes } from "./text-graphemes";
 
 const AVATAR_PASSTHROUGH_PREFIXES = [
@@ -43,7 +46,10 @@ export function getInitials(
     .join("");
 }
 
-/** 将头像标识解析为可直接使用的图片地址。 */
+/**
+ * 将头像标识解析为可直接使用的图片地址。Humation 标识在素材按需加载完成前返回 null，
+ * 渲染方需通过 `useHumationAvatarsReady` 订阅就绪后重渲染。
+ */
 export function getIconAvatarSrc(
   avatar: string | null | undefined,
   iconFamily: AvatarIconFamily = "agent",
@@ -52,7 +58,9 @@ export function getIconAvatarSrc(
   if (!normalizedAvatar) {
     return null;
   }
-  if (normalizedAvatar.startsWith("h1:")) return getHumationAvatarSrc(normalizedAvatar);
+  if (isHumationAvatarId(normalizedAvatar)) {
+    return resolveHumationAvatarSrc(normalizedAvatar) ?? null;
+  }
   if (
     AVATAR_PASSTHROUGH_PREFIXES.some(
       (prefix) => normalizedAvatar.startsWith(prefix),
