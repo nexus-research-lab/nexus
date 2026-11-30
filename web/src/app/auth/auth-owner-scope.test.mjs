@@ -417,7 +417,6 @@ function seedOwnerState({
         version: 1,
       },
     },
-    recent_events: [{ agent_id: `agent:${suffix}`, id: suffix, path: suffix }],
   });
   useSidebarStore.setState({
     active_panel_item_id: `room:${suffix}`,
@@ -452,7 +451,6 @@ function assertOwnerStateCleared({
   assert.deepEqual(useWorkspaceFilesStore.getState().files_by_agent, {});
   assert.equal(useWorkspaceFilesStore.getState().requested_open_agent_id, null);
   assert.deepEqual(useWorkspaceLiveStore.getState().file_states, {});
-  assert.deepEqual(useWorkspaceLiveStore.getState().recent_events, []);
   assert.equal(useSidebarStore.getState().active_panel_item_id, null);
   assert.deepEqual(useSidebarStore.getState().chat_unread_counts, {});
   assert.deepEqual(useSidebarStore.getState().notified_chat_message_ids, []);

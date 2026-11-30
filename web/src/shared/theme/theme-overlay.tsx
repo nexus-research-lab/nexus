@@ -1,10 +1,11 @@
 // INPUT: 当前主题与系统减少动态效果偏好。
-// OUTPUT: 可卸载的装饰视频/雨景；减少动效时不启动视频或 Canvas 帧。
+// OUTPUT: 可卸载的装饰视频/雨景；减少动效或文档隐藏时不运行视频与 Canvas 帧。
 // POS: 主题专用装饰层，不承载交互；Canvas 不可用时静默保留静态主题。
 "use client";
 
 import { useEffect, useRef } from "react";
 
+import { useDocumentVisible } from "@/shared/lib/react/use-document-visible";
 import { usePrefersReducedMotion } from "@/shared/lib/react/use-prefers-reduced-motion";
 
 import { useTheme } from "./theme-context";
@@ -13,14 +14,13 @@ import { useTheme } from "./theme-context";
    Rain canvas — 三层视差雨滴 + 水花溅射
    性能关键点：
    - DPR 缩放 → Retina 清晰渲染
-   - 按 lineWidth 分组 stroke → 减少状态切换
-   - active ref 控制 start/stop → 非激活不跑空帧
+   - 每层透明度量化为少量档位，同档雨滴合成一条路径 stroke（每帧约 12 次而非 340 次）
+   - active 控制 start/stop → 非激活或页面隐藏不跑空帧
    ───────────────────────────────────── */
 
 interface RainDrop {
   x: number; y: number;
-  len: number; speed: number; w: number;
-  r: number; g: number; b: number; alpha: number;
+  len: number; speed: number;
   drift: number; splash_chance: number;
 }
 interface Splash {
@@ -35,42 +35,52 @@ const RAIN_LAYERS = [
   { count: 120, len: [4, 9] as [number, number], speed: 9, w: 0.4, c: [170, 180, 200] as const, a: [0.06, 0.15] as [number, number], sc: 0.02 },
 ];
 
-function makeDrops(W: number, H: number): RainDrop[] {
-  return RAIN_LAYERS.flatMap(l =>
-    Array.from({ length: l.count }, () => ({
-      x: Math.random() * (W + 60) - 30,
-      y: Math.random() * H,
-      len: l.len[0] + Math.random() * (l.len[1] - l.len[0]),
-      speed: l.speed + Math.random() * l.speed * 0.4,
-      w: l.w + Math.random() * 0.15,
-      r: l.c[0], g: l.c[1], b: l.c[2],
-      alpha: l.a[0] + Math.random() * (l.a[1] - l.a[0]),
-      drift: 1.5 + Math.random(),
-      splash_chance: l.sc,
-    }))
-  );
+// 每层透明度在原区间内均分为固定档位；档位内雨滴共用一次 stroke。
+const RAIN_ALPHA_LEVELS = 4;
+
+interface RainBatch {
+  drops: RainDrop[];
+  strokeStyle: string;
+  w: number;
+}
+
+function makeRainBatches(W: number, H: number): RainBatch[] {
+  return RAIN_LAYERS.flatMap((l) => Array.from({ length: RAIN_ALPHA_LEVELS }, (_, level) => {
+    const alpha = l.a[0] + ((level + 0.5) / RAIN_ALPHA_LEVELS) * (l.a[1] - l.a[0]);
+    const count = Math.round(((level + 1) * l.count) / RAIN_ALPHA_LEVELS)
+      - Math.round((level * l.count) / RAIN_ALPHA_LEVELS);
+    return {
+      drops: Array.from({ length: count }, () => ({
+        x: Math.random() * (W + 60) - 30,
+        y: Math.random() * H,
+        len: l.len[0] + Math.random() * (l.len[1] - l.len[0]),
+        speed: l.speed + Math.random() * l.speed * 0.4,
+        drift: 1.5 + Math.random(),
+        splash_chance: l.sc,
+      })),
+      strokeStyle: `rgba(${l.c[0]},${l.c[1]},${l.c[2]},${alpha.toFixed(3)})`,
+      w: l.w + 0.075,
+    };
+  }));
 }
 
 /** 推进粒子状态并绘制当前帧。 */
 function drawRain(
   ctx: CanvasRenderingContext2D,
   W: number, H: number,
-  drops: RainDrop[],
+  batches: RainBatch[],
   splashes: Splash[],
 ) {
   ctx.clearRect(0, 0, W, H);
 
-  let offset = 0;
-  for (const layer of RAIN_LAYERS) {
-    ctx.lineWidth = layer.w;
-    ctx.lineCap = "round";
-    for (let i = offset, end = offset + layer.count; i < end; i++) {
-      const d = drops[i];
-      ctx.beginPath();
+  ctx.lineCap = "round";
+  for (const batch of batches) {
+    ctx.lineWidth = batch.w;
+    ctx.strokeStyle = batch.strokeStyle;
+    ctx.beginPath();
+    for (const d of batch.drops) {
       ctx.moveTo(d.x, d.y);
       ctx.lineTo(d.x + d.drift * (d.len / d.speed), d.y + d.len);
-      ctx.strokeStyle = `rgba(${d.r},${d.g},${d.b},${d.alpha})`;
-      ctx.stroke();
 
       d.y += d.speed;
       d.x += d.drift;
@@ -86,7 +96,7 @@ function drawRain(
         d.x = Math.random() * (W + 60) - 30;
       }
     }
-    offset += layer.count;
+    ctx.stroke();
   }
 
   ctx.lineWidth = 0.5;
@@ -108,7 +118,7 @@ function RainCanvas({ active }: { active: boolean }) {
   const stateRef = useRef({
     raf: 0,
     W: 0, H: 0,
-    drops: [] as RainDrop[],
+    batches: [] as RainBatch[],
     splashes: [] as Splash[],
   });
 
@@ -129,7 +139,7 @@ function RainCanvas({ active }: { active: boolean }) {
       canvas.style.width = s.W + "px";
       canvas.style.height = s.H + "px";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      s.drops = makeDrops(s.W, s.H);
+      s.batches = makeRainBatches(s.W, s.H);
       s.splashes.length = 0;
     };
 
@@ -159,7 +169,7 @@ function RainCanvas({ active }: { active: boolean }) {
     let running = true;
     const tick = () => {
       if (!running) return;
-      drawRain(ctx, s.W, s.H, s.drops, s.splashes);
+      drawRain(ctx, s.W, s.H, s.batches, s.splashes);
       s.raf = requestAnimationFrame(tick);
     };
     s.raf = requestAnimationFrame(tick);
@@ -183,8 +193,8 @@ function SunnyLeavesVideo({ active }: { active: boolean }) {
     }
 
     if (!active) {
+      // 离开主题时整个视频层卸载；这里只处理页面隐藏，恢复可见时从当前帧继续。
       video.pause();
-      video.currentTime = 0;
       return;
     }
 
@@ -222,6 +232,8 @@ function SunnyLeavesVideo({ active }: { active: boolean }) {
 export function ThemeOverlay() {
   const { theme } = useTheme();
   const reducedMotion = usePrefersReducedMotion();
+  // 隐藏页面（含最小化的桌面窗口）暂停视频与 Canvas 帧；恢复可见时从当前状态继续。
+  const documentVisible = useDocumentVisible();
   const transition = reducedMotion ? "none" : "opacity 700ms var(--motion-ease-standard)";
   const isSunny = theme === "sunny";
   const isRain = theme === "rain";
@@ -239,7 +251,7 @@ export function ThemeOverlay() {
             maskImage: "linear-gradient(180deg, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.9) 18%, rgba(0,0,0,0.66) 42%, rgba(0,0,0,0.28) 68%, rgba(0,0,0,0.08) 82%, transparent 92%)",
           }}
         >
-          <SunnyLeavesVideo active={isSunny} />
+          <SunnyLeavesVideo active={isSunny && documentVisible} />
         </div>
       ) : null}
 
@@ -265,7 +277,7 @@ export function ThemeOverlay() {
             opacity: 1, transition,
           }}
         >
-          <RainCanvas active={isRain} />
+          <RainCanvas active={isRain && documentVisible} />
         </div>
       ) : null}
     </>

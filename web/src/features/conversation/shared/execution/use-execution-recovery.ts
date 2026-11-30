@@ -5,7 +5,7 @@
  * A queued fence is released after a cooldown so a still-recoverable Attempt can be retried with a new intent.
  */
 import { ApiRequestError } from "@/lib/api/core/http-error";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { getExecutionRecoveryReceiptApi, requestExecutionRecoveryApi, getWorkRetryPreviewApi, requestWorkRetryApi } from "@/lib/api/conversation/execution-api";
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
@@ -38,7 +38,7 @@ export function useExecutionRecovery(sessionKey: string, executionId: string, on
     return () => { if (current.current === active) current.current = { scope: "", requests: {} }; };
   }, [scope]);
 
-  const run = async (node: ExecutionGraphNodeView, approved?: WorkRetryPreview) => {
+  const run = useCallback(async (node: ExecutionGraphNodeView, approved?: WorkRetryPreview) => {
     if ((!node.can_recover && !node.can_retry) || !node.work_item_id || !executionId || current.current.scope !== scope) return;
     const attemptId = node.attempt_id ?? "";
     const stateKey = attemptId || node.work_item_id;
@@ -97,8 +97,8 @@ export function useExecutionRecovery(sessionKey: string, executionId: string, on
         if (current.current === active) onRefresh();
       } else update("unknown");
     }
-  };
-  const cancelRetry = () => {
+  }, [executionId, onRefresh, scope, sessionKey, setConfirmation, setStates]);
+  const cancelRetry = useCallback(() => {
     const pending = confirmed.current;
     if (pending?.active === current.current) {
       delete current.current.requests[pending.preview.attempt_id || pending.preview.work_item_id];
@@ -106,13 +106,17 @@ export function useExecutionRecovery(sessionKey: string, executionId: string, on
     }
     confirmed.current = null;
     setConfirmation(null);
-  };
-  const confirmRetry = () => {
+  }, [setConfirmation, setStates]);
+  const confirmRetry = useCallback(() => {
     const pending = confirmed.current;
     if (!pending || pending.active !== current.current) return;
     confirmed.current = null;
     setConfirmation(null);
     void run({ id: pending.preview.work_item_id, can_retry: true, work_item_id: pending.preview.work_item_id, attempt_id: pending.preview.attempt_id } as ExecutionGraphNodeView, pending.preview);
-  };
-  return { states, run, confirmation, confirmRetry, cancelRetry };
+  }, [run, setConfirmation]);
+  // 动作对象经共享 Context 进入消息与工作图；只在状态或作用域变化时更换身份。
+  return useMemo(
+    () => ({ states, run, confirmation, confirmRetry, cancelRetry }),
+    [cancelRetry, confirmRetry, confirmation, run, states],
+  );
 }
