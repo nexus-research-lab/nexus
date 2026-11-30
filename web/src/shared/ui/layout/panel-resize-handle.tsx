@@ -20,6 +20,8 @@ interface PanelResizeHandleProps {
   ariaLabel: string;
   controls: string;
   control: PanelResizeControl | null;
+  /** 由消费者决定何时显示（如与面板同步的断点）；分隔条本身不绑定视口断点。 */
+  className?: string;
   onResizeStart: MouseEventHandler<HTMLDivElement>;
   variant?: "gutter" | "overlay";
 }
@@ -27,6 +29,7 @@ interface PanelResizeHandleProps {
 /** 右侧面板：左移分隔条扩大面板，右移缩小；不把调整动作解释为关闭页面。 */
 export function PanelResizeHandle({
   ariaLabel,
+  className,
   controls,
   control,
   onResizeStart,
@@ -46,11 +49,12 @@ export function PanelResizeHandle({
       aria-valuenow={control?.value ?? 0}
       aria-valuetext={control ? t("common.panel_width_pixels", { width: Math.round(control.value) }) : undefined}
       className={cn(
-        "z-20 hidden h-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ring)] lg:block",
+        "z-20 block h-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ring)]",
         disabled ? "cursor-default" : "cursor-col-resize",
         variant === "gutter"
           ? "relative w-2 shrink-0 self-stretch"
           : "absolute left-0 top-0 w-3",
+        className,
       )}
       onKeyDown={(event) => {
         if (disabled || !control || event.altKey || event.ctrlKey || event.metaKey) return;

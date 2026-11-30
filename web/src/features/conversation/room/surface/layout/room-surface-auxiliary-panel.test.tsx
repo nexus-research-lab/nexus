@@ -63,7 +63,7 @@ function baseProps(): Props {
     executionResource: { dismiss: vi.fn(), error: null, execution: null, isLoading: false, isStale: false,
       lastSuccessfulAt: null, refresh: vi.fn(), sessionKey: null },
     isDm: false, onClose: vi.fn(), onOpenWorkspaceFile: vi.fn(), onSaveAgentOptions: vi.fn(async () => undefined),
-    onStartSidePanelResize: vi.fn(), onSidePanelWidthChange: vi.fn(), onValidateAgentName: vi.fn(), roomId: "room-a",
+    onSidePanelWidthChange: vi.fn(), onValidateAgentName: vi.fn(), roomId: "room-a",
     roomMembers: [agent], sidePanelWidthPercent: 42, subagentRequest: { hostAgentId: null, key: 0, toolUseId: null },
     subagentTaskSource: { kind: "room", room_id: "room-a", conversation_id: "conversation-a" },
   };

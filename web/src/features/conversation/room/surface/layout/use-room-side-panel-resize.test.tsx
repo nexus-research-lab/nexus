@@ -12,6 +12,7 @@ import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { PanelResizeHandle } from "@/shared/ui/layout/panel-resize-handle";
 
 import { getRoomSidePanelWidthRange, getRoomSidePanelWidthStyle, type RoomSidePanelKind } from "./room-side-panel-width";
+import { RoomSidePanelContainer } from "./room-side-panel-container";
 import { useRoomSidePanelResize } from "./use-room-side-panel-resize";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -95,4 +96,42 @@ it("moves immediately from a CSS-capped width and updates geometry without rewri
   act(() => notifyResize());
   fireEvent(window, new Event("resize"));
   expect(changed).toHaveBeenCalledTimes(3);
+});
+
+it("drags within the CSS-effective range so dragging back never crosses a hidden dead zone", () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ right: 1000, width: 1000 } as DOMRect));
+  const changed = vi.fn();
+  function Harness() {
+    const [percent, setPercent] = useState(56);
+    const resize = useRoomSidePanelResize("auxiliary", percent, (next) => { changed(next); setPercent(next); });
+    return <div>
+      <PanelResizeHandle ariaLabel="Details" controls={resize.panelId} control={resize.control} onResizeStart={resize.startDragging} />
+      <section id={resize.panelId} ref={resize.panelRef} style={{ width: `${percent}%`, ...resize.widthStyle }} />
+    </div>;
+  }
+  render(<Harness />);
+  const handle = screen.getByRole("separator");
+  fireEvent.mouseDown(handle, { button: 0 });
+  expect(document.documentElement.getAttribute("data-resize-cursor")).toBe("col-resize");
+  // 1000px 容器的 CSS 下限是 min(520px, 40%) = 400px；越过它也只记 40%，不再滑到 30%。
+  fireEvent.mouseMove(window, { buttons: 1, clientX: 900 });
+  expect(changed).toHaveBeenLastCalledWith(40);
+  fireEvent.mouseMove(window, { buttons: 1, clientX: 550 });
+  expect(changed).toHaveBeenLastCalledWith(45);
+  fireEvent.mouseMove(window, { buttons: 1, clientX: 0 });
+  expect(changed.mock.lastCall?.[0]).toBeCloseTo(56);
+  fireEvent.blur(window);
+  expect(document.documentElement.hasAttribute("data-resize-cursor")).toBe(false);
+  fireEvent.mouseMove(window, { buttons: 1, clientX: 600 });
+  expect(changed).toHaveBeenCalledTimes(3);
+});
+
+it("shows the separator whenever its inline panel is shown, and hides both together for wide-only panels", () => {
+  // 右栏只在 559px 以下转为 compact；分隔条若自带 lg 断点，560–1023px 会出现有面板却无法拖动/悬停的区间。
+  const { rerender } = render(<RoomSidePanelContainer kind="auxiliary" onSidePanelWidthChange={vi.fn()} sidePanelWidthPercent={56}>panel</RoomSidePanelContainer>);
+  const handle = screen.getByRole("separator");
+  expect(handle.className).not.toMatch(/\bhidden\b|lg:/);
+  rerender(<RoomSidePanelContainer kind="thread" onSidePanelWidthChange={vi.fn()} sidePanelWidthPercent={56} wideOnly>panel</RoomSidePanelContainer>);
+  expect(screen.getByRole("separator").className).toMatch(/\bhidden lg:block\b/);
+  expect(document.getElementById(screen.getByRole("separator").getAttribute("aria-controls")!)?.className).toMatch(/\bhidden lg:flex\b/);
 });

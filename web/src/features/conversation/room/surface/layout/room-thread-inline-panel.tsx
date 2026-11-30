@@ -12,17 +12,13 @@ import { RoomSidePanelContainer } from "./room-side-panel-container";
 
 interface RoomThreadInlinePanelProps {
   activeSurfaceTab: RoomSurfaceTabKey;
-  className?: string;
   sidePanelWidthPercent: number;
-  onStartSidePanelResize: () => void;
   onSidePanelWidthChange: (percent: number) => void;
 }
 
 export function RoomThreadInlinePanel({
   activeSurfaceTab,
-  className,
   sidePanelWidthPercent,
-  onStartSidePanelResize,
   onSidePanelWidthChange,
 }: RoomThreadInlinePanelProps) {
   const { activeThread, closeThread } = useGroupThread();
@@ -34,10 +30,9 @@ export function RoomThreadInlinePanel({
 
   return (
     <RoomSidePanelContainer
-      className={className}
+      wideOnly
       kind="thread"
       onSidePanelWidthChange={onSidePanelWidthChange}
-      onStartSidePanelResize={onStartSidePanelResize}
       sidePanelWidthPercent={sidePanelWidthPercent}
     >
       <ConversationThreadPanel

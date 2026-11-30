@@ -46,7 +46,6 @@ import { inspectComposerAttachment, ComposerAttachmentRejectedError } from "@/fe
 import type { MessageAttachment } from "@/types/conversation/message/attachment";
 import type { CommandCatalogData } from "@/types/generated/protocol";
 import { APP_NARROW_VIEWPORT_MEDIA_QUERY, clampHomeSidePanelWidthPercent, HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT } from "@/lib/layout/home-layout";
-import { useMouseDrag } from "@/shared/lib/react/use-mouse-drag";
 import { hasTeamAccess, useAuth } from "@/shared/auth/auth-context";
 import { useMediaQuery } from "@/shared/lib/react/use-media-query";
 import { UiAgentAvatar, UiRoomAvatar } from "@/shared/ui/display/avatar";
@@ -120,13 +119,8 @@ function TeamPageContent({ roomId }: { roomId: string | null }) {
   const setThread = (job: TeamNodeJob | null) => { setSelectedThreadID(job?.id ?? null); setActiveTab("chat"); };
   useEffect(() => { setSelectedThreadID(searchParams.get("thread")); }, [searchParams]);
   const thread = room.room ? jobs.find((job) => job.id === selectedThreadID) : undefined;
-  const splitRef = useRef<HTMLDivElement>(null);
   const [panelWidth, setPanelWidth] = useState(HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT);
   const updatePanelWidth = useCallback((value: number) => setPanelWidth(clampHomeSidePanelWidthPercent(value)), []);
-  const { startDragging } = useMouseDrag(useCallback((event: MouseEvent) => {
-    const bounds = splitRef.current?.getBoundingClientRect();
-    if (bounds && bounds.width > 0) updatePanelWidth((bounds.right - event.clientX) / bounds.width * 100);
-  }, [updatePanelWidth]), true, { cursor: "col-resize" });
   const refreshJobs = useTeamRefresh(canUseRelay && room.room && !room.room.room.direct_user_id && roomId ? JSON.stringify([roomId, room.messages.map((message) => message.id), selectedThreadID]) : null, async (signal) => {
     try {
       if (!roomId) return;
@@ -311,7 +305,7 @@ function TeamPageContent({ roomId }: { roomId: string | null }) {
             </RoomConversationHeaderEdge>
           )}
         >
-        <div ref={splitRef} className="flex h-full min-h-0 min-w-0 flex-1">
+        <div className="flex h-full min-h-0 min-w-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <ConversationPanelLayout>
           <ConversationPanelViewportArea>
@@ -419,7 +413,6 @@ function TeamPageContent({ roomId }: { roomId: string | null }) {
             compact={isCompact}
             kind="auxiliary"
             onSidePanelWidthChange={updatePanelWidth}
-            onStartSidePanelResize={startDragging}
             sidePanelWidthPercent={panelWidth}
           >
             <TeamExecutionSurface roomId={room.room.room.id} tab={activeTab} agents={executionAgents} binding={executionBinding} selectedAgentId={executionAgentId} compact={isCompact}
@@ -433,7 +426,6 @@ function TeamPageContent({ roomId }: { roomId: string | null }) {
             compact={isCompact}
             kind="thread"
             onSidePanelWidthChange={updatePanelWidth}
-            onStartSidePanelResize={startDragging}
             sidePanelWidthPercent={panelWidth}
           >
             <TeamExecutionThread showInteraction={isCompact} key={thread.id} job={thread} name={agentDirectory.find((agent) => agent.agent_id === thread.agent_id)?.name ?? thread.agent_id}

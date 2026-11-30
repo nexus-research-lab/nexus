@@ -8,7 +8,6 @@
 
 import { useMemo } from "react";
 
-import { cn } from "@/shared/ui/class-name";
 import { WorkspaceSurfaceScaffold } from "@/shared/ui/workspace/surface/workspace-surface-scaffold";
 import { buildComposerDraftScopeKey } from "@/features/conversation/shared/composer/composer-draft-scope";
 import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
@@ -46,7 +45,6 @@ export function RoomSurfaceContent({
   externalSessionsReliability,
   sidePanelWidthPercent,
   initialDraft = null,
-  isResizingSidePanel,
   isThreadPanelOpen,
   onChangeSurfaceTab,
   onCloseConversation,
@@ -63,7 +61,6 @@ export function RoomSurfaceContent({
   onRoomEvent,
   onSaveAgentOptions,
   onSelectConversation,
-  onStartSidePanelResize,
   onSidePanelWidthChange,
   onTodosChange,
   onUpdateConversationTitle,
@@ -75,7 +72,6 @@ export function RoomSurfaceContent({
   roomMembers,
   roomPrivateMessagesEnabled,
   roomSkillNames,
-  surfaceSplitRef,
 }: RoomSurfaceContentProps) {
   const { t } = useI18n();
   const isDm = currentRoomType === "dm";
@@ -109,11 +105,7 @@ export function RoomSurfaceContent({
 
   return (
     <section
-      ref={surfaceSplitRef}
-      className={cn(
-        "flex min-h-0 min-w-0 flex-1",
-        isResizingSidePanel && "cursor-col-resize select-none",
-      )}
+      className="flex min-h-0 min-w-0 flex-1"
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <WorkspaceSurfaceScaffold
@@ -217,7 +209,6 @@ export function RoomSurfaceContent({
                 onClose={layout.handleCloseAuxiliaryPanel}
                 onOpenWorkspaceFile={onOpenWorkspaceFile}
                 onSaveAgentOptions={onSaveAgentOptions}
-                onStartSidePanelResize={onStartSidePanelResize}
                 onSidePanelWidthChange={onSidePanelWidthChange}
                 onValidateAgentName={onValidateAgentName}
                 roomId={roomId}
@@ -228,9 +219,7 @@ export function RoomSurfaceContent({
             ) : !isDm ? (
               <RoomThreadInlinePanel
                 activeSurfaceTab={activeSurfaceTab}
-                className="hidden lg:flex"
                 sidePanelWidthPercent={sidePanelWidthPercent}
-                onStartSidePanelResize={onStartSidePanelResize}
                 onSidePanelWidthChange={onSidePanelWidthChange}
               />
             ) : null}
