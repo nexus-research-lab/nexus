@@ -77,6 +77,7 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
   const navigate = useNavigate();
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuWidth, setMenuWidth] = useState(MENU_FALLBACK_WIDTH);
   const [updateStarting, setUpdateStarting] = useState(false);
   const startUpdate = async () => {
     if (updateStarting) return;
@@ -133,7 +134,10 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
         aria-expanded={menuOpen}
         aria-haspopup="menu"
         className="relative"
-        onClick={() => setMenuOpen(!menuOpen)}
+        onClick={() => {
+          if (!menuOpen && anchorRef.current) setMenuWidth(resolveAccountMenuWidth(anchorRef.current));
+          setMenuOpen(!menuOpen);
+        }}
         size="lg"
         tooltip={menuOpen ? null : props.accountName}
       >
@@ -159,8 +163,7 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
         }
         items={items}
         footerItems={footerItems}
-        fitContent
-        minWidth={280}
+        minWidth={menuWidth}
         placement="right"
         onClose={() => setMenuOpen(false)}
         onSelect={(value) => {
@@ -174,6 +177,25 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
       />
     </div>
   );
+}
+
+const MENU_FALLBACK_WIDTH = 220;
+const MENU_MIN_WIDTH = 184;
+/** 共享锚定浮层与锚点之间的间距。 */
+const MENU_ANCHOR_GAP = 6;
+
+/**
+ * 菜单左侧与头像的视觉间距（按钮内边距 + 浮层间距）在右侧对侧栏外缘复刻一次，
+ * 让菜单两侧留白相等：宽度 = 侧栏右缘 − 头像按钮右缘 − 2 × 视觉间距 + 按钮内边距。
+ */
+function resolveAccountMenuWidth(anchor: HTMLElement): number {
+  const shell = anchor.closest(".sidebar-panel-shell");
+  if (!shell) return MENU_FALLBACK_WIDTH;
+  const anchorRect = anchor.getBoundingClientRect();
+  const avatar = anchor.firstElementChild?.getBoundingClientRect();
+  const visualGap = (avatar ? anchorRect.right - avatar.right : 0) + MENU_ANCHOR_GAP;
+  const width = shell.getBoundingClientRect().right - visualGap - (anchorRect.right + MENU_ANCHOR_GAP);
+  return Math.max(MENU_MIN_WIDTH, Math.round(width));
 }
 
 function UtilityButton({

@@ -75,8 +75,6 @@ interface UiActionMenuProps {
   ariaLabel: string;
   density?: UiActionMenuDensity;
   footerItems?: UiActionMenuItem[];
-  /** 宽度贴合内容，两侧留白一致；minWidth 此时作为宽度上限，超出后标签换行。 */
-  fitContent?: boolean;
   header?: ReactNode;
   isOpen: boolean;
   items: UiActionMenuItem[];
@@ -150,7 +148,6 @@ export function UiActionMenu({
   ariaLabel,
   density = "default",
   footerItems = EMPTY_ACTION_MENU_ITEMS,
-  fitContent = false,
   isOpen,
   items,
   minWidth = 160,
@@ -232,7 +229,7 @@ export function UiActionMenu({
       data-state="open"
       onKeyDown={(event) => handleMenuKeyDown(event, closeAndRestoreFocus)}
       role="menu"
-      style={fitContent && menuStyle.width !== undefined ? { ...menuStyle, maxWidth: menuStyle.width, width: "max-content" } : menuStyle}
+      style={menuStyle}
       tabIndex={-1}
       {...OPEN_OVERLAY_DATA_ATTRIBUTES}
     >
