@@ -159,7 +159,8 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
         }
         items={items}
         footerItems={footerItems}
-        minWidth={184}
+        fitContent
+        minWidth={280}
         placement="right"
         onClose={() => setMenuOpen(false)}
         onSelect={(value) => {
