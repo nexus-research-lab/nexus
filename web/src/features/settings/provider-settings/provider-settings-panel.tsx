@@ -48,7 +48,8 @@ export function ProviderSettingsPanel({
     <div className={cn(
       layout === "page" ? WORKSPACE_CONTENT_PAGE_CLASS_NAME : undefined,
       "@container/provider flex min-h-0 min-w-0 flex-col sm:h-full",
-      layout === "page" && "sm:h-full sm:overflow-hidden",
+      // clip 不创建滚动容器，sticky 页头仍以外层滚动面为基准，不被本层 py-5 推低 20px。
+      layout === "page" && "sm:h-full sm:overflow-clip",
     )}>
       {layout === "page" ? (
         <WorkspaceContentHeader
