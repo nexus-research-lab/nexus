@@ -14,23 +14,22 @@ import { useRoomSidePanelResize } from "./use-room-side-panel-resize";
 interface RoomSidePanelContainerProps {
   ariaLabel?: string;
   children: ReactNode;
-  className?: string;
   compact?: boolean;
   kind: RoomSidePanelKind;
   onSidePanelWidthChange: (percent: number) => void;
-  onStartSidePanelResize: () => void;
   sidePanelWidthPercent: number;
+  /** 只在宽屏（lg）显示：分隔条与面板同步隐藏，不留下没有面板的拖动条。 */
+  wideOnly?: boolean;
 }
 
 export function RoomSidePanelContainer({
   ariaLabel,
   children,
-  className,
   compact = false,
   kind,
   onSidePanelWidthChange,
-  onStartSidePanelResize,
   sidePanelWidthPercent,
+  wideOnly = false,
 }: RoomSidePanelContainerProps) {
   const { t } = useI18n();
   const resize = useRoomSidePanelResize(
@@ -46,6 +45,7 @@ export function RoomSidePanelContainer({
   return (
     <>
       <PanelResizeHandle
+        className={wideOnly ? "hidden lg:block" : undefined}
         ariaLabel={t(
           kind === "thread"
             ? "room.resize_thread_panel"
@@ -53,7 +53,7 @@ export function RoomSidePanelContainer({
         )}
         control={resize.control}
         controls={resize.panelId}
-        onResizeStart={onStartSidePanelResize}
+        onResizeStart={resize.startDragging}
         variant="gutter"
       />
 
@@ -63,7 +63,7 @@ export function RoomSidePanelContainer({
         ref={resize.panelRef}
         className={cn(
           "nexus-room-surface-side-panel relative flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden",
-          className,
+          wideOnly && "hidden lg:flex",
         )}
         style={{
           width: `${sidePanelWidthPercent}%`,

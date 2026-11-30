@@ -44,7 +44,6 @@ interface RoomSurfaceAuxiliaryPanelProps {
     options: AgentOptions,
     identity: AgentIdentityDraft,
   ) => Promise<void>;
-  onStartSidePanelResize: () => void;
   onSidePanelWidthChange: (percent: number) => void;
   onValidateAgentName: (
     name: string,
@@ -74,7 +73,6 @@ export function RoomSurfaceAuxiliaryPanel({
   onClose,
   onOpenWorkspaceFile,
   onSaveAgentOptions,
-  onStartSidePanelResize,
   onSidePanelWidthChange,
   onValidateAgentName,
   roomId,
@@ -97,7 +95,6 @@ export function RoomSurfaceAuxiliaryPanel({
       ariaLabel={t("room.panels")}
       kind="auxiliary"
       onSidePanelWidthChange={onSidePanelWidthChange}
-      onStartSidePanelResize={onStartSidePanelResize}
       sidePanelWidthPercent={sidePanelWidthPercent}
     >
       <RoomAuxiliaryTabContent

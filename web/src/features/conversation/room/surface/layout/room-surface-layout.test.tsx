@@ -4,7 +4,7 @@
 
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createRef, memo, useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
@@ -78,13 +78,13 @@ function baseProps(): RoomSurfaceLayoutProps {
     executionResource: { dismiss: vi.fn(), error: null, execution: null, isLoading: false, isStale: false,
       lastSuccessfulAt: null, refresh: vi.fn(), sessionKey: null }, executionTaskRuns: [],
     externalSessionsReliability: { failure: null, isLoading: false, isStale: false, refresh: vi.fn() },
-    sidePanelWidthPercent: 42, isResizingSidePanel: false, currentTodos: [], surfaceSplitRef: createRef<HTMLElement>(),
+    sidePanelWidthPercent: 42, currentTodos: [],
     onExecutionTaskRunsChange: vi.fn(), onChangeSurfaceTab: vi.fn(), onCreateConversation: vi.fn(async () => null),
     onReplaceFinalConversation: vi.fn(async () => undefined), onSelectConversation: vi.fn(), onCloseConversation: vi.fn(async () => undefined),
     onDeleteConversation: vi.fn(async () => null), onForkConversation: vi.fn(async () => undefined),
     onManageRoom: vi.fn(async () => undefined), onOpenMemberManager: vi.fn(async () => undefined),
     onSaveAgentOptions: vi.fn(async () => undefined), onValidateAgentName: vi.fn(),
-    onUpdateConversationTitle: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(), onStartSidePanelResize: vi.fn(),
+    onUpdateConversationTitle: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(),
     onSidePanelWidthChange: vi.fn(), onTodosChange: vi.fn(), onConversationSnapshotChange: vi.fn(),
   };
 }
@@ -117,7 +117,7 @@ it("keeps the chat and live publication mounted throughout auxiliary navigation"
   expect((auxiliary as HTMLInputElement).value).toBe("Unsaved edit");
   expect(boundaries.auxiliary).toHaveBeenLastCalledWith(expect.objectContaining({
     onOpenWorkspaceFile: props.onOpenWorkspaceFile, onSidePanelWidthChange: props.onSidePanelWidthChange,
-    onStartSidePanelResize: props.onStartSidePanelResize, aboutRequest: { agent_id: "agent", tab: "identity", key: 1 },
+    aboutRequest: { agent_id: "agent", tab: "identity", key: 1 },
   }));
   await user.click(screen.getByRole("button", { name: "Close auxiliary" }));
   expect(screen.queryByLabelText("Auxiliary draft")).toBeNull();

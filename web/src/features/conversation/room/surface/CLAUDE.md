@@ -18,7 +18,7 @@
 - 桌面辅助面板的 Agent 导航、文件上传和全部缩放拖拽入口必须使用当前界面语言生成可访问名称，不得在业务 Surface 固定中文。
 - 桌面分栏、右侧面板与 Thread 编排统一位于 `layout/`；`layout/room-side-panel-container.tsx` 统一封装本地与在线 Room 的右栏分隔条（`PanelResizeHandle`）、宽度百分比计算与窄屏 `contents` 降级，`room-auxiliary-tab-content.tsx` 统一装配桌面常驻、窄屏弹层和在线 Room 本机执行共享的四栏内容（工作图、子智能体、工作区、简介）。
 - `layout/room-surface-header.tsx` 导出 `RoomConversationHeaderEdge`，统一本地与在线 Room Header 的下缘羽化容器。
-- Shell 只转交共享右栏宽度和调整命令；像素/CSS 限宽由 layout 投影，键盘与鼠标都更新原百分比 owner，不在 Surface 新建宽度状态。
+- Shell 只转交共享右栏宽度百分比与写回命令；像素/CSS 限宽与鼠标拖动由 layout 投影，键盘与鼠标都更新原百分比 owner，不在 Surface 新建宽度状态。
 - 会话历史排序、能力投影、标题编辑和条目视图统一位于 `history/`。
 - Thread 的初始等待状态使用共享 `md` muted Spinner；Surface 不自行维护尺寸、颜色、旋转或 reduced-motion class。
 

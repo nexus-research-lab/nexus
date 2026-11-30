@@ -47,10 +47,8 @@ interface RoomSurfaceShellProps {
   initialDraft?: string | null;
   onInitialDraftConsumed?: () => void;
   sidePanelWidthPercent: number;
-  isResizingSidePanel: boolean;
   currentTodos: TodoItem[];
   externalSessionsReliability: RoomExternalSessionsReliability;
-  surfaceSplitRef: React.RefObject<HTMLElement | null>;
   onBackToDirectory: () => void;
   onCreateConversation: (title?: string) => Promise<string | null>;
   onReplaceFinalConversation: FinalConversationReplacementHandler;
@@ -67,7 +65,6 @@ interface RoomSurfaceShellProps {
   onValidateAgentName: (name: string, agentId?: string) => Promise<AgentNameValidationResult>;
   onUpdateConversationTitle: (conversationId: string, title: string) => Promise<void>;
   onOpenWorkspaceFile: (path: string | null, workspaceAgentId?: string | null) => void;
-  onStartSidePanelResize: () => void;
   onSidePanelWidthChange: (percent: number) => void;
   onTodosChange: (todos: TodoItem[]) => void;
   onConversationSnapshotChange: (snapshot: ConversationSnapshotPayload) => void;
@@ -94,10 +91,8 @@ export function RoomSurfaceShell({
   initialDraft,
   onInitialDraftConsumed,
   sidePanelWidthPercent,
-  isResizingSidePanel,
   currentTodos,
   externalSessionsReliability,
-  surfaceSplitRef,
   onBackToDirectory,
   onCreateConversation,
   onReplaceFinalConversation,
@@ -111,7 +106,6 @@ export function RoomSurfaceShell({
   onValidateAgentName,
   onUpdateConversationTitle,
   onOpenWorkspaceFile,
-  onStartSidePanelResize,
   onSidePanelWidthChange,
   onTodosChange,
   onConversationSnapshotChange,
@@ -284,7 +278,6 @@ export function RoomSurfaceShell({
       onInitialDraftConsumed={onInitialDraftConsumed}
       currentTodos={currentTodos}
       sidePanelWidthPercent={sidePanelWidthPercent}
-      isResizingSidePanel={isResizingSidePanel}
       onManageRoom={onManageRoom}
       onOpenMemberManager={onOpenMemberManager}
       onSaveAgentOptions={onSaveAgentOptions}
@@ -299,10 +292,8 @@ export function RoomSurfaceShell({
       onOpenWorkspaceFile={handleOpenWorkspaceFileInShell}
       onUpdateConversationTitle={onUpdateConversationTitle}
       onSelectConversation={onSelectConversation}
-      onStartSidePanelResize={onStartSidePanelResize}
       onSidePanelWidthChange={onSidePanelWidthChange}
       onTodosChange={onTodosChange}
-      surfaceSplitRef={surfaceSplitRef}
       onRoomEvent={handleRoomEvent}
     /></ExecutionContinuationProvider>
   );

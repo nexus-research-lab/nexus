@@ -2,7 +2,6 @@
 // OUTPUT: 窄 Surface 参数合同，包括交给原 owner 的鼠标/键盘尺寸请求。
 // POS: Room 布局消费侧类型；不定义业务真相或新的宽度状态。
 
-import type { RefObject } from "react";
 
 import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
@@ -58,9 +57,7 @@ export interface RoomSurfaceLayoutProps {
   executionTaskRuns: ConversationTaskRun[];
   externalSessionsReliability: RoomExternalSessionsReliability;
   sidePanelWidthPercent: number;
-  isResizingSidePanel: boolean;
   currentTodos: TodoItem[];
-  surfaceSplitRef: RefObject<HTMLElement | null>;
   onExecutionTaskRunsChange: (runs: ConversationTaskRun[]) => void;
   onChangeSurfaceTab: (tab: RoomSurfaceTabKey) => void;
   onCreateConversation: (title?: string) => Promise<string | null>;
@@ -89,7 +86,6 @@ export interface RoomSurfaceLayoutProps {
     path: string | null,
     workspaceAgentId?: string | null,
   ) => void;
-  onStartSidePanelResize: () => void;
   onSidePanelWidthChange: (percent: number) => void;
   onTodosChange: (todos: TodoItem[]) => void;
   onConversationSnapshotChange: (

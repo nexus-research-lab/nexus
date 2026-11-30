@@ -2,7 +2,7 @@
 // OUTPUT: Valid forks navigate once; obsolete completions do not steal the new surface.
 // POS: Shell navigation lifecycle test with resource/layout boundaries stubbed.
 import { act, render } from "@testing-library/react";
-import { createRef, type ComponentProps } from "react";
+import type { ComponentProps } from "react";
 import { expect, it, vi } from "vitest";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { RoomSurfaceShell } from "./room-surface-shell";
@@ -21,13 +21,13 @@ function baseProps(): ComponentProps<typeof RoomSurfaceShell> {
     roomHostAutoReplyEnabled: true, roomPrivateMessagesEnabled: true, currentAgentSessionIdentity: null,
     conversationId: "conversation-a", currentRoomConversations: [], activeWorkspacePath: null, currentRoomConversation: null, onBackToDirectory: vi.fn(),
     externalSessionsReliability: { failure: null, isLoading: false, isStale: false, refresh: vi.fn() },
-    sidePanelWidthPercent: 42, isResizingSidePanel: false, currentTodos: [], surfaceSplitRef: createRef<HTMLElement>(),
+    sidePanelWidthPercent: 42, currentTodos: [],
     onCreateConversation: vi.fn(async () => null),
     onReplaceFinalConversation: vi.fn(async () => undefined), onSelectConversation: vi.fn(), onCloseConversation: vi.fn(async () => undefined),
     onDeleteConversation: vi.fn(async () => null), onForkConversation: vi.fn(async () => null),
     onManageRoom: vi.fn(async () => undefined), onOpenMemberManager: vi.fn(async () => undefined),
     onSaveAgentOptions: vi.fn(async () => undefined), onValidateAgentName: vi.fn(),
-    onUpdateConversationTitle: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(), onStartSidePanelResize: vi.fn(),
+    onUpdateConversationTitle: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(),
     onSidePanelWidthChange: vi.fn(), onTodosChange: vi.fn(), onConversationSnapshotChange: vi.fn(),
   };
 }

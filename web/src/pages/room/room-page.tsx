@@ -67,7 +67,6 @@ function ActiveRoomPage({
         externalSessionsReliability={conversation.externalSessions}
         sidePanelWidthPercent={workspace.sidePanelWidthPercent}
         initialDraft={navigation.initialDraft}
-        isResizingSidePanel={workspace.isResizingSidePanel}
         onManageRoom={actions.manageRoom}
         onOpenMemberManager={actions.prepareAgentCatalog}
         onBackToDirectory={navigation.backToChatDirectory}
@@ -82,11 +81,9 @@ function ActiveRoomPage({
         onSelectConversation={navigation.selectConversation}
         onConversationSnapshotChange={conversation.handleSnapshotChange}
         onInitialDraftConsumed={navigation.consumeInitialDraft}
-        onStartSidePanelResize={workspace.handleStartSidePanelResize}
         onSidePanelWidthChange={workspace.handleSidePanelWidthChange}
         onTodosChange={workspace.setCurrentTodos}
         onValidateAgentName={actions.validateAgentName}
-        surfaceSplitRef={workspace.surfaceSplitRef}
         onRoomEvent={handleRoomEvent}
       />
     </WorkspacePageFrame>

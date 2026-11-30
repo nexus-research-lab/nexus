@@ -1,17 +1,16 @@
 // INPUT: 当前 Agent 与工作区预载范围。
 // OUTPUT: 文件打开目标、预载与辅助面板受限百分比；鼠标/键盘共用尺寸 owner。
-// POS: 首页工作区协调；鼠标监听归共享 useMouseDrag，文件请求归 store。
+// POS: 首页工作区协调；拖动与键盘的像素换算归 Room 右栏布局，文件请求归 store。
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   clampHomeSidePanelWidthPercent,
   HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT,
 } from "@/lib/layout/home-layout";
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import { useMouseDrag } from "@/shared/lib/react/use-mouse-drag";
 import { useWorkspaceFilesStore } from "@/store/workspace-files";
 import { TodoItem } from "@/types/conversation/todo";
 import { HomeWorkspaceControllerOptions } from "@/types/app/workspace";
@@ -24,7 +23,6 @@ export function useHomeWorkspaceController({
   const [activeWorkspacePath, setActiveWorkspacePath] = useResettableState<string | null>(null, agentResetKey);
   const [sidePanelWidthPercent, setSidePanelWidthPercent] = useState(HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT);
   const [currentTodos, setCurrentTodos] = useResettableState<TodoItem[]>([], agentResetKey);
-  const surfaceSplitRef = useRef<HTMLElement | null>(null);
   const filesByAgent = useWorkspaceFilesStore((state) => state.files_by_agent);
   const refreshFiles = useWorkspaceFilesStore((state) => state.refresh_files);
   const requestOpenAgent = useWorkspaceFilesStore((state) => state.request_open_agent);
@@ -74,13 +72,6 @@ export function useHomeWorkspaceController({
     }
   }, [requestOpenAgent, setActiveWorkspacePath]);
 
-  const handleResizeMove = useCallback((event: MouseEvent) => {
-    const bounds = surfaceSplitRef.current?.getBoundingClientRect();
-    if (!bounds || bounds.width <= 0) return;
-    const nextPercent = ((bounds.right - event.clientX) / bounds.width) * 100;
-    setSidePanelWidthPercent(clampHomeSidePanelWidthPercent(nextPercent));
-  }, []);
-  const { isDragging, startDragging } = useMouseDrag(handleResizeMove, true, { cursor: "col-resize" });
   const handleSidePanelWidthChange = useCallback((width: number) => {
     if (Number.isFinite(width)) setSidePanelWidthPercent(clampHomeSidePanelWidthPercent(width));
   }, []);
@@ -88,12 +79,9 @@ export function useHomeWorkspaceController({
   return {
     activeWorkspacePath,
     sidePanelWidthPercent,
-    isResizingSidePanel: isDragging,
     currentTodos,
-    surfaceSplitRef,
     setCurrentTodos,
     handleOpenWorkspaceFile,
-    handleStartSidePanelResize: startDragging,
     handleSidePanelWidthChange,
   };
 }
