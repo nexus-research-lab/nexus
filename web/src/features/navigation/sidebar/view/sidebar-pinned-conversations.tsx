@@ -135,7 +135,7 @@ export function SidebarPinnedConversations({
   return (
     <section
       aria-label={label}
-      className="soft-scrollbar min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-1 pb-2"
+      className="soft-scrollbar min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-0.5 pb-2"
       data-pinned-conversation-scroll-region="true"
       onDragOver={handleScrollAreaDragOver}
       onDrop={resetDragState}

@@ -77,6 +77,7 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
   const navigate = useNavigate();
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuWidth, setMenuWidth] = useState(MENU_FALLBACK_WIDTH);
   const [updateStarting, setUpdateStarting] = useState(false);
   const startUpdate = async () => {
     if (updateStarting) return;
@@ -123,9 +124,9 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
     icon: <LogOut aria-hidden="true" className="h-4 w-4" />,
   }] : [])];
 
-  // 头像中心到窗口底边的距离等于到窗口左边的距离（导航轨半宽），与窗口圆角同心：半轨宽 − 18px 头像半径 − 6px 轨道底部留白。
+  // 头像中心到窗口底边的距离等于到窗口左边的距离（导航轨半宽），与窗口圆角同心：半轨宽（24px + 留白/2）− 18px 头像半径 − 6px 轨道底部留白。
   return (
-    <div className="flex shrink-0 justify-center pb-[calc(4px+var(--sidebar-shell-leading-padding,4px)/2)] pt-2">
+    <div className="flex shrink-0 justify-center pb-[calc(var(--sidebar-shell-leading-padding,4px)/2)] pt-2">
       <UiIconButton
         ref={anchorRef}
         data-tour-anchor={SIDEBAR_TOUR_ANCHORS.restart}
@@ -133,7 +134,10 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
         aria-expanded={menuOpen}
         aria-haspopup="menu"
         className="relative"
-        onClick={() => setMenuOpen(!menuOpen)}
+        onClick={() => {
+          if (!menuOpen && anchorRef.current) setMenuWidth(resolveAccountMenuWidth(anchorRef.current));
+          setMenuOpen(!menuOpen);
+        }}
         size="lg"
         tooltip={menuOpen ? null : props.accountName}
       >
@@ -159,7 +163,7 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
         }
         items={items}
         footerItems={footerItems}
-        minWidth={184}
+        minWidth={menuWidth}
         placement="right"
         onClose={() => setMenuOpen(false)}
         onSelect={(value) => {
@@ -173,6 +177,25 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
       />
     </div>
   );
+}
+
+const MENU_FALLBACK_WIDTH = 220;
+const MENU_MIN_WIDTH = 184;
+/** 共享锚定浮层与锚点之间的间距。 */
+const MENU_ANCHOR_GAP = 6;
+
+/**
+ * 菜单左侧与头像的视觉间距（按钮内边距 + 浮层间距）在右侧对侧栏外缘复刻一次，
+ * 让菜单两侧留白相等：宽度 = 侧栏右缘 − 头像按钮右缘 − 2 × 视觉间距 + 按钮内边距。
+ */
+function resolveAccountMenuWidth(anchor: HTMLElement): number {
+  const shell = anchor.closest(".sidebar-panel-shell");
+  if (!shell) return MENU_FALLBACK_WIDTH;
+  const anchorRect = anchor.getBoundingClientRect();
+  const avatar = anchor.firstElementChild?.getBoundingClientRect();
+  const visualGap = (avatar ? anchorRect.right - avatar.right : 0) + MENU_ANCHOR_GAP;
+  const width = shell.getBoundingClientRect().right - visualGap - (anchorRect.right + MENU_ANCHOR_GAP);
+  return Math.max(MENU_MIN_WIDTH, Math.round(width));
 }
 
 function UtilityButton({
