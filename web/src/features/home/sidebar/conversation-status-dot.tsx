@@ -32,7 +32,7 @@ export function ConversationStatusDot({
       className={cn(
         "rounded-full",
         placement === "avatar"
-          ? "pointer-events-none absolute -right-0.5 -top-0.5 h-2 w-2 ring-2 ring-(--background)"
+          ? "pointer-events-none absolute -right-0.5 -top-0.5 h-1.5 w-1.5 ring-[1.5px] ring-(--background)"
           : "h-1.5 w-1.5 shrink-0",
         presentation.dotClassName,
       )}

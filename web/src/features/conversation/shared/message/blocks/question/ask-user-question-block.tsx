@@ -2,7 +2,7 @@
 // OUTPUT: 组合问题解析、控制器与唯一问答视图；失败提交保留草稿。
 // POS: Pending 适配器下的问答编排层；消息/历史不得直接挂载可回答选项。
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import type { UserQuestionAnswer } from "@/types/conversation/interaction/ask-user-question";
 import type {
@@ -15,6 +15,8 @@ import { AskUserQuestionView } from "./ask-user-question-view";
 import { useAskUserQuestionController } from "./controller/use-ask-user-question-controller";
 
 interface AskUserQuestionBlockProps {
+  /** 顶行左侧的请求方身份，由 Composer 适配器提供。 */
+  header?: ReactNode;
   initialSubmitted?: boolean;
   interactionDisabled?: boolean;
   isReady?: boolean;
@@ -28,6 +30,7 @@ interface AskUserQuestionBlockProps {
 }
 
 export function AskUserQuestionBlock({
+  header,
   initialSubmitted = false,
   interactionDisabled = false,
   isReady = true,
@@ -60,7 +63,7 @@ export function AskUserQuestionBlock({
       draft={controller.draft}
       draftComplete={controller.draftComplete}
       expanded={controller.isExpanded}
-      isReady={controller.isReady}
+      header={header}
       isSubmitting={controller.isSubmitting}
       onDeny={onDeny}
       onSubmit={() => void controller.submit().catch((error: unknown) => {

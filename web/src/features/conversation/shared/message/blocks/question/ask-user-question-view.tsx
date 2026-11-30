@@ -1,9 +1,9 @@
 /**
  * INPUT: 结构化问题草稿、交互状态与提交/拒绝动作。
- * OUTPUT: 与 Composer 权限确认同层级的单面板问答视图；多题时一次只显示一题，步骤条切换。
+ * OUTPUT: 与 Composer 权限确认同层级的紧凑问答视图：顶行左侧请求方、右侧步骤条；多题一次只显示一题；底行左侧自定义回答入口、右侧决定动作。
  * POS: AskUserQuestion 的纯视图编排入口；当前题号是纯展示状态，提交冻结答案，决定动作显式消费领域命中区配方。
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AlertCircle,
   Check,
@@ -35,7 +35,8 @@ interface AskUserQuestionViewProps {
   draft: QuestionDraft;
   draftComplete: boolean;
   expanded: boolean;
-  isReady: boolean;
+  /** 顶行左侧的请求方身份。 */
+  header?: ReactNode;
   isSubmitting: boolean;
   onDeny?: () => void;
   onSubmit: () => void;
@@ -52,7 +53,7 @@ export function AskUserQuestionView({
   draft,
   draftComplete,
   expanded,
-  isReady,
+  header,
   isSubmitting,
   onDeny,
   onSubmit,
@@ -64,9 +65,17 @@ export function AskUserQuestionView({
   submitEnabled,
 }: AskUserQuestionViewProps) {
   const pager = useQuestionPager(questions.length);
+  // 自定义回答入口按题记住是否点开过；换题回来仍保持展开。
+  const [openedCustomAnswers, setOpenedCustomAnswers] = useState<ReadonlySet<number>>(() => new Set());
   const answerReadOnly = readOnly || isSubmitting;
   const currentIndex = pager.index;
-  const currentAnswered = isQuestionAnswered(draft[currentIndex]);
+  const currentAnswer = draft[currentIndex];
+  const currentAnswered = isQuestionAnswered(currentAnswer);
+  const customAnswerOpened = openedCustomAnswers.has(currentIndex);
+  const showCustomAnswerTrigger = !answerReadOnly
+    && !customAnswerOpened
+    && !currentAnswer?.customAnswer.trim();
+  const showStepper = questions.length > 1;
 
   const toggleOption = (questionIndex: number, optionLabel: string) => {
     onToggleOption(questionIndex, optionLabel);
@@ -83,15 +92,21 @@ export function AskUserQuestionView({
     >
       {expanded ? (
         <>
-          {questions.length > 1 ? (
-            <QuestionStepper
-              currentIndex={currentIndex}
-              draft={draft}
-              onSelect={pager.goTo}
-              questions={questions}
-            />
+          {header || showStepper ? (
+            <div className="mb-2 flex min-w-0 items-center justify-between gap-3">
+              <div className="min-w-0">{header}</div>
+              {showStepper ? (
+                <QuestionStepper
+                  currentIndex={currentIndex}
+                  draft={draft}
+                  onSelect={pager.goTo}
+                  questions={questions}
+                />
+              ) : null}
+            </div>
           ) : null}
           <QuestionPage
+            customAnswerOpened={customAnswerOpened}
             draft={draft}
             index={currentIndex}
             onToggleOption={toggleOption}
@@ -104,11 +119,13 @@ export function AskUserQuestionView({
             currentAnswered={currentAnswered}
             draftComplete={draftComplete}
             isLastQuestion={currentIndex >= questions.length - 1}
-            isReady={isReady}
             isSubmitting={isSubmitting}
             onBack={() => pager.goTo(currentIndex - 1)}
             onDeny={onDeny}
             onNext={() => pager.goTo(currentIndex + 1)}
+            onOpenCustomAnswer={showCustomAnswerTrigger
+              ? () => setOpenedCustomAnswers((current) => new Set(current).add(currentIndex))
+              : undefined}
             onSubmit={onSubmit}
             readOnly={readOnly}
             submitEnabled={submitEnabled}
@@ -176,7 +193,7 @@ function QuestionStepper({
   return (
     <nav
       aria-label={t("composer.question_steps_label")}
-      className="ask-user-question-stepper mb-3 flex min-w-0 flex-wrap items-center gap-1"
+      className="ask-user-question-stepper flex min-w-0 shrink items-center justify-end gap-0.5 overflow-hidden"
     >
       {questions.map((question, index) => {
         const isCurrent = index === currentIndex;
@@ -185,7 +202,7 @@ function QuestionStepper({
           <button
             aria-current={isCurrent ? "step" : undefined}
             className={cn(
-              "ask-user-question-step radius-control-xs flex min-w-0 max-w-full items-center gap-1.5 px-2 py-1",
+              "ask-user-question-step radius-control-xs flex min-w-0 max-w-40 items-center gap-1.5 px-2 py-0.5",
               getUiTypographyClassName({
                 role: "metadata",
                 tone: isCurrent ? "strong" : "muted",
@@ -220,6 +237,7 @@ const EMPTY_ANSWER = {
 };
 
 function QuestionPage({
+  customAnswerOpened,
   draft,
   index,
   onToggleOption,
@@ -227,6 +245,7 @@ function QuestionPage({
   questions,
   readOnly,
 }: {
+  customAnswerOpened: boolean;
   draft: QuestionDraft;
   index: number;
   onToggleOption: (questionIndex: number, optionLabel: string) => void;
@@ -242,6 +261,7 @@ function QuestionPage({
   return (
     <AskUserQuestionItem
       customAnswer={answer.customAnswer}
+      customAnswerOpened={customAnswerOpened}
       // 换题时重建，让「其他…」入口按新题的草稿重新决定是否展开。
       key={index}
       onCustomAnswerChange={(customAnswer) =>
@@ -260,11 +280,11 @@ interface QuestionDecisionRowProps {
   currentAnswered: boolean;
   draftComplete: boolean;
   isLastQuestion: boolean;
-  isReady: boolean;
   isSubmitting: boolean;
   onBack: () => void;
   onDeny?: () => void;
   onNext: () => void;
+  onOpenCustomAnswer?: () => void;
   onSubmit: () => void;
   readOnly: boolean;
   submitEnabled: boolean;
@@ -275,34 +295,34 @@ function QuestionDecisionRow({
   currentAnswered,
   draftComplete,
   isLastQuestion,
-  isReady,
   isSubmitting,
   onBack,
   onDeny,
   onNext,
+  onOpenCustomAnswer,
   onSubmit,
   readOnly,
   submitEnabled,
 }: QuestionDecisionRowProps) {
   const { t } = useI18n();
-  const hint = resolveSubmitHint({
-    draftComplete,
-    isReady,
-    isSubmitting,
-    readOnly,
-    t,
-  });
 
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
-      <span
-        className={cn(
-          "min-w-0 flex-1",
-          getUiTypographyClassName({ role: "metadata", tone: "soft" }),
-        )}
-      >
-        {hint}
-      </span>
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0 flex-1">
+        {onOpenCustomAnswer ? (
+          <UiButton
+            className="ask-user-question-custom-answer-trigger"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenCustomAnswer();
+            }}
+            size="sm"
+            variant="text"
+          >
+            {t("composer.question_custom_answer_open")}
+          </UiButton>
+        ) : null}
+      </div>
       <div className="flex shrink-0 items-center gap-2">
         {onDeny ? (
           <UiButton
@@ -371,39 +391,6 @@ function QuestionDecisionRow({
       </div>
     </div>
   );
-}
-
-type Translate = ReturnType<typeof useI18n>["t"];
-
-function resolveSubmitHint({
-  draftComplete,
-  isReady,
-  isSubmitting,
-  readOnly,
-  t,
-}: Pick<QuestionDecisionRowProps, "draftComplete" | "isReady" | "isSubmitting" | "readOnly"> & {
-  t: Translate;
-}): string {
-  const candidates = [
-    {
-      active: isSubmitting,
-      label: t("composer.question_hint_submitting"),
-    },
-    {
-      active: readOnly,
-      label: t("composer.question_hint_read_only"),
-    },
-    {
-      active: !isReady,
-      label: t("composer.question_hint_waiting"),
-    },
-    {
-      active: draftComplete,
-      label: t("composer.question_hint_complete"),
-    },
-  ];
-  return candidates.find((candidate) => candidate.active)?.label
-    ?? t("composer.question_hint_required");
 }
 
 interface QuestionResolutionPresentation {

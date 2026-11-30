@@ -5,7 +5,6 @@
  * OUTPUT: 按 request_id 隔离的唯一权限/计划/问答面；未发送响应可重试，正文不覆盖后代控件尺寸。
  * POS: Composer 内唯一可操作的会话人工介入 surface。
  */
-import { MessageSquare } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 
 import { PendingHumanQuestion } from "@/features/conversation/shared/message/blocks/question/pending-human-question";
@@ -168,14 +167,12 @@ function InteractionBody({
 }): ReactNode {
   if (kind === "question") {
     return (
-      <div className="space-y-2">
-        <QuestionRequester requester={requester} total={total} />
-        <PendingHumanQuestion
-          canRespond={!isResponding}
-          onResponse={onResponse}
-          permission={permission}
-        />
-      </div>
+      <PendingHumanQuestion
+        canRespond={!isResponding}
+        header={<QuestionRequester requester={requester} total={total} />}
+        onResponse={onResponse}
+        permission={permission}
+      />
     );
   }
   return (
@@ -191,6 +188,7 @@ function InteractionBody({
   );
 }
 
+/** 问答顶行左侧只放请求 Agent 身份与排队序号；步骤条由问答视图排在同一行右侧。 */
 function QuestionRequester({
   requester,
   total,
@@ -198,9 +196,11 @@ function QuestionRequester({
   requester: InteractionRequester;
   total: number;
 }) {
-  const { t } = useI18n();
+  if (!requester.name && total <= 1) {
+    return null;
+  }
   return (
-    <div className={`flex min-w-0 flex-wrap items-center gap-2 ${getUiTypographyClassName({ role: "control", tone: "muted" })}`}>
+    <div className={`flex min-w-0 items-center gap-2 ${getUiTypographyClassName({ role: "control", tone: "muted" })}`}>
       {requester.name ? (
         <>
           <UiAgentAvatar
@@ -209,22 +209,14 @@ function QuestionRequester({
             name={requester.name}
             size="xs"
           />
-          <span className={`min-w-0 [overflow-wrap:anywhere] ${getUiTypographyClassName({ role: "control", tone: "strong", weight: "medium" })}`}>
+          <span className={`min-w-0 truncate ${getUiTypographyClassName({ role: "control", tone: "strong", weight: "medium" })}`}>
             {requester.name}
           </span>
-          <span aria-hidden className="text-(--text-soft)">·</span>
         </>
       ) : null}
-      <MessageSquare
-        aria-hidden
-        className="h-4 w-4 shrink-0 text-(--icon-muted)"
-      />
-      <span className="truncate">
-        {t("composer.question_request_title")}
-      </span>
       {total > 1 ? (
         <span
-          className={`ml-auto shrink-0 tabular-nums ${getUiTypographyClassName({ role: "caption", tone: "muted" })}`}
+          className={`shrink-0 tabular-nums ${getUiTypographyClassName({ role: "caption", tone: "muted" })}`}
           data-composer-interaction-queue
         >
           1 / {total}

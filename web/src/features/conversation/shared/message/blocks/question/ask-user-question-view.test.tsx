@@ -28,7 +28,6 @@ function renderView(
     draft: [{ customAnswer: "", selectedOptions: new Set<string>() }],
     draftComplete: false,
     expanded: true,
-    isReady: true,
     isSubmitting: false,
     onDeny: vi.fn(),
     onSubmit: vi.fn(),

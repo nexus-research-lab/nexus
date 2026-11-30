@@ -3,6 +3,8 @@
  * OUTPUT: 以 request_id 保持表单与草稿身份稳定、可回答或拒绝的交互面。
  * POS: Composer 唯一 pending 问答适配器；不接受历史工具块或以 tool_use_id 覆盖请求身份。
  */
+import type { ReactNode } from "react";
+
 import { AskUserQuestionBlock } from "@/features/conversation/shared/message/blocks/question/ask-user-question-block";
 import type { UserQuestionAnswer } from "@/types/conversation/interaction/ask-user-question";
 import type {
@@ -12,12 +14,14 @@ import type {
 
 interface PendingHumanQuestionProps {
   canRespond: boolean;
+  header?: ReactNode;
   onResponse?: (payload: PermissionDecisionPayload) => boolean;
   permission: PendingPermission;
 }
 
 export function PendingHumanQuestion({
   canRespond,
+  header,
   onResponse,
   permission,
 }: PendingHumanQuestionProps) {
@@ -37,6 +41,7 @@ export function PendingHumanQuestion({
 
   return (
     <AskUserQuestionBlock
+      header={header}
       interactionDisabled={interactionDisabled}
       isReady={!interactionDisabled}
       onDeny={onResponse ? denyQuestion : undefined}

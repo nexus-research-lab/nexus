@@ -3,12 +3,11 @@
  * OUTPUT: 字母标记的行式选项组（主标签与说明分两行、行间分隔线）与按需展开的自定义回答。
  * POS: AskUserQuestion 交互面的单问题视图；分页与提交由 view 编排，草稿规则归模型。
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Check } from "lucide-react";
 
 import { useTextareaHeight } from "@/shared/lib/react/use-textarea-height";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { UiButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type { UserQuestion } from "@/types/conversation/interaction/ask-user-question";
@@ -17,6 +16,8 @@ import { splitRecommendedOptionLabel } from "./ask-user-question-model";
 
 interface AskUserQuestionItemProps {
   customAnswer: string;
+  /** 用户在底行点开过「或者直接输入回答」。 */
+  customAnswerOpened: boolean;
   onCustomAnswerChange: (customAnswer: string) => void;
   onToggleOption: (optionLabel: string) => void;
   question: UserQuestion;
@@ -27,6 +28,7 @@ interface AskUserQuestionItemProps {
 
 export function AskUserQuestionItem({
   customAnswer,
+  customAnswerOpened,
   onCustomAnswerChange,
   onToggleOption,
   question,
@@ -45,7 +47,7 @@ export function AskUserQuestionItem({
       data-question-index={questionIndex}
       disabled={readOnly}
     >
-      <legend className="mb-2 w-full px-0.5">
+      <legend className="mb-1 w-full px-0.5">
         <span
           className={getUiTypographyClassName({ role: "body", tone: "strong", weight: "medium" })}
         >
@@ -69,7 +71,7 @@ export function AskUserQuestionItem({
           const { recommended, text } = splitRecommendedOptionLabel(option.label);
           return (
             <label
-              className="ask-user-question-option flex cursor-pointer items-start gap-3 px-2.5 py-2.5"
+              className="ask-user-question-option flex cursor-pointer items-start gap-2.5 px-2 py-1.5"
               data-read-only={readOnly}
               data-selected={isSelected}
               key={option.label}
@@ -85,7 +87,7 @@ export function AskUserQuestionItem({
               <span
                 aria-hidden
                 className={cn(
-                  "ask-user-question-option-marker radius-control-xs flex h-7 w-7 shrink-0 items-center justify-center",
+                  "ask-user-question-option-marker radius-control-xs mt-px flex h-6 w-6 shrink-0 items-center justify-center",
                   getUiTypographyClassName({ role: "metadata", weight: "medium" }),
                 )}
               >
@@ -93,7 +95,7 @@ export function AskUserQuestionItem({
                   ? <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
                   : optionMarker(optionIndex)}
               </span>
-              <span className="min-w-0 flex-1 pt-0.5">
+              <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <span
                     className={getUiTypographyClassName({
@@ -118,7 +120,7 @@ export function AskUserQuestionItem({
                 {option.description ? (
                   <span
                     className={cn(
-                      "mt-0.5 block",
+                      "block",
                       getUiTypographyClassName({ role: "supporting", tone: "muted" }),
                     )}
                   >
@@ -133,6 +135,7 @@ export function AskUserQuestionItem({
 
       <QuestionCustomAnswer
         customAnswer={customAnswer}
+        opened={customAnswerOpened}
         hasCustomAnswer={hasCustomAnswer}
         isMultiSelect={isMultiSelect}
         onCustomAnswerChange={onCustomAnswerChange}
@@ -150,51 +153,39 @@ function optionMarker(optionIndex: number): string {
 }
 
 /**
- * 自定义回答平时只是一行文字入口，点开才出现输入框；已有内容或只读回显时直接展开。
+ * 自定义回答的入口在决定行左侧；点开过或已有内容时才在选项下方显示输入框。
  */
 function QuestionCustomAnswer({
   customAnswer,
   hasCustomAnswer,
   isMultiSelect,
   onCustomAnswerChange,
+  opened,
   readOnly,
 }: {
   customAnswer: string;
   hasCustomAnswer: boolean;
   isMultiSelect: boolean;
   onCustomAnswerChange: (answer: string) => void;
+  opened: boolean;
   readOnly: boolean;
 }) {
-  const { t } = useI18n();
-  const [opened, setOpened] = useState(false);
-  const expanded = opened || hasCustomAnswer;
-
+  if (!opened && !hasCustomAnswer) {
+    return null;
+  }
   if (readOnly && !hasCustomAnswer) {
     return null;
   }
 
-  if (!expanded) {
-    return (
-      <UiButton
-        className="ask-user-question-custom-answer-trigger mt-1 self-start"
-        onClick={() => setOpened(true)}
-        size="sm"
-        variant="text"
-      >
-        {t("composer.question_custom_answer_open")}
-      </UiButton>
-    );
-  }
-
   return (
     <div
-      className="ask-user-question-custom-answer mt-1.5 flex items-start gap-3 px-2.5 py-2"
+      className="ask-user-question-custom-answer mt-1 flex items-start gap-3 px-2.5 py-1.5"
       data-read-only={readOnly}
       data-selected={hasCustomAnswer}
     >
       <QuestionCustomAnswerInput
-        focusOnMount={opened && !hasCustomAnswer}
         customAnswer={customAnswer}
+        focusOnMount={opened && !hasCustomAnswer}
         isMultiSelect={isMultiSelect}
         onCustomAnswerChange={onCustomAnswerChange}
         readOnly={readOnly}
