@@ -38,8 +38,8 @@ function setupFixture(width = 1024) {
     resetModel: vi.fn(),
     updateModel: vi.fn(),
   };
-  function Harness({ disabled = false, busy = false, availableTargets = targets, extraModels = 0 }: {
-    disabled?: boolean; busy?: boolean; availableTargets?: typeof targets; extraModels?: number;
+  function Harness({ busy = false, availableTargets = targets, extraModels = 0 }: {
+    busy?: boolean; availableTargets?: typeof targets; extraModels?: number;
   }) {
     const [selectedId, setSelectedId] = useState("nova");
     const resetTarget = useCallback(() => setSelectedId("nova"), []);
@@ -78,7 +78,7 @@ function setupFixture(width = 1024) {
     };
     return <I18nProvider>
       <button type="button">Before</button>
-      <ComposerRoomModelControl controller={controller} disabled={disabled} />
+      <ComposerRoomModelControl controller={controller} />
       <button type="button">After</button>
     </I18nProvider>;
   }

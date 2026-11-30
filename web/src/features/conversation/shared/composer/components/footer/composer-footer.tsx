@@ -46,12 +46,11 @@ export function ComposerFooter(props: ComposerFooterProps) {
             onWorkGraphDistillationsSelect={props.onWorkGraphDistillationsSelect}
             onLocalDirectorySelect={props.onLocalDirectorySelect}
             sessionSettingsController={props.sessionSettingsController}
-            sessionSettingsDisabled={props.sessionSettingsDisabled}
+            toolSurfaceLocked={props.toolSurfaceLocked}
           />
         ) : null}
         <ComposerSessionControls
           controller={props.sessionSettingsController}
-          disabled={props.sessionSettingsDisabled}
           slot="leading"
         />
         <ComposerModeIndicator mode="plan" visible={props.isPlanMode} onCancel={props.onPlanToggle} extra={null} isCreating={false} scopeLabel="" />
@@ -78,7 +77,6 @@ export function ComposerFooter(props: ComposerFooterProps) {
         />
         <ComposerSessionControls
           controller={props.sessionSettingsController}
-          disabled={props.sessionSettingsDisabled}
           slot="trailing"
         />
         <ComposerFooterMetadata

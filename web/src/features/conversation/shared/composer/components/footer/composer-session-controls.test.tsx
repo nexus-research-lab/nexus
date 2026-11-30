@@ -13,10 +13,10 @@ import { makeController } from "./composer-session-settings.test-support";
 import { ComposerSessionControls } from "./composer-session-controls";
 import { applySessionModelSelection } from "./composer-session-control-options";
 
-function Controls({ controller, disabled = false }: { controller: ComposerSessionSettingsController; disabled?: boolean }) {
+function Controls({ controller }: { controller: ComposerSessionSettingsController }) {
   return <I18N_CONTEXT.Provider value={{ locale: "zh", setLocale: vi.fn(), t: (key) => key }}>
-    <ComposerSessionControls controller={controller} disabled={disabled} slot="leading" />
-    <ComposerSessionControls controller={controller} disabled={disabled} slot="trailing" />
+    <ComposerSessionControls controller={controller} slot="leading" />
+    <ComposerSessionControls controller={controller} slot="trailing" />
   </I18N_CONTEXT.Provider>;
 }
 
@@ -90,10 +90,6 @@ describe("ComposerSessionControls", () => {
     expect(trigger.disabled).toBe(true);
     rerender(<Controls controller={controller} />);
     expect(screen.queryByRole("menu")).toBeNull();
-    await user.click(trigger);
-    rerender(<Controls controller={controller} disabled />);
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(trigger.disabled).toBe(true);
   });
 
   it("does not turn malformed model values into settings mutations", () => {

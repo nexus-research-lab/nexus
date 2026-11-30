@@ -53,10 +53,8 @@ type PendingFocus = "models" | "effort" | "entry";
 
 export function ComposerModelPicker({
   controller,
-  disabled,
 }: {
   controller: ComposerSessionSettingsController;
-  disabled: boolean;
 }) {
   const { t } = useI18n();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -66,7 +64,7 @@ export function ComposerModelPicker({
   const canShowSideEffort = useMediaQuery(SESSION_EFFORT_CASCADE_QUERY);
   const [isOpen, setIsOpen] = useResettableState(false, controller.target?.sessionKey);
   const [effortOpen, setEffortOpen] = useState(false);
-  const blocked = disabled || controller.modelBusy;
+  const blocked = controller.modelBusy;
   const close = useCallback(() => {
     pendingFocusRef.current = null;
     setIsOpen(false);
@@ -210,7 +208,6 @@ export function ComposerModelPicker({
             <ModelPickerPanel style={panelStyle} width={SESSION_EFFORT_MENU_WIDTH}>
               <SessionEffortMenu
                 controller={controller}
-                disabled={disabled}
                 menuId={effortMenuId}
                 menuRef={effortMenuRef}
                 onSelect={(value) => {
@@ -224,7 +221,6 @@ export function ComposerModelPicker({
             <SessionModelMenu
               ariaLabel={t("composer.session_model")}
               controller={controller}
-              disabled={disabled}
               effortSide={canShowSideEffort ? {
                 expanded: sideEffort,
                 menuId: effortMenuId,

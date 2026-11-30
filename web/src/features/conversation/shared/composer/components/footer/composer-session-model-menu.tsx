@@ -47,7 +47,6 @@ const MUTED_METADATA_CLASS_NAME = getUiTypographyClassName({ role: "metadata", t
 export function SessionModelMenu({
   ariaLabel,
   controller,
-  disabled,
   effortSide,
   menuId,
   menuRef,
@@ -59,7 +58,6 @@ export function SessionModelMenu({
 }: {
   ariaLabel: string;
   controller: ComposerSessionSettingsController;
-  disabled: boolean;
   /** 有值时强度在侧栏展开，本组件只渲染模型页。 */
   effortSide?: SessionEffortSideState;
   menuId?: string;
@@ -72,12 +70,11 @@ export function SessionModelMenu({
   view: SessionModelMenuView;
 }) {
   const { t } = useI18n();
-  const busy = disabled || controller.modelBusy;
+  const busy = controller.modelBusy;
   if (view === "effort" && !effortSide) {
     return (
       <SessionEffortMenu
         controller={controller}
-        disabled={disabled}
         header={(
           <SessionModelMenuHeader
             onBack={() => onViewChange("models")}
@@ -204,14 +201,12 @@ function SessionEffortEntryRow({
 /** 强度档位面板：一句代价说明 + 自动/各档位；侧栏不带返回栏，原位子页由调用方传入 header。 */
 export function SessionEffortMenu({
   controller,
-  disabled,
   header,
   menuId,
   menuRef,
   onSelect,
 }: {
   controller: ComposerSessionSettingsController;
-  disabled: boolean;
   header?: ReactNode;
   menuId?: string;
   menuRef: RefObject<HTMLDivElement | null>;
@@ -224,7 +219,7 @@ export function SessionEffortMenu({
       <div aria-label={t("composer.session_effort")} className={MENU_SCROLL_CLASS_NAME} id={menuId} ref={menuRef} role="menu" tabIndex={-1}>
         <UiActionMenuContent
           density="dense"
-          disabled={disabled || controller.modelBusy}
+          disabled={controller.modelBusy}
           header={<p className={MUTED_METADATA_CLASS_NAME}>{t("composer.session_effort_description")}</p>}
           items={buildSessionEffortItems(controller, t)}
           onSelect={onSelect}

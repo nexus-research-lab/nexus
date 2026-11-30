@@ -28,13 +28,11 @@ import { buildSessionPermissionItems } from "./composer-session-control-options"
 
 interface ComposerSessionControlsProps {
   controller: ComposerSessionSettingsController;
-  disabled: boolean;
   slot: "leading" | "trailing";
 }
 
 export function ComposerSessionControls({
   controller,
-  disabled,
   slot,
 }: ComposerSessionControlsProps) {
   const { scope } = controller;
@@ -47,35 +45,32 @@ export function ComposerSessionControls({
       <div className="flex min-w-0 items-center gap-1">
         <ComposerPermissionControl
           controller={controller}
-          disabled={disabled}
           roomWide={roomWide}
         />
       </div>
     );
   }
   if (roomWide) {
-    return <ComposerRoomModelControl controller={controller} disabled={disabled} />;
+    return <ComposerRoomModelControl controller={controller} />;
   }
-  return <ComposerModelPicker controller={controller} disabled={disabled} />;
+  return <ComposerModelPicker controller={controller} />;
 }
 
 function ComposerPermissionControl({
   controller,
-  disabled,
   roomWide = false,
 }: {
   controller: ComposerSessionSettingsController;
-  disabled: boolean;
   roomWide?: boolean;
 }) {
   const { t } = useI18n();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useResettableState(false, controller.target?.sessionKey);
   useEffect(() => {
-    if (disabled || controller.busy) {
+    if (controller.busy) {
       setIsOpen(false);
     }
-  }, [controller.busy, disabled, setIsOpen]);
+  }, [controller.busy, setIsOpen]);
   const permissionItems = buildSessionPermissionItems(controller, t);
   return (
     <div className="min-w-0">
@@ -85,7 +80,7 @@ function ComposerPermissionControl({
         aria-haspopup="menu"
         aria-label={t("composer.session_permission")}
         className="min-w-0"
-        disabled={disabled || controller.busy}
+        disabled={controller.busy}
         onClick={() => setIsOpen((current) => !current)}
         size="xs"
         tone={controller.isDangerousPermission ? "danger" : "default"}
@@ -100,7 +95,7 @@ function ComposerPermissionControl({
       <UiActionMenu
         anchorRef={buttonRef}
         ariaLabel={t("composer.session_permission")}
-        isOpen={isOpen && !disabled && !controller.busy}
+        isOpen={isOpen && !controller.busy}
         items={permissionItems}
         minWidth={SESSION_PERMISSION_MENU_WIDTH}
         onClose={() => setIsOpen(false)}
