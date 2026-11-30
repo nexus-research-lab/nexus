@@ -5,7 +5,7 @@
  */
 "use client";
 
-import { LayoutGrid, List, Plus } from "lucide-react";
+import { LayoutGrid, List, LoaderCircle, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { AGENT_PERMISSION_MODES } from "@/lib/agent-options";
@@ -128,7 +128,7 @@ export function ContactsDirectory({
         variant="outline"
       >
         {creatingAgent
-          ? <span aria-hidden className={cn("h-4 w-4", getUiSpinnerClassName({ size: "sm" }))} />
+          ? <LoaderCircle aria-hidden className={getUiSpinnerClassName({ size: "md" })} />
           : <Plus aria-hidden className="h-4 w-4" />}
         {t("contacts.new_agent")}
       </UiButton>
