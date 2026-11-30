@@ -47,7 +47,7 @@
 
 - Subagent 工作图头像按节点稳定身份投影 `createSeededHumationAvatarId`，由头像组件在 Humation 素材按需加载后解析，不使用 Skill 数学曲线。
 
-- 历史目录由 `use-workgraph-history-resource.ts` 读取摘要；`use-execution-view-resource.ts` 只读取当前选中 exact view，Selection/Session/关闭/卸载均隔离迟到结果。历史迁移未完成单独显示提示，不伪装成完整历史。
+- 历史目录由 `use-workgraph-history-resource.ts` 读取摘要；`use-execution-view-resource.ts` 只读取当前选中 exact view，Selection/Session/关闭/卸载均隔离迟到结果。两者只投影作用域与读取动作，请求代次、作用域重置和访问丢失清空统一由 `use-workgraph-read-resource.ts` 持有。历史迁移未完成单独显示提示，不伪装成完整历史。
 - Canvas 使用每实例单条拓扑几何缓存；运行状态变化仍绑定最新节点、Work Item、边和检查器事实。输入边规范排序后布局，不能依赖 transport 的边数组顺序。
 
 - `execution-retry-confirmation.tsx` 使用共享 ConfirmDialog 展示提交后重试的影响范围，确认携带预览 revision；过期及 unknown 由动作 owner 处理。
