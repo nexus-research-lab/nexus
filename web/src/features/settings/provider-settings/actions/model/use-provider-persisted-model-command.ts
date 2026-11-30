@@ -9,7 +9,7 @@ import type { PersistProvider } from "../config/use-provider-persistence";
 import type {
   ProviderPendingAction,
   RunProviderCommand,
-} from "../use-provider-command";
+} from "../provider-pending-action";
 
 interface UseProviderPersistedModelCommandOptions {
   persistProvider: PersistProvider;

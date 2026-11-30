@@ -12,6 +12,7 @@
 - `react/use-media-query.ts` 是媒体条件首次读取、变更订阅和清理的唯一所有者；没有 matchMedia 时返回 false。`use-prefers-reduced-motion.ts` 只绑定固定系统动效查询，不重复实现监听，不定义业务断点或动画。
 - `react/use-minute-clock.ts`：按自然分钟更新纯展示时钟；停用、文档隐藏或卸载时释放计时器，回到前台立即同步。每个消费列表共用一个时钟，不调用业务读取或推断任务状态。
 - `react/use-textarea-height.ts`：依据真实 textarea 排版、输入和宽度变化测量高度；不通过 React 状态替代浏览器几何。
+- `react/use-pending-command.ts`：同一作用域唯一在途写命令的同步 ref 锁与可渲染进行中动作；业务只定义动作判别联合，不复制锁模板。
 - `react/page-header-actions-context.ts`：跨层共享无 DOM 的页头动作插槽；App 持有挂载点和响应式生命周期，页面只读取目标。
 
 直接导入职责文件；不恢复 `hooks/ui` 转发入口或聚合导出。

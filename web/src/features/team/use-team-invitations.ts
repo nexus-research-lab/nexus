@@ -17,6 +17,7 @@ import {
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
 import { hasTeamAccess, useAuth } from "@/shared/auth/auth-context";
+import { generateUuid } from "@/lib/uuid";
 import { useTeamRefresh } from "./use-team-refresh";
 import { isTeamCommandUnapplied } from "./team-command-outcome";
 
@@ -72,7 +73,7 @@ export function useTeamInvitations(onAccepted: () => void, available = true) {
     busyRef.current = true;
     const commandKey = `${invitation.room.id}:${resolution}`;
     const retrying = commands.current.has(commandKey);
-    const command = commands.current.get(commandKey) ?? { id: crypto.randomUUID(), version: invitation.room.membership_version };
+    const command = commands.current.get(commandKey) ?? { id: generateUuid(), version: invitation.room.membership_version };
     commands.current.set(commandKey, command);
     setBusyRoomId(invitation.room.id);
     setErrorRoomId(null);
@@ -105,7 +106,7 @@ export function useTeamInvitations(onAccepted: () => void, available = true) {
     if (!enabled || !userId || busyRef.current) return false;
     const key = `${room.id}:recover`;
     const retrying = commands.current.has(key);
-    const command = commands.current.get(key) ?? {id: crypto.randomUUID(), version: room.membership_version};
+    const command = commands.current.get(key) ?? {id: generateUuid(), version: room.membership_version};
     commands.current.set(key, command);
     busyRef.current = true;
     setBusyRoomId(room.id);

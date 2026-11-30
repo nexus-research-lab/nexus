@@ -21,6 +21,7 @@ import {
 	updateTeamRoomAgent,
   type TeamRoomDetails,
 } from "@/lib/api/conversation/team-api";
+import { generateUuid } from "@/lib/uuid";
 
 export function useTeamRoomMembers(roomId: string | null, open: boolean, onChanged?: (details: TeamRoomDetails) => void) {
   const [details, setDetails] = useState<TeamRoomDetails | null>(null);
@@ -70,7 +71,7 @@ export function useTeamRoomMembers(roomId: string | null, open: boolean, onChang
     const key = `${action}:${target}`;
     const retrying = pending.current !== null;
     if (pending.current && pending.current.key !== key) { setFailed(true); return false; }
-    const command = pending.current ?? { key, version: version ?? details.room.membership_version, id: crypto.randomUUID() };
+    const command = pending.current ?? { key, version: version ?? details.room.membership_version, id: generateUuid() };
     pending.current = command;
     busyRef.current = true;
     setBusy(true);

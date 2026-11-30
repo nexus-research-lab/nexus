@@ -12,7 +12,7 @@ import {
 } from "../../model/provider-feedback-model";
 import { buildNewModelPayload } from "../../model/provider-model-model";
 import type { FeedbackState } from "../../model/provider-settings-types";
-import type { RunProviderCommand } from "../use-provider-command";
+import type { RunProviderCommand } from "../provider-pending-action";
 
 interface UseProviderModelAddOptions {
   manualModelEnabled: boolean;

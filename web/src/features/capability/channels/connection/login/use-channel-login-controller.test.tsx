@@ -3,7 +3,9 @@
 // POS: Channel login state-machine regression tests.
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useChannelCommand } from "../use-channel-command";
+import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
+
+import type { ChannelPendingAction } from "../channel-connection-model";
 import { useChannelLoginController } from "./use-channel-login-controller";
 
 const api = vi.hoisted(() => ({ start: vi.fn(), verify: vi.fn(), read: vi.fn(), current: vi.fn() }));
@@ -17,7 +19,7 @@ vi.mock("@/shared/i18n/i18n-context", () => ({ useI18n: () => ({ t: (key: string
 const snapshot = (status: string) => ({ login_id: "login-1", channel_type: "weixin-personal", status });
 function setup(onCompleted = vi.fn().mockResolvedValue(undefined)) {
   const hook = renderHook(() => {
-    const command = useChannelCommand();
+    const command = usePendingCommand<ChannelPendingAction>();
     return useChannelLoginController({ channelType: "weixin-personal", enabled: true, onCompleted, ...command });
   });
   return { ...hook, onCompleted };

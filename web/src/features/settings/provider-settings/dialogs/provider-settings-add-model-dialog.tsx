@@ -20,7 +20,7 @@ import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import { GlassSwitch } from "@/shared/ui/liquid-glass/glass-switch";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
-import type { ProviderPendingAction } from "../actions/use-provider-command";
+import type { ProviderPendingAction } from "../actions/provider-pending-action";
 
 interface ProviderAddModelDialogProps {
   isOpen: boolean;

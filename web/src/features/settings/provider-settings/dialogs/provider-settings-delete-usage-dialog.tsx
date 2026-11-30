@@ -20,7 +20,7 @@ import {
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type { ProviderConfigRecord } from "@/types/capability/provider";
 
-import type { ProviderPendingAction } from "../actions/use-provider-command";
+import type { ProviderPendingAction } from "../actions/provider-pending-action";
 import {
   getProviderTitle,
   getUsageAgentTitle,

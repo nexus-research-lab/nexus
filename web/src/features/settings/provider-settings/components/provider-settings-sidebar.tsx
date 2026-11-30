@@ -27,7 +27,7 @@ import {
   providerHasActiveConfig,
 } from "../model/provider-config-model";
 import { presetIsConfigurable } from "../model/provider-preset-model";
-import type { ProviderPendingAction } from "../actions/use-provider-command";
+import type { ProviderPendingAction } from "../actions/provider-pending-action";
 
 interface ProviderSettingsSidebarProps {
   configuredByPreset: Map<string, ProviderConfigRecord>;

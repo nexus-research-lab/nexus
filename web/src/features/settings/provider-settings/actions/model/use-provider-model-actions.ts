@@ -9,7 +9,7 @@ import type {
 import type { ProviderModelApi } from "../../provider-settings-api";
 import type { FeedbackState } from "../../model/provider-settings-types";
 import type { PersistProvider } from "../config/use-provider-persistence";
-import type { RunProviderCommand } from "../use-provider-command";
+import type { RunProviderCommand } from "../provider-pending-action";
 import { useProviderModelAdd } from "./use-provider-model-add";
 import { useProviderModelControls } from "./use-provider-model-controls";
 import { useProviderModelSync } from "./use-provider-model-sync";

@@ -11,7 +11,7 @@ import type {
   FeedbackState,
   ProviderDraft,
 } from "../../model/provider-settings-types";
-import type { RunProviderCommand } from "../use-provider-command";
+import type { RunProviderCommand } from "../provider-pending-action";
 import { useProviderConfigFields } from "./use-provider-config-fields";
 import { useProviderDelete } from "./use-provider-delete";
 import { useProviderPersistence } from "./use-provider-persistence";

@@ -10,6 +10,7 @@ import { useEffect, useRef } from "react";
 import { getExecutionRecoveryReceiptApi, requestExecutionRecoveryApi, getWorkRetryPreviewApi, requestWorkRetryApi } from "@/lib/api/conversation/execution-api";
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
 import type { ExecutionGraphNodeView, WorkRetryPreview } from "@/types/conversation/execution";
+import { generateUuid } from "@/lib/uuid";
 
 /** Long enough to cover a typical coordinator recovery round; the server drops stale queued targets. */
 export const RECOVERY_REQUEUE_MS = 120_000;
@@ -44,7 +45,7 @@ export function useExecutionRecovery(sessionKey: string, executionId: string, on
     const active = current.current;
     const previous = active.requests[stateKey];
     if (previous?.status === "pending" || previous?.status === "queued" || (previous?.status === "confirm" && !approved)) return;
-    const requestId = previous?.requestId ?? crypto.randomUUID();
+    const requestId = previous?.requestId ?? generateUuid();
     const update = (status: RecoveryStatus) => {
       if (current.current !== active) return;
       active.requests[stateKey] = { requestId, status };

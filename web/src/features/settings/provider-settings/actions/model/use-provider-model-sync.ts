@@ -11,7 +11,7 @@ import type { ProviderModelApi } from "../../provider-settings-api";
 import { buildProviderErrorFeedback } from "../../model/provider-feedback-model";
 import type { FeedbackState } from "../../model/provider-settings-types";
 import type { PersistProvider } from "../config/use-provider-persistence";
-import type { RunProviderCommand } from "../use-provider-command";
+import type { RunProviderCommand } from "../provider-pending-action";
 import { useProviderPersistedModelCommand } from "./use-provider-persisted-model-command";
 
 interface UseProviderModelSyncOptions {

@@ -21,7 +21,7 @@ import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { CapabilitySelect } from "../components/provider-settings-capability-select";
-import type { ProviderPendingAction } from "../actions/use-provider-command";
+import type { ProviderPendingAction } from "../actions/provider-pending-action";
 import type { ModelOptionsState } from "../model/provider-settings-types";
 
 interface ProviderModelOptionsDialogProps {
