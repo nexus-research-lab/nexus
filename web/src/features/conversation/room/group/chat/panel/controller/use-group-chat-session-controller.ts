@@ -3,7 +3,7 @@
  * OUTPUT: 会话控制器、快照观察器及按 Agent 隔离的进程投影。
  * POS: Group Chat transport/session 到面板模型之间的有状态装配层。
  */
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { useConversationSession } from "@/features/conversation/shared/session/use-conversation-session";
 import {
@@ -21,7 +21,6 @@ import type {
 } from "@/types/agent/agent-conversation";
 import type { RoomConversationSnapshotPayload } from "@/types/conversation/conversation";
 import type { Message } from "@/types/conversation/message/entity";
-import type { TodoItem } from "@/types/conversation/todo";
 
 interface UseGroupChatSessionControllerOptions {
   agentId: string | null;
@@ -31,7 +30,6 @@ interface UseGroupChatSessionControllerOptions {
   ) => void;
   onGoalEvent: () => void;
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
-  onTodosChange?: (todos: TodoItem[]) => void;
   roomId: string | null;
   sessionKey: string | null;
 }
@@ -42,7 +40,6 @@ export function useGroupChatSessionController({
   onConversationSnapshotChange,
   onGoalEvent,
   onRoomEvent,
-  onTodosChange,
   roomId,
   sessionKey,
 }: UseGroupChatSessionControllerOptions) {
@@ -78,8 +75,7 @@ export function useGroupChatSessionController({
     conversationId,
     messages: session.conversation.messages,
     onConversationSnapshotChange,
-    onTodosChange,
-    sessionKey: session.sessionKey,
+      sessionKey: session.sessionKey,
   });
 
   return {
@@ -92,7 +88,6 @@ function useGroupConversationObservers({
   conversationId,
   messages,
   onConversationSnapshotChange,
-  onTodosChange,
   sessionKey,
 }: {
   conversationId: string | null;
@@ -100,25 +95,10 @@ function useGroupConversationObservers({
   onConversationSnapshotChange?: (
     snapshot: RoomConversationSnapshotPayload,
   ) => void;
-  onTodosChange?: (todos: TodoItem[]) => void;
   sessionKey: string | null;
 }) {
   const taskProcesses = useConversationTodoProcesses(messages, sessionKey);
   const taskRuns = useConversationTaskRuns(messages, sessionKey);
-  const latestTodos = useMemo(() => (
-    taskProcesses.reduce<{
-      latestTaskEventIndex: number;
-      todos: TodoItem[];
-    } | null>((latest, process) => (
-      !latest || process.latestTaskEventIndex > latest.latestTaskEventIndex
-        ? process
-        : latest
-    ), null)?.todos ?? []
-  ), [taskProcesses]);
-  useEffect(
-    () => onTodosChange?.(latestTodos),
-    [latestTodos, onTodosChange],
-  );
   useConversationSnapshotReporter({
     build_snapshot: buildRoomSnapshot,
     messages,

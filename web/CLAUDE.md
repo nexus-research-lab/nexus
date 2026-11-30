@@ -149,7 +149,7 @@ src/
 - 对话滚动只通过 `features/conversation/shared/timeline/scroll/` 协调；FOLLOW、READING、Virtualizer、历史前插、轮次导航和局部展开任一几何提交都必须以具名写入者经 `scroll/scroll-controller.ts` 提交并服从单一 `scrollTop` owner，面板不得复制底部阈值、RAF 动画、历史前插锚点或轮次 DOM 标记；Feed 使用真实内容高度，禁止保留历史最大高度制造空白；Composer 的交互高度保护只允许原子释放，禁止连续高度动画形成 ResizeObserver 反馈
 - 对话历史与轮次导航请求直接返回完整结果：会话第一次被读取时后端在请求内同步回填，前端不轮询、不解释 `indexing`，并以 `message-page-model.ts` 的 `CONVERSATION_HISTORY_REQUEST_TIMEOUT_MS` 覆盖默认 30s 超时；所有首屏/向前/around 请求必须持有可在切换会话或重置分页时 abort 的请求信号
 - 浏览器消息集合按完整 root round 同时受 round 数与估算驻留字节预算约束；淘汰不得拆开 round，只从加载方向的相反端淘汰并保持窗口连续（至多一个通往最新内容的 gap），around 窗口保留目标锚点，实时/乐观消息优先于可重取的历史。超过阈值的历史 Tool result 与内联图片只在消息页保留当前 generation 引用和有界预览，展开 Tool 或挂载图片时才通过带认证、可取消的 detail 请求读取完整内容
-- DM/Room Todo 只从 `features/conversation/shared/todos/` 的单遍轮次投影派生；计划、运行时任务和状态别名不得在面板中重复推导
+- DM/Room Todo 只从 `features/conversation/shared/todos/` 的单遍轮次投影派生，并由拥有消息的面板直接消费，不得经 effect 回传页面状态再逐层下发；只有跨兄弟面板消费的 TaskRun 才按 Session 键上提到 Surface；计划、运行时任务和状态别名不得在面板中重复推导
 - 会话导航由 `shared/session-navigator/` 分离时间线数据投影、刻度视觉模型、纯 DOM 定位和活动轮同步，`session-navigator/jump/` 分离 exact 索引目标、串行加载与落点确认；缺失窗口加载必须绑定会话键和请求代次，落点前导航独占滚动且不得提前切换活动态，DOM 确认可见后立即交还 Virtualizer/READING，失效目标不得产生副作用
 - 消息项由 `features/conversation/shared/message/item/controller/` 统一完成顺序、权限、过程链和最终回复投影，`controller/display/` 分离纯显示状态、结果元数据结算资格与展开生命周期；Assistant 视图按模型、内容、头部、过程和权限适配分工，受信 `metadata.source=echo` 只在头部显示轻量 Echo 标识，不进入正文。不得根据 streaming 自行隐藏或恢复模型与统计，DM live 的连续普通工具由 `item/process/dm-tool-run-segments.ts` 以首个 `tool_use.id` 稳定成段，未解析或新增长段保持展开，已解析段在叙事/final 恢复边界后折叠，Room 与人工交互工具不进入该压缩路径；User 视图按展示模型、头部、正文和编辑器分工，未匹配权限只进入 Composer 队列，不得在消息正文恢复独立操作面
 - `MessageItem` 直接从 `message/item/message-item.tsx` 导入；消息目录不提供只做转发的聚合出口
