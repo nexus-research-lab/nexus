@@ -14,7 +14,7 @@ import type {
 } from "@/types/conversation/interaction/permission";
 import type { SessionRoundIndexItem } from "@/types/conversation/history";
 
-interface ConversationFeedRefs {
+export interface ConversationFeedRefs {
   bottomAnchorRef: RefObject<HTMLDivElement | null>;
   feedRef?: RefObject<HTMLDivElement | null>;
   isBottomScrollActive?: () => boolean;
