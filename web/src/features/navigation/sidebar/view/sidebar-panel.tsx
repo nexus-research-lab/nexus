@@ -1,6 +1,6 @@
 /**
  * INPUT: 上层已装配的一级导航、固定会话、目录内容与侧栏系统动作。
- * OUTPUT: 展开/收起共用的主侧栏壳层（含品牌栏夜空装饰层）及容纳中英文短标签的唯一紧凑导航轨。
+ * OUTPUT: 展开/收起共用的主侧栏壳层（含品牌栏夜空装饰层）及容纳中英文短标签的唯一紧凑导航轨，轨道底部承载账号头像菜单。
  * POS: 主侧栏纯视图边界，不读取路由、Store 或业务 API。
  */
 import {
@@ -25,7 +25,7 @@ import { SidebarNightSky } from "./sidebar-night-sky";
 import { SidebarPinnedConversations } from "./sidebar-pinned-conversations";
 import { SidebarPrimaryTabs } from "./sidebar-primary-tabs";
 import {
-  SidebarFooterActions,
+  SidebarAccountMenu,
   type SidebarUtilityActionsProps,
   SidebarPanelToggleAction,
 } from "./sidebar-utility-actions";
@@ -195,6 +195,8 @@ export function SidebarPanel({
                 />
               </div>
               <SidebarPinnedConversations {...pinnedConversations} />
+              <div className="mt-auto" />
+              {collapsed ? null : <SidebarAccountMenu {...utility} />}
             </nav>
             <div
               className={cn(
@@ -206,7 +208,6 @@ export function SidebarPanel({
             </div>
           </div>
         )}
-        {collapsed || utility.settingsActive ? null : <SidebarFooterActions {...utility} />}
       </div>
     </>
   );

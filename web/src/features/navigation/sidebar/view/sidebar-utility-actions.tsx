@@ -1,10 +1,10 @@
-// INPUT: 侧栏展开状态、可见系统动作、路由状态与动作命令。
-// OUTPUT: 紧凑账号菜单集中提供引导与有效退出，设置与升级提示收进账号菜单。
-// POS: 宽侧栏底部/折叠动作视图；权限与更新状态由上层和专属 hook 决定。
+// INPUT: 侧栏展开状态、账号资料、可见系统动作、路由状态与动作命令。
+// OUTPUT: 导航轨底部唯一头像按钮及其向上弹出的账号菜单（身份头部、个人资料、设置、更新、引导与有效登录/退出）；品牌栏折叠动作。
+// POS: 宽侧栏系统动作视图；权限与更新状态由上层和专属 hook 决定。
 
-import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import {
   CircleHelp,
+  CircleUserRound,
   Download,
   LogIn,
   LogOut,
@@ -18,7 +18,7 @@ import { useNavigate } from "react-router-dom";
 
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 import { SIDEBAR_TOUR_ANCHORS } from "@/features/onboarding/tours/sidebar-navigation-tour";
-import { UiButton, UiIconButton } from "@/shared/ui/button/button";
+import { UiIconButton } from "@/shared/ui/button/button";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import { UiActionMenu, type UiActionMenuItem } from "@/shared/ui/menu/action-menu";
 
@@ -30,6 +30,8 @@ import { useSidebarUpdateVersion } from "./use-sidebar-update-version";
 export interface SidebarUtilityActionsProps {
   accountName: string;
   accountAvatar?: string | null;
+  /** 账号菜单头部的次要身份信息（组织或用户名）；缺省时只显示名称。 */
+  accountDetail?: string | null;
   guideOpen: boolean;
   labels: SidebarUtilityLabels;
   onCollapse: () => void;
@@ -69,13 +71,12 @@ export function SidebarPanelToggleAction(
   );
 }
 
-export function SidebarFooterActions(props: SidebarUtilityActionsProps) {
+export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
   const updateVersion = useSidebarUpdateVersion();
   const { t } = useI18n();
   const navigate = useNavigate();
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [menuWidth, setMenuWidth] = useState(260);
   const [updateStarting, setUpdateStarting] = useState(false);
   const startUpdate = async () => {
     if (updateStarting) return;
@@ -91,23 +92,28 @@ export function SidebarFooterActions(props: SidebarUtilityActionsProps) {
       setUpdateStarting(false);
     }
   };
-  const items: UiActionMenuItem[] = [{
-    value: "guide",
-    label: props.labels.guide,
-    icon: <CircleHelp aria-hidden="true" className="h-4 w-4" />,
-    active: props.guideOpen,
-  }, ...(props.showSettings ? [{
+  const items: UiActionMenuItem[] = [...(props.showSettings ? [{
+    value: "personal",
+    label: props.labels.profile,
+    icon: <CircleUserRound aria-hidden="true" className="h-4 w-4" />,
+  }, {
     value: "settings",
     label: props.labels.settings,
     icon: <Settings aria-hidden="true" className="h-4 w-4" />,
     active: props.settingsActive,
-    trailing: updateVersion ? <span className="text-xs text-(--primary)">{updateVersion}</span> : undefined,
   }] : []), ...(updateVersion ? [{
     value: "update",
     label: updateStarting ? t("sidebar.update_starting") : t("sidebar.update_available", { version: updateVersion }),
     disabled: updateStarting,
     icon: <Download aria-hidden="true" className="h-4 w-4" />,
-  }] : []), ...(props.showLogin ? [{
+    tone: "primary" as const,
+  }] : [])];
+  const footerItems: UiActionMenuItem[] = [{
+    value: "guide",
+    label: props.labels.guide,
+    icon: <CircleHelp aria-hidden="true" className="h-4 w-4" />,
+    active: props.guideOpen,
+  }, ...(props.showLogin ? [{
     value: "login",
     label: props.labels.login,
     icon: <LogIn aria-hidden="true" className="h-4 w-4" />,
@@ -118,38 +124,41 @@ export function SidebarFooterActions(props: SidebarUtilityActionsProps) {
   }] : [])];
 
   return (
-    <div className="sidebar-panel-footer shell-region-footer relative -mr-1.5 flex h-12 shrink-0 items-center justify-end gap-2 pl-2 pr-2">
-      <UiButton
+    <div className="flex shrink-0 justify-center pb-3 pt-2">
+      <UiIconButton
         ref={anchorRef}
         data-tour-anchor={SIDEBAR_TOUR_ANCHORS.restart}
         aria-label={props.accountName}
         aria-expanded={menuOpen}
         aria-haspopup="menu"
-        className="h-9 min-w-0 flex-1 justify-start gap-2 px-1"
-        onClick={() => {
-          setMenuWidth(Math.max(260, anchorRef.current?.parentElement?.getBoundingClientRect().width ?? 0));
-          setMenuOpen(!menuOpen);
-        }}
-        size="md"
-        title={props.accountName}
-        variant="ghost"
+        className="relative"
+        onClick={() => setMenuOpen(!menuOpen)}
+        size="lg"
+        tooltip={menuOpen ? null : props.accountName}
       >
         <UiAgentAvatar aria-hidden="true" avatar={props.accountAvatar} className="rounded-full" name={props.accountName} size="sm" />
-        <span className="min-w-0 truncate text-left font-normal">{props.accountName}</span>
-      </UiButton>
+        {updateVersion ? (
+          <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-(--primary) ring-2 ring-(--surface-shell-navigation-background)" />
+        ) : null}
+      </UiIconButton>
       <UiActionMenu
         anchorRef={anchorRef}
         ariaLabel={props.accountName}
         isOpen={menuOpen}
-        items={[{
-          value: "personal",
-          label: <span className="flex min-w-0 items-center gap-2.5">
+        header={
+          <div className="flex min-w-0 items-center gap-2.5">
             <UiAgentAvatar aria-hidden="true" avatar={props.accountAvatar} className="rounded-full" name={props.accountName} size="sm" />
-            <UiTooltip label={props.accountName}><span className="ui-type-control truncate text-(--text-strong)" >{props.accountName}</span></UiTooltip>
-          </span>,
-        }]}
-        footerItems={items}
-        minWidth={menuWidth}
+            <div className="min-w-0">
+              <div className="ui-type-control truncate text-(--text-strong)" title={props.accountName}>{props.accountName}</div>
+              {props.accountDetail ? (
+                <div className="ui-type-metadata truncate text-(--text-muted)" title={props.accountDetail}>{props.accountDetail}</div>
+              ) : null}
+            </div>
+          </div>
+        }
+        items={items}
+        footerItems={footerItems}
+        minWidth={240}
         placement="top"
         onClose={() => setMenuOpen(false)}
         onSelect={(value) => {
@@ -161,14 +170,6 @@ export function SidebarFooterActions(props: SidebarUtilityActionsProps) {
           if (value === "guide") props.onOpenGuide();
         }}
       />
-      {props.showSettings ? (
-        <UtilityButton
-          active={props.settingsActive}
-          icon={Settings}
-          label={props.labels.settings}
-          onClick={() => navigate(AppRouteBuilders.settings())}
-        />
-      ) : null}
     </div>
   );
 }

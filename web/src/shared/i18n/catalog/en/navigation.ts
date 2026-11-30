@@ -79,6 +79,7 @@ export const enNavigationMessages = {
   "sidebar.contacts": "Contacts",
   "sidebar.login_remote": "Sign in to remote account",
   "sidebar.logout": "Sign out",
+  "sidebar.profile": "Profile",
   "sidebar.update_available": "Download and update Nexus {version}",
   "sidebar.update_starting": "Starting update",
   "sidebar.collapse_panel": "Collapse sidebar",
