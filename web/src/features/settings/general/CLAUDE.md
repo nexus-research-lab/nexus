@@ -7,7 +7,7 @@ L4 | 父级: web/src/features/settings
 - `settings-general-section.tsx`: 按设置导航分区装配 General、外观、工作区与权限视图
 - `use-general-settings-controller.ts`: 常规行为与权限动作编排
 - `use-user-preferences.ts`: 完整 Preferences 权威快照、首次读取门禁、version CAS、未知结果对账与草稿重应用
-- `use-echo-settings.ts`: 从 Preferences 快照读取主动跟进状态，独立执行 Echo CAS 与未知结果对账
+- `use-echo-settings.ts`: 从 Preferences 快照读取主动跟进状态，独立执行 Echo CAS 与未知结果对账；两者的写入/读取栅栏都复用 `shared/lib/react/use-owner-fenced-request.ts`，`use-settings-cas.test.tsx` 覆盖保存、冲突对账、重应用、未知结果确认与 owner/聚合重载栅栏
 - `use-desktop-settings.ts`、`use-workspace-settings.ts`: 各自独占 Section 所需的资源和桌面 Bridge 命令生命周期
 - `model/`: 分别组装完整偏好和桌面状态根快照；跨 Config 的值清洗规则归 `lib/settings/`
 - `sections/`: 桌面应用、外观、行为、工作区和权限纯视图，不直接调用 API 或 Desktop Bridge

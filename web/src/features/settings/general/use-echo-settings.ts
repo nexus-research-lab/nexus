@@ -1,7 +1,7 @@
 /**
  * INPUT: owner-scoped Echo PUT/对账 GET、Preferences 权威快照与领域 failure effect。
  * OUTPUT: CAS 保存、结果未知对账和单一安全恢复动作；关闭只改开关，已安排的 Echo 到点即静默，无需前端收口。
- * POS: 主动跟进设置的唯一前端事务边界；未知写入不自动重放且不被其他资源刷新解锁。
+ * POS: 主动跟进设置的唯一前端事务边界；读写请求栅栏复用 useOwnerFencedRequest，未知写入不自动重放且不被其他资源刷新解锁。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -11,11 +11,8 @@ import {
   type EchoSettings,
 } from "@/lib/api/settings/echo-api";
 import { projectMutationFailure } from "@/lib/error-message";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-} from "@/shared/auth/auth-owner-generation";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import { useOwnerFencedRequest } from "@/shared/lib/react/use-owner-fenced-request";
 
 import type {
   EchoSettingsFeedback,
@@ -39,18 +36,28 @@ export function useEchoSettings({
 }) {
   const { t } = useI18n();
   const [enabled, setEnabled] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [checking, setChecking] = useState(false);
+  const {
+    begin: beginSave,
+    finish: finishSave,
+    isCurrent: isSaveCurrent,
+    isInFlight: isSaveInFlight,
+    pending: saving,
+    reset: resetSave,
+  } = useOwnerFencedRequest();
+  const {
+    begin: beginCheck,
+    finish: finishCheck,
+    isCurrent: isCheckCurrent,
+    isInFlight: isCheckInFlight,
+    pending: checking,
+    reset: resetCheck,
+  } = useOwnerFencedRequest();
   const [writable, setWritable] = useState(false);
   const [comparisonReady, setComparisonReady] = useState(false);
   const [checkReady, setCheckReady] = useState(false);
   const [feedback, setFeedback] = useState<EchoSettingsFeedback | null>(null);
   const authoritativeRef = useRef<EchoSettings | null>(null);
   const pendingRef = useRef<PendingEchoChange | null>(null);
-  const savingRef = useRef(false);
-  const checkingRef = useRef(false);
-  const saveRequestRef = useRef(0);
-  const checkRequestRef = useRef(0);
 
   const publishAuthoritative = useCallback((settings: EchoSettings) => {
     if (!validEchoSettings(settings)) {
@@ -63,15 +70,11 @@ export function useEchoSettings({
 
   useEffect(() => {
     if (aggregateLoading) {
-      saveRequestRef.current += 1;
-      checkRequestRef.current += 1;
-      savingRef.current = false;
-      checkingRef.current = false;
+      resetSave();
+      resetCheck();
       authoritativeRef.current = null;
       pendingRef.current = null;
       setEnabled(false);
-      setSaving(false);
-      setChecking(false);
       setWritable(false);
       setComparisonReady(false);
       setCheckReady(false);
@@ -80,8 +83,8 @@ export function useEchoSettings({
     }
     if (
       blocked
-      || savingRef.current
-      || checkingRef.current
+      || isSaveInFlight()
+      || isCheckInFlight()
       || pendingRef.current
       || !aggregate
       || !validEchoSettings(aggregate)
@@ -90,22 +93,21 @@ export function useEchoSettings({
     }
     publishAuthoritative(aggregate);
     setWritable(true);
-  }, [aggregate, aggregateLoading, blocked, publishAuthoritative]);
+  }, [aggregate, aggregateLoading, blocked, isCheckInFlight, isSaveInFlight, publishAuthoritative, resetCheck, resetSave]);
 
   const submitAtVersion = useCallback(async (
     desired: boolean,
     base: EchoSettings,
     purpose: RecoveryPurpose,
   ) => {
-    if (savingRef.current || !validEchoSettings(base)) {
+    if (isSaveInFlight() || !validEchoSettings(base)) {
       return null;
     }
-    const ownerGeneration = captureAuthOwnerScopeGeneration();
-    const requestId = saveRequestRef.current + 1;
-    saveRequestRef.current = requestId;
-    savingRef.current = true;
+    const ticket = beginSave();
+    if (!ticket) {
+      return null;
+    }
     setEnabled(desired);
-    setSaving(true);
     setWritable(false);
     setComparisonReady(false);
     setCheckReady(false);
@@ -115,10 +117,7 @@ export function useEchoSettings({
         { enabled: desired },
         { expectedVersion: base.version },
       );
-      if (
-        saveRequestRef.current !== requestId
-        || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)
-      ) {
+      if (!isSaveCurrent(ticket)) {
         return null;
       }
       const saved = publishAuthoritative(settings);
@@ -128,10 +127,7 @@ export function useEchoSettings({
       setFeedback(successFeedback(purpose, t));
       return saved;
     } catch (error) {
-      if (
-        saveRequestRef.current !== requestId
-        || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)
-      ) {
+      if (!isSaveCurrent(ticket)) {
         return null;
       }
       const failure = projectMutationFailure(
@@ -162,33 +158,21 @@ export function useEchoSettings({
       }
       return null;
     } finally {
-      if (saveRequestRef.current === requestId) {
-        savingRef.current = false;
-        if (isAuthOwnerScopeGenerationCurrent(ownerGeneration)) {
-          setSaving(false);
-        }
-      }
+      finishSave(ticket);
     }
-  }, [onAggregateSnapshot, publishAuthoritative, t]);
+  }, [beginSave, finishSave, isSaveCurrent, isSaveInFlight, onAggregateSnapshot, publishAuthoritative, t]);
 
   const checkLatest = useCallback(() => {
-    if (checkingRef.current) {
+    const ticket = beginCheck();
+    if (!ticket) {
       return;
     }
-    const ownerGeneration = captureAuthOwnerScopeGeneration();
-    const requestId = checkRequestRef.current + 1;
-    checkRequestRef.current = requestId;
-    checkingRef.current = true;
-    setChecking(true);
     setWritable(false);
     setComparisonReady(false);
     setCheckReady(false);
     void getEchoApi()
       .then((settings) => {
-        if (
-          checkRequestRef.current !== requestId
-          || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)
-        ) {
+        if (!isCheckCurrent(ticket)) {
           return;
         }
         if (!validEchoSettings(settings)) {
@@ -220,25 +204,15 @@ export function useEchoSettings({
         setFeedback(echoDifference(t));
       })
       .catch(() => {
-        if (
-          checkRequestRef.current !== requestId
-          || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)
-        ) {
+        if (!isCheckCurrent(ticket)) {
           return;
         }
         setFeedback(echoCheckFailure(pendingRef.current !== null, t));
         setCheckReady(true);
         setWritable(pendingRef.current === null && authoritativeRef.current !== null);
       })
-      .finally(() => {
-        if (checkRequestRef.current === requestId) {
-          checkingRef.current = false;
-          if (isAuthOwnerScopeGenerationCurrent(ownerGeneration)) {
-            setChecking(false);
-          }
-        }
-      });
-  }, [onAggregateSnapshot, publishAuthoritative, t]);
+      .finally(() => finishCheck(ticket));
+  }, [beginCheck, finishCheck, isCheckCurrent, onAggregateSnapshot, publishAuthoritative, t]);
 
   const reapplyChange = useCallback(() => {
     const pending = pendingRef.current;
