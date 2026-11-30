@@ -8,7 +8,7 @@ import type { RefObject } from "react";
 
 import { getConversationRoundFocusOffset } from "../timeline/scroll/round-scroll";
 
-interface ConversationVirtualMetrics {
+export interface ConversationVirtualMetrics {
   containerWidth: number;
   scrollPaddingStart: number;
 }
