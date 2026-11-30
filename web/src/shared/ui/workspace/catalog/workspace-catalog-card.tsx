@@ -1,5 +1,5 @@
 // INPUT: 目录内容、密度、对齐与可选整卡主动作。
-// OUTPUT: 保留 article 语义和长文本约束的卡片、独立主动作，以及复用 Button 状态的目录创建入口。
+// OUTPUT: 保留 article 语义和长文本约束的卡片与独立主动作。
 // POS: 跨领域目录密度、圆角与覆盖命中几何所有者；业务权限和命令由调用方决定。
 
 import type {
@@ -84,32 +84,5 @@ export function WorkspaceCatalogCard({
       ) : null}
       {children}
     </article>
-  );
-}
-
-export function WorkspaceCatalogGhostAction({
-  children,
-  className,
-  size = "comfort",
-  type = "button",
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  children: ReactNode;
-  size?: Extract<CatalogCardSize, "compact" | "catalog" | "comfort" | "panel">;
-}) {
-  return (
-    <UiButton
-      className={cn(
-        "flex h-auto w-full flex-col items-center justify-center border-dashed text-center",
-        CATALOG_CARD_SIZE_CLASSES[size],
-        CATALOG_CARD_RADIUS_CLASSES[size],
-        className,
-      )}
-      type={type}
-      variant="outline"
-      {...props}
-    >
-      {children}
-    </UiButton>
   );
 }

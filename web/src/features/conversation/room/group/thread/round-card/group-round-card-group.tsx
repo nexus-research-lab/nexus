@@ -7,6 +7,7 @@
 
 import { Fragment, memo, useCallback, useMemo } from "react";
 
+import type { AgentMentionDirectory } from "@/features/conversation/shared/message/agent-mention-chip";
 import { MessageItem } from "@/features/conversation/shared/message/item/message-item";
 import type { Message } from "@/types/conversation/message/entity";
 import type {
@@ -60,6 +61,10 @@ function GroupRoundCardGroupInner({
   stoppingAgentRoundIds,
 }: GroupRoundCardGroupProps) {
   const { activeThread, closeThread, openThread } = useGroupThread();
+  const agentMentionDirectory = useMemo(
+    () => ({ avatars: agentAvatarMap, names: agentNameMap }),
+    [agentAvatarMap, agentNameMap],
+  );
   const model = useMemo(
     () => buildGroupRoundCardModel({
       executionStates: roomAgentExecutionStates,
@@ -93,8 +98,7 @@ function GroupRoundCardGroupInner({
     <div className="w-full min-w-0">
       {model.userMessages.map((item) => (
         <GroupUserMessage
-          agentAvatarMap={agentAvatarMap}
-          agentNameMap={agentNameMap}
+          agentMentionDirectory={agentMentionDirectory}
           item={item}
           onOpenAgentContact={onOpenAgentContact}
           key={item.message.message_id}
@@ -116,8 +120,7 @@ function GroupRoundCardGroupInner({
           <Fragment key={entry.entry_id}>
             {entry.guidedUserMessages.map((item) => (
               <GroupUserMessage
-                agentAvatarMap={agentAvatarMap}
-                agentNameMap={agentNameMap}
+                agentMentionDirectory={agentMentionDirectory}
                 item={item}
                 onOpenAgentContact={onOpenAgentContact}
                 key={item.message.message_id}
@@ -142,7 +145,7 @@ function GroupRoundCardGroupInner({
                   ? () => onStopAgentRound(stopAgentRoundId)
                   : undefined
               }
-              agentMentionDirectory={{ avatars: agentAvatarMap, names: agentNameMap }}
+              agentMentionDirectory={agentMentionDirectory}
               roundId={roundId}
               showAgentBoundary={
                 entryIndex > 0 && entry.guidedUserMessages.length === 0
@@ -156,29 +159,28 @@ function GroupRoundCardGroupInner({
 }
 
 function GroupUserMessage({
-  agentAvatarMap,
-  agentNameMap,
+  agentMentionDirectory,
   item,
   onOpenAgentContact,
   onOpenWorkspaceFile,
   roundId,
 }: {
-  agentAvatarMap: Record<string, string | null>;
-  agentNameMap: Record<string, string>;
+  agentMentionDirectory: AgentMentionDirectory;
   item: GroupRoundUserMessageModel;
   onOpenAgentContact?: (agentId: string) => void;
   onOpenWorkspaceFile?: (path: string) => void;
   roundId: string;
 }) {
+  const messages = useMemo(() => [item.message], [item.message]);
   return (
     <div className="border-b border-(--divider-subtle-color)">
       {/* 用户消息沿用通用样式，但不渲染尚未出现的助手区域。 */}
       <MessageItem
         animateEntry={false}
         className="border-b-0"
-        agentMentionDirectory={{ avatars: agentAvatarMap, names: agentNameMap }}
+        agentMentionDirectory={agentMentionDirectory}
         isLastRound={false}
-        messages={[item.message]}
+        messages={messages}
         onOpenAgentContact={onOpenAgentContact}
         onOpenWorkspaceFile={onOpenWorkspaceFile}
         roundId={roundId}

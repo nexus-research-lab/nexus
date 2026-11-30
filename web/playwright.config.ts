@@ -30,7 +30,7 @@ export default defineConfig({
     use: { browserName: "chromium", viewport: { width: 1440, height: 900 } },
   }],
   webServer: {
-    command: `npm run dev -- --mode browser-test --host 127.0.0.1 --port ${port}`,
+    command: `pnpm run dev --mode browser-test --host 127.0.0.1 --port ${port}`,
     url: `${baseURL}/ui-gallery.html`,
     reuseExistingServer: false,
     timeout: 60_000,
