@@ -8,6 +8,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -102,20 +103,33 @@ export function OnboardingTourProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const activeTourId = activeTour?.tourId ?? null;
+  // closeTour 保持稳定身份（Overlay 的监听依赖它），并在同一帧重复关闭时只记录一次完成。
+  const activeTourIdRef = useRef(activeTourId);
+  const completedToursRef = useRef(completedTours);
+  useLayoutEffect(() => {
+    activeTourIdRef.current = activeTourId;
+  }, [activeTourId]);
+  useLayoutEffect(() => {
+    completedToursRef.current = completedTours;
+  }, [completedTours]);
+
   // 完成记录在事件中直接提交，updater 保持纯函数，StrictMode/并发重放不会重复写入。
   const closeTour = useCallback((options?: { completed?: boolean }) => {
     if (options?.completed) completionRevision.current += 1;
+    const tourId = activeTourIdRef.current;
+    activeTourIdRef.current = null;
     setActiveTour(null);
-    if (!options?.completed || !activeTourId) {
+    if (!options?.completed || !tourId) {
       return;
     }
     const nextValue = {
-      ...completedTours,
-      [activeTourId]: true,
+      ...completedToursRef.current,
+      [tourId]: true,
     };
+    completedToursRef.current = nextValue;
     setCompletedTours(nextValue);
     writeCompletedTours(nextValue);
-  }, [activeTourId, completedTours]);
+  }, []);
 
   const nextStep = useCallback(() => {
     setActiveTour((currentTour) => {

@@ -50,8 +50,11 @@ it("records a completed tour once under StrictMode", async () => {
   writeCompletedTours.mockClear();
   render(<StrictMode><OnboardingTourProvider><Consumer /></OnboardingTourProvider></StrictMode>);
   await act(async () => { api.registerTour(tour("a")); api.startTour("a"); });
-  await act(async () => { api.closeTour({ completed: true }); });
+  const closeTour = api.closeTour;
+  // 双击完成或 Escape 与点击同帧触发时，只记录一次完成。
+  await act(async () => { closeTour({ completed: true }); closeTour({ completed: true }); });
   expect(screen.getByText("none")).toBeTruthy();
+  expect(api.closeTour).toBe(closeTour);
   expect(api.hasCompletedTour("a")).toBe(true);
   expect(writeCompletedTours).toHaveBeenCalledTimes(1);
   expect(writeCompletedTours).toHaveBeenCalledWith({ a: true });
