@@ -26,6 +26,7 @@ import {
 import { getAgentApiBaseUrl } from "@/config/runtime-endpoints";
 import { transformApiAgent } from "@/lib/api/agent/agent-transform";
 import { requestApi } from "@/lib/api/core/http";
+import { triggerBrowserDownload } from "@/shared/lib/browser/download";
 
 const AGENT_API_BASE_URL = getAgentApiBaseUrl();
 const WORKSPACE_TEXT_CHUNK_BYTES = 512 * 1024;
@@ -420,13 +421,7 @@ export async function downloadWorkspaceFileApi(
     return;
   }
 
-  const anchor = document.createElement("a");
-  anchor.href = getWorkspaceFileDownloadUrl(agentId, path);
-  anchor.download = normalizeDownloadFileName(path, fileName);
-  anchor.style.display = "none";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+  triggerBrowserDownload(getWorkspaceFileDownloadUrl(agentId, path), normalizeDownloadFileName(path, fileName));
 }
 
 function workspaceTransferSize(headers: Headers): number | null {

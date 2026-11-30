@@ -4,9 +4,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, UserRound, Users } from "lucide-react";
-import { getTabbableElements } from "@/shared/lib/browser/focus-navigation";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
-import { focusAfterAnchoredOverlayExit } from "@/shared/ui/overlay/overlay-focus-navigation";
+import { useAnchoredOverlayTabExit } from "@/shared/ui/overlay/use-anchored-overlay-tab-exit";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { UiButton } from "@/shared/ui/button/button";
 import { useAnchoredOverlayLayer } from "@/shared/ui/overlay/anchored-overlay-layer";
@@ -50,20 +48,8 @@ export function TaskDestinationPicker({ kind, data, form, actions }: {
     const root = overlayRef.current;
     if (!isVisible || !root) return;
     root.querySelector<HTMLInputElement>("input")?.focus();
-    const onTab = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || event.defaultPrevented || isImeKeyboardEvent(event)) return;
-      const elements = getTabbableElements(root);
-      const boundary = event.shiftKey ? elements[0] : elements.at(-1);
-      if (document.activeElement !== boundary) return;
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-      anchorRef.current?.focus();
-      focusAfterAnchoredOverlayExit([root], event.shiftKey);
-    };
-    root.addEventListener("keydown", onTab);
-    return () => root.removeEventListener("keydown", onTab);
-  }, [close, isVisible, overlayRef]);
+  }, [isVisible, overlayRef]);
+  useAnchoredOverlayTabExit({ active: isVisible, anchorRef, onClose: close, overlayRef });
   const execution = kind === "execution";
   const label = t(execution ? "capability.scheduled_run_in" : "capability.scheduled_dialog_delivery");
   const { currentValue, currentLabel, groups, activeGroup, visibleItems, hasMatches } = buildTaskDestinationPickerModel({

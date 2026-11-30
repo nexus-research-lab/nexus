@@ -10,9 +10,7 @@ import { useAnchoredOverlayLayer } from "@/shared/ui/overlay/anchored-overlay-la
 import { resolveUiAnchoredOverlayPosition } from "@/shared/ui/overlay/anchored-overlay-layout";
 import { OPEN_OVERLAY_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contract";
 import { OVERLAY_SURFACE_CLASS_NAME } from "@/shared/ui/overlay/overlay-styles";
-import { getTabbableElements } from "@/shared/lib/browser/focus-navigation";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
-import { focusAfterAnchoredOverlayExit } from "@/shared/ui/overlay/overlay-focus-navigation";
+import { useAnchoredOverlayTabExit } from "@/shared/ui/overlay/use-anchored-overlay-tab-exit";
 import type { PairingView, UpdatePairingPayload } from "@/lib/api/capability/channel-api";
 import { getRoomContexts, listRooms } from "@/lib/api/conversation/room-resource-api";
 import type { RoomAggregate, RoomContextAggregate } from "@/types/conversation/room";
@@ -56,18 +54,8 @@ export function PairingSessionTarget({ item, busy, onUpdate }: {
     const root = overlayRef.current;
     if (!visible || !root) return;
     root.querySelector<HTMLInputElement>("input")?.focus();
-    const onTab = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || event.defaultPrevented || isImeKeyboardEvent(event)) return;
-      const elements = getTabbableElements(root);
-      if (document.activeElement !== (event.shiftKey ? elements[0] : elements.at(-1))) return;
-      event.preventDefault();
-      close();
-      anchorRef.current?.focus();
-      focusAfterAnchoredOverlayExit([root], event.shiftKey);
-    };
-    root.addEventListener("keydown", onTab);
-    return () => root.removeEventListener("keydown", onTab);
-  }, [close, visible, overlayRef]);
+  }, [visible, overlayRef]);
+  useAnchoredOverlayTabExit({ active: visible, anchorRef, onClose: close, overlayRef });
 
   async function loadRooms() {
     const current = ++generation.current;

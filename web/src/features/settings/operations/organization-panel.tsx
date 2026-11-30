@@ -5,7 +5,9 @@
 
 import { SETTINGS_CONTENT_BODY_CLASS_NAME } from "@/features/settings/shared/settings-panel-ui";
 import { Copy } from "lucide-react";
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useState } from "react";
+import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
+import { getOrganizationRoleLabelKey } from "@/features/settings/personal/personal-settings-model";
 
 import {
   SETTINGS_ITEM_TITLE_CLASS_NAME,
@@ -39,6 +41,7 @@ import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-hea
 import { UiSelectMenu } from "@/shared/ui/menu/select-menu";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { OrganizationMembersPanel } from "./control-members-panel";
+import { writeTextToClipboard } from "@/shared/lib/browser/clipboard";
 
 export function OrganizationPanel() {
   const { locale, t } = useI18n();
@@ -53,8 +56,8 @@ export function OrganizationPanel() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [actionFailed, setActionFailed] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [pending, setPending] = useState(false);
-  const pendingRef = useRef(false);
+  const { pendingAction, runCommand } = usePendingCommand<"create" | "mutate">();
+  const pending = pendingAction !== null;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -78,10 +81,7 @@ export function OrganizationPanel() {
   const closeInviteDialog = () => {
     if (!pending) setDialogOpen(false);
   };
-  const create = async () => {
-    if (pendingRef.current) return;
-    pendingRef.current = true;
-    setPending(true);
+  const create = () => runCommand("create", async () => {
     setActionFailed(false);
     try {
       const invitation = await createControlOrganizationInvitationApi(role);
@@ -89,15 +89,9 @@ export function OrganizationPanel() {
       setLink(invitation.join_url);
     } catch {
       setActionFailed(true);
-    } finally {
-      pendingRef.current = false;
-      setPending(false);
     }
-  };
-  const mutateInvitation = async (invitationID: string, active: boolean) => {
-    if (pendingRef.current) return;
-    pendingRef.current = true;
-    setPending(true);
+  });
+  const mutateInvitation = (invitationID: string, active: boolean) => runCommand("mutate", async () => {
     setActionFailed(false);
     try {
       const mutate = active ? revokeControlOrganizationInvitationApi : deleteControlOrganizationInvitationApi;
@@ -105,26 +99,15 @@ export function OrganizationPanel() {
       await load();
     } catch {
       setActionFailed(true);
-    } finally {
-      pendingRef.current = false;
-      setPending(false);
     }
-  };
+  });
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch {
-      setActionFailed(true);
-    }
+    if (await writeTextToClipboard(link)) setCopied(true);
+    else setActionFailed(true);
   };
 
   const roleLabel = (value: string | null | undefined) => t(
-    value === "owner"
-      ? "settings.personal.role_owner"
-      : value === "admin"
-        ? "settings.personal.role_admin"
-        : "settings.personal.role_member",
+    getOrganizationRoleLabelKey(value ?? "") ?? "settings.personal.role_member",
   );
 
   const authenticated = isRemoteAccountAuthenticated(status);

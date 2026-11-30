@@ -25,6 +25,7 @@ import type {
   ToolPrimaryInputDetail,
   ToolStatusTone,
 } from "./tool-block-types";
+import { getIntlLocale } from "@/shared/i18n/locale-settings";
 
 const FIELD_LABEL_KEY_MAP: Readonly<Record<string, TranslationKey>> = {
   answers: "message.tool_field_answers",
@@ -507,7 +508,7 @@ function formatPermissionDeadline(
   return expiresAt
     ? localization.t("message.tool_confirm_before", {
       time: new Date(expiresAt).toLocaleTimeString(
-        localization.locale === "zh" ? "zh-CN" : "en-US",
+        getIntlLocale(localization.locale),
       ),
     })
     : localization.t("message.tool_continue_after_confirmation");

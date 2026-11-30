@@ -4,20 +4,9 @@
  * POS: 主动跟进设置的纯交互合同；不访问 React、HTTP 或全局状态。
  */
 import type { EchoSettings } from "@/lib/api/settings/echo-api";
+import type { SettingsReliabilityFeedback } from "../../shared/settings-reliability-feedback";
 
-export type EchoSettingsFeedback =
-  | {
-    impact: string;
-    message?: never;
-    title: string;
-    tone: "error" | "warning";
-  }
-  | {
-    impact?: never;
-    message: string;
-    title: string;
-    tone: "success";
-  };
+export type EchoSettingsFeedback = SettingsReliabilityFeedback;
 
 export interface EchoSettingsRecoveryControls {
   canCheckLatest: boolean;

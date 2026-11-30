@@ -10,6 +10,7 @@ import { UiDisclosure } from "@/shared/ui/disclosure/disclosure";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { Locale } from "@/shared/i18n/messages";
 import { UiPanel } from "@/shared/ui/panel";
+import { downloadBlob } from "@/shared/lib/browser/download";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import roomCollaborationMechanismEnglishMarkdown from "../../../../../../docs/guides/room-skill-authoring.en.md?raw";
@@ -35,15 +36,7 @@ function downloadRoomCollaborationMechanism(locale: Locale) {
   const blob = new Blob([guide.content], {
     type: "text/markdown;charset=utf-8",
   });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = guide.fileName;
-  anchor.rel = "noopener";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, guide.fileName);
 }
 
 export function SkillImportGuide({ importing }: { importing: boolean }) {
