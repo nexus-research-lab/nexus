@@ -290,3 +290,27 @@ function buildDmGoalPanelModel(
     sessionKey,
   };
 }
+
+/**
+ * 空态与顶栏头像共用的会话内容判定：有轮次、待发送输入或运行中即有内容，空态介绍在场即为空，其余视为仍在加载（null）。
+ */
+export function projectDmConversationContent(model: Pick<
+  DmChatPanelViewModel,
+  "composer" | "embedded" | "feed" | "isSessionLoading" | "sessionKey" | "viewport"
+>): { hasContent: boolean | null; showIntroduction: boolean; timelineEmpty: boolean } {
+  const timelineEmpty = model.feed.source.roundIds.length === 0
+    && model.feed.source.liveRoundIds.length === 0;
+  const queued = model.composer.inputQueueItems.length > 0;
+  const showIntroduction = !model.embedded
+    && Boolean(model.sessionKey)
+    && !model.isSessionLoading
+    && !model.viewport.isHistoryLoading
+    && !model.composer.isLoading
+    && !queued
+    && timelineEmpty;
+  // 运行中（含刚发出首条输入、尚未回显）同样视为有内容，保证头像在中央离场后立即接力。
+  const hasContent = !timelineEmpty || queued || model.composer.isLoading
+    ? true
+    : showIntroduction ? false : null;
+  return { hasContent, showIntroduction, timelineEmpty };
+}

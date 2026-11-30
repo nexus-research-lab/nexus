@@ -34,6 +34,7 @@ import {
 import type { TodoItem } from "@/types/conversation/todo";
 
 import type { DmEmbeddedEditorIntroduction } from "../dm-chat-panel-types";
+import { projectDmConversationContent } from "../controller/dm-chat-panel-projection";
 
 export type DmChatComposerModel = Omit<
   ComponentProps<typeof ComposerPanel>,
@@ -69,20 +70,13 @@ export function DmChatPanelView({
   const interactionSurface = currentInteraction ? (
     <ComposerInteractionSurface {...model.composerInteraction} />
   ) : undefined;
-  const timelineEmpty = model.feed.source.roundIds.length === 0
-    && model.feed.source.liveRoundIds.length === 0;
+  const { showIntroduction, timelineEmpty } = projectDmConversationContent(model);
   const leadingState = !model.embedded
     && model.sessionKey
     && model.isSessionLoading
     && timelineEmpty
     ? <ConversationHistoryLoadingState />
-    : !model.embedded
-    && model.sessionKey
-    && !model.isSessionLoading
-    && !model.viewport.isHistoryLoading
-    && !model.composer.isLoading
-    && model.composer.inputQueueItems.length === 0
-    && timelineEmpty
+    : showIntroduction
     ? (
         <ConversationEmptyIntroduction
           agentAvatar={model.feed.renderer.currentAgentAvatar}

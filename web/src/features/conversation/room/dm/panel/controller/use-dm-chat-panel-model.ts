@@ -1,12 +1,13 @@
 import { useCallback, useEffect } from "react";
 
+import { useReportConversationContent } from "@/features/conversation/shared/identity-avatar-handoff";
 import { useConversationPanelEnvironment } from "@/features/conversation/shared/use-conversation-panel-environment";
 import { useComposerGoalSubmissionReconciliation } from "@/features/conversation/shared/composer/composer-goal-submission-reconciliation";
 import { useI18n } from "@/shared/i18n/i18n-context";
 
 import type { DmChatPanelProps } from "../dm-chat-panel-types";
 import type { DmChatPanelViewModel } from "../view/dm-chat-panel-view";
-import { buildDmChatPanelViewModel } from "./dm-chat-panel-projection";
+import { buildDmChatPanelViewModel, projectDmConversationContent } from "./dm-chat-panel-projection";
 import { useDmChatComposerModel } from "./use-dm-chat-composer-model";
 import { useDmChatSessionController } from "./use-dm-chat-session-controller";
 import { useDmGoalController } from "./use-dm-goal-controller";
@@ -108,5 +109,9 @@ export function useDmChatPanelModel({
     model.executionPanel = null;
     model.todos = [];
   }
+  useReportConversationContent(
+    embeddedEditor ? null : model.conversationId,
+    projectDmConversationContent(model).hasContent,
+  );
   return model;
 }
