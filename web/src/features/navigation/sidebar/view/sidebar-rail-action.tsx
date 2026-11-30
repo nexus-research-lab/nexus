@@ -1,5 +1,5 @@
 // INPUT: 侧栏导航项图标、标签、选中态与原生按钮交互属性。
-// OUTPUT: 一级入口和固定会话共用的 Dock 动作、图标框、文字与计数结构；一级动作使用可用轨宽保留完整标签。
+// OUTPUT: 一级入口和固定会话共用的纯图标 Dock 动作、图标框与计数结构；名称只进入无障碍标签与共享 Tooltip。
 // POS: 宽侧栏导航轨的唯一动作 DOM/视觉所有者；不判断路由、排序或业务计数。
 
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
@@ -28,7 +28,7 @@ interface SidebarRailActionProps extends Omit<
 
 const BUTTON_LAYOUT_CLASS_NAMES: Record<SidebarRailActionLayout, string> = {
   primary:
-    "flex h-[50px] w-full flex-col items-center justify-center gap-0.5 radius-control-lg",
+    "flex h-10 w-full items-center justify-center radius-control-lg",
   pinned:
     "absolute inset-0 cursor-grab radius-control-lg active:cursor-grabbing",
 };
@@ -39,7 +39,7 @@ const ICON_FRAME_LAYOUT_CLASS_NAMES: Record<SidebarRailActionLayout, string> = {
 };
 
 const LABEL_LAYOUT_CLASS_NAMES: Record<SidebarRailActionLayout, string> = {
-  primary: "max-w-full truncate px-1 leading-tight",
+  primary: "sr-only",
   pinned: "sr-only",
 };
 
