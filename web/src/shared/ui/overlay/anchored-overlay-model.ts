@@ -1,8 +1,9 @@
 // INPUT: 锚点 DOM/指针位置、视口与调用方已解析的原始定位约束。
-// OUTPUT: 上下锚定、指针或侧向浮层的视口安全坐标、非负宽高与动画方向；视口硬上限优先于建议最小高度。
+// OUTPUT: 上下/右侧锚定、指针或侧向浮层的视口安全坐标、非负宽高与动画方向；视口硬上限优先于建议最小高度。
 // POS: 锚定浮层底层几何求解器；语义 preset 及其数值归 anchored-overlay-layout 所有。
 
-export type UiAnchoredOverlayPlacement = "auto" | "bottom" | "top";
+/** right：贴在锚点右侧、底边与锚点底边对齐并向上生长，用于导航轨底部的账号菜单。 */
+export type UiAnchoredOverlayPlacement = "auto" | "bottom" | "right" | "top";
 export type UiAnchoredOverlayAlignment = "center" | "end" | "start";
 
 export interface UiAnchoredOverlayPosition {
@@ -62,6 +63,9 @@ export function resolveAnchoredOverlayPosition({
   const rect = anchor.getBoundingClientRect();
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
+  if (placement === "right") {
+    return resolveRightOverlayPosition({ estimatedHeight, gap, maxHeight, minHeight, minWidth, rect, viewportMargin });
+  }
   const availableAbove = Math.max(0, rect.top - viewportMargin);
   const availableBelow = Math.max(
     0,
@@ -164,5 +168,36 @@ export function resolveSideOverlayPosition({ anchor, gap, ...bounds }: FreeOverl
     left: clampOverlayOffset(preferredLeft, dimensions.width, window.innerWidth, bounds.viewportMargin),
     top: clampOverlayOffset(rect.top, dimensions.maxHeight, window.innerHeight, bounds.viewportMargin),
     placement: "bottom",
+  };
+}
+
+/** 右侧浮层底边对齐锚点底边、向上生长；右侧放不下时翻到锚点左侧。 */
+function resolveRightOverlayPosition({ estimatedHeight, gap, maxHeight, minHeight, minWidth, rect, viewportMargin }: {
+  estimatedHeight: number;
+  gap: number;
+  maxHeight: number;
+  minHeight: number;
+  minWidth: number;
+  rect: DOMRect;
+  viewportMargin: number;
+}): UiAnchoredOverlayPosition {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const width = Math.max(0, Math.min(minWidth, viewportWidth - viewportMargin * 2));
+  const anchorBottom = Math.min(rect.bottom, viewportHeight - viewportMargin);
+  const resolvedMaxHeight = Math.max(0, Math.min(
+    maxHeight,
+    estimatedHeight,
+    Math.max(minHeight, anchorBottom - viewportMargin),
+  ));
+  const preferredLeft = rect.right + gap + width <= viewportWidth - viewportMargin
+    ? rect.right + gap
+    : rect.left - gap - width;
+  return {
+    bottom: Math.max(viewportMargin, viewportHeight - anchorBottom),
+    left: clampOverlayOffset(preferredLeft, width, viewportWidth, viewportMargin),
+    maxHeight: resolvedMaxHeight,
+    placement: "top",
+    width,
   };
 }

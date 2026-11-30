@@ -1,5 +1,5 @@
 // INPUT: 侧栏展开状态、账号资料、可见系统动作、路由状态与动作命令。
-// OUTPUT: 导航轨底部唯一头像按钮及其向上弹出的账号菜单（身份头部、个人资料、设置、更新、引导与有效登录/退出）；品牌栏折叠动作。
+// OUTPUT: 导航轨底部唯一头像按钮及其从右侧弹出的账号菜单（身份头部、个人资料、设置、更新、引导与有效登录/退出）；品牌栏折叠动作。
 // POS: 宽侧栏系统动作视图；权限与更新状态由上层和专属 hook 决定。
 
 import {
@@ -159,7 +159,7 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
         items={items}
         footerItems={footerItems}
         minWidth={240}
-        placement="top"
+        placement="right"
         onClose={() => setMenuOpen(false)}
         onSelect={(value) => {
           if (value === "settings") navigate(AppRouteBuilders.settings());
