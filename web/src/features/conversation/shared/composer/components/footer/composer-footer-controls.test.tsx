@@ -31,7 +31,7 @@ function Actions({ overrides = {} }: { overrides?: Partial<ActionProps> }) {
     onActionMenuClose={() => setOpen(false)} onActionMenuToggle={() => setOpen((value) => !value)}
     onAttachmentSelect={vi.fn()} onGoalToggle={setGoalMode}
     onWorkGraphDistillationsSelect={vi.fn()} onLocalDirectorySelect={vi.fn()}
-    sessionSettingsController={makeController()} sessionSettingsDisabled={false} {...overrides}
+    sessionSettingsController={makeController()} toolSurfaceLocked={false} {...overrides}
   /></Localized>;
 }
 

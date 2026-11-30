@@ -218,7 +218,8 @@ const ComposerPanelView = memo((props: ComposerPanelProps) => {
                 onLocalDirectorySelect={actions.openLocalDirectoryPicker}
                 runtimeActivity={state.runtimeActivity}
                 sessionSettingsController={sessionSettings}
-                sessionSettingsDisabled={
+                // 运行中只锁会换代工具面的 Connector/本机目录；模型、强度与权限照常可改，下一轮启动时由 runtime Reconfigure 生效。
+                toolSurfaceLocked={
                   props.isLoading || state.runtimeActivity !== null
                 }
                 showActionMenu={props.showActionMenu !== false}

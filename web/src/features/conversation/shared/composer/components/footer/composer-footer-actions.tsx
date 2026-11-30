@@ -44,7 +44,7 @@ interface ComposerFooterActionsProps {
   onWorkGraphDistillationsSelect: () => void;
   onLocalDirectorySelect: () => void;
   sessionSettingsController: ComposerSessionSettingsController;
-  sessionSettingsDisabled: boolean;
+  toolSurfaceLocked: boolean;
 }
 
 interface VisibleActionItem {
@@ -71,7 +71,7 @@ export function ComposerFooterActions({
   onWorkGraphDistillationsSelect,
   onLocalDirectorySelect,
   sessionSettingsController,
-  sessionSettingsDisabled,
+  toolSurfaceLocked,
 }: ComposerFooterActionsProps) {
   const { t } = useI18n();
   const items = buildActionItems({
@@ -83,7 +83,7 @@ export function ComposerFooterActions({
     isGoalCreating,
     isGoalMode,
     isLocalDirectoryBusy:
-      sessionSettingsDisabled
+      toolSurfaceLocked
       || localDirectoriesController.loading
       || localDirectoriesController.saving
       || Boolean(localDirectoriesController.failure?.blocksMutation),
@@ -110,7 +110,7 @@ export function ComposerFooterActions({
   }
   const connectorItems = buildConnectorItems({
     controller: sessionSettingsController,
-    disabled: sessionSettingsDisabled,
+    disabled: toolSurfaceLocked,
     labels: {
       loading: t("composer.connectors_loading"),
     },

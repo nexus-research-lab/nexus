@@ -67,7 +67,6 @@ import {
 
 interface ComposerRoomModelControlProps {
   controller: ComposerSessionSettingsController;
-  disabled: boolean;
 }
 
 type RoomModelView = "agents" | "models";
@@ -75,7 +74,6 @@ type RoomModelView = "agents" | "models";
 
 export function ComposerRoomModelControl({
   controller,
-  disabled,
 }: ComposerRoomModelControlProps) {
   const { t } = useI18n();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -125,7 +123,7 @@ export function ComposerRoomModelControl({
     portalContainer,
   } = useAnchoredOverlayLayer({
     anchorRef: triggerRef,
-    disabled,
+    disabled: controller.saving,
     estimatePosition,
     isOpen,
     onClose: close,
@@ -155,7 +153,7 @@ export function ComposerRoomModelControl({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (disabled || controller.saving) {
+    if (controller.saving) {
       close();
       return;
     }
@@ -168,7 +166,7 @@ export function ComposerRoomModelControl({
       close();
       if (hadMenuFocus) triggerRef.current?.focus();
     }
-  }, [close, controller.saving, controller.targetViews, disabled, isOpen, overlayRef, view]);
+  }, [close, controller.saving, controller.targetViews, isOpen, overlayRef, view]);
 
   const toggle = () => {
     if (isOpen) {
@@ -238,7 +236,7 @@ export function ComposerRoomModelControl({
         aria-haspopup="dialog"
         aria-label={t("composer.session_model")}
         className="min-w-0 max-w-44"
-        disabled={disabled || controller.saving}
+        disabled={controller.saving}
         onClick={toggle}
         size="xs"
         variant="ghost"
@@ -292,7 +290,6 @@ export function ComposerRoomModelControl({
                 activeAgentId={showSideModels ? controller.target?.agentId : undefined}
                 canHoverSelect={canShowSideModels}
                 controller={controller}
-                disabled={disabled}
                 menuRef={agentMenuRef}
                 modelMenuId={`${overlayId}-models`}
                 onSelect={selectAgent}
@@ -304,7 +301,6 @@ export function ComposerRoomModelControl({
               <SessionModelMenu
                 ariaLabel={t("composer.room_model_agent", { name: controller.target?.name ?? "" })}
                 controller={controller}
-                disabled={disabled}
                 menuId={`${overlayId}-models`}
                 menuRef={modelMenuRef}
                 modelsHeader={showSideModels ? undefined : (
@@ -350,7 +346,6 @@ function RoomModelAgentList({
   activeAgentId,
   canHoverSelect = false,
   controller,
-  disabled,
   menuRef,
   modelMenuId,
   onSelect,
@@ -358,7 +353,6 @@ function RoomModelAgentList({
   activeAgentId?: string;
   canHoverSelect?: boolean;
   controller: ComposerSessionSettingsController;
-  disabled: boolean;
   menuRef: RefObject<HTMLDivElement | null>;
   modelMenuId: string;
   onSelect: (agentId: string, moveFocus?: boolean) => void;
@@ -380,7 +374,7 @@ function RoomModelAgentList({
             aria-label={t("composer.room_model_agent", {
               name: targetView.target.name,
             })}
-            disabled={disabled || controller.saving}
+            disabled={controller.saving}
             key={targetView.target.agentId}
             data-agent-id={targetView.target.agentId}
             onClick={() => onSelect(targetView.target.agentId, true)}

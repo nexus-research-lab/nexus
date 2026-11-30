@@ -49,7 +49,7 @@ export interface ComposerFooterProps {
   onLocalDirectorySelect: () => void;
   runtimeActivity: ComposerRuntimeActivity;
   sessionSettingsController: ComposerSessionSettingsController;
-  sessionSettingsDisabled: boolean;
+  toolSurfaceLocked: boolean;
   showActionMenu: boolean;
   submit: ComposerSubmitButtonProps;
 }
