@@ -15,7 +15,7 @@ export function ContentRenderer({ content, ...props }: ContentRendererProps) {
 }
 
 function MarkdownContent({
-	agentMentions = [],
+	agentMentions,
 	agentMentionDirectory,
 	className,
   content,

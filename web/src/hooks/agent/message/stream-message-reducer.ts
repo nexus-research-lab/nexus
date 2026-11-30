@@ -163,7 +163,7 @@ function applyStreamContentBlock(
   const incomingBlock = isNewLiveBlock
     ? markLiveStreamRevealBlock(event.content_block)
     : preserveLiveStreamRevealMarker(currentBlock, event.content_block);
-  if (isNewLiveBlock || !jsonEqual(currentBlock, incomingBlock)) {
+  if (isNewLiveBlock || streamBlocksDiffer(currentBlock, incomingBlock)) {
     message.content[event.index] = incomingBlock;
     changed = true;
   }
@@ -241,6 +241,27 @@ function hasMetadataChanged(
     next.stream_status !== current.stream_status ||
     !jsonEqual(next.usage, current.usage)
   );
+}
+
+// 文本与思考块在每个 delta 上增长；正文不同即可判定变化，避免对整块反复序列化。
+function streamBlocksDiffer(
+  current: StreamRenderableBlock,
+  incoming: StreamRenderableBlock,
+): boolean {
+  if (current.type !== incoming.type) {
+    return true;
+  }
+  if (current.type === "text" && incoming.type === "text" && current.text !== incoming.text) {
+    return true;
+  }
+  if (
+    current.type === "thinking"
+    && incoming.type === "thinking"
+    && current.thinking !== incoming.thinking
+  ) {
+    return true;
+  }
+  return !jsonEqual(current, incoming);
 }
 
 function jsonEqual(left: unknown, right: unknown): boolean {

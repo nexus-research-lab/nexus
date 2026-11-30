@@ -3,7 +3,9 @@
  * OUTPUT: 通用 MessageItem，或保持索引估高的未加载轮次测量边界。
  * POS: DM 静态与虚拟 Feed 共用的轮次展示节点。
  */
-import type { Ref } from "react";
+import { useCallback, type Ref } from "react";
+
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
 import { MessageItem } from "@/features/conversation/shared/message/item/message-item";
 
@@ -21,6 +23,9 @@ interface ConversationRoundProps {
   state: ConversationRoundState;
 }
 
+// 历史轮次必须拿到稳定的空数组和回调，memo(MessageItem) 才能在流式输出时跳过它们。
+const NO_PENDING_PERMISSIONS: PendingPermission[] = [];
+
 export function ConversationRound({
   measureRef,
   renderer,
@@ -30,6 +35,13 @@ export function ConversationRound({
   const workspaceAgentId = resolveRoundWorkspaceAgentId(
     state.messages,
     renderer.workspaceAgentId,
+  );
+  const onForkRound = renderer.onForkRound;
+  const canFork = !state.isLive && Boolean(onForkRound);
+  const roundId = state.roundId;
+  const handleForkConversation = useCallback(
+    () => onForkRound?.(roundId) ?? Promise.resolve(),
+    [onForkRound, roundId],
   );
   const showHistoryDivider = state.index > 0 && state.messages.some(
     (message) => message.role === "assistant"
@@ -73,15 +85,11 @@ export function ConversationRound({
               : undefined
           }
           onOpenAgentContact={renderer.onOpenAgentContact}
-          onForkConversation={
-            !state.isLive && renderer.onForkRound
-              ? () => renderer.onForkRound?.(state.roundId) ?? Promise.resolve()
-              : undefined
-          }
+          onForkConversation={canFork ? handleForkConversation : undefined}
           onOpenSubagentTask={renderer.onOpenSubagentTask}
           onOpenWorkspaceFile={renderer.onOpenWorkspaceFile}
           onPermissionResponse={renderer.onPermissionResponse}
-          pendingPermissions={state.isLive ? source.pendingPermissions : []}
+          pendingPermissions={state.isLive ? source.pendingPermissions : NO_PENDING_PERMISSIONS}
           roundId={state.roundId}
           // DM 页头已经是对方身份，每轮不再重复头像与名称。
           showAssistantIdentity={false}

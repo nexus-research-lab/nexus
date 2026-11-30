@@ -34,6 +34,9 @@ import type { AgentMention } from "@/types/conversation/message/entity";
 import type { AgentMentionDirectory } from "./agent-mention-chip";
 import { decorateLeadingSlashCommand } from "../slash-command-presentation";
 
+// 默认值保持引用稳定，避免每次渲染重做 mention 装饰与 Markdown 规范化。
+const NO_AGENT_MENTIONS: AgentMention[] = [];
+
 // 全部消息共用一张身份恒定的组件表；Agent 文件索引、打开命令和链接渲染槽经 Provider 下发，
 // 它们的身份变化只重渲染链接/图片/代码元素，不会卸载重建整段正文。
 const MESSAGE_MARKDOWN_COMPONENTS = createMarkdownComponents();
@@ -58,7 +61,7 @@ export function MarkdownRenderer({
   isStreaming = false,
   onOpenWorkspaceFile,
 	workspaceAgentId,
-	agentMentions = [],
+	agentMentions = NO_AGENT_MENTIONS,
 	agentMentionDirectory,
 	onOpenAgentContact,
   renderLeadingSlashCommand = false,

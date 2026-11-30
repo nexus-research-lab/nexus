@@ -3,7 +3,7 @@
  * OUTPUT: Agent 执行卡、普通 root 轮次，或保持索引估高的未加载测量边界。
  * POS: Group feed 单节点的唯一渲染分派入口。
  */
-import type { Ref } from "react";
+import { useMemo, type Ref } from "react";
 
 import { MessageItem } from "@/features/conversation/shared/message/item/message-item";
 
@@ -82,13 +82,19 @@ function StandaloneConversationRound({
   state,
 }: Pick<GroupConversationRoundProps, "renderer" | "state">) {
   const agent = resolveRoundAgent(state.messages, renderer);
+  const { agentAvatarMap, agentNameMap } = renderer;
+  // 内联目录对象会击穿 memo(MessageItem)，让流式输出期间所有历史轮次随父级重渲染。
+  const agentMentionDirectory = useMemo(
+    () => ({ avatars: agentAvatarMap, names: agentNameMap }),
+    [agentAvatarMap, agentNameMap],
+  );
   return (
     <MessageItem
       animateEntry={false}
       compact={renderer.compact ?? false}
       currentAgentAvatar={agent.avatar}
       currentAgentName={agent.name}
-      agentMentionDirectory={{ avatars: renderer.agentAvatarMap, names: renderer.agentNameMap }}
+      agentMentionDirectory={agentMentionDirectory}
       isLastRound={state.isLast}
       messages={state.messages}
       onOpenAgentContact={renderer.onOpenAgentContact}

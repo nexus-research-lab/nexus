@@ -14,7 +14,8 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import type { PluggableList } from "unified";
 
-import { findOpenMarkdownFenceLanguage, readMarkdownFenceMarker } from "./markdown-fence";
+import { readMarkdownFenceMarker } from "./markdown-fence";
+import { createMarkdownProtectedRegionMatcher } from "./markdown-protected-regions";
 import { stabilizeStreamingMarkdownUrlTail } from "./markdown-link-model";
 import {
   remarkInlineHtmlTags,
@@ -59,20 +60,30 @@ export function normalizeMarkdownContent(
   onOpenWorkspaceFile?: (path: string) => void,
   options: NormalizeMarkdownContentOptions = {},
 ): string {
-  const mathRanges = readMarkdownMathRanges(content, (offset) => isInsideMarkdownProtectedRegion(content, offset));
+  // 每份中间文本只建一次保护索引；流式正文逐帧重算，逐匹配点全文重扫会退化为 O(N²)。
+  const isContentProtected = createMarkdownProtectedRegionMatcher(content);
+  const mathRanges = readMarkdownMathRanges(content, isContentProtected);
   const escapedContent = escapeIdentifierAsterisksBeforeBrackets(content, (offset) => isInMarkdownMathRange(mathRanges, offset));
-  const escapedMathRanges = readMarkdownMathRanges(escapedContent, (offset) => isInsideMarkdownProtectedRegion(escapedContent, offset));
+  const isEscapedProtected = escapedContent === content
+    ? isContentProtected
+    : createMarkdownProtectedRegionMatcher(escapedContent);
+  const escapedMathRanges = escapedContent === content
+    ? mathRanges
+    : readMarkdownMathRanges(escapedContent, isEscapedProtected);
   const normalizedContent = stabilizeStreamingMarkdownUrlTail(
     escapedContent,
     Boolean(options.is_streaming),
-    (offset) => isInsideMarkdownProtectedRegion(escapedContent, offset) || isInMarkdownMathRange(escapedMathRanges, offset),
+    (offset) => isEscapedProtected(offset) || isInMarkdownMathRange(escapedMathRanges, offset),
   );
+  const isNormalizedProtected = normalizedContent === escapedContent
+    ? isEscapedProtected
+    : createMarkdownProtectedRegionMatcher(normalizedContent);
   const normalizedMathRanges = normalizedContent === escapedContent ? escapedMathRanges
-    : readMarkdownMathRanges(normalizedContent, (offset) => isInsideMarkdownProtectedRegion(normalizedContent, offset));
+    : readMarkdownMathRanges(normalizedContent, isNormalizedProtected);
   return normalizedContent.replace(WORKSPACE_FILE_PATTERN, (match, offset: number) => {
     if (
       isInMarkdownMathRange(normalizedMathRanges, offset) ||
-      isInsideMarkdownProtectedRegion(normalizedContent, offset) ||
+      isNormalizedProtected(offset) ||
       isInsideMarkdownLinkDestination(normalizedContent, offset, match.length)
     ) {
       return match;
@@ -141,48 +152,40 @@ function escapeInlineMarkdownIdentifierAsterisks(line: string, isMath: (offset: 
     .join("");
 }
 
-function isInsideInlineCode(content: string, offset: number): boolean {
-  const runs = Array.from(content.matchAll(/`+/g));
-  for (let index = 0; index < runs.length; index++) {
-    const opening = runs[index];
-    const start = opening.index;
-    if (start > offset) return false;
-    const escapes = content.slice(0, start).match(/\\+$/)?.[0].length ?? 0;
-    if (escapes % 2 === 1) continue;
-    const closingIndex = runs.findIndex((run, candidate) => candidate > index && run[0].length === opening[0].length);
-    if (closingIndex < 0) continue;
-    const closing = runs[closingIndex];
-    if (offset >= start && offset < closing.index + closing[0].length) return true;
-    index = closingIndex;
-  }
-  return false;
-}
-
-function isInsideMarkdownProtectedRegion(content: string, offset: number): boolean {
-  return (
-    isInsideInlineCode(content, offset) ||
-    findOpenMarkdownFenceLanguage(content.slice(0, offset)) !== null
-  );
-}
-
 function isInsideMarkdownLinkDestination(
   content: string,
   offset: number,
   length: number,
 ): boolean {
-  const before = content.slice(0, offset);
-  const openParenIndex = before.lastIndexOf("(");
-  if (openParenIndex < 0 || before.lastIndexOf(")") > openParenIndex) {
+  // 只做定点查找，不切片前后文；该判定会对每个文件名候选执行。
+  if (offset <= 0) {
+    return false;
+  }
+  const openParenIndex = content.lastIndexOf("(", offset - 1);
+  if (openParenIndex < 0 || content.lastIndexOf(")", offset - 1) > openParenIndex) {
     return false;
   }
 
-  const beforeDestination = before.slice(0, openParenIndex).trimEnd();
-  if (!beforeDestination.endsWith("]")) {
+  let labelEnd = openParenIndex - 1;
+  while (labelEnd >= 0 && /\s/.test(content[labelEnd])) {
+    labelEnd -= 1;
+  }
+  if (labelEnd < 0 || content[labelEnd] !== "]") {
     return false;
   }
 
-  const after = content.slice(offset + length);
-  const closeParenIndex = after.indexOf(")");
-  const newlineIndex = after.search(/\r?\n/);
+  const afterOffset = offset + length;
+  const closeParenIndex = content.indexOf(")", afterOffset);
+  const newlineIndex = findLineBreakIndex(content, afterOffset);
   return closeParenIndex >= 0 && (newlineIndex < 0 || closeParenIndex < newlineIndex);
+}
+
+function findLineBreakIndex(content: string, from: number): number {
+  const newlineIndex = content.indexOf("\n", from);
+  if (newlineIndex < 0) {
+    return -1;
+  }
+  return newlineIndex > from && content[newlineIndex - 1] === "\r"
+    ? newlineIndex - 1
+    : newlineIndex;
 }

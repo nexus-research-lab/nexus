@@ -1,16 +1,15 @@
 // INPUT: 当前 URL、认证边界与按需加载的页面模块。
-// OUTPUT: Nexus Web 的唯一产品路由树，以及阻止提前报告启动就绪的共享 Spinner 加载占位。
+// OUTPUT: Nexus Web 的唯一产品路由树；认证前页面与 AppLayout 首次加载共用 PageFallback 占位。
 // POS: App 路由组合层；不拥有页面业务、认证数据或加载图标 recipe。
 
-import { LoaderCircle } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { APP_ROUTE_PATHS } from "@/shared/navigation/route-paths";
 import { AuthGuard } from "@/app/router/auth-guard";
-import { useI18n } from "@/shared/i18n/i18n-context";
-import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import { OnboardingTourProvider } from "@/shared/ui/onboarding/tour-provider";
+
+import { PageFallback } from "./page-fallback";
 
 const AuthenticatedAppSessionRoot = lazy(() =>
   import("@/app/router/authenticated-session-root").then((m) => ({
@@ -72,26 +71,6 @@ const SettingsPage = lazy(() =>
 const OperationsPage = lazy(() =>
   import("@/pages/operations/operations-page").then((m) => ({ default: m.OperationsPage })),
 );
-
-/** 页面加载占位 */
-function PageFallback() {
-  const { t } = useI18n();
-
-  return (
-    <div
-      data-bootstrap-pending="true"
-      aria-busy="true"
-      aria-label={t("common.loading")}
-      className="flex h-full items-center justify-center"
-      role="status"
-    >
-      <LoaderCircle
-        aria-hidden
-        className={getUiSpinnerClassName({ size: "xl", tone: "primary" })}
-      />
-    </div>
-  );
-}
 
 export function AppRouter() {
   return (
