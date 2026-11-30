@@ -118,8 +118,8 @@ final class DesktopWindowInteractionState {
   }
 }
 
-/// 可能出现系统缩放光标的边角候选带。AppKit 实际命中带随系统版本变化，
-/// 候选带内仍以按下瞬间的光标为准：缩放光标交给 AppKit，普通箭头继续拖窗。
+/// 可能出现系统缩放光标的边角候选带（只做预筛，覆盖实测的全部缩放点）。AppKit 实际命中带
+/// 随系统版本变化且左右不对称，候选带内以按下瞬间屏幕显示的光标为准：缩放光标交给 AppKit，箭头继续拖窗。
 enum DesktopWindowResizeZone {
   static let edgeInset: CGFloat = 8
   static let cornerLength: CGFloat = 20
@@ -139,6 +139,15 @@ enum DesktopWindowResizeZone {
     let inCornerColumn = point.x < cornerLength || point.x > size.width - cornerLength
     let inCornerRow = point.y < cornerLength || point.y > size.height - cornerLength
     return inCornerColumn && inCornerRow
+  }
+
+  /// 系统光标每次返回新实例，只能按热点与尺寸对照箭头；二者都随用户光标大小设置同步缩放。
+  static func isArrow(_ cursor: NSCursor?) -> Bool {
+    guard let cursor else {
+      return true
+    }
+    let arrow = NSCursor.arrow
+    return cursor.hotSpot == arrow.hotSpot && cursor.image.size == arrow.image.size
   }
 }
 
@@ -245,9 +254,10 @@ final class DesktopWindow: NSWindow {
     guard DesktopWindowResizeZone.contains(contentPoint, in: contentView.bounds.size) else {
       return false
     }
-    // 只有 AppKit 已经把光标切成缩放样式时才放行；箭头说明此处不在系统缩放带内，
-    // 放行会落到 WKWebView，既不缩放也不拖窗。
-    return NSCursor.current !== NSCursor.arrow
+    // 以屏幕上实际显示的光标为准：缩放光标由窗口服务绘制，`NSCursor.current` 被 WKWebView
+    // 持续设为箭头，读它永远得到箭头（显示缩放、实际拖窗的根因）。`currentSystem` 才反映所见光标；
+    // 实测 macOS 27 中它不是箭头的点与 AppKit 实际发起缩放的点完全一致，两侧形状并不对称。
+    return !DesktopWindowResizeZone.isArrow(NSCursor.currentSystem)
   }
 
   private func isWindowControl(at point: CGPoint) -> Bool {
