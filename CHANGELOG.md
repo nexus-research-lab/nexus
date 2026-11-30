@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 定时任务写命令与 Composer Session 设置的纯反馈/投影函数移出 Hook 文件（`scheduled-task-command-feedback.ts`、`composer-session-settings-model.ts`），函数体逐字不变，行为不变。
 - 单聊与群聊的消息流改用同一套列表外壳：虚拟滚动、阅读位置保持、轮次跳转与底部锚点只维护一份，两边滚动行为保持一致。
 - 前端收拢重复的异步读取防过期逻辑：固定 Connector 与自定义 MCP 的工具目录、记忆页与子智能体面板的作用域状态、WorkGraph 历史目录与历史详情各自改用同一份读取边界；子智能体面板的实时刷新改用共享的事件刷新协调器，同一时刻最多一次读取，读取期间的新变化会再补读一次。
 - 常规设置与主动跟进的保存/对账改用同一套请求栅栏（单飞、最新请求与账号切换失效），并补齐两者的保存、冲突、结果未知与账号切换行为测试；界面行为不变。
