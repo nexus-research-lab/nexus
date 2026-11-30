@@ -42,8 +42,8 @@
   content: "";
   position: absolute;
   top: 0;
-  right: 10px;
-  left: 10px;
+  right: 8px;
+  left: 8px;
   height: 1px;
   background: var(--divider-subtle-color);
   pointer-events: none;
@@ -104,7 +104,8 @@
     color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
-.ask-user-question-option:not([data-read-only="true"]):hover
+/* 悬停只加深未选中的标记；已选中的保持品牌蓝，否则特异性更高的悬停规则会把它盖成灰色。 */
+.ask-user-question-option:not([data-read-only="true"]):not([data-selected="true"]):hover
   .ask-user-question-option-marker {
   background: var(--interaction-active-background);
 }
