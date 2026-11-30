@@ -31,5 +31,6 @@ export interface SidebarUtilityLabels {
   guide: string;
   login: string;
   logout: string;
+  profile: string;
   settings: string;
 }

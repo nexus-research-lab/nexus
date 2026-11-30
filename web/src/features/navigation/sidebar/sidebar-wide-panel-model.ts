@@ -1,12 +1,13 @@
 /**
  * INPUT: 当前路由、翻译函数、未读数、固定偏好与全局会话目录摘要。
- * OUTPUT: 一级导航、固定会话入口和底部操作文案的纯展示模型。
+ * OUTPUT: 一级导航、固定会话入口、账号菜单身份副标题和系统操作文案的纯展示模型。
  * POS: 主侧栏控制器与纯视图之间的唯一派生层。
  */
 import { MessageCircle, Puzzle, Users2 } from "lucide-react";
 
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 import { SIDEBAR_TOUR_ANCHORS } from "@/features/onboarding/tours/sidebar-navigation-tour";
+import type { AuthStatus } from "@/lib/api/account/auth-api";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import type { PinnedConversationPreference } from "@/store/room-navigation";
@@ -149,6 +150,19 @@ export function buildSidebarUtilityLabels(
     guide: t("common.guide_center"),
     login: t("sidebar.login_remote"),
     logout: t("sidebar.logout"),
+    profile: t("sidebar.profile"),
     settings: t("sidebar.settings"),
   };
+}
+
+/** 账号菜单头部副标题：优先组织名，其次与显示名不同的登录名；本地免认证主体与缺省时不渲染第二行。 */
+export function resolveAccountDetail(
+  status: Pick<AuthStatus, "auth_method" | "display_name" | "organization_name" | "username"> | null | undefined,
+): string | null {
+  const organization = status?.organization_name?.trim();
+  if (organization) return organization;
+  if (status?.auth_method === "local") return null;
+  const username = status?.username?.trim();
+  const displayName = status?.display_name?.trim();
+  return username && displayName && username !== displayName ? username : null;
 }

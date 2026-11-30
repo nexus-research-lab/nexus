@@ -27,6 +27,7 @@ import {
   buildSidebarPrimaryTabs,
   buildSidebarUtilityLabels,
   deriveSidebarPrimaryTab,
+  resolveAccountDetail,
 } from "./sidebar-wide-panel-model";
 import type {
   SidebarPinnedConversationItem,
@@ -186,6 +187,7 @@ export function useSidebarWidePanelController({
       utility: {
         accountName: authStatus?.display_name?.trim() || authStatus?.username?.trim() || "Nexus",
         accountAvatar: authStatus?.avatar,
+        accountDetail: resolveAccountDetail(authStatus),
         guideOpen: guideCenter.isGuideCenterOpen,
         labels: utilityLabels,
         onCollapse: () => setWidePanelCollapsed(true),
