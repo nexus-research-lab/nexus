@@ -1,7 +1,7 @@
 /**
  * INPUT: owner-scoped Preferences GET/PATCH、服务端 version 与本页偏好草稿。
  * OUTPUT: 完整权威快照、首次读取门禁、If-Match CAS、未知结果对账和可显式重应用的偏好状态。
- * POS: General/Runtime 共用的 Preferences 交互事务边界；草稿未确认前不发布为全局 runtime 默认值。
+ * POS: General/Runtime 共用的 Preferences 交互事务边界；读写请求栅栏复用 useOwnerFencedRequest，草稿未确认前不发布为全局 runtime 默认值。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -9,6 +9,7 @@ import {
   captureAuthOwnerScopeGeneration,
   isAuthOwnerScopeGenerationCurrent,
 } from "@/shared/auth/auth-owner-generation";
+import { useOwnerFencedRequest } from "@/shared/lib/react/use-owner-fenced-request";
 import { setUserPreferences } from "@/config/runtime-options";
 import {
   getUserPreferencesApi,
@@ -45,8 +46,22 @@ export function useUserPreferences() {
     normalizePreferences(null),
   );
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [checking, setChecking] = useState(false);
+  // 保存与投影修复共用同一写入栅栏；读取对账使用独立栅栏。
+  const {
+    begin: beginSave,
+    finish: finishSave,
+    isCurrent: isSaveCurrent,
+    isInFlight: isSaveInFlight,
+    pending: saving,
+    reset: resetSave,
+  } = useOwnerFencedRequest();
+  const {
+    begin: beginCheck,
+    finish: finishCheck,
+    isCurrent: isCheckCurrent,
+    pending: checking,
+    reset: resetCheck,
+  } = useOwnerFencedRequest();
   const [repairing, setRepairing] = useState(false);
   const [writable, setWritable] = useState(false);
   const [comparisonReady, setComparisonReady] = useState(false);
@@ -56,10 +71,6 @@ export function useUserPreferences() {
   const translateRef = useRef(t);
   const lastSavedRef = useRef<UserPreferences | null>(null);
   const pendingRef = useRef<PendingPreferenceDraft | null>(null);
-  const savingRef = useRef(false);
-  const saveRequestRef = useRef(0);
-  const checkRequestRef = useRef(0);
-  const checkingRef = useRef(false);
   translateRef.current = t;
 
   const showDraft = useCallback((next: UserPreferences) => {
@@ -79,16 +90,12 @@ export function useUserPreferences() {
   useEffect(() => {
     let cancelled = false;
     const ownerGeneration = captureAuthOwnerScopeGeneration();
-    saveRequestRef.current += 1;
-    checkRequestRef.current += 1;
-    savingRef.current = false;
-    checkingRef.current = false;
+    resetSave();
+    resetCheck();
     lastSavedRef.current = null;
     pendingRef.current = null;
     showDraft(normalizePreferences(null));
     setLoading(true);
-    setSaving(false);
-    setChecking(false);
     setRepairing(false);
     setWritable(false);
     setComparisonReady(false);
@@ -130,32 +137,28 @@ export function useUserPreferences() {
     return () => {
       cancelled = true;
     };
-  }, [authOwnerReloadKey, publishAuthoritative, showDraft]);
+  }, [authOwnerReloadKey, publishAuthoritative, resetCheck, resetSave, showDraft]);
 
   const persistAtVersion = useCallback(async (
     draft: UserPreferences,
     base: UserPreferences,
   ) => {
-    if (savingRef.current || !validPreferencesVersion(base.version)) {
+    if (isSaveInFlight() || !validPreferencesVersion(base.version)) {
       return null;
     }
-    const ownerGeneration = captureAuthOwnerScopeGeneration();
-    const requestId = saveRequestRef.current + 1;
-    saveRequestRef.current = requestId;
-    savingRef.current = true;
+    const ticket = beginSave();
+    if (!ticket) {
+      return null;
+    }
     const optimistic = showDraft({ ...draft, version: base.version });
     setFeedback(null);
-    setSaving(true);
 
     try {
       const result = await updateUserPreferencesApi(
         buildPreferencesUpdatePayload(optimistic),
         { expectedVersion: base.version },
       );
-      if (
-        saveRequestRef.current !== requestId
-        || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)
-      ) {
+      if (!isSaveCurrent(ticket)) {
         return null;
       }
       const saved = publishAuthoritative(requirePreferencesVersion(result));
@@ -165,10 +168,7 @@ export function useUserPreferences() {
       setWritable(true);
       return saved;
     } catch (error) {
-      if (
-        saveRequestRef.current !== requestId
-        || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)
-      ) {
+      if (!isSaveCurrent(ticket)) {
         return null;
       }
       const failure = projectMutationFailure(
@@ -201,14 +201,9 @@ export function useUserPreferences() {
       }
       throw normalizeError(error, t("settings.general.preferences_save_failed"));
     } finally {
-      if (saveRequestRef.current === requestId) {
-        savingRef.current = false;
-        if (isAuthOwnerScopeGenerationCurrent(ownerGeneration)) {
-          setSaving(false);
-        }
-      }
+      finishSave(ticket);
     }
-  }, [publishAuthoritative, showDraft, t]);
+  }, [beginSave, finishSave, isSaveCurrent, isSaveInFlight, publishAuthoritative, showDraft, t]);
 
   const persistPreferences = useCallback(async (next: UserPreferences) => {
     if (!writable || pendingRef.current) {
@@ -224,22 +219,15 @@ export function useUserPreferences() {
   }, [persistAtVersion, t, writable]);
 
   const checkLatest = useCallback(() => {
-    if (checkingRef.current) {
+    const ticket = beginCheck();
+    if (!ticket) {
       return;
     }
-    const ownerGeneration = captureAuthOwnerScopeGeneration();
-    const requestId = checkRequestRef.current + 1;
-    checkRequestRef.current = requestId;
-    checkingRef.current = true;
     setProjectionRepairReady(false);
     setWritable(false);
-    setChecking(true);
     void getUserPreferencesApi()
       .then((result) => {
-        if (
-          checkRequestRef.current !== requestId
-          || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)
-        ) {
+        if (!isCheckCurrent(ticket)) {
           return;
         }
         const latest = requirePreferencesVersion(result);
@@ -277,36 +265,25 @@ export function useUserPreferences() {
           : reconciledDifferenceFeedback(t));
       })
       .catch(() => {
-        if (
-          checkRequestRef.current !== requestId
-          || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)
-        ) {
+        if (!isCheckCurrent(ticket)) {
           return;
         }
         const hasDraft = pendingRef.current !== null;
         setFeedback(checkFailureFeedback(hasDraft, t));
         setWritable(!hasDraft && lastSavedRef.current !== null);
       })
-      .finally(() => {
-        if (checkRequestRef.current === requestId) {
-          checkingRef.current = false;
-          if (isAuthOwnerScopeGenerationCurrent(ownerGeneration)) {
-            setChecking(false);
-          }
-        }
-      });
-  }, [publishAuthoritative, t]);
+      .finally(() => finishCheck(ticket));
+  }, [beginCheck, finishCheck, isCheckCurrent, publishAuthoritative, t]);
 
   const repairProjectionSnapshot = useCallback(async () => {
     const pending = pendingRef.current;
-    if (!pending?.latest || savingRef.current) {
+    if (!pending?.latest) {
       return null;
     }
-    const ownerGeneration = captureAuthOwnerScopeGeneration();
-    const requestId = saveRequestRef.current + 1;
-    saveRequestRef.current = requestId;
-    savingRef.current = true;
-    setSaving(true);
+    const ticket = beginSave();
+    if (!ticket) {
+      return null;
+    }
     setRepairing(true);
     setProjectionRepairReady(false);
     setFeedback(null);
@@ -316,10 +293,7 @@ export function useUserPreferences() {
         buildPreferencesUpdatePayload(latest),
         { expectedVersion: latest.version },
       );
-      if (
-        saveRequestRef.current !== requestId
-        || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)
-      ) {
+      if (!isSaveCurrent(ticket)) {
         return null;
       }
       const saved = publishAuthoritative(requirePreferencesVersion(result));
@@ -348,10 +322,7 @@ export function useUserPreferences() {
       setFeedback(projectionRepairCompletedWithDraftFeedback(t));
       return saved;
     } catch (error) {
-      if (
-        saveRequestRef.current !== requestId
-        || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)
-      ) {
+      if (!isSaveCurrent(ticket)) {
         return null;
       }
       const failure = projectMutationFailure(
@@ -373,15 +344,13 @@ export function useUserPreferences() {
         : unknownResultFeedback(t));
       throw normalizeError(error, t("settings.general.preferences_save_failed"));
     } finally {
-      if (saveRequestRef.current === requestId) {
-        savingRef.current = false;
-        if (isAuthOwnerScopeGenerationCurrent(ownerGeneration)) {
-          setRepairing(false);
-          setSaving(false);
-        }
+      // 只有仍属于当前 owner 的最新写入才收起修复态，与写入栅栏的释放规则一致。
+      if (isSaveCurrent(ticket)) {
+        setRepairing(false);
       }
+      finishSave(ticket);
     }
-  }, [publishAuthoritative, showDraft, t]);
+  }, [beginSave, finishSave, isSaveCurrent, publishAuthoritative, showDraft, t]);
 
   const repairProjection = useCallback(() => {
     void repairProjectionSnapshot().catch(() => {});
@@ -389,7 +358,7 @@ export function useUserPreferences() {
 
   const reapplyDraft = useCallback(() => {
     const pending = pendingRef.current;
-    if (!pending?.latest || savingRef.current) {
+    if (!pending?.latest || isSaveInFlight()) {
       return;
     }
     const rebased = rebasePreferenceDraft(
@@ -401,7 +370,7 @@ export function useUserPreferences() {
     setComparisonReady(false);
     setProjectionRepairReady(false);
     void persistAtVersion(rebased, pending.latest).catch(() => {});
-  }, [persistAtVersion]);
+  }, [isSaveInFlight, persistAtVersion]);
 
   const updatePreferences = useCallback((mutate: PreferenceMutation) => {
     void persistPreferences(mutate(preferencesRef.current)).catch(() => {});
@@ -417,7 +386,7 @@ export function useUserPreferences() {
     snapshot: { enabled: boolean; version: number },
   ): boolean => {
     if (
-      savingRef.current
+      isSaveInFlight()
       || pendingRef.current
       || !validPreferencesVersion(expectedVersion)
       || !validPreferencesVersion(snapshot.version)
@@ -441,7 +410,7 @@ export function useUserPreferences() {
       version: snapshot.version,
     });
     return true;
-  }, [publishAuthoritative]);
+  }, [isSaveInFlight, publishAuthoritative]);
 
   const recovery: PreferenceRecoveryControls = {
     canCompare: comparisonReady,

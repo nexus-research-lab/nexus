@@ -16,6 +16,7 @@
 - `react/use-document-visible.ts`：以 `visibilitychange` 订阅文档可见性，供装饰动画在后台暂停；不推断用户在场或业务活跃。
 - `react/use-textarea-height.ts`：依据真实 textarea 排版、输入和宽度变化测量高度；不通过 React 状态替代浏览器几何。
 - `react/use-scoped-snapshot.ts`：异步结果按作用域键写回的唯一快照边界；提交在调用时与 React 应用更新时双重校验作用域和挂载，切换后直接投影新作用域初始快照。请求代次、作用域对象等由领域 Hook 组合追加，不复制提交模板。
+- `react/use-owner-fenced-request.ts`：同一资源单个读或写事务的同步单飞票据、最新请求 + auth owner 代次栅栏与可渲染进行中状态；Preferences 与 Echo 的保存、修复和对账共用，领域失败分类与恢复资格仍归调用方。
 - `react/use-pending-command.ts`：同一作用域唯一在途写命令的同步 ref 锁与可渲染进行中动作；业务只定义动作判别联合，不复制锁模板。
 - `react/page-header-actions-context.ts`：跨层共享无 DOM 的页头动作插槽；App 持有挂载点和响应式生命周期，页面只读取目标。
 
