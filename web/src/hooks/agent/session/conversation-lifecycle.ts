@@ -50,7 +50,7 @@ export interface AgentConversationLifecycleContext {
   identity: AgentConversationIdentity | null;
   refs: AgentConversationLifecycleRefs;
   state: AgentConversationLifecycleState;
-  restoreVolatileSessionSnapshot: (sessionKey: string) => boolean;
+  restoreVolatileSessionSnapshot: (sessionKey: string, baseMessages: Message[]) => boolean;
   onSessionMessagesLoaded: (
     messages: Message[],
     meta: {
@@ -132,13 +132,15 @@ function prepareSessionLoad(
 
   context.state.setIsSessionLoading(true);
   const cachedMessages = context.refs.backgroundMessages.current.get(sessionKey);
+  let baseMessages: Message[] = [];
   if (cachedMessages?.length) {
-    context.state.setMessages(sortMessages(cachedMessages));
+    baseMessages = sortMessages(cachedMessages);
+    context.state.setMessages(baseMessages);
     context.state.setPendingPermissions([]);
   } else {
     resetSessionView(context);
   }
-  context.restoreVolatileSessionSnapshot(sessionKey);
+  context.restoreVolatileSessionSnapshot(sessionKey, baseMessages);
   return { controller, requestId };
 }
 

@@ -220,7 +220,7 @@ Pattern 统一多个控件在页面和窗口尺寸中的协作（Primitive 只�
 - **目录筛选**：能力与联系人等目录的具名下拉筛选由 `shared/ui/menu/filter-select.tsx` 的 `UiFilterSelect` 组合紧凑 `UiSelectMenu`；固定必填文字标签，不暴露前导图标参数，不保留领域转发层。视觉结构只在 `design.md` 定义；页面拥有选项、筛选状态和按内容调整的容器宽度。普通表单选择直接用 `UiSelectMenu`。
 - **目录卡片**：
   - 整卡主动作经 `WorkspaceCatalogCard.primaryAction` 声明；Article 保留内容语义，主按钮在局部隔离堆叠中位于内容下方，原生次动作独立命中；业务不复制覆盖按钮或整卡 hover/focus 配方。
-  - 紧凑内容用 `size="dense"`；创建入口 `WorkspaceCatalogGhostAction` 只在 `UiButton outline` 上组合卡片尺寸与虚线边界。
+  - 紧凑内容用 `size="dense"`。
   - 授权行用静态 `UiListRow` 组合唯一 `GlassSwitch`，整行或 Skill 卡片不得成为第二个切换命中区；失联但已授权的 Connector 必须仍可取消。
 - **能力详情**（领域内跨子页 Pattern 留在领域 `shared`）：
   - Skill、Connector、自定义 MCP 与 WorkGraph 详情由 `CapabilityDetailPage` 持有内容轴；唯一 `CapabilityDetailHeader` 组合全站 `UiBreadcrumb` 渲染“返回目录 / 当前对象”；前导图标、标题、元数据、说明和响应式动作对齐由 `CapabilityDetailIdentity` 持有。

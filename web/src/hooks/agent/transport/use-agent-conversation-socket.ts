@@ -162,6 +162,13 @@ export function useAgentConversationSocket({
     };
   }, [agentId, wsSend, wsState]);
 
+  // 游标重置必须声明在 binding 之前：同一次提交内 Effect 按声明顺序执行，
+  // 仅 sessionKey 变化（如 Room 物理 Session 迁移）时不得携带上一 Session 的水位绑定。
+  useEffect(() => {
+    sessionSeqCursorRef.current = 0;
+    roomSeqCursorRef.current = 0;
+  }, [roomId, roomSeqCursorRef, sessionKey, sessionSeqCursorRef]);
+
   useEffect(() => {
     if (!sessionKey) {
       return;
@@ -186,11 +193,6 @@ export function useAgentConversationSocket({
     sessionKey,
     sessionSeqCursorRef,
   ]);
-
-  useEffect(() => {
-    sessionSeqCursorRef.current = 0;
-    roomSeqCursorRef.current = 0;
-  }, [roomId, roomSeqCursorRef, sessionKey, sessionSeqCursorRef]);
 
   useEffect(() => {
     if (!roomId || wsState !== "connected") {

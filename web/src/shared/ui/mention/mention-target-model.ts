@@ -78,7 +78,3 @@ export function filterMentionTargets(
 export function getMentionKeyboardAction(key: string): MentionKeyboardAction | null {
   return KEYBOARD_ACTION_BY_KEY[key] ?? null;
 }
-
-export function isMentionNavigationKey(key: string): boolean {
-  return key in KEYBOARD_ACTION_BY_KEY;
-}

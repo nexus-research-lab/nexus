@@ -17,7 +17,6 @@ const LIGHT_DESKTOP_PRELOAD_PREFIXES = [
   "desktop-entry-layout-",
   "desktop-entry-route-",
   "i18n-context-",
-  "options-",
   "preload-helper-",
   "rolldown-runtime-",
   "root-bootstrap-",
@@ -26,7 +25,6 @@ const LIGHT_DESKTOP_PRELOAD_PREFIXES = [
   "tour-context-",
   "tour-provider-",
   "tour-state-",
-  "utils-",
   "vendor-react-",
 ];
 
@@ -104,11 +102,7 @@ export default defineConfig(({ mode }) => ({
             return "vendor-react";
           }
 
-          if (
-            packageName === "lucide-react" ||
-            packageName === "framer-motion" ||
-            packageName === "matter-js"
-          ) {
+          if (packageName === "lucide-react") {
             return "vendor-ui";
           }
 
