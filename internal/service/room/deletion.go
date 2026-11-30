@@ -129,6 +129,7 @@ func (s *Service) cleanupCommittedRoomDeletion(
 			payload.Contexts,
 			includeShared,
 			filter,
+			roomDeletionRuntimeClosePolicy,
 		)),
 		wrapRoomDeletionCleanup("清理 Session 引用", s.cleanupRoomDeletionReferences(
 			cleanupCtx,

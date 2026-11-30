@@ -4,7 +4,7 @@
 //
 // 文件按职责前缀分组：
 //   - service.go / crud.go / conversation_crud.go / conversation_fork.go / member.go / query.go：Room 服务装配、房间、以 configuration_version CAS 原子持久 pending transcript 依赖的同 Agent DM conversation 分支、不会进入普通目录且可按好友对恢复的联系人内部通道、带 configuration_version CAS 与 authority epoch 的持久成员参与闸门、不扫描消息历史的 conversation 元数据查询，以及至少保留一条的 conversation 数据操作；每个 Room 最多保留一个显式未开始 draft。
-//   - cleanup.go / runtime.go / empty_conversation_prune.go：保护存活 fork transcript 引用的持久化资源清理、runtime session 关闭，以及带持久引用保护的历史空白 conversation 维护。
+//   - cleanup.go / runtime.go / empty_conversation_prune.go：保护存活 fork transcript 引用的持久化资源清理、并发 runtime session 关闭（区分标签页短窗转后台收尾与删除路径同步等待），以及带持久引用保护的历史空白 conversation 维护。
 //   - agent_resolution.go / host.go / skills.go：成员、房主设置和 Room skill 归一化。
 //   - attachments.go：Room conversation 公共附件上传。
 //   - relay_execution.go：按 owner/远程绑定/本机 Agent 幂等创建独立执行 Room；复用既有 CRUD，配置被修改后不静默覆盖。
