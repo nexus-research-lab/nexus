@@ -11,3 +11,4 @@
 Provider 向导初始化只依赖打开状态、owner scope 和 runtime；语言切换更新文案而不重载目录或清空凭据草稿。连接提交用同步 ref 防止同一事件批次重复启动，持久恢复记录仍由阶段逻辑管理。目录加载使用具名 ResourceState，场景及失败标题复用公共 Typography。
 
 模型目录阶段复用 Provider fetch API 并携带配置版本；目录获取后不自动测试或完成向导。用户可选择目录模型或手填 ID，提交前重读权威版本，再测试 exact 模型并设为默认。目录请求已开始后，恢复只读本地权威模型列表，不自动重复抓取；测试或默认选择结果未知时锁定模型并先对账。
+- `provider-setup/provider-setup-dialog.tsx` 只持有向导状态与四阶段写入事务；场景视图归 `provider-setup-scenes.tsx`，阶段/失败类型、可见预设、写前 journal 的创建/恢复/放弃与默认偏好持久化归纯模块 `provider-setup-flow.ts`，后者不得反向依赖对话框或场景。
