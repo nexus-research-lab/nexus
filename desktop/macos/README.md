@@ -18,7 +18,7 @@
 - Go sidecar 在任何布局/数据库迁移前独立持有状态根 `app/sidecar.lock` 的内核独占锁，直到所有服务关闭；第二个采用同协议的 sidecar 拒绝启动。锁文件不按 PID/年龄清除，不向执行的子进程继承。此锁不能单独证明旧版未持锁的遗留宿主退出，完整监督自动恢复仍需单独接线。
 - Shell 负责单实例、Dock 重新打开、标准菜单、外链拦截和 `nexus://` URL scheme；冷启动默认显示 `/app` 工作台；重复启动、全局快捷键、「窗口 › 显示主窗口」与 Dock 重新打开只恢复现有主窗口，不主动改写当前路由。旧 `nexus://launcher` 深链与 `nexus://open` 同义，只唤起工作台。
 - Shell 使用 `NSVisualEffectView` material 承载 WKWebView：主窗口使用 `windowBackground` material，WKWebView under-page 背景保持透明。
-- 主窗口使用 titlebar-only 原生框保留 16pt 系统圆角，标准 traffic lights 在每次原生布局后对齐 24pt 中线，让 full-size Web Header 获得 48pt 高度；宿主把窗口按钮尾部安全区和红色按钮双轴中心注入 Web，使 NEXUS、折叠动作和红灯共用水平中线且上下等距，导航轨的横向几何仍由 Web 设计规范持有。Web 只同步窗口手势面与编辑控件矩形，`NSWindow` 用 AppKit 事件跟踪仲裁完整鼠标序列：4pt 内松手仍向 WKWebView 分发原始点击，越过阈值则把原始 mouse-down 交给系统窗口拖动，双击执行缩放。标签、按钮和菜单因此同时支持点击与按住拖窗，输入控件不被接管。
+- 主窗口使用 titlebar-only 原生框保留 16pt 系统圆角，标准 traffic lights 在每次原生布局后对齐 24pt 中线，让 full-size Web Header 获得 48pt 高度；宿主把窗口按钮尾部安全区和红色按钮双轴中心注入 Web，使 NEXUS、折叠动作和红灯共用水平中线且上下等距，导航轨的横向几何仍由 Web 设计规范持有。Web 只同步窗口手势面与编辑控件矩形，`NSWindow` 用 AppKit 事件跟踪仲裁完整鼠标序列：4pt 内松手仍向 WKWebView 分发原始点击，越过阈值则把原始 mouse-down 交给系统窗口拖动，双击执行缩放；窗口四边 5pt 与四角 16pt 的系统缩放命中带不参与拖窗仲裁，按下直接交给 AppKit 缩放窗口。标签、按钮和菜单因此同时支持点击与按住拖窗，输入控件不被接管。
 - 主窗口保持 `1280×820` 默认启动尺寸；常规屏幕可缩小到 `360×520`，极小可用工作区回退到 `320×480`，由 Web 层切换为手机布局。
 - Shell 不再默认注册 `Option + Space` 全局唤起；窗口菜单仍保留“显示启动器”入口，设置页不再展示启动器快捷键配置。
 - Shell 会按窗口职责加载 `app.html`、`settings.html`、`oauth-callback.html`，并用 `desktop_route` 把原始业务路由交给前端；`/app` 由主窗口 `app.html` 承载，sidecar 静态 fallback 支持直接刷新 `/app`、`/settings` 和 OAuth callback。

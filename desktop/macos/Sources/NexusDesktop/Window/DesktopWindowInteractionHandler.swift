@@ -1,6 +1,6 @@
 /**
  * INPUT: Web Header 的拖动与交互矩形，以及 AppKit 原始鼠标事件。
- * OUTPUT: 窗口拖动、双击缩放与普通 Web 交互之间的互斥分发。
+ * OUTPUT: 窗口拖动、双击缩放、边缘缩放与普通 Web 交互之间的互斥分发。
  * POS: macOS 标题栏交互真相源，不绘制或覆盖任何可见界面。
  */
 import AppKit
@@ -118,6 +118,29 @@ final class DesktopWindowInteractionState {
   }
 }
 
+/// 系统在窗口边缘与角落显示缩放光标的命中带；落在其中的按下必须留给 AppKit 缩放窗口。
+enum DesktopWindowResizeZone {
+  static let edgeInset: CGFloat = 5
+  static let cornerLength: CGFloat = 16
+
+  /// `point` 与 `size` 使用内容视图左上角为原点的坐标系。
+  static func contains(_ point: CGPoint, in size: CGSize) -> Bool {
+    guard size.width > 0, size.height > 0 else {
+      return false
+    }
+    let nearLeft = point.x < edgeInset
+    let nearRight = point.x > size.width - edgeInset
+    let nearTop = point.y < edgeInset
+    let nearBottom = point.y > size.height - edgeInset
+    if nearLeft || nearRight || nearTop || nearBottom {
+      return true
+    }
+    let inCornerColumn = point.x < cornerLength || point.x > size.width - cornerLength
+    let inCornerRow = point.y < cornerLength || point.y > size.height - cornerLength
+    return inCornerColumn && inCornerRow
+  }
+}
+
 final class DesktopWindow: NSWindow {
   private enum PointerInteractionOutcome {
     case click(mouseUpEvent: NSEvent)
@@ -134,6 +157,7 @@ final class DesktopWindow: NSWindow {
           let interactionState,
           let contentPoint = contentPoint(for: event),
           !isWindowControl(at: event.locationInWindow),
+          !isResizeZone(at: contentPoint),
           interactionState.canTrackWindowDrag(at: contentPoint) else {
       super.sendEvent(event)
       return
@@ -209,6 +233,15 @@ final class DesktopWindow: NSWindow {
       x: point.x - contentView.bounds.minX,
       y: y
     )
+  }
+
+  private func isResizeZone(at contentPoint: CGPoint) -> Bool {
+    guard styleMask.contains(.resizable),
+          !styleMask.contains(.fullScreen),
+          let contentView else {
+      return false
+    }
+    return DesktopWindowResizeZone.contains(contentPoint, in: contentView.bounds.size)
   }
 
   private func isWindowControl(at point: CGPoint) -> Bool {
