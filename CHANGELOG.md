@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 切换单聊会话时，顶栏左上角会短暂闪现智能体头像再消失。现在顶栏头像要等确认该会话已有消息才出现，加载中和空会话都不显示。
 - macOS 桌面端窗口顶部左右两角与上边缘：鼠标显示缩放光标时按下拖动会移动窗口而不是缩放。现在边缘与角落的系统缩放区域交还给 AppKit，光标与行为一致。
 ### Added
 

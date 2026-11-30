@@ -1,6 +1,6 @@
 /**
  * INPUT: 空会话身份、会话类型与建议文本选择动作。
- * OUTPUT: 居中的静态介绍与单行快捷建议，捕获建议发送失败并交给宿主诊断；主智能体只显示标题，起手建议由首页启动台提供；DM 头像在场时登记给顶栏交接。
+ * OUTPUT: 居中的静态介绍与单行快捷建议，捕获建议发送失败并交给宿主诊断；主智能体只显示标题，起手建议由首页启动台提供；DM 头像离场时把位置交给顶栏头像接力。
  * POS: DM/Room canonical timeline 为空时的前端展示，不创建消息或 runtime round。
  */
 "use client";
@@ -17,7 +17,7 @@ import {
 import { useRef } from "react";
 
 import { notifyDesktopDiagnostic } from "@/config/desktop-runtime";
-import { useStageIdentityAvatar } from "@/features/conversation/shared/identity-avatar-handoff";
+import { useRecordIdentityAvatarDeparture } from "@/features/conversation/shared/identity-avatar-handoff";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton } from "@/shared/ui/button/button";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
@@ -26,7 +26,7 @@ import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styl
 interface ConversationEmptyIntroductionProps {
   agentAvatar?: string | null;
   agentName?: string | null;
-  /** DM 的 exact 会话；提供时中央头像与顶栏头像互斥并在首条输入后交接。 */
+  /** DM 的 exact 会话；提供时首条输入后中央头像飞入顶栏。 */
   conversationId?: string | null;
   isMain?: boolean;
   kind: "dm" | "room";
@@ -59,7 +59,7 @@ export function ConversationEmptyIntroduction({
 }: ConversationEmptyIntroductionProps) {
   const { t } = useI18n();
   const avatarRef = useRef<HTMLDivElement>(null);
-  useStageIdentityAvatar(kind === "dm" ? conversationId : null, avatarRef);
+  useRecordIdentityAvatarDeparture(kind === "dm" ? conversationId : null, avatarRef);
   const name = agentName?.trim() || "Nexus";
   const variant = kind === "room" ? "room" : isMain ? "main" : "agent";
   const title = variant === "room"

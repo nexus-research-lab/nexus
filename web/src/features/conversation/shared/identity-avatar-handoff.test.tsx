@@ -1,29 +1,35 @@
 import { render, screen } from "@testing-library/react";
-import { useRef } from "react";
 import { expect, test } from "vitest";
 
 import {
-  useIdentityAvatarStaged,
-  useStageIdentityAvatar,
+  useConversationHasContent,
+  useReportConversationContent,
 } from "@/features/conversation/shared/identity-avatar-handoff";
 
-function Hero({ conversationId }: { conversationId: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useStageIdentityAvatar(conversationId, ref);
-  return <div ref={ref} />;
+function Panel({ conversationId, hasContent }: { conversationId: string; hasContent: boolean | null }) {
+  useReportConversationContent(conversationId, hasContent);
+  return null;
 }
 
 function Header({ conversationId }: { conversationId: string }) {
-  return <span>{useIdentityAvatarStaged(conversationId) ? "hidden" : "shown"}</span>;
+  return <span>{useConversationHasContent(conversationId) ? "shown" : "hidden"}</span>;
 }
 
-test("header avatar yields only to the empty-state avatar of the same conversation", () => {
-  const view = render(<><Hero conversationId="c1" /><Header conversationId="c1" /></>);
+test("header avatar waits for confirmed content and remembers it across switches", () => {
+  const view = render(<><Panel conversationId="a" hasContent={null} /><Header conversationId="a" /></>);
+  // 加载中不显示，避免切换会话时先闪后收。
   expect(screen.getByText("hidden")).toBeTruthy();
 
-  view.rerender(<><Hero conversationId="c1" /><Header conversationId="c2" /></>);
+  view.rerender(<><Panel conversationId="a" hasContent={false} /><Header conversationId="a" /></>);
+  expect(screen.getByText("hidden")).toBeTruthy();
+
+  view.rerender(<><Panel conversationId="a" hasContent /><Header conversationId="a" /></>);
   expect(screen.getByText("shown")).toBeTruthy();
 
-  view.rerender(<Header conversationId="c1" />);
+  view.rerender(<><Panel conversationId="b" hasContent={null} /><Header conversationId="b" /></>);
+  expect(screen.getByText("hidden")).toBeTruthy();
+
+  // 切回已确认有内容的会话时，即使面板仍在加载，头像也立即在位。
+  view.rerender(<><Panel conversationId="a" hasContent={null} /><Header conversationId="a" /></>);
   expect(screen.getByText("shown")).toBeTruthy();
 });

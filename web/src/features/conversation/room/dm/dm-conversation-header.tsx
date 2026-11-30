@@ -1,5 +1,5 @@
 // INPUT: DM 身份、会话目录、当前标签、导航命令与是否为单会话主窗口。
-// OUTPUT: DM Header；空会话由中央大头像承担身份，首条输入后头像飞入顶栏（主智能体居中，其余在左上，侧栏收起时普通 DM 显示名称）；主智能体主窗口不显示会话标签与历史菜单，视图入口与普通 DM 一样靠右只显示图标，且只保留工作区与简介。
+// OUTPUT: DM Header；头像只在确认会话已有内容后显示（加载中与空会话不显示，避免切换闪现），首条输入后头像从中央飞入顶栏（主智能体居中，其余在左上，侧栏收起时普通 DM 显示名称）；主智能体主窗口不显示会话标签与历史菜单，视图入口与普通 DM 一样靠右只显示图标，且只保留工作区与简介。
 // POS: DM 顶栏装配；标签持久化与创建/关闭事务归 navigation owner。
 
 "use client";
@@ -13,8 +13,8 @@ import { useSidebarStore } from "@/store/sidebar";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import {
+  useConversationHasContent,
   useIdentityAvatarArrival,
-  useIdentityAvatarStaged,
 } from "@/features/conversation/shared/identity-avatar-handoff";
 import { RoomConversationTabs } from "@/features/navigation/conversation-tabs/room-conversation-tabs";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
@@ -63,8 +63,8 @@ export const DmConversationHeader = memo(function DmConversationHeader({
     availability: tabAvailability,
     mainAgent: singleConversation,
   });
-  const avatarStaged = useIdentityAvatarStaged(conversationId);
-  const avatar = avatarStaged ? null : (
+  const hasContent = useConversationHasContent(conversationId);
+  const avatar = !hasContent ? null : (
     <DmHeaderAvatar
       avatar={currentAgentAvatar}
       conversationId={conversationId}
