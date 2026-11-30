@@ -1,23 +1,25 @@
 /**
  * INPUT: 单个结构化问题、当前回答草稿与编辑动作。
- * OUTPUT: 独立原生选项组与有界自定义回答；主选项/说明使用共享层级，草稿规则归模型。
- * POS: AskUserQuestion 交互面的单问题视图。
+ * OUTPUT: 字母标记的行式选项组（主标签与说明分两行、行间分隔线）与按需展开的自定义回答。
+ * POS: AskUserQuestion 交互面的单问题视图；分页与提交由 view 编排，草稿规则归模型。
  */
-import { useId, useRef } from "react";
-import { useTextareaHeight } from "@/shared/lib/react/use-textarea-height";
-import { Check, PencilLine } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Check } from "lucide-react";
 
+import { useTextareaHeight } from "@/shared/lib/react/use-textarea-height";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import { UiButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type { UserQuestion } from "@/types/conversation/interaction/ask-user-question";
+
+import { splitRecommendedOptionLabel } from "./ask-user-question-model";
 
 interface AskUserQuestionItemProps {
   customAnswer: string;
   onCustomAnswerChange: (customAnswer: string) => void;
   onToggleOption: (optionLabel: string) => void;
   question: UserQuestion;
-  questionCount: number;
   questionIndex: number;
   readOnly: boolean;
   selectedOptions: ReadonlySet<string>;
@@ -28,7 +30,6 @@ export function AskUserQuestionItem({
   onCustomAnswerChange,
   onToggleOption,
   question,
-  questionCount,
   questionIndex,
   readOnly,
   selectedOptions,
@@ -37,7 +38,6 @@ export function AskUserQuestionItem({
   const radioGroup = useId();
   const isMultiSelect = Boolean(question.multi_select);
   const hasCustomAnswer = Boolean(customAnswer.trim());
-  const showCustomAnswer = !readOnly || hasCustomAnswer;
 
   return (
     <fieldset
@@ -45,55 +45,31 @@ export function AskUserQuestionItem({
       data-question-index={questionIndex}
       disabled={readOnly}
     >
-      <legend className="mb-1.5 w-full px-0.5">
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          {questionCount > 1 ? (
-            <span
-              className={cn(
-                "shrink-0 tabular-nums",
-                getUiTypographyClassName({ role: "metadata", tone: "soft", weight: "medium" }),
-              )}
-            >
-              {String(questionIndex + 1).padStart(2, "0")}
-            </span>
-          ) : null}
-          {question.header ? (
-            <span
-              className={cn(
-                "min-w-0",
-                getUiTypographyClassName({ role: "metadata", tone: "muted", weight: "medium" }),
-              )}
-            >
-              {question.header}
-            </span>
-          ) : null}
+      <legend className="mb-2 w-full px-0.5">
+        <span
+          className={getUiTypographyClassName({ role: "body", tone: "strong", weight: "medium" })}
+        >
+          {question.question}
+        </span>
+        {isMultiSelect ? (
           <span
             className={cn(
-              "min-w-0",
-              getUiTypographyClassName({ role: "body", tone: "strong", weight: "medium" }),
+              "ml-1.5",
+              getUiTypographyClassName({ role: "metadata", tone: "soft" }),
             )}
           >
-            {question.question}
+            {t("composer.question_multi_select")}
           </span>
-          {isMultiSelect ? (
-            <span
-              className={cn(
-                "shrink-0",
-                getUiTypographyClassName({ role: "metadata", tone: "soft" }),
-              )}
-            >
-              {t("composer.question_multi_select")}
-            </span>
-          ) : null}
-        </span>
+        ) : null}
       </legend>
 
       <div className="ask-user-question-options">
         {question.options.map((option, optionIndex) => {
           const isSelected = selectedOptions.has(option.label);
+          const { recommended, text } = splitRecommendedOptionLabel(option.label);
           return (
             <label
-              className="ask-user-question-option flex min-h-11 cursor-pointer items-center gap-2.5 px-2.5 py-2 sm:min-h-10 sm:py-1.5"
+              className="ask-user-question-option flex cursor-pointer items-start gap-3 px-2.5 py-2.5"
               data-read-only={readOnly}
               data-selected={isSelected}
               key={option.label}
@@ -109,31 +85,40 @@ export function AskUserQuestionItem({
               <span
                 aria-hidden
                 className={cn(
-                  "ask-user-question-option-indicator flex h-7 w-7 shrink-0 items-center justify-center tabular-nums sm:h-6 sm:w-6",
+                  "ask-user-question-option-marker radius-control-xs flex h-7 w-7 shrink-0 items-center justify-center",
                   getUiTypographyClassName({ role: "metadata", weight: "medium" }),
-                  isMultiSelect ? "radius-control-xs" : "rounded-full",
                 )}
               >
-                {isMultiSelect
-                  ? isSelected
-                    ? <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
-                    : null
-                  : optionIndex + 1}
+                {isMultiSelect && isSelected
+                  ? <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
+                  : optionMarker(optionIndex)}
               </span>
-              <span className="min-w-0 flex-1 sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-2">
-                <span
-                  className={getUiTypographyClassName({
-                    role: "control",
-                    tone: "strong",
-                    weight: "medium",
-                  })}
-                >
-                  {option.label}
+              <span className="min-w-0 flex-1 pt-0.5">
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span
+                    className={getUiTypographyClassName({
+                      role: "control",
+                      tone: "strong",
+                      weight: "medium",
+                    })}
+                  >
+                    {text}
+                  </span>
+                  {recommended ? (
+                    <span
+                      className={cn(
+                        "ask-user-question-recommended radius-control-xs px-1.5",
+                        getUiTypographyClassName({ role: "metadata", weight: "medium" }),
+                      )}
+                    >
+                      {t("composer.question_recommended")}
+                    </span>
+                  ) : null}
                 </span>
                 {option.description ? (
                   <span
                     className={cn(
-                      "mt-0.5 block sm:mt-0",
+                      "mt-0.5 block",
                       getUiTypographyClassName({ role: "supporting", tone: "muted" }),
                     )}
                   >
@@ -141,53 +126,91 @@ export function AskUserQuestionItem({
                   </span>
                 ) : null}
               </span>
-              {isSelected && !isMultiSelect ? (
-                <Check
-                  aria-hidden
-                  className="ask-user-question-option-check h-4 w-4 shrink-0 text-(--text-muted)"
-                />
-              ) : null}
             </label>
           );
         })}
-
-        {showCustomAnswer ? (
-          <label
-            className="ask-user-question-custom-answer flex min-h-11 cursor-text items-center gap-2.5 px-2.5 py-2 sm:min-h-10 sm:py-1.5"
-            data-read-only={readOnly}
-            data-selected={hasCustomAnswer}
-          >
-            <span
-              aria-hidden
-              className="ask-user-question-custom-answer-icon radius-control-xs flex h-7 w-7 shrink-0 items-center justify-center sm:h-6 sm:w-6"
-            >
-              <PencilLine className="h-3.5 w-3.5" />
-            </span>
-            <QuestionCustomAnswerInput
-              customAnswer={customAnswer}
-              isMultiSelect={isMultiSelect}
-              onCustomAnswerChange={onCustomAnswerChange}
-              readOnly={readOnly}
-            />
-            {hasCustomAnswer ? (
-              <Check
-                aria-hidden
-                className="ask-user-question-custom-answer-check h-4 w-4 shrink-0 text-(--text-muted)"
-              />
-            ) : null}
-          </label>
-        ) : null}
       </div>
+
+      <QuestionCustomAnswer
+        customAnswer={customAnswer}
+        hasCustomAnswer={hasCustomAnswer}
+        isMultiSelect={isMultiSelect}
+        onCustomAnswerChange={onCustomAnswerChange}
+        readOnly={readOnly}
+      />
     </fieldset>
   );
 }
 
+/** A、B、C… 与决定卡一致；超过 26 个选项时退回数字，避免出现非字母标记。 */
+function optionMarker(optionIndex: number): string {
+  return optionIndex < 26
+    ? String.fromCharCode(65 + optionIndex)
+    : String(optionIndex + 1);
+}
+
+/**
+ * 自定义回答平时只是一行文字入口，点开才出现输入框；已有内容或只读回显时直接展开。
+ */
+function QuestionCustomAnswer({
+  customAnswer,
+  hasCustomAnswer,
+  isMultiSelect,
+  onCustomAnswerChange,
+  readOnly,
+}: {
+  customAnswer: string;
+  hasCustomAnswer: boolean;
+  isMultiSelect: boolean;
+  onCustomAnswerChange: (answer: string) => void;
+  readOnly: boolean;
+}) {
+  const { t } = useI18n();
+  const [opened, setOpened] = useState(false);
+  const expanded = opened || hasCustomAnswer;
+
+  if (readOnly && !hasCustomAnswer) {
+    return null;
+  }
+
+  if (!expanded) {
+    return (
+      <UiButton
+        className="ask-user-question-custom-answer-trigger mt-1 self-start"
+        onClick={() => setOpened(true)}
+        size="sm"
+        variant="text"
+      >
+        {t("composer.question_custom_answer_open")}
+      </UiButton>
+    );
+  }
+
+  return (
+    <div
+      className="ask-user-question-custom-answer mt-1.5 flex items-start gap-3 px-2.5 py-2"
+      data-read-only={readOnly}
+      data-selected={hasCustomAnswer}
+    >
+      <QuestionCustomAnswerInput
+        focusOnMount={opened && !hasCustomAnswer}
+        customAnswer={customAnswer}
+        isMultiSelect={isMultiSelect}
+        onCustomAnswerChange={onCustomAnswerChange}
+        readOnly={readOnly}
+      />
+    </div>
+  );
+}
+
 function QuestionCustomAnswerInput({
+  focusOnMount,
   customAnswer,
   isMultiSelect,
   onCustomAnswerChange,
   readOnly,
 }: {
+  focusOnMount: boolean;
   customAnswer: string;
   isMultiSelect: boolean;
   onCustomAnswerChange: (answer: string) => void;
@@ -196,6 +219,13 @@ function QuestionCustomAnswerInput({
   const { t } = useI18n();
   const customAnswerRef = useRef<HTMLTextAreaElement>(null);
   useTextareaHeight(customAnswerRef, customAnswer, { minHeight: 24, maxHeight: 96 });
+  useEffect(() => {
+    if (focusOnMount) {
+      customAnswerRef.current?.focus();
+    }
+    // 只在用户点开入口的那次挂载聚焦，输入过程中不抢焦点。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <textarea
       ref={customAnswerRef}

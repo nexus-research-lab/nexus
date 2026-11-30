@@ -25,6 +25,7 @@ describe("Composer interaction request identity", () => {
     expect(screen.getByText("Agent A")).toBeTruthy();
     expect(screen.queryByText("Question B")).toBeNull();
     await user.click(screen.getByRole("radio", { name: /Yes/ }));
+    await user.click(screen.getByRole("button", { name: "composer.question_custom_answer_open" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Custom answer" } });
     expect((screen.getByRole("radio", { name: /Yes/ }) as HTMLInputElement).checked).toBe(false);
     await user.click(screen.getByRole("button", { name: "composer.question_submit" }));
@@ -36,7 +37,8 @@ describe("Composer interaction request identity", () => {
     expect(onResponse).toHaveBeenCalledTimes(2);
     rerender(wrap([second], onResponse));
     expect(screen.getByText("Agent B")).toBeTruthy();
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+    // 新请求的空草稿把自定义回答收回成入口，不带上一请求的输入。
+    expect(screen.queryByRole("textbox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "composer.permission_deny" }));
     expect(onResponse).toHaveBeenLastCalledWith({ decision: "deny", request_id: "B" });
   });

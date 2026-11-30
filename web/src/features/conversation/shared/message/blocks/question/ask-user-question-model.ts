@@ -101,6 +101,29 @@ export function parseAskUserQuestions(input: unknown): UserQuestion[] {
     .filter((question): question is UserQuestion => question !== null);
 }
 
+// 模型常把推荐项写成「标签 (Recommended)」或「标签（推荐）」；展示时拆成独立标记，提交仍用原始标签。
+const RECOMMENDED_LABEL_SUFFIX = /\s*[(（]\s*(?:recommended|推荐)\s*[)）]\s*$/i;
+
+export function splitRecommendedOptionLabel(label: string): {
+  recommended: boolean;
+  text: string;
+} {
+  const text = label.replace(RECOMMENDED_LABEL_SUFFIX, "");
+  return text && text !== label
+    ? { recommended: true, text }
+    : { recommended: false, text: label };
+}
+
+export function isQuestionAnswered(answer?: {
+  customAnswer: string;
+  selectedOptions: ReadonlySet<string>;
+}): boolean {
+  return Boolean(
+    answer
+    && (answer.selectedOptions.size > 0 || answer.customAnswer.trim()),
+  );
+}
+
 export function createEmptyQuestionDraft(questionCount: number): QuestionDraft {
   return Array.from({ length: questionCount }, () => ({
     customAnswer: "",
@@ -275,13 +298,7 @@ export function isQuestionDraftComplete(
   questions: UserQuestion[],
   draft: QuestionDraft,
 ): boolean {
-  return questions.every((_, index) => {
-    const answer = draft[index];
-    return Boolean(
-      answer
-      && (answer.selectedOptions.size > 0 || answer.customAnswer.trim()),
-    );
-  });
+  return questions.every((_, index) => isQuestionAnswered(draft[index]));
 }
 
 export function buildQuestionAnswers(
