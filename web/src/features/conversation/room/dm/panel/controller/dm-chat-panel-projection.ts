@@ -111,6 +111,7 @@ export function buildDmChatPanelViewModel({
     : {};
   return {
     ...buildConversationPanelFrameModel(session, environment, agentNameMap),
+    conversationId: null,
     embedded: false,
     embeddedIntroduction: null,
     composer,

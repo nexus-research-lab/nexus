@@ -8,6 +8,7 @@
 - `conversation-panel-styles.ts`：统一消息流、助手正文、告警与 Composer 的桌面宽度阶梯。
 - `conversation-panel-model.ts`：把共享会话控制器和面板环境投影为 Frame、导航、视口和滚动控件模型。
 - `conversation-empty-introduction.tsx`：在 DM/Room canonical timeline 为空时，以可见 Feed 为基准居中展示同一静态身份与建议面板；DM 显示 Agent 头像，Room 只显示标题，不叠加图标外框。主智能体只显示头像与标题，起手建议唯一由首页启动台提供；普通 DM 与 Room 的四条建议复用单行轻边框 `UiButton outline`，图标在左、文案在右，两列排列；这些同层快捷入口默认透明且不加阴影，只以边框和 hover 底色反馈交互。只在用户选择建议后发出普通消息，不持久化自身。
+- `identity-avatar-handoff.ts`：DM 空态中央头像与顶栏头像的唯一交接协议；中央头像在场时顶栏让位，首条输入使其离场后，同一 exact conversation 的顶栏头像在 1s 内以 FLIP 从中央位置飞入；减少动效时直接出现，不跨会话触发。
 - `conversation-history-loading-state.tsx`：DM/Room 首屏 durable 历史仍在加载（首次打开大会话时服务端会先同步回填）且时间线为空时的唯一占位，直接复用页面水合阶段的 `WorkspaceLoadingState`（同尺寸、同文案、同居中方式），首开从页面占位交接到会话占位时提示不换位置；不得让长会话首开显示为空会话或空态建议。
 - `use-conversation-panel-environment.ts`：统一读取布局模式和 Provider 告警状态；用户头像已退出消息渲染契约，不得沿面板链保留无消费字段。
 - `use-conversation-snapshot-reporter.ts`：按会话作用域报告稳定快照，并统一活跃时间、当前已加载消息计数与显式 `has_user_input` 投影；只有可见且非 synthetic 的 user 消息属于用户输入，消息计数不得代替该事实。Conversation scope 切换后的首个 effect 必须跳过，且消息 identity 必须属于当前 scope，防止上一会话的消息集合在清空前污染新 draft。
