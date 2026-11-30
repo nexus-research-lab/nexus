@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isDesktopRuntime } from "@/config/desktop-runtime";
 import { downloadWorkspaceFileApi } from "@/lib/api/agent/agent-api";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES, type Locale } from "@/shared/i18n/messages";
+import { type Locale } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { WorkspaceFileDownloadButton } from "./workspace-file-preview-chrome";
 import { WorkspaceArtifactExternalActionButton } from "../message/blocks/artifact/workspace-artifact-external-action";
 

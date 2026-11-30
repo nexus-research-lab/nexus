@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { useAgentStore } from "@/store/agent";
 import type { SubagentTask } from "@/types/conversation/subagent-task";
 import { SubagentTaskThreadView } from "./subagent-task-thread-view";

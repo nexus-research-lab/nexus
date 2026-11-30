@@ -7,7 +7,11 @@
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import { type HTMLAttributes, useMemo } from "react";
 
-import { getSeededHumationAvatarSrc } from "@/shared/lib/humation/avatar";
+import {
+  createSeededHumationAvatarId,
+  resolveHumationAvatarSrc,
+} from "@/shared/lib/humation/humation-avatar-loader";
+import { useHumationAvatarsReady } from "@/shared/lib/humation/use-humation-avatars";
 import { getSeededAvatarAppearance } from "@/lib/seeded-avatar";
 import { cn } from "@/shared/ui/class-name";
 
@@ -64,9 +68,13 @@ export function UiSeededAvatar({
     [seed, variant],
   );
 
+  // Humation 素材按需加载；就绪前保持同尺寸空壳，就绪后同步解析。
+  const humationReady = useHumationAvatarsReady(variant === "humation");
   const imageSrc = useMemo(
-    () => variant === "humation" ? getSeededHumationAvatarSrc(seed) : undefined,
-    [seed, variant],
+    () => variant === "humation" && humationReady
+      ? resolveHumationAvatarSrc(createSeededHumationAvatarId(seed)) ?? undefined
+      : undefined,
+    [humationReady, seed, variant],
   );
 
   const content = (

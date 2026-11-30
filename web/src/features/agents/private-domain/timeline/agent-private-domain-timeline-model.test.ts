@@ -3,7 +3,8 @@
 // POS: 私域事件展示投影回归；不改变原文、路由或文件来源。
 
 import { describe, expect, it } from "vitest";
-import { MESSAGES, type Locale } from "@/shared/i18n/messages";
+import { type Locale } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { AgentPrivateEvent, AgentPrivateThread } from "@/types/agent/private-domain";
 import { buildPrivateTimelineBody } from "./agent-private-domain-timeline-model";
 import type { PrivateDomainLocalization } from "../agent-private-domain-thread-model";

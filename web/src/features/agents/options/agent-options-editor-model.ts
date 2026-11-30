@@ -5,7 +5,6 @@ import type {
   AgentOptions as AgentConfigOptions,
 } from "@/types/agent/agent";
 import { pickAgentEditableOptions } from "@/lib/agent-options";
-import { getRandomHumationAvatar } from "@/shared/lib/humation/avatar";
 
 export type AgentOptionsTabKey = "identity" | "skills" | "advanced";
 export type AgentOptionsSaveMode = "automatic" | "explicit";
@@ -49,12 +48,14 @@ export type AgentOptionsEditorSource =
 
 export type AgentOptionsMode = AgentOptionsEditorSource["kind"];
 
+/** 新建草稿的 Humation 头像由调用方在素材按需加载后生成，模型保持同步纯函数。 */
 export function buildAgentOptionsCreateSource(
   options: AgentEditorInitialOptions,
+  avatar: string,
 ): AgentOptionsCreateSource {
   return {
     initial: {
-      avatar: getRandomHumationAvatar(),
+      avatar,
       businessTags: [],
       description: "",
       options,

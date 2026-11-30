@@ -8,7 +8,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 async function loadI18nValue(locale = "zh") {
-  const { MESSAGES } = await import("@/shared/i18n/messages.ts");
+  const { MESSAGES } = await import("@/shared/i18n/messages.test-support.ts");
   return {
     locale,
     setLocale: () => {},

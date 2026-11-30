@@ -4,6 +4,7 @@
  * INPUT: Agent/Room 身份、头像路径、成员集合与调用方投影的运行态。
  * OUTPUT: 从紧凑选择器到完整身份的唯一具名 rounded-square 头像，图片失败时保留完整字符回退。
  * POS: 头像尺寸、图片回退与按稳定成员身份排序的最多九成员拼图的唯一 UI owner；不读取业务状态。
+ *      Humation 素材按需加载，加载中保持空白头像壳，不先闪现姓名缩写再替换。
  */
 import { type HTMLAttributes, type ReactNode, useState } from "react";
 import { Hash } from "lucide-react";
@@ -13,6 +14,8 @@ import {
   getInitials,
   getRoomAvatarIconId,
 } from "@/lib/avatar";
+import { isHumationAvatarId } from "@/shared/lib/humation/humation-avatar-loader";
+import { useHumationAvatarsReady } from "@/shared/lib/humation/use-humation-avatars";
 import { cn } from "@/shared/ui/class-name";
 
 type UiAvatarSize = "xxs" | "xs" | "sm" | "md" | "lg" | "xl";
@@ -135,6 +138,8 @@ export function UiAgentAvatar({
   size = "md",
   ...props
 }: UiAgentAvatarProps) {
+  const humationAvatar = isHumationAvatarId(avatar);
+  const humationReady = useHumationAvatarsReady(humationAvatar);
   const avatarSrc = getIconAvatarSrc(avatar);
   const roundedClassName = AVATAR_RADIUS_CLASS_MAP[size];
 
@@ -155,7 +160,9 @@ export function UiAgentAvatar({
       {...props}
     >
       <AvatarContent
-        fallback={getInitials(name, "AG", size === "xxs" || size === "xs" || size === "sm" ? 1 : 2)}
+        fallback={humationAvatar && !humationReady
+          ? null
+          : getInitials(name, "AG", size === "xxs" || size === "xs" || size === "sm" ? 1 : 2)}
         imageClassName={imageClassName}
         key={avatarSrc}
         src={avatarSrc}
@@ -189,9 +196,12 @@ export function UiRoomAvatar({
   const gridSize = roomAvatarGridSize(visibleMembers.length);
   const isMemberPair = visibleMembers.length === 2;
   const hasMembers = visibleMembers.length > 0;
-  const roomAvatarSrc = hasMembers ? null : getIconAvatarSrc(
-    getRoomAvatarIconId(roomId ?? title, title, avatar), "room",
+  const roomAvatarId = hasMembers ? null : getRoomAvatarIconId(roomId ?? title, title, avatar);
+  const humationReady = useHumationAvatarsReady(
+    isHumationAvatarId(roomAvatarId)
+      || visibleMembers.some((member) => isHumationAvatarId(member.avatar)),
   );
+  const roomAvatarSrc = roomAvatarId === null ? null : getIconAvatarSrc(roomAvatarId, "room");
 
   return (
     <span
@@ -225,13 +235,21 @@ export function UiRoomAvatar({
           key={member.id}
         >
           <AvatarContent
-            fallback={getInitials(member.name, "A", visibleMembers.length > 1 ? 1 : 2)}
+            fallback={isHumationAvatarId(member.avatar) && !humationReady
+              ? null
+              : getInitials(member.name, "A", visibleMembers.length > 1 ? 1 : 2)}
             key={getIconAvatarSrc(member.avatar)}
             src={getIconAvatarSrc(member.avatar)}
           />
         </span>
       )) : (
-        <AvatarContent fallback={<Hash aria-hidden="true" className="h-4 w-4" />} key={roomAvatarSrc} src={roomAvatarSrc} />
+        <AvatarContent
+          fallback={isHumationAvatarId(roomAvatarId) && !humationReady
+            ? null
+            : <Hash aria-hidden="true" className="h-4 w-4" />}
+          key={roomAvatarSrc}
+          src={roomAvatarSrc}
+        />
       )}
     </span>
   );

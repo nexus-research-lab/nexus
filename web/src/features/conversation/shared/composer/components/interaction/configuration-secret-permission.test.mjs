@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 async function renderWithI18n(element, locale = "en") {
   const { I18N_CONTEXT } = await import("@/shared/i18n/i18n-context.ts");
-  const { MESSAGES } = await import("@/shared/i18n/messages.ts");
+  const { MESSAGES } = await import("@/shared/i18n/messages.test-support.ts");
   return renderToStaticMarkup(
     React.createElement(
       I18N_CONTEXT.Provider,

@@ -12,11 +12,11 @@ import { cn } from "@/shared/ui/class-name";
 import { MarkdownCapabilitiesProvider } from "@/shared/ui/markdown/core/markdown-capabilities-context";
 import { createMarkdownComponents } from "@/shared/ui/markdown/core/markdown-components";
 import {
-  MARKDOWN_BODY_CLASS_NAME,
   MARKDOWN_PLUGINS,
   normalizeMarkdownContent,
   REHYPE_PLUGINS,
 } from "@/shared/ui/markdown/core/markdown-renderer-shared";
+import { MARKDOWN_BODY_CLASS_NAME } from "@/shared/ui/markdown/markdown-surface-class-names";
 import { MarkdownText } from "@/shared/ui/markdown/streaming/markdown-streaming";
 import { useSmoothStreamingMarkdownState } from "@/shared/ui/markdown/streaming/use-smooth-streaming-markdown-content";
 import {

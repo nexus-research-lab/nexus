@@ -45,7 +45,7 @@
 
 - Canvas 选择有效性与布局共用 `orderedExecutionGraphNodes`，旧 Work Item 回退图也保留检查器。历史节点局部 Task 必须按显式 Attempt 精确关联，缺失该 Attempt 不回退最新运行；文件打开只消费节点或结构化父节点的真实 Agent ID，不能使用 Subagent 头像派生 identity。原生非 passive wheel/touch 监听只取消图缩放/横向操作的浏览器默认行为，普通滚动仍保留。
 
-- Subagent 工作图头像按节点稳定身份复用 getSeededHumationAvatarSrc，不使用 Skill 数学曲线。
+- Subagent 工作图头像按节点稳定身份投影 `createSeededHumationAvatarId`，由头像组件在 Humation 素材按需加载后解析，不使用 Skill 数学曲线。
 
 - 历史目录由 `use-workgraph-history-resource.ts` 读取摘要；`use-execution-view-resource.ts` 只读取当前选中 exact view，Selection/Session/关闭/卸载均隔离迟到结果。历史迁移未完成单独显示提示，不伪装成完整历史。
 - Canvas 使用每实例单条拓扑几何缓存；运行状态变化仍绑定最新节点、Work Item、边和检查器事实。输入边规范排序后布局，不能依赖 transport 的边数组顺序。

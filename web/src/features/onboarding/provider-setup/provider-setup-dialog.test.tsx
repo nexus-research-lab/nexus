@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { ProviderSetupDialog } from "./provider-setup-dialog";
 
 const api = vi.hoisted(() => ({ presets: vi.fn(), providers: vi.fn(), fingerprint: vi.fn(), create: vi.fn(), test: vi.fn(), fetchModels: vi.fn(), preferences: vi.fn(), updatePreferences: vi.fn() }));

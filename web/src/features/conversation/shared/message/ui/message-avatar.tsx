@@ -1,11 +1,14 @@
 // INPUT: Message avatar source, fallback content and optional detail action.
-// OUTPUT: Compact/full message avatar with local image failure recovery.
+// OUTPUT: Compact/full message avatar with local image failure recovery; Humation assets
+//         load on demand and keep a blank shell (no fallback flash) until ready.
 // POS: Message rail avatar geometry and accessible detail affordance.
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import { useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { useI18n } from "@/shared/i18n/i18n-context";
 
 import { getIconAvatarSrc } from "@/lib/avatar";
+import { isHumationAvatarId } from "@/shared/lib/humation/humation-avatar-loader";
+import { useHumationAvatarsReady } from "@/shared/lib/humation/use-humation-avatars";
 import { cn } from "@/shared/ui/class-name";
 
 type MessageAvatarSize = "full" | "compact";
@@ -45,6 +48,8 @@ export function MessageAvatar({
   size?: MessageAvatarSize;
   title?: string;
 }) {
+  const humationAvatar = isHumationAvatarId(avatarUrl);
+  const humationReady = useHumationAvatarsReady(humationAvatar);
   const resolvedAvatarUrl = getIconAvatarSrc(avatarUrl);
   const shellClassName = cn(
     "overflow-hidden border border-(--surface-avatar-border) bg-(--surface-avatar-background) shadow-(--surface-avatar-shadow)",
@@ -57,7 +62,7 @@ export function MessageAvatar({
     <MessageAvatarContent
       key={resolvedAvatarUrl}
       avatarUrl={resolvedAvatarUrl}
-      fallback={children}
+      fallback={humationAvatar && !humationReady ? null : children}
     />
   );
   return onClick ? (

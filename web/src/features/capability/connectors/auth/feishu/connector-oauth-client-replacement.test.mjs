@@ -108,14 +108,16 @@ test("Feishu Docs opens a Web window only when user authorization begins", async
       navigationScheduleCount += 1;
       navigate();
     },
-    () => {
+    (_popup, copy) => {
+      assert.equal(copy.title, "Feishu");
       loadingRenderCount += 1;
     },
   );
+  const copy = { description: "", loading: "", locale: "en", title: "Feishu" };
 
   assert.equal(openCount, 0);
   assert.equal(
-    authorizationWindow.open("https://accounts.feishu.test/authorize"),
+    authorizationWindow.open("https://accounts.feishu.test/authorize", copy),
     true,
   );
   assert.equal(openCount, 1);
@@ -125,7 +127,7 @@ test("Feishu Docs opens a Web window only when user authorization begins", async
   assert.equal(currentHref, "https://accounts.feishu.test/authorize");
   assert.equal(navigationCount, 1);
   assert.equal(
-    authorizationWindow.open("https://accounts.feishu.test/authorize"),
+    authorizationWindow.open("https://accounts.feishu.test/authorize", copy),
     true,
   );
   assert.equal(navigationCount, 1);
