@@ -123,9 +123,9 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
     icon: <LogOut aria-hidden="true" className="h-4 w-4" />,
   }] : [])];
 
-  // 头像中心到窗口底边的距离等于到窗口左边的距离（导航轨半宽），与窗口圆角同心：半轨宽 − 18px 头像半径 − 6px 轨道底部留白。
+  // 头像中心到窗口底边的距离等于到窗口左边的距离（导航轨半宽），与窗口圆角同心：半轨宽（24px + 留白/2）− 18px 头像半径 − 6px 轨道底部留白。
   return (
-    <div className="flex shrink-0 justify-center pb-[calc(4px+var(--sidebar-shell-leading-padding,4px)/2)] pt-2">
+    <div className="flex shrink-0 justify-center pb-[calc(var(--sidebar-shell-leading-padding,4px)/2)] pt-2">
       <UiIconButton
         ref={anchorRef}
         data-tour-anchor={SIDEBAR_TOUR_ANCHORS.restart}

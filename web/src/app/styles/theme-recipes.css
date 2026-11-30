@@ -1213,7 +1213,7 @@
     z-index: 2;
     /* 将壳层左侧留白纳入导航轨，图标与标签在整个可见区域内居中。 */
     margin-left: calc(-1 * var(--sidebar-shell-leading-padding, 4px));
-    width: calc(56px + var(--sidebar-shell-leading-padding, 4px));
+    width: calc(48px + var(--sidebar-shell-leading-padding, 4px));
     /* 顶部一段底色羽化为透明，露出品牌栏夜空的下沿，避免在导航轨处出现横向断层。 */
     background: linear-gradient(
       to bottom,
