@@ -29,6 +29,7 @@ import {
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
 import { hasTeamAccess, useAuth } from "@/shared/auth/auth-context";
+import { generateUuid } from "@/lib/uuid";
 
 import { parseTeamStreamEvent } from "./team-stream-event";
 import { useTeamRefresh } from "./use-team-refresh";
@@ -440,7 +441,7 @@ export function useTeamRoom(roomId: string | null) {
 	const normalizedAgentIDs = [...new Set(agentIds)];
     // 未确认的写入必须重放原始意图，不能在刷新成员后替换版本或静默丢弃目标。
     const previous = pendingSendRef.current;
-    const command = previous ?? { agentIds: normalizedAgentIDs, id: crypto.randomUUID(), text: normalized, membershipVersion: value.room.membership_version, ...(attachments.length ? {attachments} : {}) };
+    const command = previous ?? { agentIds: normalizedAgentIDs, id: generateUuid(), text: normalized, membershipVersion: value.room.membership_version, ...(attachments.length ? {attachments} : {}) };
     try {
       if (!outboxRef.current) throw new Error("缺少在线账号的持久化作用域");
       outboxRef.current.save(command);

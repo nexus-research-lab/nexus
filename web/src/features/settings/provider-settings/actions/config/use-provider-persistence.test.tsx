@@ -5,7 +5,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProviderConfigRecord } from "@/types/capability/provider";
 import { toProviderDraft } from "../../model/provider-config-model";
-import { useProviderCommand } from "../use-provider-command";
+import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
+
+import type { ProviderPendingAction } from "../provider-pending-action";
 import { useProviderPersistence } from "./use-provider-persistence";
 
 function setup(refreshed = true, canManage = true) {
@@ -18,7 +20,7 @@ function setup(refreshed = true, canManage = true) {
   const setFeedback = vi.fn();
   const updateDraft = vi.fn();
   const hook = renderHook(() => {
-    const command = useProviderCommand();
+    const command = usePendingCommand<ProviderPendingAction>();
     return useProviderPersistence({ currentPreset: null,
       draft: { ...toProviderDraft(record), auth_token: "replacement-test-key" },
       isCreating: false, isEditing: true, isEmptyMode: false,

@@ -13,6 +13,7 @@ import {
   type ChannelCredentialField,
 } from "@/lib/api/capability/channel-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
 import type { FeedbackBannerProps } from "@/shared/ui/feedback/feedback-banner-contract";
 import type { Agent } from "@/types/agent/agent";
 
@@ -29,6 +30,7 @@ import {
   hasCompleteManualChannelCredentials,
   isPersonalWeixinChannel,
   shouldStartChannelQRCodeLogin,
+  type ChannelPendingAction,
   type PendingChannelDelete,
 } from "./channel-connection-model";
 import {
@@ -36,7 +38,6 @@ import {
   type ChannelConnectionIntent,
 } from "./channel-connection-recovery";
 import { useChannelLoginController } from "./login/use-channel-login-controller";
-import { useChannelCommand } from "./use-channel-command";
 
 interface UseChannelConnectionOptions {
   agents: Agent[];
@@ -69,7 +70,7 @@ export function useChannelConnectionController({
     useState<PendingChannelDelete | null>(null);
   const [recovery, setRecovery] =
     useState<ChannelConnectionRecovery | null>(null);
-  const { pendingAction, runCommand } = useChannelCommand();
+  const { pendingAction, runCommand } = usePendingCommand<ChannelPendingAction>();
 
   const personalWeixin = isPersonalWeixinChannel(
     currentItem.channel_type,

@@ -34,6 +34,7 @@ import type {
   ScheduledTaskCreateRequestStatus,
   UpdateScheduledTaskParams,
 } from "@/types/capability/scheduled-task/task";
+import { generateUuid } from "@/lib/uuid";
 
 import {
   projectScheduledTaskMutationFailure,
@@ -693,5 +694,5 @@ export function useTaskDialogController({
 }
 
 function createTaskRequestId(): string {
-  return `web-create:${globalThis.crypto.randomUUID()}`;
+  return `web-create:${generateUuid()}`;
 }

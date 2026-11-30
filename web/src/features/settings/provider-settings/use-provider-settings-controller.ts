@@ -3,13 +3,14 @@ import { useCallback, useMemo, useState } from "react";
 import { setUserPreferences } from "@/config/runtime-options";
 import { getUserPreferencesApi } from "@/lib/api/settings/preferences-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
 import type {
   CCSwitchSyncResult,
   ProviderConfigRecord,
 } from "@/types/capability/provider";
 
 import { getProviderSettingsApi } from "./provider-settings-api";
-import { useProviderCommand } from "./actions/use-provider-command";
+import type { ProviderPendingAction } from "./actions/provider-pending-action";
 import { useProviderConfigActions } from "./actions/config/use-provider-config-actions";
 import { useProviderModelActions } from "./actions/model/use-provider-model-actions";
 import { buildProviderSettingsPresentation } from "./model/provider-settings-presentation";
@@ -22,7 +23,7 @@ export function useProviderSettingsController(
   const { t } = useI18n();
   const providerApi = getProviderSettingsApi(visibilityScope);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
-  const { pendingAction, runCommand } = useProviderCommand();
+  const { pendingAction, runCommand } = usePendingCommand<ProviderPendingAction>();
   const workspace = useProviderWorkspace({
     listConfigs: providerApi.listConfigs,
     setFeedback,

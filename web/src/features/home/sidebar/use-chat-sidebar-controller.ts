@@ -24,6 +24,7 @@ import {
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { createUiSearchMatcher } from "@/shared/ui/form/search-query";
 import { useSidebarStore } from "@/store/sidebar";
+import { generateUuid } from "@/lib/uuid";
 
 import { useRoomActivity } from "../room-activity-resource";
 import {
@@ -217,7 +218,7 @@ export function useChatSidebarController({
         const payload = JSON.stringify(input);
         const command = onlineCreateCommandRef.current?.payload === payload
           ? onlineCreateCommandRef.current
-          : { id: crypto.randomUUID(), payload };
+          : { id: generateUuid(), payload };
         onlineCreateCommandRef.current = command;
         const created = await createTeamRoom(input, command.id);
         onlineCreateCommandRef.current = null;
@@ -387,7 +388,7 @@ export function useChatSidebarController({
       const generation = captureAuthOwnerScopeGeneration();
       const previous = directCommandsRef.current.get(item.roomId);
       const command = previous?.ownerGeneration === generation ? previous : {
-        id: crypto.randomUUID(), version: room.room.configuration_version, ownerGeneration: generation,
+        id: generateUuid(), version: room.room.configuration_version, ownerGeneration: generation,
       };
       directCommandsRef.current.set(item.roomId, command);
       setDeleteFailure(null);

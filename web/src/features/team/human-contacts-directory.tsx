@@ -20,6 +20,7 @@ import { UiPanel } from "@/shared/ui/panel";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiListRow } from "@/shared/ui/list/list-row";
 import { useScrollFade } from "@/shared/lib/react/use-scroll-fade";
+import { generateUuid } from "@/lib/uuid";
 
 export function HumanContactsDirectory({sidebar = false, afterSearch}: {sidebar?: boolean; afterSearch?: ReactNode} = {}) {
   const { status } = useAuth();
@@ -59,7 +60,7 @@ function HumanContactsContent({currentUserId, sidebar, afterSearch}: {currentUse
     setOpening(userId);
     setOpenFailed(false);
     try {
-      const result = await createTeamRoom({direct_user_id: userId, name: "", member_user_ids: [], agent_ids: [], private_messages_enabled: false, skill_names: []}, crypto.randomUUID());
+      const result = await createTeamRoom({direct_user_id: userId, name: "", member_user_ids: [], agent_ids: [], private_messages_enabled: false, skill_names: []}, generateUuid());
       if (mounted.current && isAuthOwnerScopeGenerationCurrent(generation)) { navigate(`/team?room_id=${encodeURIComponent(result.room.id)}`); }
     } catch { if (mounted.current && isAuthOwnerScopeGenerationCurrent(generation)) setOpenFailed(true); }
     finally { busy.current = false; if (mounted.current) setOpening(null); }

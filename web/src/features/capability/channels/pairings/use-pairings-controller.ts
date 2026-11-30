@@ -15,6 +15,7 @@ import {
 } from "@/lib/api/capability/channel-api";
 import { getPairingLabels } from "./pairing-options";
 import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
+import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
 import type { Agent } from "@/types/agent/agent";
 import { useI18n } from "@/shared/i18n/i18n-context";
 
@@ -37,7 +38,6 @@ import {
   reconcilePairingIntent,
   type PairingMutationIntent,
 } from "./pairing-recovery";
-import { usePairingCommand } from "./use-pairing-command";
 import { useChannelControlRefresh } from "../use-channel-control-refresh";
 
 const INITIAL_FILTERS: PairingFilters = {
@@ -46,6 +46,12 @@ const INITIAL_FILTERS: PairingFilters = {
   query: "",
   status: "",
 };
+
+// 列表只允许一个写命令在途，避免同一配对被并发覆盖。
+interface PairingPendingAction {
+  kind: "delete" | "update";
+  pairingId: string;
+}
 
 interface PairingMutationRecovery {
   check: "failed" | "not_checked" | "unproven";
@@ -67,7 +73,7 @@ export function usePairingsController() {
   const [deleteTarget, setDeleteTarget] = useState<PairingView | null>(null);
   const [feedback, setFeedback] = useState<ChannelFeedback | null>(null);
   const [recovery, setRecovery] = useState<PairingMutationRecovery | null>(null);
-  const { pendingAction, runCommand } = usePairingCommand();
+  const { pendingAction, runCommand } = usePendingCommand<PairingPendingAction>();
 
   const readSnapshot = useCallback(async (silent: boolean): Promise<boolean> => {
     const reportError = !silent;

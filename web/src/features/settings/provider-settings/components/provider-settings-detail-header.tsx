@@ -16,7 +16,7 @@ import { GlassSwitch } from "@/shared/ui/liquid-glass/glass-switch";
 import { UiActionMenu } from "@/shared/ui/menu/action-menu";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
-import type { ProviderPendingAction } from "../actions/use-provider-command";
+import type { ProviderPendingAction } from "../actions/provider-pending-action";
 
 interface ProviderSettingsDetailHeaderProps {
   testProgress?: { done: number; total: number } | null;

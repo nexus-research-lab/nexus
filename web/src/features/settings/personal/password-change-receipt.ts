@@ -4,6 +4,8 @@
  * POS: Personal 密码 mutation 的窄持久边界；不保存凭据、草稿或结果猜测。
  */
 
+import { generateUuid } from "@/lib/uuid";
+
 const PASSWORD_CHANGE_RECEIPT_PREFIX = "nexus:password-change-receipt:";
 const PASSWORD_CHANGE_REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 
@@ -20,7 +22,7 @@ function storageKey(userID: string): string {
 }
 
 export function createPasswordChangeRequestID(): string {
-  return `web-password:${globalThis.crypto.randomUUID()}`;
+  return `web-password:${generateUuid()}`;
 }
 
 export function readPendingPasswordChangeRequest(userID: string): string | null {

@@ -43,7 +43,7 @@ import {
   formatCount,
 } from "../model/provider-settings-presentation";
 import { getEffectiveCapabilities } from "../model/provider-model-model";
-import type { ProviderPendingAction } from "../actions/use-provider-command";
+import type { ProviderPendingAction } from "../actions/provider-pending-action";
 
 interface ProviderSettingsModelListProps {
   displayedModels: ProviderModelRecord[];

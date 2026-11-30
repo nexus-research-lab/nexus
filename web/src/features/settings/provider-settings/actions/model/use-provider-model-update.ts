@@ -22,7 +22,7 @@ import type {
   FeedbackState,
   ModelOptionsState,
 } from "../../model/provider-settings-types";
-import type { RunProviderCommand } from "../use-provider-command";
+import type { RunProviderCommand } from "../provider-pending-action";
 
 interface UseProviderModelUpdateOptions {
   modelApi: Pick<ProviderModelApi, "deleteModel" | "setDefaultModel" | "updateModel">;

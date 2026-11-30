@@ -14,7 +14,7 @@ import {
   buildProviderErrorFeedback,
 } from "../../model/provider-feedback-model";
 import type { FeedbackState } from "../../model/provider-settings-types";
-import type { RunProviderCommand } from "../use-provider-command";
+import type { RunProviderCommand } from "../provider-pending-action";
 
 type DeleteDialogState = {
   kind: "confirm" | "usage";

@@ -26,7 +26,7 @@ import type {
   FeedbackState,
   ProviderDraft,
 } from "../../model/provider-settings-types";
-import type { RunProviderCommand } from "../use-provider-command";
+import type { RunProviderCommand } from "../provider-pending-action";
 import {
   type ProviderPersistResult,
   type ProviderPersistenceSnapshot,
