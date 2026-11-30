@@ -1,5 +1,5 @@
 // INPUT: TypeScript source files and the repository's @/ alias or relative module references.
-// OUTPUT: Normalized import edges and forbidden upward dependencies for the frontend gate.
+// OUTPUT: Normalized import edges, forbidden upward dependencies and module cycles for the frontend gate.
 // POS: Static ownership analysis only; module execution and migration decisions remain outside this model.
 
 import path from "node:path";
@@ -14,7 +14,9 @@ const LEGACY_SUPPORT_ROOTS = new Set(["lib", "config", "types"]);
 const APPLICATION_ROOTS = new Set(["entries", "app", "bootstrap", "pages", "widgets", "features"]);
 const TYPE_IMPLEMENTATION_ROOTS = new Set(["config", "lib", "hooks", "store", "entities"]);
 
-function isForbiddenLegacyDependency(from, fromRoot, toRoot, toLayer) {
+function isForbiddenLegacyDependency(from, fromRoot, toRoot, toLayer, fromLayer) {
+  // shared 只依赖自身与 generated；历史 lib/config/types 混合了 transport、宿主桥与业务协议，不得被共享层反向吸收。
+  if (fromLayer === "shared" && LEGACY_SUPPORT_ROOTS.has(toRoot) && toLayer !== "generated") return true;
   if (LEGACY_SUPPORT_ROOTS.has(fromRoot)
     && (APPLICATION_ROOTS.has(toRoot) || APPLICATION_ROOTS.has(toLayer))) return true;
   if (fromRoot === "types" && TYPE_IMPLEMENTATION_ROOTS.has(toRoot)) return true;
@@ -96,7 +98,58 @@ export function findFrontendBoundaryViolations(filePath, source) {
     const toRoot = to.split("/")[1];
     const upwardLayer = fromLayer && toLayer
       && LAYER_ORDER.indexOf(toLayer) > LAYER_ORDER.indexOf(fromLayer);
-    if (!upwardLayer && !isForbiddenLegacyDependency(from, fromRoot, toRoot, toLayer)) return [];
+    if (!upwardLayer && !isForbiddenLegacyDependency(from, fromRoot, toRoot, toLayer, fromLayer)) return [];
     return [{ from, to, fromLayer: fromLayer ?? fromRoot, toLayer: toLayer ?? toRoot, ...reference }];
   });
+}
+
+/**
+ * Returns every strongly connected component with more than one module (or a self-import)
+ * in a module graph keyed by normalized module path. Dynamic imports are lazy boundaries
+ * and should be excluded by the caller before building the graph.
+ */
+export function findFrontendModuleCycles(graph) {
+  let nextIndex = 0;
+  const stack = [];
+  const onStack = new Set();
+  const indexes = new Map();
+  const lowLinks = new Map();
+  const cycles = [];
+  function connect(module) {
+    indexes.set(module, nextIndex);
+    lowLinks.set(module, nextIndex);
+    nextIndex += 1;
+    stack.push(module);
+    onStack.add(module);
+    for (const target of graph.get(module) ?? []) {
+      if (!graph.has(target)) continue;
+      if (!indexes.has(target)) {
+        connect(target);
+        lowLinks.set(module, Math.min(lowLinks.get(module), lowLinks.get(target)));
+      } else if (onStack.has(target)) {
+        lowLinks.set(module, Math.min(lowLinks.get(module), indexes.get(target)));
+      }
+    }
+    if (lowLinks.get(module) !== indexes.get(module)) return;
+    const component = [];
+    let member;
+    do {
+      member = stack.pop();
+      onStack.delete(member);
+      component.push(member);
+    } while (member !== module);
+    if (component.length > 1 || (graph.get(module) ?? []).includes(module)) cycles.push(component.sort());
+  }
+  for (const module of graph.keys()) {
+    if (!indexes.has(module)) connect(module);
+  }
+  return cycles;
+}
+
+/** Static module edges (dynamic imports excluded) from one source file, normalized like the boundary gate. */
+export function collectFrontendStaticModuleEdges(filePath, source) {
+  return [...new Set(collectFrontendModuleReferences(filePath, source)
+    .filter(({ kind }) => kind !== "dynamic")
+    .map(({ specifier }) => resolveFrontendModule(filePath, specifier))
+    .filter(Boolean))];
 }

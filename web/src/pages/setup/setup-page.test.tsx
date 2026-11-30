@@ -6,7 +6,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import type { AuthStatus } from "@/lib/api/account/auth-api";
+import type { AuthStatus } from "@/shared/auth/auth-status";
 import { AUTH_CONTEXT } from "@/shared/auth/auth-context";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 

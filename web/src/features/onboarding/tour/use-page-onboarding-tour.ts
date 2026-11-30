@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import type { OnboardingTourDefinition } from "@/shared/ui/onboarding/tour-contract";
-import { useOnboardingTour } from "@/shared/ui/onboarding/use-onboarding-tour";
+import type { OnboardingTourDefinition } from "@/features/onboarding/tour/tour-contract";
+import { useOnboardingTour } from "@/features/onboarding/tour/use-onboarding-tour";
 import {
   clearRequestedTourId,
   isTourDismissed,
   readRequestedTourId,
   setTourDismissed,
-} from "@/shared/ui/onboarding/tour-state";
+} from "@/features/onboarding/tour/tour-state";
 
 interface UsePageOnboardingTourOptions {
   tour: OnboardingTourDefinition | null;

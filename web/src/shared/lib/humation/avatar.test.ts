@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { avatarAssets, createAvatarState, decodeAvatar, encodeAvatar, getHumationAvatarSrc, getSeededHumationAvatarSrc } from "./avatar";
-import { getIconAvatarSrc } from "@/lib/avatar";
+import { getIconAvatarSrc } from "@/shared/lib/avatar";
 import {
   createSeededHumationAvatarId,
   getLoadedHumationAvatars,

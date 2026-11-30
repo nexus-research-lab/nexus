@@ -6,7 +6,7 @@
 import {
   AGENT_ICON_ID_END,
   AGENT_ICON_ID_START,
-} from "@/lib/avatar";
+} from "@/shared/lib/avatar";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import {
   IconPickerPopover,

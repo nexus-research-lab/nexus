@@ -13,7 +13,7 @@ import { useMediaQuery } from "@/shared/lib/react/use-media-query";
 import {
   APP_NARROW_VIEWPORT_MEDIA_QUERY,
   HOME_PAGE_PADDING_CLASS,
-} from "@/lib/layout/home-layout";
+} from "@/shared/ui/layout/home-layout";
 import { cn } from "@/shared/ui/class-name";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { PageHeaderActionsContext } from "@/shared/lib/react/page-header-actions-context";

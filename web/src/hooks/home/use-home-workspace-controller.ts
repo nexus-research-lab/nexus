@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   clampHomeSidePanelWidthPercent,
   HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT,
-} from "@/lib/layout/home-layout";
+} from "@/shared/ui/layout/home-layout";
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
 import { useWorkspaceFilesStore } from "@/store/workspace-files";
 import { TodoItem } from "@/types/conversation/todo";

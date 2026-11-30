@@ -2,6 +2,11 @@
 
 本目录只持有与 Nexus 业务身份无关的纯选择投影、浏览器能力和 React 生命周期；组件 DOM、样式和业务决策由调用者持有。
 
+- `uuid.ts`：浏览器兼容的本地 UUID 生成；HTTP 内网等无 `randomUUID` 环境降级到 `getRandomValues`，不承载业务身份语义。
+- `avatar.ts` 统一头像标识、图标编号范围、完整字符的姓名缩写和稳定 Room 默认头像。
+- `text-graphemes.ts` 统一 Unicode 展示字符切分；姓名缩写、Hero 测量失败回退与流式正文共用，无 `Intl.Segmenter` 时退回完整 code point，不持有排版或推进时钟。
+- `seeded-avatar.ts` 把稳定资源标识投影为跨页面一致的头像颜色与静态数学曲线路径；曲线族只在数学原点生成并等比映射到 SVG 的 `50,50`，优先采用旋转对称的径向花瓣、同余谐波、玫瑰线、Lissajous、双纽线、内旋轮线、Superformula 与极坐标编织，不持有业务状态或动画生命周期。
+- `avatar.ts` 同时将版本化 `h1:` 组合头像通过 `shared/lib/humation/avatar.ts` 投影为本地 SVG，非法标识回退为空。
 - `selection-options.ts` 是同名/缺名候选序号与缺项当前值显示的中立算法；候选和显示目录分离，目录不能增加候选。调用方传入普通 value、名称、可选创建时间与文案，不读取 Agent/Room 类型或 Store；原顺序/value 保留，序号不持久化，禁用显示项不成为资源资格。
 
 - `browser/ime-keyboard-event.ts`：唯一原生输入法事件识别，覆盖 composition、Process 和兼容键码；不持有应用快捷键、提交命令或 composition 结束后的计时状态。

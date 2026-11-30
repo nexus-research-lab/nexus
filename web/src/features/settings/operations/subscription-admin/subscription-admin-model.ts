@@ -1,7 +1,7 @@
 // INPUT: 订阅目录、表单草稿，以及读取或修改结果证据。
 // OUTPUT: 保留草稿/最后快照的视图模型和 Problem/Impact/Recovery 反馈。
 // POS: Subscription Admin 的纯状态投影；不根据异常正文猜测 mutation 结果。
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 import { projectMutationFailure } from "@/lib/error-message";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";

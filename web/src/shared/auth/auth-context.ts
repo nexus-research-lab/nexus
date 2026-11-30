@@ -14,7 +14,7 @@
 
 import { createContext, useContext } from "react";
 
-import { AuthStatus } from "@/lib/api/account/auth-api";
+import type { AuthStatus } from "./auth-status";
 
 export interface AuthContextValue {
   status: AuthStatus | null;

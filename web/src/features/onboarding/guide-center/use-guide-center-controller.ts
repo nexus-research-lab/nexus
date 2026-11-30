@@ -12,7 +12,7 @@ import {
 } from "@/features/onboarding/tours/sidebar-navigation-tour";
 import { SKILLS_TOUR_ID } from "@/features/onboarding/tours/skills-tour";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { useOnboardingTour } from "@/shared/ui/onboarding/use-onboarding-tour";
+import { useOnboardingTour } from "@/features/onboarding/tour/use-onboarding-tour";
 
 import {
   buildGuideCenterItems,

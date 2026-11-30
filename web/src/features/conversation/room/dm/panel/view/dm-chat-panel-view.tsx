@@ -4,12 +4,7 @@
  * POS: DM 面板的纯视图层。
  */
 
-import type { ComponentProps } from "react";
-
-import {
-  ComposerInteractionSurface,
-  type ComposerInteractionSurfaceProps,
-} from "@/features/conversation/shared/composer/components/interaction/composer-interaction-surface";
+import { ComposerInteractionSurface } from "@/features/conversation/shared/composer/components/interaction/composer-interaction-surface";
 import { ComposerPanel } from "@/features/conversation/shared/composer/composer-panel";
 import {
   ConversationPanelBottomArea,
@@ -17,7 +12,6 @@ import {
   ConversationPanelViewport,
   ConversationPanelViewportArea,
 } from "@/features/conversation/shared/conversation-panel-layout";
-import type { ConversationPanelFrameModel } from "@/features/conversation/shared/conversation-panel-model";
 import { ConversationEmptyIntroduction } from "@/features/conversation/shared/conversation-empty-introduction";
 import { ConversationHistoryLoadingState } from "@/features/conversation/shared/conversation-history-loading-state";
 import { ConversationFeed } from "@/features/conversation/shared/feed/conversation-feed";
@@ -27,38 +21,12 @@ import { ConversationSessionNavigator } from "@/features/conversation/shared/ses
 import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
 import { isMainAgent } from "@/config/runtime-options";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
+import { WorkspaceTaskPanel } from "@/shared/ui/workspace/surface/workspace-task-strip";
+
 import {
-  WorkspaceTaskPanel,
-  type WorkspaceTaskSource,
-} from "@/shared/ui/workspace/surface/workspace-task-strip";
-import type { TodoItem } from "@/types/conversation/todo";
-
-import type { DmEmbeddedEditorIntroduction } from "../dm-chat-panel-types";
-import { projectDmConversationContent } from "../controller/dm-chat-panel-projection";
-
-export type DmChatComposerModel = Omit<
-  ComponentProps<typeof ComposerPanel>,
-  "compact"
->;
-type FeedModel = ComponentProps<typeof ConversationFeed>;
-type GoalPanelModel = Omit<ComponentProps<typeof GoalPanel>, "compact">;
-
-export interface DmChatPanelViewModel extends ConversationPanelFrameModel {
-  /** 空态中央头像与顶栏头像交接的 exact 会话身份。 */
-  conversationId: string | null;
-  embedded: boolean;
-  embeddedIntroduction: (DmEmbeddedEditorIntroduction & {
-    agentAvatar: string | null;
-    agentName: string;
-  }) | null;
-  composer: DmChatComposerModel;
-  composerInteraction: ComposerInteractionSurfaceProps;
-  feed: FeedModel;
-  goalPanel: GoalPanelModel;
-  executionPanel: ComponentProps<typeof ExecutionProcessPanel> | null;
-  taskSource?: WorkspaceTaskSource;
-  todos: TodoItem[];
-}
+  projectDmConversationContent,
+  type DmChatPanelViewModel,
+} from "./dm-chat-panel-view-model";
 
 export function DmChatPanelView({
   model,

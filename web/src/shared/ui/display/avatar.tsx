@@ -13,7 +13,7 @@ import {
   getIconAvatarSrc,
   getInitials,
   getRoomAvatarIconId,
-} from "@/lib/avatar";
+} from "@/shared/lib/avatar";
 import { isHumationAvatarId } from "@/shared/lib/humation/humation-avatar-loader";
 import { useHumationAvatarsReady } from "@/shared/lib/humation/use-humation-avatars";
 import { cn } from "@/shared/ui/class-name";
