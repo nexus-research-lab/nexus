@@ -298,6 +298,9 @@ func BuildAgentClientOptionsWithConfig(
 			PermissionHandler: input.PermissionHandler,
 		},
 	}
+	// 对齐 CC SDK 的 agentProgressSummaries：后台子智能体运行期间每 30 秒 fork 一次生成进度摘要，
+	// 子任务卡片据此显示它正在做什么。
+	options = options.WithAgentProgressSummaries(true)
 	if effectiveRuntimeKind == runtimeKindNXS {
 		options.Env["NEXUS_HOST_SUBAGENT_CONTROL"] = "1"
 		options = options.WithAgents(map[string]sdkagent.Definition{"general-purpose": {
