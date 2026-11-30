@@ -7,9 +7,10 @@ import { cn } from "@/shared/ui/class-name";
 
 import type { SidebarConversationItem } from "./sidebar-conversation-model";
 
+// 工作中用成功绿表示"正在跑"，等你回复用品牌蓝表示"这一轮已完成、轮到你"。
 const STATUS_PRESENTATION = {
   waiting: { labelKey: "status.needs_response", dotClassName: "bg-(--primary)" },
-  working: { labelKey: "status.working", dotClassName: "bg-(--status-running-soft-text)" },
+  working: { labelKey: "status.working", dotClassName: "bg-(--success)" },
 } as const;
 
 export function ConversationStatusDot({
@@ -31,8 +32,8 @@ export function ConversationStatusDot({
       className={cn(
         "rounded-full",
         placement === "avatar"
-          ? "pointer-events-none absolute -right-1 -top-1 h-2.5 w-2.5 ring-2 ring-(--background)"
-          : "h-2 w-2 shrink-0",
+          ? "pointer-events-none absolute -right-0.5 -top-0.5 h-2 w-2 ring-2 ring-(--background)"
+          : "h-1.5 w-1.5 shrink-0",
         presentation.dotClassName,
       )}
       role="img"

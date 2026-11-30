@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- 侧栏头像与首页「正在进行」行尾的会话状态圆点缩小一号（头像上 10px → 8px，行尾 8px → 6px）；工作中改为绿色，等你回复（本轮已完成）保持品牌蓝。
+
 ### Fixed
 
 - 切换单聊会话时，顶栏左上角会短暂闪现智能体头像再消失。现在顶栏头像要等确认该会话已有消息才出现，加载中和空会话都不显示。
