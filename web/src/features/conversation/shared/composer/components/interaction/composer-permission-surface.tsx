@@ -101,9 +101,12 @@ export function ComposerPermissionSurface({
   const trimmedFeedback = feedback.trim();
   const feedbackInputRef = useRef<HTMLInputElement>(null);
   const focusFeedback = (permission.configuration_secret_slots?.length ?? 0) === 0;
-  // 卡片替换了 Composer 输入壳：每个新请求把焦点交给做法输入框，用户可以直接打字；需要填密钥时不抢焦点。
+  // 每个新请求把焦点交给做法输入框，用户可以直接打字；需要填密钥时不抢焦点。
+  // 输入框在确认卡下方常驻，用户正在别处写草稿时也不抢焦点，以免把半句话打进确认卡。
   useEffect(() => {
-    if (focusFeedback) feedbackInputRef.current?.focus();
+    if (focusFeedback && !isWritingElsewhere(feedbackInputRef.current)) {
+      feedbackInputRef.current?.focus();
+    }
   }, [focusFeedback, permission.request_id]);
   const [secretDraft, setSecretDraft] = useState(() =>
     createConfigurationSecretDraft(permission.request_id));
@@ -476,4 +479,19 @@ function readStringField(
 function extractWorkingDirectory(summary?: string): string | null {
   const value = summary?.match(/Execution working directory:\s*["“]([^"”]+)["”]/)?.[1];
   return value?.trim() || null;
+}
+
+/** 当前焦点是确认卡外、已有内容的文本输入时，视为用户正在写别的东西。 */
+function isWritingElsewhere(target: HTMLElement | null): boolean {
+  const active = typeof document === "undefined" ? null : document.activeElement;
+  if (!target || !(active instanceof HTMLElement) || active === target) {
+    return false;
+  }
+  if (target.closest("[data-composer-interaction-surface]")?.contains(active)) {
+    return false;
+  }
+  if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+    return active.value.trim().length > 0;
+  }
+  return active.isContentEditable && Boolean(active.textContent?.trim());
 }
