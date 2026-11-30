@@ -59,7 +59,10 @@ export function useAgentSessionSnapshots({
 }: UseAgentSessionSnapshotsOptions): {
   backgroundMessagesRef: RefObject<Map<string, Message[]>>;
   onBackgroundMessage: (targetSessionKey: string, message: Message) => void;
-  restoreVolatileSessionSnapshot: (targetSessionKey: string) => boolean;
+  restoreVolatileSessionSnapshot: (
+    targetSessionKey: string,
+    baseMessages: Message[],
+  ) => boolean;
 } {
   const backgroundMessagesRef = useRef<Map<string, Message[]>>(new Map());
   // 整个挂载生命周期只属于创建它的 owner；身份推进后保持 stale，直到卸载。
@@ -85,6 +88,7 @@ export function useAgentSessionSnapshots({
 
   const restoreVolatileSessionSnapshot = useCallback((
     targetSessionKey: string,
+    baseMessages: Message[],
   ): boolean => {
     const snapshot = readVolatileConversationSnapshot(
       targetSessionKey,
@@ -94,13 +98,12 @@ export function useAgentSessionSnapshots({
       return false;
     }
 
-    let restoredMessages = snapshot.messages;
-    setMessages((currentMessages) => {
-      restoredMessages = boundLoadedMessages(
-        mergeLoadedMessages(snapshot.messages, currentMessages),
-      );
-      return restoredMessages;
-    });
+    // 调用方刚同步提交了 baseMessages；在此显式合并，避免从可能被
+    // React 延迟执行的 updater 中读取结果，导致对账拿到未合并的快照。
+    const restoredMessages = boundLoadedMessages(
+      mergeLoadedMessages(snapshot.messages, baseMessages),
+    );
+    setMessages(restoredMessages);
     setPendingAgentSlots((currentSlots) => (
       mergePendingAgentSlots(snapshot.pending_agent_slots, currentSlots)
     ));
