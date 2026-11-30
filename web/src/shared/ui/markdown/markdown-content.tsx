@@ -18,8 +18,6 @@ import { createMarkdownComponents } from "./core/markdown-components";
 import { createMarkdownSummaryComponents } from "./core/markdown-summary-components";
 import { remarkMathSummary } from "./core/markdown-math";
 import {
-  MARKDOWN_BODY_CLASS_NAME,
-  MARKDOWN_SUMMARY_CLASS_NAME,
   MARKDOWN_PLUGINS,
   normalizeMarkdownContent,
   REHYPE_PLUGINS,
@@ -27,10 +25,14 @@ import {
 import {
   type ResolveWorkspaceFilePath,
 } from "./workspace/markdown-workspace-artifact-model";
+import {
+  MARKDOWN_BODY_CLASS_NAME,
+  MARKDOWN_SUMMARY_CLASS_NAME,
+} from "./markdown-surface-class-names";
 import { MarkdownText } from "./streaming/markdown-streaming";
 import { useSmoothStreamingMarkdownState } from "./streaming/use-smooth-streaming-markdown-content";
 
-interface UiMarkdownContentProps {
+export interface UiMarkdownContentProps {
   content: string;
   className?: string;
   isStreaming?: boolean;

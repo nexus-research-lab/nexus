@@ -7,7 +7,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { UiMarkdownContent } from "@/shared/ui/markdown/markdown-content";
+import { UiLazyMarkdownContent } from "@/shared/ui/markdown/lazy-markdown-content";
 import { cn } from "@/shared/ui/class-name";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiAgentAvatar, UiRoomAvatar } from "@/shared/ui/display/avatar";
@@ -145,7 +145,7 @@ function ConversationRowMeta({
 function ConversationRowSummary({ item }: { item: SidebarConversationItem }) {
   const { t } = useI18n();
   return (
-    <UiMarkdownContent
+    <UiLazyMarkdownContent
       className="nexus-sidebar-conversation-summary truncate text-compact leading-[1.125rem] text-(--text-soft) [&_*]:leading-[1.125rem]"
       content={item.summary}
       mermaidShowHeader={false}

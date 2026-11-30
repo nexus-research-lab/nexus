@@ -3,7 +3,7 @@
 // POS: 计划摘要本地化回归，不执行或改变调度。
 import { expect, it } from "vitest";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { ScheduledTaskSchedule } from "@/types/capability/scheduled-task/task";
 import { formatScheduledTaskSchedule } from "./scheduled-formatters";
 const translate = (locale: "zh" | "en"): I18nContextValue["t"] => (key, params) =>

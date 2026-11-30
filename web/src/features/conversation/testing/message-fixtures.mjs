@@ -71,7 +71,7 @@ export async function renderWithI18n(element, locale = "zh") {
 }
 
 export async function loadI18nValue(locale = "zh") {
-  const { MESSAGES } = await import("@/shared/i18n/messages.ts");
+  const { MESSAGES } = await import("@/shared/i18n/messages.test-support.ts");
   return {
     locale,
     setLocale: () => {},

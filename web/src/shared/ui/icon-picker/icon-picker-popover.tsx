@@ -5,7 +5,8 @@
  */
 "use client";
 
-import { getRandomHumationAvatar } from "@/shared/lib/humation/avatar";
+import { getLoadedHumationAvatars } from "@/shared/lib/humation/humation-avatar-loader";
+import { useHumationAvatarsReady } from "@/shared/lib/humation/use-humation-avatars";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import { UiButton } from "@/shared/ui/button/button";
 import { useI18n } from "@/shared/i18n/i18n-context";
@@ -86,6 +87,8 @@ export function IconPickerPopover({
   // 连续随机只更新草稿，避免个人资料保存期间的禁用状态关闭浮层。
   const pendingAvatarRef = useRef<string | null>(null);
   const [randomAvatar, setRandomAvatar] = useResettableState<string | null>(null, isOpen);
+  // 随机组合需要 Humation 素材；只在 Agent 浮层打开时按需加载，就绪前禁用随机动作。
+  const humationReady = useHumationAvatarsReady(isOpen && iconFamily === "agent");
   const closePicker = useCallback(() => {
     const selected = pendingAvatarRef.current;
     pendingAvatarRef.current = null;
@@ -201,9 +204,11 @@ export function IconPickerPopover({
           </div>
           {iconFamily === "agent" && <div className="mb-3 flex items-center gap-3">
             <UiAgentAvatar avatar={randomAvatar ?? value} name="" size="lg" />
-            <UiButton className="flex-1" size="sm" variant="surface" onClick={(event) => {
+            <UiButton className="flex-1" disabled={!humationReady} size="sm" variant="surface" onClick={(event) => {
+              const humation = getLoadedHumationAvatars();
+              if (!humation) return;
               event.currentTarget.focus({ preventScroll: true });
-              const next = getRandomHumationAvatar();
+              const next = humation.getRandomHumationAvatar();
               pendingAvatarRef.current = next;
               setRandomAvatar(next);
             }}>

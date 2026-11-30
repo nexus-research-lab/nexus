@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 
 import { ExecutionNodeTaskList } from "./execution-node-task-list";
 

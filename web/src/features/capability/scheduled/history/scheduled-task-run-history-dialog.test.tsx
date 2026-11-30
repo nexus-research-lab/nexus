@@ -10,7 +10,7 @@ import { listScheduledTaskRunsApi } from "@/lib/api/capability/scheduled-task-ap
 import { ApiRequestError } from "@/lib/api/core/http-error";
 import { useAppEventRefresh, type AppEventRefreshOptions } from "@/lib/websocket/use-app-event-refresh";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { ScheduledTaskRunItem } from "@/types/capability/scheduled-task/run";
 import type { ScheduledTaskItem } from "@/types/capability/scheduled-task/task";
 

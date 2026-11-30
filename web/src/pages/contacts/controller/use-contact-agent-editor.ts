@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { getInitialAgentOptions } from "@/config/runtime-options";
 import { buildCreateAgentMutationParams } from "@/features/agents/options/agent-options-mutation";
 import { buildAgentOptionsCreateSource } from "@/features/agents/options/agent-options-editor-model";
 import type { AgentOptionsDialogState } from "@/features/agents/options/dialog/agent-options-dialog-model";
+import { loadHumationAvatars } from "@/shared/lib/humation/humation-avatar-loader";
 import type {
   AgentIdentityDraft,
   AgentNameValidationResult,
@@ -13,7 +14,7 @@ import type {
 
 type ContactAgentEditorState =
   | {kind: "closed"}
-  | {kind: "create"};
+  | {kind: "create"; avatar: string};
 
 interface UseContactAgentEditorOptions {
   createAgent: (params: CreateAgentParams) => Promise<string>;
@@ -25,6 +26,8 @@ export function useContactAgentEditor({
   validateAgentName,
 }: UseContactAgentEditorOptions) {
   const [state, setState] = useState<ContactAgentEditorState>({kind: "closed"});
+  // 打开/关闭各自推进代次；素材加载完成前已关闭或重新打开时，旧加载结果不得打开弹窗。
+  const openGenerationRef = useRef(0);
   const dialogState = useMemo(
     () => buildContactAgentDialogState(state),
     [state],
@@ -45,8 +48,20 @@ export function useContactAgentEditor({
     (name: string) => validateAgentName(name),
     [validateAgentName],
   );
-  const openCreate = useCallback(() => setState({kind: "create"}), []);
-  const close = useCallback(() => setState({kind: "closed"}), []);
+  const openCreate = useCallback(() => {
+    const generation = ++openGenerationRef.current;
+    void loadHumationAvatars()
+      .then((humation) => humation.getRandomHumationAvatar(), () => "")
+      .then((avatar) => {
+        if (generation === openGenerationRef.current) {
+          setState({kind: "create", avatar});
+        }
+      });
+  }, []);
+  const close = useCallback(() => {
+    openGenerationRef.current += 1;
+    setState({kind: "closed"});
+  }, []);
 
   return {
     dialogState,
@@ -64,6 +79,6 @@ function buildContactAgentDialogState(
     case "closed":
       return {kind: "closed"};
     case "create":
-      return buildAgentOptionsCreateSource(getInitialAgentOptions());
+      return buildAgentOptionsCreateSource(getInitialAgentOptions(), state.avatar);
   }
 }

@@ -3,6 +3,8 @@
 本目录拥有跨 Feature 复用的 Markdown 渲染能力，不解释 Conversation 轮次或消息内容块协议。
 
 - `markdown-content.tsx` 是静态、流式、正文和摘要的公共入口。
+- `lazy-markdown-content.tsx` 是首屏常驻表面（侧栏摘要、设置预览）的懒加载入口：解析器/KaTeX 分块到达前在同一表面配方上显示去标记纯文本占位（摘要中的显式公式直接显示本地化标记），到达后替换为 `UiMarkdownContent`；不进入壳层首包。消息流等本就需要解析器的路由继续直接使用 `markdown-content.tsx`。
+- `markdown-surface-class-names.ts` 只保存正文/摘要表面配方，供懒加载占位与最终渲染共用，不依赖解析器。
 - `summary` 使用语法树公式标记且跳过 KaTeX，调用方通过 `summaryMathLabel` 注入当前语言（未注入时为 `[Formula]`）；该入口不读取语言或业务 Store。正文与摘要共享识别规则，但摘要不继承正文公式视口。
 - 文件索引、预览 URL 和打开动作仅通过 `resolveFilePath`、`getFilePreviewUrl` 与单路径 `onOpenWorkspaceFile` 注入；共享入口没有当前 Agent、Session、owner 或 Store 订阅。消费侧必须在能力闭包中固定资源作用域。
 - 组件表身份只由静态展示选项决定并按选项缓存；文件能力与 `renderLink` 经 `core/markdown-capabilities-context.ts` 的 Provider 在渲染时读取。react-markdown 把组件函数当作元素类型，能力闭包一旦进入组件表，任一父级回调身份变化都会卸载重建整段正文，重建期间的高度塌陷会让 WebKit 夹紧会话 scrollTop 并画出跳动帧。

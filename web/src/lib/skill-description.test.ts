@@ -3,7 +3,8 @@
 // POS: Skill display projection regression.
 import { describe, expect, it } from "vitest";
 
-import { MESSAGES, type Locale, type TranslationKey } from "@/shared/i18n/messages";
+import { type Locale, type TranslationKey } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { SkillInfo } from "@/types/capability/skill";
 
 import {

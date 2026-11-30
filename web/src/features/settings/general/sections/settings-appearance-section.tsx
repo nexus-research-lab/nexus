@@ -15,7 +15,7 @@ import { CHAT_TYPOGRAPHY_LIMITS, DEFAULT_CHAT_TYPOGRAPHY, useChatTypography } fr
 import { DEFAULT_SIDEBAR_SKY_PREFERENCE, useSidebarSkyPreference } from "@/shared/theme/sidebar-sky-preference";
 import { defaultTheme, useTheme } from "@/shared/theme/theme-context";
 import { UiInput } from "@/shared/ui/form/form-control";
-import { UiMarkdownContent } from "@/shared/ui/markdown/markdown-content";
+import { UiLazyMarkdownContent } from "@/shared/ui/markdown/lazy-markdown-content";
 import { UiSegmentedControl } from "@/shared/ui/form/segmented-control";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
@@ -112,7 +112,7 @@ export function SettingsAppearanceSection() {
 
       <div className={`${SETTINGS_CARD_CLASS_NAME} px-5`}>
         <div className="nexus-chat-feed h-48 overflow-y-auto border-b border-(--divider-subtle-color) py-5">
-          <UiMarkdownContent content={t("settings.reading.preview")} />
+          <UiLazyMarkdownContent content={t("settings.reading.preview")} />
         </div>
         <AppearanceRow label={t("settings.reading.font")}>
           <SettingsFontPicker value={typography.font} onChange={(font) => setTypography({ font })} />
