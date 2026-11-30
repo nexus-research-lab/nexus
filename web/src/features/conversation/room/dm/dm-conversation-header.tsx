@@ -1,5 +1,5 @@
 // INPUT: DM 身份、会话目录、当前标签、导航命令与是否为单会话主窗口。
-// OUTPUT: 使用标准主身份头像的 DM Header；主智能体主窗口不显示会话标签与历史菜单，视图入口与普通 DM 一样靠右只显示图标，且只保留工作区与简介。
+// OUTPUT: 不重复智能体头像的 DM Header（身份由侧栏选中行与空状态承担，侧栏收起时显示名称）；主智能体主窗口不显示会话标签与历史菜单，视图入口与普通 DM 一样靠右只显示图标，且只保留工作区与简介。
 // POS: DM 顶栏装配；标签持久化与创建/关闭事务归 navigation owner。
 
 "use client";
@@ -11,7 +11,6 @@ import { buildRoomHeaderTabs } from "@/features/conversation/room/surface/header
 import { RoomHistoryMenu } from "@/features/conversation/room/surface/history/room-history-menu";
 import { useSidebarStore } from "@/store/sidebar";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import { RoomConversationTabs } from "@/features/navigation/conversation-tabs/room-conversation-tabs";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
 import { WorkspaceSurfaceHeader } from "@/shared/ui/workspace/surface/workspace-surface-header";
@@ -22,7 +21,6 @@ interface DmConversationHeaderProps {
   activeTab: RoomSurfaceTabKey;
   conversationId: string | null;
   conversations: RoomConversationView[];
-  currentAgentAvatar?: string | null;
   currentAgentName: string | null;
   onChangeTab: (tab: RoomSurfaceTabKey) => void;
   onCloseConversation: (conversationId: string) => Promise<void>;
@@ -39,7 +37,6 @@ export const DmConversationHeader = memo(function DmConversationHeader({
   activeTab,
   conversationId,
   conversations,
-  currentAgentAvatar,
   currentAgentName,
   onChangeTab,
   onCloseConversation,
@@ -64,14 +61,6 @@ export const DmConversationHeader = memo(function DmConversationHeader({
     <WorkspaceSurfaceHeader
       activeTab={activeTab}
       compactTabsLabel={t("room.panels")}
-      leading={widePanelCollapsed ? undefined : (
-        <UiAgentAvatar
-          avatar={currentAgentAvatar}
-          name={headerTitle}
-          size="md"
-        />
-      )}
-      leadingVariant={widePanelCollapsed ? undefined : "identity"}
       onChangeTab={onChangeTab}
       tabs={roomTabs}
       tabsLeading={singleConversation ? (

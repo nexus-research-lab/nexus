@@ -96,7 +96,6 @@ export function RoomSurfaceHeader({
       key={roomId ?? "dm-header"}
       {...conversationNavigation}
       currentAgentName={currentAgent.name}
-      currentAgentAvatar={currentAgent.avatar ?? null}
       singleConversation={isMainAgent(currentAgent.agent_id)}
     />
   ) : (
