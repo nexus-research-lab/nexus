@@ -6,7 +6,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { useTextFileEditor } from "@/features/conversation/shared/editor/text/use-text-file-editor";
 import { AgentProfileFileEditor } from "./agent-profile-file-editor";
 

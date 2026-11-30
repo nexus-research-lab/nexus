@@ -5,7 +5,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { I18nProvider } from "@/shared/i18n/i18n-provider";
 
 import { RoomMobileHeader } from "./room-mobile-header";

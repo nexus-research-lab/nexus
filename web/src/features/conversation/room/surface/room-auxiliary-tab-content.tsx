@@ -1,14 +1,16 @@
 // INPUT: Room 辅助页栏目键值、当前 Agent/成员、执行资源与文件/配置命令。
 // OUTPUT: 统一装配工作图、子智能体、工作区与简介四类 Room 辅助面板。
-// POS: 本地与在线 Room（含桌面常驻与窄屏弹层）共用的辅助面板内容层。
+// POS: 本地与在线 Room（含桌面常驻与窄屏弹层）共用的辅助面板内容层；四类面板按首次打开懒加载，
+//      不进入聊天首屏分块。
 
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 
 import { buildExecutionAgentDirectory } from "@/features/conversation/shared/execution/execution-process-model";
-import { ExecutionWorkGraphSurface } from "@/features/conversation/shared/execution/execution-workgraph-surface";
 import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
+import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
+import { WorkspaceLoadingState } from "@/shared/ui/workspace/frame/workspace-loading-state";
 import type {
   Agent,
   AgentIdentityDraft,
@@ -17,11 +19,18 @@ import type {
 } from "@/types/agent/agent";
 import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
 
-import { RoomWorkspaceView } from "../workspace/room-workspace-view";
 import type { RoomSurfaceTabKey } from "./header/room-header-tabs";
 import type { RoomAgentAboutRequest } from "./layout/room-surface-layout-types";
-import { RoomAgentAboutSurface } from "./room-agent-about-surface";
-import { RoomSubagentTaskSurface } from "./room-subagent-task-surface";
+
+const ExecutionWorkGraphSurface = lazy(() => import(
+  "@/features/conversation/shared/execution/execution-workgraph-surface"
+).then((module) => ({ default: module.ExecutionWorkGraphSurface })));
+const RoomWorkspaceView = lazy(() => import("../workspace/room-workspace-view")
+  .then((module) => ({ default: module.RoomWorkspaceView })));
+const RoomAgentAboutSurface = lazy(() => import("./room-agent-about-surface")
+  .then((module) => ({ default: module.RoomAgentAboutSurface })));
+const RoomSubagentTaskSurface = lazy(() => import("./room-subagent-task-surface")
+  .then((module) => ({ default: module.RoomSubagentTaskSurface })));
 
 interface RoomAuxiliaryTabContentProps {
   aboutRequest?: RoomAgentAboutRequest;
@@ -81,6 +90,7 @@ export function RoomAuxiliaryTabContent({
   subagentTaskSource = null,
   visitedTabs,
 }: RoomAuxiliaryTabContentProps) {
+  const { t } = useI18n();
   const executionAgents = [
     ...roomMembers.filter((agent) => agent.agent_id !== currentAgent.agent_id),
     currentAgent,
@@ -150,11 +160,19 @@ export function RoomAuxiliaryTabContent({
     />
   ) : null;
 
+  // 每个面板独立挂起，首次打开某一面板不让已加载的其他常驻面板回退到占位。
+  const suspend = (content: ReactNode) => (
+    <Suspense fallback={<WorkspaceLoadingState label={t("common.loading")} />}>
+      {content}
+    </Suspense>
+  );
+
   if (!visitedTabs) {
     if (activeTab === "subagents") {
-      return subagentContent;
+      return subagentContent ? suspend(subagentContent) : null;
     }
-    return persistentPanels.find((panel) => panel.key === activeTab)?.content ?? null;
+    const content = persistentPanels.find((panel) => panel.key === activeTab)?.content;
+    return content ? suspend(content) : null;
   }
 
   return (
@@ -169,13 +187,13 @@ export function RoomAuxiliaryTabContent({
               activeTab !== panel.key && "hidden",
             )}
           >
-            {panel.content}
+            {suspend(panel.content)}
           </div>
         ))}
 
       {subagentContent ? (
         <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-          {subagentContent}
+          {suspend(subagentContent)}
         </div>
       ) : null}
     </>

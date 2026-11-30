@@ -10,6 +10,8 @@ import {
 import { hydrateRuntimeOptions } from "@/app/runtime-options-resource";
 import { isStrictModeEnabled } from "@/config/conversation-policy";
 import { getErrorMessage } from "@/lib/error-message";
+import { detectInitialLocale } from "@/shared/i18n/locale-settings";
+import { loadMessageCatalog } from "@/shared/i18n/messages";
 import { applyTheme, detectInitialTheme } from "@/shared/theme/theme-context";
 
 import {
@@ -45,11 +47,11 @@ async function bootstrap(
   applyTheme(detectInitialTheme());
 
   try {
-    if (shouldHydrateRuntimeOptions) {
-      markDesktopPerformance("runtimeOptions.hydrateBegin");
-      await hydrateRuntimeOptions();
-      markDesktopPerformance("runtimeOptions.hydrateEnd");
-    }
+    // 当前语言目录与运行时配置并行获取；另一语言只在用户切换时加载。
+    await Promise.all([
+      loadMessageCatalog(detectInitialLocale()),
+      shouldHydrateRuntimeOptions ? hydrateRuntimeOptionsWithMarks() : undefined,
+    ]);
     const strictMode = isStrictModeEnabled();
     renderApplication(render, strictMode);
     if (isDesktopRuntime()) {
@@ -68,4 +70,10 @@ async function bootstrap(
     markDesktopPerformance("bootstrap.error");
     renderBootstrapError(message, isStrictModeEnabled());
   }
+}
+
+async function hydrateRuntimeOptionsWithMarks(): Promise<void> {
+  markDesktopPerformance("runtimeOptions.hydrateBegin");
+  await hydrateRuntimeOptions();
+  markDesktopPerformance("runtimeOptions.hydrateEnd");
 }

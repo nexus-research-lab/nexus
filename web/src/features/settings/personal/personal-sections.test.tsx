@@ -4,7 +4,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
-import { MESSAGES, type TranslationKey } from "@/shared/i18n/messages";
+import { type TranslationKey } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { PersonalUsageHeatmap, PersonalUsageHistory } from "./personal-usage-history";
 import { PersonalPasswordSection } from "./personal-password-section";
 import { PersonalTokenUsageSection } from "./personal-token-usage-section";

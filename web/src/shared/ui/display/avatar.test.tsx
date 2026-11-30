@@ -2,10 +2,10 @@
 // OUTPUT: Named avatars with recoverable image fallbacks and bounded mosaics.
 // POS: Public Avatar behavior regressions; browser tests own actual geometry.
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { UiRoomAvatar } from "./avatar";
+import { UiAgentAvatar, UiRoomAvatar } from "./avatar";
 
 const members = Array.from({ length: 12 }, (_, index) => ({
   id: String(index), name: `Member ${index}`, avatar: null,
@@ -32,4 +32,16 @@ it("keeps the room mosaic stable across reordered sources and applies changed pi
   rerender(<UiRoomAvatar members={[...source].reverse().map((member) => member.id === "c" ? { ...member, avatar: "/new-c.png" } : member)} title="Shared room" />);
   expect(images()).toEqual(["/a.png", "/b.png", "/new-c.png", "/d.png", "/e.png"]);
   expect(source.map((member) => member.id)).toEqual(originalOrder);
+});
+
+it("loads Humation pictures on demand without flashing initials first", async () => {
+  const { createSeededHumationAvatarId } = await import("@/shared/lib/humation/humation-avatar-loader");
+  const seeded = createSeededHumationAvatarId("agent-seed");
+  render(<UiAgentAvatar avatar={seeded} name="Nova" />);
+  const avatar = screen.getByRole("img", { name: "Nova" });
+  expect(avatar.querySelector("img")).toBeNull();
+  expect(avatar.textContent).toBe("");
+  await waitFor(() => {
+    expect(avatar.querySelector("img")?.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+  });
 });

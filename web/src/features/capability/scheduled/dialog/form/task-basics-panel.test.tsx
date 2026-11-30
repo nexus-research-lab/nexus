@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import { createDefaultTaskSchedule } from "../schedule/task-schedule-model";
 import type { TranslationKey } from "@/shared/i18n/messages";

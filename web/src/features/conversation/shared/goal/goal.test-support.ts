@@ -2,7 +2,8 @@
 // OUTPUT: Real catalog translation and reusable Goal data without HTTP or stores.
 // POS: Goal test support; production modules must not import this fixture.
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES, type Locale } from "@/shared/i18n/messages";
+import { type Locale } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { Goal } from "@/types/conversation/goal";
 
 export function goalTestI18n(locale: Locale): I18nContextValue {

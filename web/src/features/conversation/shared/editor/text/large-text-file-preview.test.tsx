@@ -6,7 +6,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { getWorkspaceFileTextChunkApi } from "@/lib/api/agent/agent-api";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES, type Locale } from "@/shared/i18n/messages";
+import { type Locale } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { WorkspaceFileTextChunk } from "@/types/agent/agent";
 import { LargeTextFilePreview } from "./large-text-file-preview";
 

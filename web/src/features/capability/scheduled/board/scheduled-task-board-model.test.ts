@@ -2,7 +2,7 @@
 // OUTPUT: 列名本地化不改变分列、排序或输入事实。
 // POS: 看板纯投影回归；不执行调度或命令。
 import { expect, it } from "vitest";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { ScheduledTaskItem } from "@/types/capability/scheduled-task/task";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import { getScheduledTaskCardPresentation, buildScheduledTaskBoard } from "./scheduled-task-board-model";

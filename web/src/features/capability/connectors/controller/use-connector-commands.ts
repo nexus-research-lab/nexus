@@ -139,8 +139,13 @@ export function useConnectorCommands({
   }, [completeReconciliation, refreshConnector, reportFeedback, t]);
 
   const openFeishuWebAuthorizationUrl = useCallback((url: string) => (
-    !isDesktopRuntime() && getFeishuWebAuthorizationWindow().open(url, locale)
-  ), [getFeishuWebAuthorizationWindow, locale]);
+    !isDesktopRuntime() && getFeishuWebAuthorizationWindow().open(url, {
+      description: t("capability.connector_flow_feishu_window_description"),
+      loading: t("capability.connector_flow_feishu_window_loading"),
+      locale,
+      title: t("capability.connector_flow_feishu_window_title"),
+    })
+  ), [getFeishuWebAuthorizationWindow, locale, t]);
 
   const executeMutation = useCallback(async ({
     errorFallback,
