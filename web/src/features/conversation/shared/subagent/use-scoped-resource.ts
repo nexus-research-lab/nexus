@@ -1,21 +1,19 @@
+// INPUT: 子智能体来源/任务作用域键与初始快照工厂。
+// OUTPUT: 作用域快照、原子提交，以及只在原作用域与最新代次成立的请求判定。
+// POS: 子智能体列表和线程共用的资源边界；快照提交复用共享作用域快照，只追加请求代次。
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
-interface ScopedSnapshot {
-  scopeKey: string;
-}
-
-type SnapshotUpdater<Snapshot extends ScopedSnapshot> = (
-  snapshot: Snapshot,
-) => Snapshot;
+import {
+  type ScopedSnapshot,
+  type ScopedSnapshotCommit,
+  useScopedSnapshot,
+} from "@/shared/lib/react/use-scoped-snapshot";
 
 interface ScopedResource<Snapshot extends ScopedSnapshot> {
   beginRequest: (expectedScopeKey: string) => number | null;
-  commit: (
-    expectedScopeKey: string,
-    update: SnapshotUpdater<Snapshot>,
-  ) => void;
+  commit: ScopedSnapshotCommit<Snapshot>;
   invalidateRequests: () => void;
   isCurrentRequest: (expectedScopeKey: string, requestId: number) => boolean;
   snapshot: Snapshot;
@@ -29,50 +27,18 @@ export function useScopedResource<Snapshot extends ScopedSnapshot>(
   scopeKey: string,
   createSnapshot: (scopeKey: string) => Snapshot,
 ): ScopedResource<Snapshot> {
-  const mountedRef = useRef(true);
-  const scopeKeyRef = useRef(scopeKey);
-  scopeKeyRef.current = scopeKey;
+  const { commit, isCurrentScope, snapshot } = useScopedSnapshot(scopeKey, createSnapshot);
   const requestSequenceRef = useRef(0);
-  const [storedSnapshot, setStoredSnapshot] = useState<Snapshot>(() =>
-    createSnapshot(scopeKey),
-  );
-  const snapshot = storedSnapshot.scopeKey === scopeKey
-    ? storedSnapshot
-    : createSnapshot(scopeKey);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      requestSequenceRef.current += 1;
-    };
+  useEffect(() => () => {
+    requestSequenceRef.current += 1;
   }, []);
-
-  const commit = useCallback((
-    expectedScopeKey: string,
-    update: SnapshotUpdater<Snapshot>,
-  ) => {
-    if (!mountedRef.current || scopeKeyRef.current !== expectedScopeKey) {
-      return;
-    }
-    setStoredSnapshot((current) => {
-      if (!mountedRef.current || scopeKeyRef.current !== expectedScopeKey) {
-        return current;
-      }
-      const scopedSnapshot = current.scopeKey === expectedScopeKey
-        ? current
-        : createSnapshot(expectedScopeKey);
-      return update(scopedSnapshot);
-    });
-  }, [createSnapshot]);
 
   const beginRequest = useCallback((expectedScopeKey: string) => {
-    if (!mountedRef.current || scopeKeyRef.current !== expectedScopeKey) {
-      return null;
-    }
+    if (!isCurrentScope(expectedScopeKey)) return null;
     requestSequenceRef.current += 1;
     return requestSequenceRef.current;
-  }, []);
+  }, [isCurrentScope]);
 
   const invalidateRequests = useCallback(() => {
     requestSequenceRef.current += 1;
@@ -81,9 +47,8 @@ export function useScopedResource<Snapshot extends ScopedSnapshot>(
   const isCurrentRequest = useCallback((
     expectedScopeKey: string,
     requestId: number,
-  ) => mountedRef.current
-    && scopeKeyRef.current === expectedScopeKey
-    && requestSequenceRef.current === requestId, []);
+  ) => isCurrentScope(expectedScopeKey)
+    && requestSequenceRef.current === requestId, [isCurrentScope]);
 
   return {
     beginRequest,

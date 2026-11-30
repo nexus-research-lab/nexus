@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+All notable changes to this project will be documented in this file.https://github.com/nexus-research-lab/nexus/pull/478/conflict?name=web%252Fsrc%252Fshared%252Flib%252FCLAUDE.md&ancestor_oid=27b350aa93e049d7c33873efdbda18606a44b2c7&base_oid=2afd16e30b8aa679d61ac5ee20d0ffe1ca65b0cc&head_oid=8fe5351136a7535466bfba3b786757243d3e001f
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 前端收拢重复的异步读取防过期逻辑：固定 Connector 与自定义 MCP 的工具目录、记忆页与子智能体面板的作用域状态、WorkGraph 历史目录与历史详情各自改用同一份读取边界；子智能体面板的实时刷新改用共享的事件刷新协调器，同一时刻最多一次读取，读取期间的新变化会再补读一次。
 - 常规设置与主动跟进的保存/对账改用同一套请求栅栏（单飞、最新请求与账号切换失效），并补齐两者的保存、冲突、结果未知与账号切换行为测试；界面行为不变。
 - 首页侧栏会话摘要改为纯文本，不再在首页加载后后台下载 Markdown 与公式渲染分块（约 438 KB）；配对页不再整份加载中文能力文案；在网络较慢时点击「新建智能体」，按钮会立即显示加载状态，头像素材到达后自动打开弹窗。
 - 前端收拢重复的浏览器与交互原语：四个锚定浮层（头像选择、定时任务目标、配对会话、保存详情）共用同一 Tab 退出逻辑；下载、复制、输入法判断、日期/数字的语言区域与一次性重载哨兵都改用唯一的共享入口；组织邀请与工作图删除的防重复提交改用共享命令锁；常规设置与主动跟进的保存恢复提示共用同一视图。
