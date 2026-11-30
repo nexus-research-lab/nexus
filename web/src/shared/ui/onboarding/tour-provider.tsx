@@ -101,27 +101,21 @@ export function OnboardingTourProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const activeTourId = activeTour?.tourId ?? null;
+  // 完成记录在事件中直接提交，updater 保持纯函数，StrictMode/并发重放不会重复写入。
   const closeTour = useCallback((options?: { completed?: boolean }) => {
     if (options?.completed) completionRevision.current += 1;
-    setActiveTour((currentTour) => {
-      if (!currentTour) {
-        return null;
-      }
-
-      if (options?.completed) {
-        setCompletedTours((previous) => {
-          const nextValue = {
-            ...previous,
-            [currentTour.tourId]: true,
-          };
-          writeCompletedTours(nextValue);
-          return nextValue;
-        });
-      }
-
-      return null;
-    });
-  }, []);
+    setActiveTour(null);
+    if (!options?.completed || !activeTourId) {
+      return;
+    }
+    const nextValue = {
+      ...completedTours,
+      [activeTourId]: true,
+    };
+    setCompletedTours(nextValue);
+    writeCompletedTours(nextValue);
+  }, [activeTourId, completedTours]);
 
   const nextStep = useCallback(() => {
     setActiveTour((currentTour) => {
@@ -190,11 +184,11 @@ export function OnboardingTourProvider({ children }: { children: ReactNode }) {
     hasCompletedTour: hasCompletedTour,
     isTourRegistered: isTourRegistered,
     resetAllTours: resetAllTours,
-    activeTourId: activeTour?.tourId ?? null,
+    activeTourId: activeTourId,
     isTourStateReady: isTourStateReady,
     resetVersion: resetVersion,
   }), [
-    activeTour?.tourId,
+    activeTourId,
     closeTour,
     hasCompletedTour,
     isTourRegistered,

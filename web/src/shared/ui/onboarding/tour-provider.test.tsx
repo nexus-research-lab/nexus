@@ -1,15 +1,17 @@
 // INPUT: Tour registration changes during active navigation.
-// OUTPUT: Unregistered tours close without interrupting immediate replacement or another tour.
+// OUTPUT: Unregistered tours close without interrupting immediate replacement or another tour; completion persists once.
 // POS: Provider lifecycle regression; overlay rendering is isolated.
 import { act, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { expect, it, vi } from "vitest";
 import { OnboardingTourProvider } from "./tour-provider";
 import { useOnboardingTour } from "./use-onboarding-tour";
 import type { OnboardingTourContextValue } from "./tour-contract";
 const hydration = vi.hoisted(() => vi.fn(async () => ({ completedTours: {} as Record<string, boolean> })));
+const writeCompletedTours = vi.hoisted(() => vi.fn());
 vi.mock("./tour-state", () => ({
   readCompletedTours: () => ({}), hydrateOnboardingStateFromDesktop: hydration,
-  writeCompletedTours: vi.fn(), resetAllTourState: vi.fn(),
+  writeCompletedTours, resetAllTourState: vi.fn(),
 }));
 vi.mock("./overlay/tour-overlay", () => ({ OnboardingTourOverlay: () => null }));
 let api: OnboardingTourContextValue;
@@ -42,4 +44,15 @@ it("does not restore completed tours when hydration finishes after explicit rese
   await act(async () => finish({ completedTours: { a: true } }));
   expect(api.hasCompletedTour("a")).toBe(false);
   expect(api.isTourStateReady).toBe(true);
+});
+
+it("records a completed tour once under StrictMode", async () => {
+  writeCompletedTours.mockClear();
+  render(<StrictMode><OnboardingTourProvider><Consumer /></OnboardingTourProvider></StrictMode>);
+  await act(async () => { api.registerTour(tour("a")); api.startTour("a"); });
+  await act(async () => { api.closeTour({ completed: true }); });
+  expect(screen.getByText("none")).toBeTruthy();
+  expect(api.hasCompletedTour("a")).toBe(true);
+  expect(writeCompletedTours).toHaveBeenCalledTimes(1);
+  expect(writeCompletedTours).toHaveBeenCalledWith({ a: true });
 });

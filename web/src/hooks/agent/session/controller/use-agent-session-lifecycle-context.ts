@@ -30,7 +30,7 @@ interface UseAgentSessionLifecycleContextOptions {
   loadAbortControllerRef: RefObject<AbortController | null>;
   loadRequestIdRef: RefObject<number>;
   reconcileRuntimeStateFromSnapshot: (messages: Message[]) => void;
-  restoreVolatileSessionSnapshot: (sessionKey: string) => boolean;
+  restoreVolatileSessionSnapshot: (sessionKey: string, baseMessages: Message[]) => boolean;
   reliability: ConversationReliabilityController;
   setInputQueueItems: Dispatch<SetStateAction<InputQueueItem[]>>;
   setIsSessionLoading: Dispatch<SetStateAction<boolean>>;
