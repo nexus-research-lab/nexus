@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+All notable changes to this project will be documented in this file.https://github.com/nexus-research-lab/nexus/pull/478/conflict?name=web%252Fsrc%252Fshared%252Flib%252FCLAUDE.md&ancestor_oid=27b350aa93e049d7c33873efdbda18606a44b2c7&base_oid=2afd16e30b8aa679d61ac5ee20d0ffe1ca65b0cc&head_oid=8fe5351136a7535466bfba3b786757243d3e001f
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - 单聊与群聊的消息流改用同一套列表外壳：虚拟滚动、阅读位置保持、轮次跳转与底部锚点只维护一份，两边滚动行为保持一致。
+- 前端收拢重复的异步读取防过期逻辑：固定 Connector 与自定义 MCP 的工具目录、记忆页与子智能体面板的作用域状态、WorkGraph 历史目录与历史详情各自改用同一份读取边界；子智能体面板的实时刷新改用共享的事件刷新协调器，同一时刻最多一次读取，读取期间的新变化会再补读一次。
+- 常规设置与主动跟进的保存/对账改用同一套请求栅栏（单飞、最新请求与账号切换失效），并补齐两者的保存、冲突、结果未知与账号切换行为测试；界面行为不变。
 - 首页侧栏会话摘要改为纯文本，不再在首页加载后后台下载 Markdown 与公式渲染分块（约 438 KB）；配对页不再整份加载中文能力文案；在网络较慢时点击「新建智能体」，按钮会立即显示加载状态，头像素材到达后自动打开弹窗。
 - 前端收拢重复的浏览器与交互原语：四个锚定浮层（头像选择、定时任务目标、配对会话、保存详情）共用同一 Tab 退出逻辑；下载、复制、输入法判断、日期/数字的语言区域与一次性重载哨兵都改用唯一的共享入口；组织邀请与工作图删除的防重复提交改用共享命令锁；常规设置与主动跟进的保存恢复提示共用同一视图。
 - 网页首屏加载更快：应用启动不再下载全部中英文翻译（只预载当前语言，切换语言时再下载另一份），组合头像素材、侧栏摘要与设置预览用的 Markdown/公式渲染器、聊天页右侧的工作图/工作区/简介/子智能体面板和消息里工作图对照画布都改为首次用到时再加载。打开首页需要的脚本从约 2.7 MB（gzip 约 800 KB）降到约 0.9 MB（gzip 约 300 KB），聊天页从约 3.7 MB（gzip 约 1.1 MB）降到约 2.1 MB（gzip 约 660 KB）。组合头像加载完成前保持空白头像框，不先闪现姓名缩写。

@@ -1,16 +1,15 @@
+// INPUT: 子智能体来源、可选任务/宿主 Agent 过滤与权威重读动作。
+// OUTPUT: 匹配 `subagent_task_changed` 事件后的合并单飞重读；后台延后、重连补读由共享协调器持有。
+// POS: 子智能体列表与线程的实时失效适配层；事件随已绑定的会话/Room 投递，不额外订阅应用事件。
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
 
-import { getDesktopWebsocketProtocols } from "@/config/desktop-runtime";
-import { getAgentWsUrl } from "@/config/runtime-endpoints";
-import { useWebSocket } from "@/lib/websocket";
-import { parseEventMessage } from "@/lib/websocket/protocol/event-message";
+import { useAppEventRefresh } from "@/lib/websocket/use-app-event-refresh";
+import type { EventMessage } from "@/types/generated/protocol";
 import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
 
 import { isSubagentTaskChangeFor } from "./subagent-task-model";
-
-const SUBAGENT_TASK_INVALIDATION_DEBOUNCE_MS = 200;
 
 interface SubagentTaskRealtimeRefreshOptions {
   enabled: boolean;
@@ -27,76 +26,15 @@ export function useSubagentTaskRealtimeRefresh({
   source,
   taskId,
 }: SubagentTaskRealtimeRefreshOptions): void {
-  const pendingRefreshRef = useRef(false);
-  const refreshTimeoutRef = useRef<number | null>(null);
-  const scheduleRefresh = useCallback(() => {
-    if (refreshTimeoutRef.current !== null) {
-      window.clearTimeout(refreshTimeoutRef.current);
-    }
-    refreshTimeoutRef.current = window.setTimeout(() => {
-      refreshTimeoutRef.current = null;
-      void onChanged();
-    }, SUBAGENT_TASK_INVALIDATION_DEBOUNCE_MS);
-  }, [onChanged]);
-  const handleRealtimeMessage = useCallback((rawMessage: unknown) => {
-    const event = parseEventMessage(rawMessage);
-    if (!enabled || !event || !isSubagentTaskChangeFor(
-      event,
-      source,
-      taskId,
-      hostAgentId,
-    )) {
-      return;
-    }
-    if (document.visibilityState !== "visible") {
-      pendingRefreshRef.current = true;
-      return;
-    }
-    scheduleRefresh();
-  }, [enabled, hostAgentId, scheduleRefresh, source, taskId]);
+  const handleEvent = useCallback(
+    (event: EventMessage) => isSubagentTaskChangeFor(event, source, taskId, hostAgentId),
+    [hostAgentId, source, taskId],
+  );
 
-  const { state } = useWebSocket({
-    url: getAgentWsUrl(),
-    protocols: getDesktopWebsocketProtocols(),
-    autoConnect: enabled,
-    reconnect: true,
-    heartbeatInterval: 30000,
-    onMessage: handleRealtimeMessage,
+  useAppEventRefresh({
+    enabled,
+    onEvent: handleEvent,
+    refresh: onChanged,
+    subscription: null,
   });
-
-  const previousStateRef = useRef(state);
-  useEffect(() => {
-    const previousState = previousStateRef.current;
-    previousStateRef.current = state;
-    if (!enabled || state !== "connected" || previousState !== "reconnecting") {
-      return;
-    }
-    scheduleRefresh();
-  }, [enabled, scheduleRefresh, state]);
-
-  useEffect(() => {
-    if (!enabled) {
-      pendingRefreshRef.current = false;
-      if (refreshTimeoutRef.current !== null) {
-        window.clearTimeout(refreshTimeoutRef.current);
-        refreshTimeoutRef.current = null;
-      }
-      return;
-    }
-    const refreshPendingChanges = () => {
-      if (document.visibilityState !== "visible" || !pendingRefreshRef.current) {
-        return;
-      }
-      pendingRefreshRef.current = false;
-      scheduleRefresh();
-    };
-    document.addEventListener("visibilitychange", refreshPendingChanges);
-    return () => document.removeEventListener("visibilitychange", refreshPendingChanges);
-  }, [enabled, scheduleRefresh]);
-
-  useEffect(() => () => {
-    if (refreshTimeoutRef.current !== null) {
-      window.clearTimeout(refreshTimeoutRef.current);
-    }
-  }, []);
 }
