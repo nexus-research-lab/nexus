@@ -48,12 +48,10 @@ import { UiSeededAvatar } from "@/shared/ui/display/seeded-avatar";
 import { UiSkeleton, UiSkeletonCardList } from "@/shared/ui/display/skeleton";
 import { UiMiddleTruncate } from "@/shared/ui/display/middle-truncate";
 import { UiStateBlock } from "@/shared/ui/display/state-block";
-import { AnimatedHeroText, FadeSlideIn } from "@/shared/ui/feedback/animated-hero-text";
 import { FeedbackBanner } from "@/shared/ui/feedback/feedback-banner";
 import { FeedbackBannerViewport } from "@/shared/ui/feedback/feedback-banner-viewport";
 import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
 import { LoadingOrb } from "@/shared/ui/feedback/loading-orb";
-import { LottiePlayer } from "@/shared/ui/feedback/lottie-player";
 import { RecoverySummary } from "@/shared/ui/feedback/recovery-summary";
 import { TypewriterFileView } from "@/shared/ui/feedback/typewriter-file-view";
 import { UiCheckboxRow } from "@/shared/ui/form/checkbox-row";
@@ -82,7 +80,7 @@ import { OnboardingTourOverlay } from "@/shared/ui/onboarding/overlay/tour-overl
 import { SidebarEmptyGuide } from "@/shared/ui/sidebar/sidebar-empty-guide";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { WorkspaceCatalogTextAction } from "@/shared/ui/workspace/catalog/workspace-catalog-actions";
-import { WorkspaceCatalogCard, WorkspaceCatalogGhostAction } from "@/shared/ui/workspace/catalog/workspace-catalog-card";
+import { WorkspaceCatalogCard } from "@/shared/ui/workspace/catalog/workspace-catalog-card";
 import {
   WorkspaceCatalogBody,
   WorkspaceCatalogDescription,
@@ -303,19 +301,10 @@ export function ContentGallery({ locale }: { locale: Locale }) {
         eyebrow="02 · MOTION"
         title={galleryText(locale, "加载与过渡", "Loading and transitions")}
       >
-        <PreviewCard components={["AnimatedHeroText", "FadeSlideIn", "LoadingOrb", "LottiePlayer", "TypewriterFileView"]}>
-          <div className="flex min-h-20 items-center justify-between gap-4 rounded-[12px] border border-(--divider-subtle-color) p-4">
-            <div className="min-w-0">
-              <AnimatedHeroText key={locale} text={galleryText(locale, "组件状态清晰可见", "Component states stay legible")} />
-              <FadeSlideIn key={`fade-${locale}`}>
-                <p className="mt-1 text-xs text-(--text-muted)">{galleryText(locale, "真实动效，不是静态替身。", "Real motion, not a static substitute.")}</p>
-              </FadeSlideIn>
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              <LoadingOrb />
-              <LoadingOrb variant="preparing" />
-              <LottiePlayer className="h-12 w-12" src="/lotties/sparkles-icon-animation_IVlJtTDRww.lottie" />
-            </div>
+        <PreviewCard components={["LoadingOrb", "TypewriterFileView"]}>
+          <div className="flex min-h-20 items-center justify-end gap-3 rounded-[12px] border border-(--divider-subtle-color) p-4">
+            <LoadingOrb />
+            <LoadingOrb variant="preparing" />
           </div>
           <TypewriterFileView
             content={galleryText(locale, "共享组件来自唯一实现。\n语言切换只改变 fixture 文案。", "Shared components come from one implementation.\nLocale changes only replace fixture copy.")}
@@ -591,7 +580,6 @@ const WORKSPACE_TABS = [
 
 export function WorkspaceGallery({ locale }: { locale: Locale }) {
   const [catalogActions, setCatalogActions] = useState({ primary: 0, secondary: 0 });
-  const [catalogCreations, setCatalogCreations] = useState(0);
   const [activeSurfaceTab, setActiveSurfaceTab] = useState("overview");
   const [conversationId, setConversationId] = useState("gallery-one");
   const [conversationTabs, setConversationTabs] = useState(WORKSPACE_TABS);
@@ -638,16 +626,6 @@ export function WorkspaceGallery({ locale }: { locale: Locale }) {
             <output data-gallery-catalog-actions>{catalogActions.primary}:{catalogActions.secondary}</output>
           </PreviewCard>
 
-          <PreviewCard components={["WorkspaceCatalogGhostAction"]}>
-            <WorkspaceCatalogGhostAction aria-label="Create catalog item" onClick={() => setCatalogCreations((count) => count + 1)} size="compact">
-              <Plus className="h-5 w-5 text-(--icon-muted)" />
-              <span className="mt-2 text-sm font-medium">{galleryText(locale, "新增目录项", "Add catalog item")}</span>
-            </WorkspaceCatalogGhostAction>
-            <WorkspaceCatalogGhostAction aria-label="Disabled catalog creation" disabled size="compact">
-              {galleryText(locale, "暂不可创建", "Creation unavailable")}
-            </WorkspaceCatalogGhostAction>
-            <output data-gallery-catalog-creations>{catalogCreations}</output>
-          </PreviewCard>
 
 
         </div>

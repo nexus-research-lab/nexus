@@ -411,27 +411,6 @@
     }
   }
 
-  @keyframes nexus-hero-grapheme-enter {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
-  @keyframes nexus-fade-slide-enter {
-    from { opacity: 0; transform: translateY(var(--ui-enter-offset, 10px)); }
-    to { opacity: 1; transform: none; }
-  }
-
-  /* Backwards fill hides only the delay phase; completed content retains no transform. */
-  .ui-hero-grapheme {
-    animation: nexus-hero-grapheme-enter 450ms var(--motion-ease-standard) backwards;
-    animation-delay: var(--ui-enter-delay, 0ms);
-  }
-
-  .ui-fade-slide-in {
-    animation: nexus-fade-slide-enter var(--ui-enter-duration, 420ms) var(--motion-ease-standard) backwards;
-    animation-delay: var(--ui-enter-delay, 0ms);
-  }
-
   /*
    * Disclosure 展开：Grid 行高 0fr → 1fr 加淡入，不需要 JS 测量高度。动画期间裁切溢出，
    * 结束后恢复 visible，避免长期裁掉焦点环。消息流内的折叠区由滚动协调器统一测量，
@@ -540,11 +519,6 @@
     }
 
     .ui-status-swap {
-      animation: none;
-    }
-
-    .ui-hero-grapheme,
-    .ui-fade-slide-in {
       animation: none;
     }
 
@@ -683,10 +657,9 @@
   /* 表面原语只保留少数稳定语义，其他组件统一映射回来，避免继续堆近义 recipe。
    * 1. desktop-rail：桌面侧栏底面
    * 2. surface-panel：主面板
-   * 3. surface-inset / surface-card：次级内容面
-   * 4. chip-default：小型交互面
-   * 5. input-shell：输入控件面
-   * 6. dialog-*：弹窗语义壳，材质必须回落到 surface / input / card 原语
+   * 3. chip-default：小型交互面
+   * 4. input-shell：输入控件面
+   * 5. dialog-*：弹窗语义壳，材质必须回落到 surface / input / card 原语
    */
 
   :root[data-desktop-platform="macos"]
@@ -1276,14 +1249,6 @@
     box-shadow: var(--surface-panel-shadow);
   }
 
-  .surface-inset,
-  .surface-card {
-    border-radius: var(--radius-surface-md);
-    background: transparent;
-    border: 1px solid var(--divider-subtle-color);
-    box-shadow: none;
-  }
-
   /* 正文内容默认不成卡；以下配方只给代码、引用、表格、媒体和文件动作提供最低限度的语义边界。 */
   /*
    * inline code 保持真正的行内盒：长标识符随正文折行，每段折行都保留完整底色与圆角；
@@ -1528,21 +1493,6 @@
     border-radius: var(--content-radius-control);
     background: var(--content-artifact-icon-background);
     color: var(--icon-default);
-  }
-
-  .content-artifact-open {
-    border-radius: var(--content-radius-control-xs);
-    color: var(--primary);
-    opacity: 0.72;
-    transition:
-      background-color var(--motion-duration-fast) var(--motion-ease-standard),
-      opacity var(--motion-duration-fast) var(--motion-ease-standard);
-  }
-
-  .content-artifact-row:hover .content-artifact-open,
-  .content-artifact-row:focus-within .content-artifact-open {
-    background: color-mix(in srgb, var(--primary) 8%, transparent);
-    opacity: 1;
   }
 
   .content-artifact-external-action {
@@ -1863,33 +1813,6 @@
     }
   }
 
-  .dialog-nav {
-    border-radius: var(--radius-surface-md);
-    background: var(--modal-nav-background);
-    border: 1px solid var(--modal-nav-border);
-  }
-
-  .dialog-card {
-    border-radius: var(--radius-surface-md);
-    background: var(--modal-card-background);
-    border: 1px solid var(--modal-card-border);
-    box-shadow: var(--modal-card-shadow);
-    transition:
-      background-color var(--motion-duration-fast) var(--motion-ease-standard),
-      border-color var(--motion-duration-fast) var(--motion-ease-standard),
-      box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
-  }
-
-  .dialog-card:hover {
-    border-color: color-mix(in srgb, var(--surface-interactive-hover-border) 72%, var(--modal-card-border));
-  }
-
-  .dialog-card-active {
-    background: var(--modal-card-active-background);
-    border: 1px solid color-mix(in srgb, var(--modal-card-active-border) 92%, transparent);
-    box-shadow: var(--modal-card-active-shadow);
-  }
-
   .dialog-input {
     border-radius: var(--radius-control-md);
     background: var(--modal-input-background);
@@ -1915,18 +1838,6 @@
 
   .dialog-divider {
     border-color: var(--modal-divider-color);
-  }
-
-  .dialog-button-secondary {
-    border-radius: var(--radius-control-md);
-    background: var(--modal-btn-secondary-background);
-    border: 1px solid var(--modal-btn-secondary-border);
-    box-shadow: none;
-  }
-
-  .dialog-button-secondary:hover {
-    background: var(--modal-btn-secondary-hover-background);
-    border-color: var(--modal-btn-secondary-hover-border);
   }
 
   .dialog-backdrop {
@@ -1972,21 +1883,11 @@
     color: var(--text-strong);
   }
 
-  .dialog-title[data-size="hero"] {
-    font-size: var(--text-xl);
-    font-weight: 600;
-    letter-spacing: 0;
-  }
-
   .dialog-subtitle {
     margin-top: 0.3rem;
     font-size: var(--text-base);
     line-height: 1.55;
     color: var(--text-muted);
-  }
-
-  .dialog-close {
-    color: var(--icon-default);
   }
 
   .dialog-body {
@@ -2313,11 +2214,6 @@
   }
 
   /* User 与 Assistant 共用正文首尾节奏，避免无气泡用户消息一端贴头像、一端又骤然收紧。 */
-  .nexus-chat-message-body-rhythm {
-    padding-top: 0.25rem;
-    padding-bottom: 0.5rem;
-  }
-
   /* 左侧 DM / Room 摘要属于导航文字，统一使用侧栏界面字体，不继承正文的中文字体。 */
   .nexus-sidebar-conversation-summary,
   .nexus-sidebar-conversation-summary .message-cjk-text {
@@ -2348,7 +2244,7 @@
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
-    padding-block: 0.25em;
+    padding-block: 0.125em;
   }
 
   .nexus-chat-markdown .katex-display > .katex {
@@ -2462,13 +2358,6 @@
     font-family: var(--chat-font-family, var(--font-sans));
     font-size: var(--chat-font-size, 14px);
     line-height: var(--chat-line-height, 1.6);
-  }
-
-  .nexus-chat-markdown .katex-display {
-    max-width: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding-block: 0.125em;
   }
 
   /*
@@ -2622,11 +2511,6 @@
       padding-left: 0.25rem;
     }
 
-    .nexus-chat-feed .nexus-chat-assistant-grid-expanded {
-      grid-template-columns: 2rem minmax(0, 1fr);
-      column-gap: 0.625rem;
-    }
-
     .nexus-chat-feed .nexus-chat-message-header {
       height: auto;
       min-height: 1.375rem;
@@ -2642,11 +2526,6 @@
     .nexus-chat-feed .nexus-chat-meta {
       font-size: 0.6875rem;
       line-height: 1rem;
-    }
-
-    .nexus-chat-feed .nexus-chat-message-body-rhythm {
-      padding-top: 0.125rem;
-      padding-bottom: 0.375rem;
     }
 
     .nexus-chat-feed .nexus-chat-user-frame:not([data-editing="true"]) {

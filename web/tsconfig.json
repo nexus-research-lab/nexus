@@ -23,7 +23,6 @@
   },
   "include": [
     "src",
-    "visual-review",
     "browser-tests",
     "smoke-tests",
     "vite.config.ts",
