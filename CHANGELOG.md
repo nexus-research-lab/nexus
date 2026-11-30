@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- macOS 桌面端窗口顶部左右两角与上边缘：鼠标显示缩放光标时按下拖动会移动窗口而不是缩放。现在边缘与角落的系统缩放区域交还给 AppKit，光标与行为一致。
+
 ### Changed
 
 - 自动整理记忆（AutoDream）的最短间隔从 24 小时改为 1 小时：Nexus 为每个 Agent 写入默认 `memory.dream.minHours: 1`，已显式设置的值不覆盖。是否整理仍需自上次整理以来至少 5 个会话有更新，宿主每 10 分钟检查一次。
