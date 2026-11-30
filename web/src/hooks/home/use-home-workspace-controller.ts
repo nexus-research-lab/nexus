@@ -23,7 +23,6 @@ export function useHomeWorkspaceController({
   const [activeWorkspacePath, setActiveWorkspacePath] = useResettableState<string | null>(null, agentResetKey);
   const [sidePanelWidthPercent, setSidePanelWidthPercent] = useState(HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT);
   const [currentTodos, setCurrentTodos] = useResettableState<TodoItem[]>([], agentResetKey);
-  const filesByAgent = useWorkspaceFilesStore((state) => state.files_by_agent);
   const ensureFiles = useWorkspaceFilesStore((state) => state.ensure_files);
   const requestOpenAgent = useWorkspaceFilesStore((state) => state.request_open_agent);
 
@@ -41,16 +40,24 @@ export function useHomeWorkspaceController({
     return Array.from(agentIds);
   }, [currentAgentId, workspaceAgentIds]);
 
+  // 只订阅“仍缺快照的 Agent”这一字符串投影：其他 Agent 的文件刷新不会让 Room 页面重渲染，
+  // owner 重置或 clear_agent 清掉快照后仍会重新预载。
+  const missingWorkspaceAgentKey = useWorkspaceFilesStore((state) => (
+    preloadWorkspaceAgentIds
+      .filter((agentId) => !state.files_by_agent[agentId])
+      .join("\n")
+  ));
+
   useEffect(() => {
-    for (const agentId of preloadWorkspaceAgentIds) {
-      if (filesByAgent[agentId]) {
-        continue;
-      }
+    if (!missingWorkspaceAgentKey) {
+      return;
+    }
+    for (const agentId of missingWorkspaceAgentKey.split("\n")) {
       // 消息区文件按钮依赖这份缓存解析路径；失败由工作区展示，不阻断聊天。
       // ensure_files 按 Agent 单飞，其他 Agent 完成触发的重跑不会重发在途请求。
       void ensureFiles(agentId).catch(() => undefined);
     }
-  }, [ensureFiles, filesByAgent, preloadWorkspaceAgentIds]);
+  }, [ensureFiles, missingWorkspaceAgentKey]);
 
   const handleOpenWorkspaceFile = useCallback((path: string | null, workspaceAgentId?: string | null) => {
     // 对话区点击文件引用的语义应当始终是“打开这个文件”，
