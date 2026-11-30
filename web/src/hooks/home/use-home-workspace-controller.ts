@@ -24,7 +24,7 @@ export function useHomeWorkspaceController({
   const [sidePanelWidthPercent, setSidePanelWidthPercent] = useState(HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT);
   const [currentTodos, setCurrentTodos] = useResettableState<TodoItem[]>([], agentResetKey);
   const filesByAgent = useWorkspaceFilesStore((state) => state.files_by_agent);
-  const refreshFiles = useWorkspaceFilesStore((state) => state.refresh_files);
+  const ensureFiles = useWorkspaceFilesStore((state) => state.ensure_files);
   const requestOpenAgent = useWorkspaceFilesStore((state) => state.request_open_agent);
 
   const preloadWorkspaceAgentIds = useMemo(() => {
@@ -42,24 +42,15 @@ export function useHomeWorkspaceController({
   }, [currentAgentId, workspaceAgentIds]);
 
   useEffect(() => {
-    if (preloadWorkspaceAgentIds.length === 0) {
-      return;
+    for (const agentId of preloadWorkspaceAgentIds) {
+      if (filesByAgent[agentId]) {
+        continue;
+      }
+      // 消息区文件按钮依赖这份缓存解析路径；失败由工作区展示，不阻断聊天。
+      // ensure_files 按 Agent 单飞，其他 Agent 完成触发的重跑不会重发在途请求。
+      void ensureFiles(agentId).catch(() => undefined);
     }
-
-    const loadWorkspaceFiles = async () => {
-      const missingAgentIds = preloadWorkspaceAgentIds.filter(
-        (agentId) => !filesByAgent[agentId],
-      );
-      await Promise.all(
-        missingAgentIds.map(async (agentId) => {
-          // 消息区文件按钮依赖这份缓存解析路径；失败由工作区展示，不阻断聊天。
-          await refreshFiles(agentId).catch(() => undefined);
-        }),
-      );
-    };
-
-    void loadWorkspaceFiles();
-  }, [filesByAgent, preloadWorkspaceAgentIds, refreshFiles]);
+  }, [ensureFiles, filesByAgent, preloadWorkspaceAgentIds]);
 
   const handleOpenWorkspaceFile = useCallback((path: string | null, workspaceAgentId?: string | null) => {
     // 对话区点击文件引用的语义应当始终是“打开这个文件”，

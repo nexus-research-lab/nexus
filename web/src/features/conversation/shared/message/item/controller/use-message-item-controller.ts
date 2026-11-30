@@ -8,6 +8,8 @@ import { useCallback } from "react";
 import { useScrollAnchoredState } from "@/features/conversation/shared/timeline/scroll/use-scroll-anchored-state";
 import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
 
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
+
 import type { MessageItemProps } from "../message-item-types";
 import { resolvePendingInteractionOwner } from "../message-item-projection";
 import { resolveAssistantDisplayState } from "./display/message-item-display-model";
@@ -30,17 +32,21 @@ type MessageItemControllerOptions = Pick<
   | "runtimePhase"
 >;
 
+// 默认值必须保持引用稳定，否则每次渲染都会让下游 useMemo 失效。
+const NO_HIDDEN_TOOL_NAMES: string[] = [];
+const NO_PENDING_PERMISSIONS: PendingPermission[] = [];
+
 export function useMessageItemController({
   assistantContentMode = "dm_archived",
   activityState,
   defaultProcessExpanded = false,
-  hiddenToolNames = [],
+  hiddenToolNames = NO_HIDDEN_TOOL_NAMES,
   isLastRound,
   isLoading,
   messages,
   onForkConversation,
   onStopMessage,
-  pendingPermissions = [],
+  pendingPermissions = NO_PENDING_PERMISSIONS,
   roundId,
   runtimePhase,
 }: MessageItemControllerOptions) {

@@ -1,10 +1,10 @@
 /**
  * INPUT: 当前路由、视口尺寸、移动页头动作与全局聊天完成事件。
- * OUTPUT: 稳定承载侧栏、移动端页头及动作槽、子路由和聊天完成订阅的应用布局。
+ * OUTPUT: 稳定承载侧栏、移动端页头及动作槽、子路由（内容区独立 Suspense）和聊天完成订阅的应用布局。
  * POS: 路由布局根，独占页头动作挂载点生命周期并通过中立 Context 提供；通知订阅固定在此，窄屏详情页不渲染侧栏时仍接收 Room 未读。
  */
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { useChatCompletionNotifications } from "@/features/home/notifications/use-chat-completion-notifications";
@@ -17,6 +17,8 @@ import {
 import { cn } from "@/shared/ui/class-name";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { PageHeaderActionsContext } from "@/shared/lib/react/page-header-actions-context";
+
+import { PageFallback } from "../router/page-fallback";
 
 import { MobileAppPageHeader } from "./mobile-app-page-header";
 import { resolveMobileAppRoute } from "./mobile-app-route-model";
@@ -61,7 +63,10 @@ export function AppLayout() {
                 title={t(mobileRoute.titleKey)}
               />
             ) : null}
-            <Outlet />
+            {/* 子路由首次懒加载只替换内容区，常驻侧栏不被外层 Suspense 隐藏。 */}
+            <Suspense fallback={<PageFallback />}>
+              <Outlet />
+            </Suspense>
           </PageHeaderActionsContext.Provider>
         </div>
       ) : null}

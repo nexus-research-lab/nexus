@@ -2,7 +2,7 @@
  * Workspace Files Store
  *
  * [INPUT]: 依赖 zustand，依赖 @/types/agent/agent
- * [OUTPUT]: 对外提供 useWorkspaceFilesStore 与 owner reset
+ * [OUTPUT]: 对外提供 useWorkspaceFilesStore（含按 Agent 单飞的缺失预载）与 owner reset
  * [POS]: store 层共享 owner-scoped workspace 文件列表，用于跨组件判断文件是否存在
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -13,6 +13,8 @@ import { getWorkspaceFilesApi } from '@/lib/api/agent/agent-api';
 import { WorkspaceFileEntry } from '@/types/agent/agent';
 
 const requestVersionByAgent = new Map<string, number>();
+// 缺失预载按 Agent 单飞：多个 Agent 并发加载时，任一完成引起的重渲染不得重发其余在途请求。
+const inflightEnsureByAgent = new Map<string, Promise<WorkspaceFileEntry[]>>();
 let workspaceFilesOwnerRevision = 0;
 
 function nextRequestVersion(agentId: string): number {
@@ -38,10 +40,12 @@ interface WorkspaceFilesStoreState {
   set_files: (agentId: string, files: WorkspaceFileEntry[]) => void;
   clear_agent: (agentId: string) => void;
   refresh_files: (agentId: string) => Promise<WorkspaceFileEntry[]>;
+  /** 仅在没有快照时读取一次；在途请求复用同一 Promise。显式刷新仍走 refresh_files。 */
+  ensure_files: (agentId: string) => Promise<WorkspaceFileEntry[]>;
   request_open_agent: (agentId: string | null) => void;
 }
 
-export const useWorkspaceFilesStore = create<WorkspaceFilesStoreState>()((set) => ({
+export const useWorkspaceFilesStore = create<WorkspaceFilesStoreState>()((set, get) => ({
   files_by_agent: {},
   requested_open_agent_id: null,
 
@@ -61,6 +65,7 @@ export const useWorkspaceFilesStore = create<WorkspaceFilesStoreState>()((set) =
 
   clear_agent: (agentId) => {
     nextRequestVersion(agentId);
+    inflightEnsureByAgent.delete(agentId);
     set((state) => {
       const next = { ...state.files_by_agent };
       delete next[agentId];
@@ -83,12 +88,31 @@ export const useWorkspaceFilesStore = create<WorkspaceFilesStoreState>()((set) =
     }));
     return files;
   },
+
+  ensure_files: (agentId) => {
+    const existing = get().files_by_agent[agentId];
+    if (existing) {
+      return Promise.resolve(existing);
+    }
+    const inflight = inflightEnsureByAgent.get(agentId);
+    if (inflight) {
+      return inflight;
+    }
+    const request = get().refresh_files(agentId).finally(() => {
+      if (inflightEnsureByAgent.get(agentId) === request) {
+        inflightEnsureByAgent.delete(agentId);
+      }
+    });
+    inflightEnsureByAgent.set(agentId, request);
+    return request;
+  },
 }));
 
 /** Auth owner 变化时清空文件快照，并拒绝旧 owner 的迟到读取。 */
 export function resetWorkspaceFilesOwnerScope(): void {
   workspaceFilesOwnerRevision += 1;
   requestVersionByAgent.clear();
+  inflightEnsureByAgent.clear();
   useWorkspaceFilesStore.setState({
     files_by_agent: {},
     requested_open_agent_id: null,

@@ -8,6 +8,7 @@
 - `markdown-link-model.ts`: 统一链接协议、工作区目标、尾部标点、显示文本和流式 URL 尾部策略。
 - `markdown-renderer-shared.tsx`: 组织 React Markdown 插件、受保护区域和共享渲染配置；内部领域 URI 的放行属于消费侧 URL transform。
 - `markdown-fence.ts`: Fence 边界识别。
+- `markdown-protected-regions.ts`: 每份源文只建一次行内代码与围栏区间索引，预处理按偏移二分查询；不得恢复逐匹配点全文重扫。
 - `markdown-block-streaming-context.ts` 与 `markdown-streaming-code.tsx`: 区块级流式态 Context 及读取它的代码块/Mermaid；`createMarkdownComponents` 只产出一张静态与流式共用的组件表，不得再按流式态复制组件表。
 - `markdown-text-plugins.ts`: 用有序、无状态的节点转换规则处理换行和受控内联 HTML；注释 AST 节点隐藏，代码示例不转换。
 
