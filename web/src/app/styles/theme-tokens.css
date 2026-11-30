@@ -80,8 +80,6 @@
   --material-shell-edge-divider: #e5e5e2;
   --material-shell-header-shadow:
     0 1px 0 rgba(11, 11, 11, 0.055);
-  --material-shell-footer-shadow:
-    0 -1px 0 rgba(11, 11, 11, 0.055);
 
   --material-canvas-background: rgba(252, 252, 251, 0.64);
   --material-canvas-border: rgba(11, 11, 11, 0.06);
@@ -198,8 +196,6 @@
   --material-shell-edge-divider: #38383d;
   --material-shell-header-shadow:
     0 1px 0 rgba(255, 255, 255, 0.05);
-  --material-shell-footer-shadow:
-    0 -1px 0 rgba(255, 255, 255, 0.05);
 
   --material-canvas-background:
     linear-gradient(180deg, rgba(45, 45, 49, 0.82), rgba(41, 41, 45, 0.74) 100%);
@@ -319,8 +315,6 @@
   --material-shell-edge-divider: #4b5662;
   --material-shell-header-shadow:
     0 1px 0 rgba(255, 255, 255, 0.06);
-  --material-shell-footer-shadow:
-    0 -1px 0 rgba(255, 255, 255, 0.06);
 
   --material-canvas-background:
     linear-gradient(180deg, rgba(42, 51, 62, 0.78), rgba(33, 42, 52, 0.7) 100%);
@@ -443,17 +437,14 @@
 
   /* 列表和侧栏复用同一层轻抬升表面，避免引用不存在的旧 token。 */
   --surface-elevated-background: var(--card);
-  --surface-inset-background: transparent;
   --surface-inset-border: var(--divider-subtle-color);
   /* 工作面使用单层卡片填充，页面底色保持纯色，纹理与功能表面各自独立。 */
   --surface-panel-background: var(--card);
   --surface-panel-border: var(--material-panel-border);
   --surface-panel-shadow: var(--material-panel-shadow);
   --surface-panel-subtle-background: transparent;
-  --surface-panel-subtle-border: var(--divider-subtle-color);
   /* 设置页等次级区域的弱表面与危险文本，统一从基础 token 派生。 */
   --surface-muted-background: var(--secondary);
-  --danger-text-color: var(--destructive);
   /* 应用壳层以同色系明暗分区，主侧栏外缘只保留一根不透明且连续的结构 hairline。 */
   --surface-shell-navigation-background: var(--material-shell-navigation-background);
   --surface-shell-directory-background: var(--material-shell-directory-background);
@@ -462,7 +453,6 @@
   --surface-shell-inner-shadow: var(--material-shell-inner-shadow);
   --surface-shell-edge-divider: var(--material-shell-edge-divider);
   --surface-shell-header-shadow: var(--material-shell-header-shadow);
-  --surface-shell-footer-shadow: var(--material-shell-footer-shadow);
   --surface-canvas-background: var(--material-canvas-background);
   --surface-canvas-border: var(--material-canvas-border);
   --surface-control-background: color-mix(
@@ -535,11 +525,6 @@
     var(--primary) 13%,
     var(--surface-panel-background)
   );
-  --content-quote-background: color-mix(
-    in srgb,
-    var(--surface-panel-background) 64%,
-    transparent
-  );
   --content-quote-border: var(--divider-strong-color);
   --content-quote-color: var(--text-default);
   --content-code-background: color-mix(
@@ -547,7 +532,6 @@
     var(--surface-panel-background) 88%,
     transparent
   );
-  --content-code-border: var(--divider-subtle-color);
   --content-divider-color: color-mix(in srgb, var(--border-200-color) 62%, transparent);
   --content-table-heading-border: color-mix(in srgb, var(--text-muted) 44%, transparent);
   --content-table-cell-border: color-mix(in srgb, var(--text-muted) 22%, transparent);
@@ -572,9 +556,6 @@
   --surface-card-background: transparent;
   --surface-card-border: var(--divider-subtle-color);
   --surface-card-shadow: none;
-  --card-default-background: transparent;
-  --card-default-border: var(--divider-subtle-color);
-  --card-default-shadow: none;
 
   --modal-dialog-surface-background: var(--material-dialog-surface-background);
   --modal-dialog-header-background: transparent;
@@ -582,32 +563,14 @@
   --modal-dialog-footer-background: transparent;
   --modal-dialog-surface-border: var(--material-dialog-surface-border);
   --modal-dialog-surface-shadow: var(--material-dialog-surface-shadow);
-  --modal-nav-background: color-mix(
-    in srgb,
-    var(--modal-dialog-surface-background) 94%,
-    var(--text-strong) 6%
-  );
-  --modal-nav-border: color-mix(in srgb, var(--divider-subtle-color) 78%, transparent);
-  --modal-card-background: color-mix(
-    in srgb,
-    var(--modal-dialog-surface-background) 96%,
-    var(--text-strong) 4%
-  );
-  --modal-card-border: color-mix(in srgb, var(--divider-subtle-color) 78%, transparent);
-  --modal-card-shadow: none;
-  --modal-card-active-background: var(--interaction-active-background);
-  --modal-card-active-border: var(--interaction-active-border);
-  --modal-card-active-shadow: none;
   --modal-input-background: color-mix(
     in srgb,
     var(--modal-dialog-surface-background) 96%,
     var(--text-strong) 4%
   );
   --modal-input-border: color-mix(in srgb, var(--divider-subtle-color) 82%, transparent);
-  --modal-input-shadow: none;
   --modal-input-focus-background: color-mix(in srgb, var(--primary) 4%, var(--modal-dialog-surface-background));
   --modal-input-focus-border: var(--material-input-focus-border);
-  --modal-input-focus-shadow: none;
   --modal-divider-color: var(--divider-subtle-color);
   --modal-btn-secondary-background: color-mix(in srgb, var(--material-chip-background) 84%, transparent);
   --modal-btn-secondary-border: var(--material-chip-border);

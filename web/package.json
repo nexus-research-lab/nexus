@@ -21,9 +21,7 @@
   },
   "dependencies": {
     "@chenglou/pretext": "0.0.5",
-    "@lottiefiles/dotlottie-react": "^0.18.7",
     "@tanstack/react-virtual": "^3.13.23",
-    "@types/react-syntax-highlighter": "^15.5.13",
     "clsx": "^2.1.1",
     "docx-preview": "^0.3.7",
     "dompurify": "^3.4.13",
@@ -59,6 +57,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/react-syntax-highlighter": "^15.5.13",
     "@vitejs/plugin-react": "^5.1.0",
     "eslint": "^9",
     "eslint-plugin-jsx-a11y": "^6.10.2",

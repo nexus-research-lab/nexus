@@ -68,7 +68,7 @@ export const UI_GALLERY_COVERAGE_GROUPS: readonly UiGalleryCoverageGroup[] = [
     renderer: "Feedback and motion",
     components: [
       "FeedbackBanner", "FeedbackBannerViewport", "UiInlineNotice", "RecoverySummary", "PermissionRequestDetails", "LoadingOrb",
-      "AnimatedHeroText", "FadeSlideIn", "TypewriterFileView", "LottiePlayer",
+      "TypewriterFileView",
       "AppLoadingState", "SidebarEmptyGuide",
     ],
   },
@@ -154,7 +154,7 @@ export const UI_GALLERY_COVERAGE_GROUPS: readonly UiGalleryCoverageGroup[] = [
     renderer: "Workspace catalog",
     components: [
       "WorkspaceCatalogTextAction", "WorkspaceCatalogCard",
-      "WorkspaceCatalogGhostAction", "WorkspaceCatalogHeader", "WorkspaceCatalogBody",
+      "WorkspaceCatalogHeader", "WorkspaceCatalogBody",
       "WorkspaceCatalogFooter", "WorkspaceCatalogTitle", "WorkspaceCatalogDescription",
       "WorkspaceIconFrame",
     ],

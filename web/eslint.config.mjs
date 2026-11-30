@@ -15,7 +15,7 @@ export default tseslint.config(
     ],
   },
   {
-    files: ["src/**/*.{ts,tsx,mjs}", "visual-review/**/*.{ts,tsx}", "browser-tests/**/*.ts", "smoke-tests/**/*.ts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "playwright.smoke.config.ts"],
+    files: ["src/**/*.{ts,tsx,mjs}", "browser-tests/**/*.ts", "smoke-tests/**/*.ts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "playwright.smoke.config.ts"],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {

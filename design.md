@@ -134,7 +134,6 @@ Settings 不单独维护字号和字重：区块标题、设置项名称、说�
 | --- | --- |
 | `desktop-rail` | 低对比表面 + 细分隔线；无常驻阴影 |
 | `surface-panel` | 只在承载独立任务或可操作内容时单层填充 + 轻边界 |
-| `surface-inset` / `surface-card` | 默认透明或低对比底；卡片必须有内容或交互职责 |
 | `surface-popover` | menu、popover、浮动 feedback 与 dialog 共用的高不透明主题表面、清晰边界与同源阴影 |
 | `input-shell` | 背景、边界与轻 ring 建立焦点；不用玻璃或发光描边 |
 | `composer-shell` | 主动作表面；常规页面唯一允许明显上浮的白色 surface |
