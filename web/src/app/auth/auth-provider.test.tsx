@@ -41,3 +41,36 @@ it("preserves the current authenticated snapshot when a same-owner status refres
   expect(screen.getByText("current")).toBeTruthy();
   expect(api.hydrate).not.toHaveBeenCalled();
 });
+it("revalidates on focus in the background with a cooldown and keeps an equivalent snapshot", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+  let renders = 0;
+  function Counter() {
+    const auth = useAuth();
+    renders += 1;
+    return <output>{auth.isBootstrapped ? `${auth.status?.username}:${auth.loading}` : "loading"}</output>;
+  }
+  api.status.mockResolvedValue(status("same"));
+  render(<AuthProvider><Counter /></AuthProvider>);
+  await screen.findByText("same:false");
+  expect(api.status).toHaveBeenCalledTimes(1);
+
+  // 冷却期内的聚焦不读取。
+  now.mockReturnValue(1_000_000 + 5_000);
+  fireEvent.focus(window);
+  expect(api.status).toHaveBeenCalledTimes(1);
+
+  // 冷却后后台复核：不切换 loading，等价结果保留原对象，消费者不重渲染。
+  const rendersBefore = renders;
+  now.mockReturnValue(1_000_000 + 20_000);
+  await act(async () => { fireEvent.focus(window); });
+  await waitFor(() => expect(api.status).toHaveBeenCalledTimes(2));
+  expect(renders).toBe(rendersBefore);
+  expect(screen.getByText("same:false")).toBeTruthy();
+
+  // 身份真的变化时仍然发布新快照。
+  api.status.mockResolvedValue(status("changed"));
+  now.mockReturnValue(1_000_000 + 40_000);
+  await act(async () => { fireEvent.focus(window); });
+  await screen.findByText("changed:false");
+  now.mockRestore();
+});

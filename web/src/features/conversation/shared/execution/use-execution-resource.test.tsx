@@ -63,3 +63,14 @@ it("starts the new session read immediately instead of waiting for the old one",
   await act(async () => { old.resolve({ id: "old", status: "active" } as ExecutionView); });
   expect(view.result.current.execution).toBe(next);
 });
+
+it("keeps the resource identity stable across re-renders without new facts", async () => {
+  const graph = { id: "graph", status: "active" } as ExecutionView;
+  api.latest.mockResolvedValue(graph);
+  const view = renderHook(() => useExecutionResource({ sessionKey: "session" }));
+  await act(async () => { vi.advanceTimersByTime(200); });
+  const first = view.result.current;
+  expect(first.execution).toBe(graph);
+  view.rerender();
+  expect(view.result.current).toBe(first);
+});
