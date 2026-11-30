@@ -97,6 +97,7 @@ export function useDmChatPanelModel({
     todos,
     workspaceAgentId: sessionIdentity?.agent_id ?? null,
   });
+  model.conversationId = sessionIdentity?.conversation_id ?? null;
   model.embedded = Boolean(embeddedEditor);
   model.embeddedIntroduction = embeddedEditor ? {
     ...embeddedEditor.introduction,

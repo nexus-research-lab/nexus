@@ -43,6 +43,8 @@ type FeedModel = ComponentProps<typeof ConversationFeed>;
 type GoalPanelModel = Omit<ComponentProps<typeof GoalPanel>, "compact">;
 
 export interface DmChatPanelViewModel extends ConversationPanelFrameModel {
+  /** 空态中央头像与顶栏头像交接的 exact 会话身份。 */
+  conversationId: string | null;
   embedded: boolean;
   embeddedIntroduction: (DmEmbeddedEditorIntroduction & {
     agentAvatar: string | null;
@@ -85,6 +87,7 @@ export function DmChatPanelView({
         <ConversationEmptyIntroduction
           agentAvatar={model.feed.renderer.currentAgentAvatar}
           agentName={model.feed.renderer.currentAgentName}
+          conversationId={model.conversationId}
           isMain={isMainAgent(model.feed.renderer.workspaceAgentId)}
           kind="dm"
           onSelect={(prompt) => {

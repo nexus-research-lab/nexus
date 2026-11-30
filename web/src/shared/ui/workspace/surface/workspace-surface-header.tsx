@@ -1,4 +1,4 @@
-// INPUT: Workspace 身份/返回动作、标题、会话或视图导航与业务动作插槽。
+// INPUT: Workspace 身份/返回动作、标题、居中身份、会话或视图导航与业务动作插槽。
 // OUTPUT: 统一内容轴与排版的 Header；公共 Select 持有窄窗视图选择，Avatar 持有身份外形。
 // POS: Workspace 顶部导航原语；不拥有业务标签、当前选择或动作事务。
 
@@ -31,6 +31,8 @@ interface WorkspaceSurfaceHeaderTab<TTabKey extends string> {
 type WorkspaceSurfaceHeaderLeadingVariant = "identity" | "action";
 type WorkspaceSurfaceHeaderProps<TTabKey extends string> = {
   activeTab?: TTabKey;
+  /** 相对整条 Header 水平居中的身份插槽，不占用左右布局。 */
+  center?: ReactNode;
   compactTabsLabel?: string;
   leading?: ReactNode;
   leadingVariant?: WorkspaceSurfaceHeaderLeadingVariant;
@@ -44,6 +46,7 @@ type WorkspaceSurfaceHeaderProps<TTabKey extends string> = {
 
 export function WorkspaceSurfaceHeader<TTabKey extends string>({
   activeTab,
+  center,
   compactTabsLabel,
   leading,
   leadingVariant = "action",
@@ -59,6 +62,7 @@ export function WorkspaceSurfaceHeader<TTabKey extends string>({
       className={cn(
         SURFACE_HEADER_CLASS_NAME,
         tabsLeading && "workspace-surface-header-with-session-tabs",
+        center ? "relative" : undefined,
         WORKSPACE_HEADER_HEIGHT_CLASS,
       )}
       data-desktop-window-drag-region
@@ -84,6 +88,11 @@ export function WorkspaceSurfaceHeader<TTabKey extends string>({
 
         <WorkspaceSurfaceTrailing>{trailing}</WorkspaceSurfaceTrailing>
       </div>
+      {center ? (
+        <div className="workspace-surface-header-center pointer-events-none absolute inset-y-0 left-1/2 flex -translate-x-1/2 items-center">
+          {center}
+        </div>
+      ) : null}
     </div>
   );
 }
