@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { RoomWorkspaceView } from "../../workspace/room-workspace-view";
 import type { RoomAgentAboutSurface } from "../room-agent-about-surface";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { RoomMobileAuxiliaryOverlay, type RoomMobileAuxiliaryTab } from "./room-mobile-auxiliary-overlay";
 
 vi.mock("../../workspace/room-workspace-view", () => ({ RoomWorkspaceView: ({ onOpenWorkspaceFile }: ComponentProps<typeof RoomWorkspaceView>) =>
@@ -49,7 +49,8 @@ it.each(["about", "workspace", "workgraph"] as const)("keeps the %s page in one 
   expect(header.hasAttribute("data-desktop-window-drag-region")).toBe(true);
   const back = within(dialog).getByRole("button", { name: "Back" });
   await waitFor(() => expect(document.activeElement).toBe(back));
-  if (tab === "workgraph") expect(within(dialog).getByText(MESSAGES.en["execution.surface_empty"])).toBeTruthy();
+  // 辅助面板按首次打开懒加载。
+  if (tab === "workgraph") expect(await within(dialog).findByText(MESSAGES.en["execution.surface_empty"], {}, { timeout: 5000 })).toBeTruthy();
   await user.click(back);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(trigger);

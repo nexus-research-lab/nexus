@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-const { MESSAGES } = await import("@/shared/i18n/messages.ts");
+const { MESSAGES } = await import("@/shared/i18n/messages.test-support.ts");
 const t = (key, params) => Object.entries(params ?? {}).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), MESSAGES.zh[key]);
 
 function resource(items) {

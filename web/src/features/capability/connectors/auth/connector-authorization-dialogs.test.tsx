@@ -7,7 +7,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
-import { LOCALE_STORAGE_KEY, MESSAGES, type Locale } from "@/shared/i18n/messages";
+import { LOCALE_STORAGE_KEY, type Locale } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { I18nProvider } from "@/shared/i18n/i18n-provider";
 import type { ConnectorDetail } from "@/types/capability/connector";
 

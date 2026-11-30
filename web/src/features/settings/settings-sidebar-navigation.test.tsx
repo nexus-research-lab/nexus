@@ -4,7 +4,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import { MESSAGES, type TranslationKey } from "@/shared/i18n/messages";
+import { type TranslationKey } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { OPERATIONS_SECTIONS, parseSettingsSection } from "./settings-navigation-model";
 import { SettingsSidebarNavigation } from "./settings-sidebar-navigation";
 

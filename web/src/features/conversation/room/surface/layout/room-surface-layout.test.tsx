@@ -8,7 +8,7 @@ import { memo, useCallback, useEffect, useMemo, useState, type ComponentProps } 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { useGroupThread } from "../../group/thread/group-thread-state";
 import { useRoomThreadSource } from "../../group/thread/live/use-room-thread-source";
 import { useRoomThreadLiveStore } from "../../group/thread/live/room-thread-live-store";

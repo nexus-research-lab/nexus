@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { downloadWorkspaceFileApi } from "@/lib/api/agent/agent-api";
 import type { WorkspaceFileOpenHandler } from "@/lib/workspace-file-action";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { useWorkspaceFilesStore, resetWorkspaceFilesOwnerScope } from "@/store/workspace-files";
 import { useAgentStore } from "@/store/agent";
 import type { WorkspaceFileArtifactContent } from "@/types/conversation/message/content";

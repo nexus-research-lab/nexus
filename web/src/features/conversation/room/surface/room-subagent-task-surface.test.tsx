@@ -8,7 +8,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSubagentTaskMessagesApi, listSubagentTasksApi } from "@/lib/api/conversation/subagent-task-api";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { Agent } from "@/types/agent/agent";
 import type { SubagentTask, SubagentTaskListResponse, SubagentTaskSource } from "@/types/conversation/subagent-task";
 import { RoomSubagentTaskSurface } from "./room-subagent-task-surface";

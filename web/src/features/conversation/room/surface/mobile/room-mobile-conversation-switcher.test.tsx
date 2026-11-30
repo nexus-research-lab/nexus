@@ -6,7 +6,8 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { MESSAGES, type Locale } from "@/shared/i18n/messages";
+import { type Locale } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { RoomConversationView } from "@/types/conversation/conversation";
 
 import { RoomMobileConversationSwitcher } from "./room-mobile-conversation-switcher";

@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 async function renderWithI18n(element, locale = "zh") {
   const { I18N_CONTEXT } = await import("@/shared/i18n/i18n-context.ts");
-  const { MESSAGES } = await import("@/shared/i18n/messages.ts");
+  const { MESSAGES } = await import("@/shared/i18n/messages.test-support.ts");
   const value = {
     locale,
     setLocale: () => {},

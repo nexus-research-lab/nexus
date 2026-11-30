@@ -1,6 +1,29 @@
 import { expect, it } from "vitest";
-import { avatarAssets, createAvatarState, decodeAvatar, encodeAvatar, getHumationAvatarSrc } from "./avatar";
+import { avatarAssets, createAvatarState, decodeAvatar, encodeAvatar, getHumationAvatarSrc, getSeededHumationAvatarSrc } from "./avatar";
 import { getIconAvatarSrc } from "@/lib/avatar";
+import {
+  createSeededHumationAvatarId,
+  getLoadedHumationAvatars,
+  isHumationAvatarId,
+  loadHumationAvatars,
+  resolveHumationAvatarSrc,
+} from "./humation-avatar-loader";
+
+// 必须先于加载素材的用例执行：证明头像投影在素材就绪前只给出中性空值。
+it("keeps Humation identifiers pending until the asset chunk loads on demand", async () => {
+  const persisted = encodeAvatar(createAvatarState("pending"));
+  const seeded = createSeededHumationAvatarId("  task-1  ");
+  expect(getLoadedHumationAvatars()).toBeNull();
+  expect(isHumationAvatarId(persisted) && isHumationAvatarId(seeded)).toBe(true);
+  expect(resolveHumationAvatarSrc(seeded)).toBeUndefined();
+  expect(getIconAvatarSrc(persisted)).toBeNull();
+
+  const [first, second] = await Promise.all([loadHumationAvatars(), loadHumationAvatars()]);
+  expect(first).toBe(second);
+  expect(getIconAvatarSrc(persisted)).toBe(getHumationAvatarSrc(persisted));
+  expect(getIconAvatarSrc(seeded)).toBe(getSeededHumationAvatarSrc("task-1"));
+  expect(resolveHumationAvatarSrc("5")).toBeNull();
+});
 
 it("round-trips stable selections, colors and Nexus parts through the existing avatar field", () => {
   const state = createAvatarState("agent-123");

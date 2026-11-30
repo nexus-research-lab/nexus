@@ -165,7 +165,7 @@ test("provider retry keeps raw error and timing in the process row", async () =>
   const { buildSystemEventBlocks } = await import("@/features/conversation/shared/message/item/controller/projection/message-item-system-events.ts");
   const { ContentSystemEvent } = await import("@/features/conversation/shared/message/item/view/content/content-system-event.tsx");
   const { I18N_CONTEXT } = await import("@/shared/i18n/i18n-context.ts");
-  const { MESSAGES } = await import("@/shared/i18n/messages.ts");
+  const { MESSAGES } = await import("@/shared/i18n/messages.test-support.ts");
   const rawError = "The engine is currently overloaded, please try again later";
   const [block] = buildSystemEventBlocks([{
     agent_id: "nexus",
@@ -227,7 +227,7 @@ test("nxs Provider terminal reasons map to stable recovery guidance", async () =
 test("user notice stays concise and hides transport or request details", async () => {
   const { ConversationReliabilityNotice } = await import("@/features/conversation/shared/conversation-reliability-notice.tsx");
   const { I18N_CONTEXT } = await import("@/shared/i18n/i18n-context.ts");
-  const { MESSAGES } = await import("@/shared/i18n/messages.ts");
+  const { MESSAGES } = await import("@/shared/i18n/messages.test-support.ts");
   const t = (key) => MESSAGES.zh[key] ?? key;
   const html = renderToStaticMarkup(
     React.createElement(

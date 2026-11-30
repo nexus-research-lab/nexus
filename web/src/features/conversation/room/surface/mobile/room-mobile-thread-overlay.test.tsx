@@ -6,7 +6,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { GroupThreadContextProvider } from "../../group/thread/group-thread-context";
 import { useGroupThread } from "../../group/thread/group-thread-state";
 import { useRoomThreadLiveStore, type RoomThreadLiveSource } from "../../group/thread/live/room-thread-live-store";

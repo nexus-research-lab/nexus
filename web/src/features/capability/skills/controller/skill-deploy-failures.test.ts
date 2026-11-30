@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
-import { MESSAGES } from "@/shared/i18n/messages";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { formatDeployFailureMessage } from "./skill-deploy-failures";
 
 describe("skill deployment names", () => {
