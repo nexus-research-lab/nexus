@@ -126,7 +126,7 @@ function TeamPageContent({ roomId }: { roomId: string | null }) {
   const { startDragging } = useMouseDrag(useCallback((event: MouseEvent) => {
     const bounds = splitRef.current?.getBoundingClientRect();
     if (bounds && bounds.width > 0) updatePanelWidth((bounds.right - event.clientX) / bounds.width * 100);
-  }, [updatePanelWidth]));
+  }, [updatePanelWidth]), true, { cursor: "col-resize" });
   const refreshJobs = useTeamRefresh(canUseRelay && room.room && !room.room.room.direct_user_id && roomId ? JSON.stringify([roomId, room.messages.map((message) => message.id), selectedThreadID]) : null, async (signal) => {
     try {
       if (!roomId) return;

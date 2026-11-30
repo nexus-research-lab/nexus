@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - macOS 桌面端窗口顶部左右两角与上边缘：鼠标显示缩放光标时按下拖动会移动窗口而不是缩放。现在边缘与角落的系统缩放区域交还给 AppKit，光标与行为一致。
+- 聊天页右侧详情面板（简介、工作区、工作图、子智能体、Thread）在展开主侧栏后拖不动：面板上下限按视口宽度算，侧栏挤窄聊天区后上下限塌成同一个值，分隔条被禁用。上下限现在与面板宽度一样按分栏容器计算，窄窗口也能在约 40%–56% 之间拖动。
+- 拖动侧栏或右侧面板分隔线时，鼠标一离开分隔条、越过按钮或输入框，缩放光标就变回普通指针。现在悬停热区与拖动期间整页统一显示左右缩放光标，松开后恢复。
 ### Added
 
 - 后台子智能体运行期间，子任务卡片会显示它当前在做什么。Nexus 启动 runtime 时打开 `agentProgressSummaries`。每次摘要结束 30 秒后，runtime 会沿用该子智能体自己的上下文 fork 一次，生成一句三到五个词的动作描述（例如 “Running auth module tests”），通过 `task_progress` 推送到卡片；fork 复用子智能体的 prompt cache，不调用工具。nxs 需要包含同名改动的版本才会生效。

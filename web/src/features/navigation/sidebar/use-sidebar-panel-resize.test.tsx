@@ -40,7 +40,10 @@ describe("sidebar resize admission", () => {
     expect(result.current.isResizing).toBe(true);
     act(() => result.current.handlePointerMove(event(350)));
     expect(setWidth).toHaveBeenLastCalledWith(352);
+    // 指针离开侧栏、越过聊天区子元素时，光标仍由整页锁保持。
+    expect(document.documentElement.getAttribute("data-resize-cursor")).toBe("col-resize");
     act(() => result.current.handlePointerUp());
+    expect(document.documentElement.getAttribute("data-resize-cursor")).toBeNull();
     expect(result.current.isResizing).toBe(false);
     expect(result.current.isResizeHotzoneActive).toBe(false);
   });
