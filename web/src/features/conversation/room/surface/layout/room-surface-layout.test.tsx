@@ -1,25 +1,26 @@
-// INPUT: 真实桌面布局、Thread 控制/发布/阅读面与类型化聊天/顶栏/辅助资源边界。
-// OUTPUT: 聊天挂载连续、Thread 互斥与精确来源、稳定控制及只读失败恢复回归。
+// INPUT: 真实桌面布局、Thread 控制/发布/阅读面、工作台 Store 与类型化聊天/顶栏/工作台边界。
+// OUTPUT: 聊天挂载连续、工作台收起保活、Thread 互斥、联系人导航及只读失败恢复回归。
 // POS: Room Surface 装配集成；边界不启动聊天连接或文件/配置 API。
 
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { memo, useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
+import { memo, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
+import { resetWorkbenchOwnerScope } from "@/store/workbench";
 import { useGroupThread } from "../../group/thread/group-thread-state";
 import { useRoomThreadSource } from "../../group/thread/live/use-room-thread-source";
 import { useRoomThreadLiveStore } from "../../group/thread/live/room-thread-live-store";
 import type { RoomChatSurface } from "../room-chat-surface";
+import type { RoomWorkbenchPanel } from "../workbench/room-workbench-panel";
 import type { RoomSurfaceHeader } from "./room-surface-header";
-import type { RoomSurfaceAuxiliaryPanel } from "./room-surface-auxiliary-panel";
 import type { RoomSurfaceLayoutProps } from "./room-surface-layout-types";
 import { RoomSurfaceLayout } from "./room-surface-layout";
 
 const boundaries = vi.hoisted(() => ({
-  chatMount: vi.fn(), chatUnmount: vi.fn(), auxiliary: vi.fn(), auxiliaryUnmount: vi.fn(), controls: vi.fn(),
+  chatMount: vi.fn(), chatUnmount: vi.fn(), workbench: vi.fn(), workbenchUnmount: vi.fn(), controls: vi.fn(),
   collapse: vi.fn(), restore: vi.fn(),
 }));
 vi.mock("@/shared/lib/react/use-media-query", () => ({ useMediaQuery: () => false }));
@@ -28,17 +29,19 @@ vi.mock("@/store/sidebar", () => ({ useSidebarStore: (selector: (state: unknown)
 }) }));
 vi.mock("./room-surface-header", () => ({ RoomSurfaceHeader: (props: ComponentProps<typeof RoomSurfaceHeader>) => <div>
   <output aria-label="Room title">{props.currentRoomTitle}</output>
-  {(["workspace", "about", "subagents"] as const).map((tab) => <button key={tab} onClick={() => props.onChangeSurfaceTab(tab)}>Header {tab}</button>)}
-  <button onClick={props.onCloseAuxiliaryPanel}>Close auxiliary</button>
+  {(["workspace", "subagents"] as const).map((tab) => <button key={tab} onClick={() => props.onChangeSurfaceTab(tab)}>Header {tab}</button>)}
+  <button onClick={props.onToggleWorkbench}>Toggle workbench</button>
+  <button onClick={props.onCloseAuxiliaryPanel}>Close workbench</button>
 </div> }));
-vi.mock("./room-surface-auxiliary-panel", () => ({ RoomSurfaceAuxiliaryPanel: (props: ComponentProps<typeof RoomSurfaceAuxiliaryPanel>) => {
-  boundaries.auxiliary(props);
-  return <AuxiliaryFixture />;
+vi.mock("../workbench/room-workbench-panel", () => ({ RoomWorkbenchPanel: (props: ComponentProps<typeof RoomWorkbenchPanel>) => {
+  boundaries.workbench(props);
+  if (!props.workbench.isOpen && props.workbench.tabs.length === 0) return null;
+  return <WorkbenchFixture hidden={!props.workbench.isOpen} />;
 } }));
-function AuxiliaryFixture() {
+function WorkbenchFixture({ hidden }: { hidden: boolean }) {
   const [draft, setDraft] = useState("");
-  useEffect(() => () => { boundaries.auxiliaryUnmount(); }, []);
-  return <input aria-label="Auxiliary draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
+  useEffect(() => () => { boundaries.workbenchUnmount(); }, []);
+  return <div hidden={hidden}><input aria-label="Workbench draft" value={draft} onChange={(event) => setDraft(event.target.value)} /></div>;
 }
 vi.mock("../room-chat-surface", () => ({ RoomChatSurface: (props: ComponentProps<typeof RoomChatSurface>) => <ChatFixture {...props} /> }));
 function ChatFixture(props: ComponentProps<typeof RoomChatSurface>) {
@@ -74,35 +77,28 @@ function baseProps(): RoomSurfaceLayoutProps {
     currentAgent: agent, currentRoomType: "group", roomId: "room-a", roomMembers: [agent], availableRoomAgents: [agent],
     currentRoomTitle: "Research", runtimeKind: "nxs", roomSkillNames: [], roomHostAgentId: "agent",
     roomHostAutoReplyEnabled: true, roomPrivateMessagesEnabled: true, currentAgentSessionIdentity: null,
-    conversationId: "conversation-a", currentRoomConversations: [], activeWorkspacePath: null, activeSurfaceTab: "chat",
+    conversationId: "conversation-a", currentRoomConversations: [], activeWorkspacePath: null,
     executionResource: { dismiss: vi.fn(), error: null, execution: null, isLoading: false, isStale: false,
       lastSuccessfulAt: null, refresh: vi.fn(), sessionKey: null }, executionTaskRuns: [],
     externalSessionsReliability: { failure: null, isLoading: false, isStale: false, refresh: vi.fn() },
     sidePanelWidthPercent: 42,
-    onExecutionTaskRunsChange: vi.fn(), onChangeSurfaceTab: vi.fn(), onCreateConversation: vi.fn(async () => null),
+    onExecutionTaskRunsChange: vi.fn(), onCreateConversation: vi.fn(async () => null),
     onReplaceFinalConversation: vi.fn(async () => undefined), onSelectConversation: vi.fn(), onCloseConversation: vi.fn(async () => undefined),
     onDeleteConversation: vi.fn(async () => null), onForkConversation: vi.fn(async () => undefined),
-    onManageRoom: vi.fn(async () => undefined), onOpenMemberManager: vi.fn(async () => undefined),
-    onSaveAgentOptions: vi.fn(async () => undefined), onValidateAgentName: vi.fn(),
+    onManageRoom: vi.fn(async () => undefined), onOpenAgentContact: vi.fn(), onOpenMemberManager: vi.fn(async () => undefined),
     onUpdateConversationTitle: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(),
     onSidePanelWidthChange: vi.fn(), onConversationSnapshotChange: vi.fn(),
   };
 }
-function Harness({ props }: { props: RoomSurfaceLayoutProps }) {
-  const [tab, setTab] = useState(props.activeSurfaceTab);
-  const onChange = props.onChangeSurfaceTab;
-  const changeTab = useCallback((next: typeof tab) => { onChange(next); setTab(next); }, [onChange]);
-  return <RoomSurfaceLayout {...props} activeSurfaceTab={tab} onChangeSurfaceTab={changeTab} />;
-}
 function view(props: RoomSurfaceLayoutProps) {
   return <I18N_CONTEXT.Provider value={{ locale: "en", setLocale: vi.fn(), t: (key, params) => Object.entries(params ?? {}).reduce(
     (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), MESSAGES.en[key],
-  ) }}><Harness props={props} /></I18N_CONTEXT.Provider>;
+  ) }}><RoomSurfaceLayout {...props} /></I18N_CONTEXT.Provider>;
 }
-beforeEach(() => { vi.clearAllMocks(); useRoomThreadLiveStore.getState().clearSource(); });
-afterEach(() => { act(() => useRoomThreadLiveStore.getState().clearSource()); vi.restoreAllMocks(); });
+beforeEach(() => { vi.clearAllMocks(); resetWorkbenchOwnerScope(); useRoomThreadLiveStore.getState().clearSource(); });
+afterEach(() => { act(() => { resetWorkbenchOwnerScope(); useRoomThreadLiveStore.getState().clearSource(); }); vi.restoreAllMocks(); });
 
-it("keeps the chat and live publication mounted throughout auxiliary navigation", async () => {
+it("keeps chat and workbench tabs mounted across collapse/reopen and delegates contact navigation", async () => {
   const user = userEvent.setup();
   const props = baseProps();
   const rendered = render(view(props));
@@ -110,18 +106,16 @@ it("keeps the chat and live publication mounted throughout auxiliary navigation"
   const source = useRoomThreadLiveStore.getState().source;
   await user.type(chat, "Unsent message");
   await user.click(screen.getByRole("button", { name: "Header workspace" }));
-  const auxiliary = screen.getByRole("textbox", { name: "Auxiliary draft" });
-  await user.type(auxiliary, "Unsaved edit");
-  await user.click(screen.getByRole("button", { name: "Header about" }));
-  expect(screen.getByLabelText("Auxiliary draft")).toBe(auxiliary);
-  expect((auxiliary as HTMLInputElement).value).toBe("Unsaved edit");
-  expect(boundaries.auxiliary).toHaveBeenLastCalledWith(expect.objectContaining({
-    onOpenWorkspaceFile: props.onOpenWorkspaceFile, onSidePanelWidthChange: props.onSidePanelWidthChange,
-    aboutRequest: { agent_id: "agent", tab: "identity", key: 1 },
-  }));
-  await user.click(screen.getByRole("button", { name: "Close auxiliary" }));
-  expect(screen.queryByLabelText("Auxiliary draft")).toBeNull();
-  expect(boundaries.auxiliaryUnmount).toHaveBeenCalledOnce();
+  const draft = screen.getByRole("textbox", { name: "Workbench draft" });
+  await user.type(draft, "Unsaved edit");
+  await user.click(screen.getByRole("button", { name: "Chat contact" }));
+  expect(props.onOpenAgentContact).toHaveBeenCalledExactlyOnceWith("agent");
+  await user.click(screen.getByRole("button", { name: "Close workbench" }));
+  // 收起保活：面板视觉隐藏但内部实例不卸载。
+  expect(boundaries.workbenchUnmount).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Toggle workbench" }));
+  expect(screen.getByRole("textbox", { name: "Workbench draft" })).toBe(draft);
+  expect((draft as HTMLInputElement).value).toBe("Unsaved edit");
   expect(screen.getByLabelText("Chat draft")).toBe(chat);
   expect((chat as HTMLInputElement).value).toBe("Unsent message");
   expect(useRoomThreadLiveStore.getState().source).toBe(source);
@@ -132,7 +126,7 @@ it("keeps the chat and live publication mounted throughout auxiliary navigation"
   expect(useRoomThreadLiveStore.getState().source).toBeNull();
 });
 
-it("keeps exact Thread selection, closes it for auxiliary pages and clears it on Session changes", async () => {
+it("keeps exact Thread selection, closes it when workbench opens and clears it on Session changes", async () => {
   const user = userEvent.setup();
   const props = baseProps();
   const rendered = render(view(props));
@@ -143,9 +137,10 @@ it("keeps exact Thread selection, closes it for auxiliary pages and clears it on
   await user.click(screen.getByRole("button", { name: "Chat graph" }));
   expect(screen.getByLabelText("Thread selection").textContent).toBe("closed");
   expect(screen.queryByRole("separator")).toBeNull();
-  expect(boundaries.auxiliary).toHaveBeenLastCalledWith(expect.objectContaining({ activeSurfaceTab: "workgraph" }));
+  expect(boundaries.workbench).toHaveBeenLastCalledWith(expect.objectContaining({
+    workbench: expect.objectContaining({ isOpen: true }),
+  }));
   await user.click(screen.getByRole("button", { name: "Open exact Thread" }));
-  expect(screen.queryByLabelText("Auxiliary draft")).toBeNull();
   expect(screen.getByRole("separator")).toBeTruthy();
   rendered.rerender(view({ ...props, currentAgent: { ...props.currentAgent, name: "Nova updated" } }));
   expect(screen.getByText("Nova updated")).toBeTruthy();
@@ -191,12 +186,16 @@ it.each(["dm", "group"])("opens %s tasks with the exact current source and close
     currentAgentSessionIdentity: kind === "dm" ? { session_key: " session-a ", chat_type: "dm" } : null };
   const rendered = render(view(ready));
   await user.click(screen.getByRole("button", { name: "Chat task" }));
-  expect(boundaries.auxiliary).toHaveBeenLastCalledWith(expect.objectContaining({
-    activeSurfaceTab: "subagents", subagentRequest: { hostAgentId: "worker", key: 1, toolUseId: "tool-7" },
+  expect(boundaries.workbench).toHaveBeenLastCalledWith(expect.objectContaining({
+    subagentRequest: { hostAgentId: "worker", key: 1, toolUseId: "tool-7" },
     subagentTaskSource: kind === "dm" ? { kind: "session", session_key: "session-a" }
       : { kind: "room", room_id: "room-a", conversation_id: "conversation-a" },
+    workbench: expect.objectContaining({
+      isOpen: true,
+      tabs: expect.arrayContaining([expect.objectContaining({ kind: "subagents" })]),
+    }),
   }));
   rendered.rerender(view({ ...props, conversationId: null, currentAgentSessionIdentity: null }));
-  expect(screen.queryByLabelText("Auxiliary draft")).toBeNull();
+  expect(screen.queryByLabelText("Workbench draft")).toBeNull();
   expect(screen.getByRole("button", { name: "Chat task" }).hasAttribute("disabled")).toBe(true);
 });

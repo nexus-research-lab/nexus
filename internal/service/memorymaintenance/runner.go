@@ -19,10 +19,7 @@ import (
 )
 
 const (
-	autoDreamWakeModeEnv     = "NEXUS_AUTO_DREAM_WAKE_MODE"
-	providerManagedByHostEnv = "NEXUS_PROVIDER_MANAGED_BY_HOST"
-	backgroundModelEnv       = "NEXUS_BACKGROUND_MODEL"
-	autoDreamWakeModeHost    = "host"
+	backgroundModelEnv = "NEXUS_BACKGROUND_MODEL"
 )
 
 type runtimeDreamRunner struct {
@@ -122,9 +119,7 @@ func (r *runtimeDreamRunner) tryAutoDream(ctx context.Context, agentValue protoc
 		RuntimeIsolationMode:  r.config.RuntimeIsolationMode,
 		RuntimeLauncherPath:   r.config.RuntimeLauncherPath,
 		ExtraEnv: map[string]string{
-			autoDreamWakeModeEnv:     autoDreamWakeModeHost,
-			providerManagedByHostEnv: "1",
-			backgroundModelEnv:       model,
+			backgroundModelEnv: model,
 		},
 	})
 	if err != nil {

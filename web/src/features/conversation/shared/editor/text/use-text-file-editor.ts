@@ -26,6 +26,11 @@ import {
   isAuthOwnerScopeGenerationCurrent,
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
+import {
+  getCachedWorkspaceFileContent,
+  invalidateCachedWorkspaceFileContent,
+  setCachedWorkspaceFileContent,
+} from "@/store/workspace-file-content-cache";
 import { useWorkspaceLiveStore } from "@/store/workspace-live";
 import type { WorkspaceFileContent } from "@/types/agent/agent";
 
@@ -101,7 +106,7 @@ export function useTextFileEditor({
   const fallbackCopyRef = useRef({ fallbackLoadError, fallbackSaveError });
   fallbackCopyRef.current = { fallbackLoadError, fallbackSaveError };
   const [state, setState] = useResettableState(
-    createTextFileEditorState(scopeKey),
+    createTextFileEditorState(scopeKey, getCachedWorkspaceFileContent(agentId, path)),
     scopeKey,
   );
   const commit = useCallback((
@@ -150,7 +155,10 @@ export function useTextFileEditor({
     }
     const requestId = loadSequenceRef.current + 1;
     loadSequenceRef.current = requestId;
-    commit(requestScope.key, (current) => ({ ...current, isLoading: true }));
+    // 命中 LRU 热缓存时静默在后台校对 revision，不闪回骨架加载屏。
+    commit(requestScope.key, (current) => (
+      current.hasLoadedContent ? current : { ...current, isLoading: true }
+    ));
     try {
       const response = await getWorkspaceFileContentApi(
         requestScope.agentId,
@@ -162,6 +170,7 @@ export function useTextFileEditor({
       if (!isExactWorkspaceFileResponse(response, requestScope.path)) {
         throw new Error(fallbackCopyRef.current.fallbackLoadError);
       }
+      setCachedWorkspaceFileContent(requestScope.agentId, response);
       commit(requestScope.key, (current) => mergeLoadedTextFile(current, response));
     } catch (error) {
       if (!isCurrentEditorRequest(scopeRef, requestScope, loadSequenceRef, requestId)) {
@@ -172,6 +181,7 @@ export function useTextFileEditor({
         fallbackCopyRef.current.fallbackLoadError,
       );
       if (isWorkspaceWholeFileTooLarge(error)) {
+        invalidateCachedWorkspaceFileContent(requestScope.agentId, requestScope.path);
         commit(requestScope.key, (current) => ({
           ...current,
           isLoading: false,
@@ -179,6 +189,9 @@ export function useTextFileEditor({
           resourceFailure: failure,
         }));
         return;
+      }
+      if (failure.access) {
+        invalidateCachedWorkspaceFileContent(requestScope.agentId, requestScope.path);
       }
       commit(requestScope.key, (current) => failure.access
         ? clearTextFileForAccess(current, failure)
@@ -312,6 +325,7 @@ export function useTextFileEditor({
       if (!isExactWorkspaceFileResponse(response, token.path)) {
         throw new Error(fallbackCopyRef.current.fallbackSaveError);
       }
+      setCachedWorkspaceFileContent(token.agentId, response);
       commit(token.key, (current) => ({
         ...current,
         ...mergeSavedTextFile(current, token.attemptedDraft, response),
@@ -330,6 +344,7 @@ export function useTextFileEditor({
         fallbackCopyRef.current.fallbackSaveError,
       );
       if (resourceFailure.access) {
+        invalidateCachedWorkspaceFileContent(token.agentId, token.path);
         commit(token.key, (current) => clearTextFileForAccess(
           current,
           resourceFailure,
@@ -539,7 +554,25 @@ export function useTextFileEditor({
   };
 }
 
-function createTextFileEditorState(scopeKey: string): TextFileEditorState {
+function createTextFileEditorState(
+  scopeKey: string,
+  cached: WorkspaceFileContent | null = null,
+): TextFileEditorState {
+  if (cached) {
+    return {
+      command: null,
+      draftContent: cached.content,
+      hasLoadedContent: true,
+      isEditing: false,
+      isLoading: false,
+      requiresChunkedPreview: false,
+      resourceFailure: null,
+      revision: cached.revision,
+      savedContent: cached.content,
+      saveIssue: null,
+      scopeKey,
+    };
+  }
   return {
     command: null,
     draftContent: "",

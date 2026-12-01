@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - 智能体提问卡改版并收紧：问题本身作为卡片标题，和智能体头像放在同一行；多题改为右上角「← 2/4 →」翻页，并新增收起和跳过（×）按钮，收起后只留一行；底部只剩「或者直接输入回答」和「下一题/继续协作」。选项行距和字母标记缩小，卡片可用高度放宽，常见的四个带说明的选项不用滚动。
+- 后端日志与 runtime 启动环境长期治理：`nexus-server` 启动后注册 `slog.SetDefault` 统一收口全局日志到 `logx`；`logx` 为默认复合值增加 1024 rune 截断护栏并在 `internal/infra/logx/doc.go` 固化长期日志规范；精简 DM/Room runtime `INFO` 启动摘要（不再每次重复展开 90+ `runtime_env_keys`，详表移入 `Debug`，热连接复用降为 `Debug`）；移除 8 处 `INFO` 日志中的用户输入明文 `content_preview`；修复 Room 单字母日志键与 DM round 结束丢失 `request_id` 的问题；将 WebSocket 收发、只读 `nexus.command`、Browser 命令阶段、在线团队分片确认与后台协调器启动/空闲回收等高频噪声降为 `Debug`；workspace 策略审计模式告警由 `Error` 降为 `Warn`。同步清理 Claude 侧 `NEXUS_VISION_*` 泄漏、nxs 不再注入 Claude 专用的 `ANTHROPIC_DEFAULT_*`，并移除无效的 `NEXUS_AGENT_RUNTIME*` / `NEXUS_ROOM_ID` / `NEXUS_ROOM_AGENT_ID` 环境变量。
+- Provider 初始化向导的界面状态改由单一状态机管理：原先 27 个分散状态合并为一个可单测的状态转移表（打开重置、目录读取与恢复记录接续、编辑、失败和完成），并新增 11 条状态机测试；界面行为与恢复规则不变。
+- 定时任务的 8 个写命令（运行、启停、权限决策与续跑、删除与确认停止、释放运行占用、重新投递）改走同一个命令模板：同任务互斥、切换账号后丢弃迟到结果、结果未知时禁止盲目重复提交等保护只维护一份，并新增覆盖这些行为的测试；界面行为不变。
 - SQLite 主库（`nexus.db`）默认启用 `WAL` 日志模式，并保持 `synchronous=FULL`（每次提交落盘，断电后已提交的数据不会回滚）：Windows 下连续写事务约快 4.5 倍、点查约快 6.5 倍、冷启动迁移约快 1.8 倍。需要更快写入且能接受断电回滚最近提交时，可在 `DATABASE_URL` 中传入 `_pragma=synchronous(NORMAL)`；恢复原 `DELETE` 日志模式需传入 `_pragma=journal_mode(DELETE)`。
 - 前端依赖门禁补齐盲区：共享层不再依赖历史 `lib/`、`config/` 与手写协议类型（存量 19 处清零，纯工具迁入 `shared/`，引导 Tour 迁入 `features/onboarding/tour`），新增生产模块循环依赖检查并拆除现有两处文件环。
 - 工作图前端按职责拆分：2,467 行的布局文件拆为编排入口加 8 个阶段模块（常量、路径原语、归属、主层排序、子图端口、寻路、普通边、控制边），函数体逐字不变；2,080 行的画布拆出白板视口交互 Hook（缩放、平移、键盘/滚轮/捏合手势）、节点/边检查器和共享文案，画布组件从 1,277 行降到约 770 行。界面行为不变，并补充视口缩放与空格拖拽的交互测试。
@@ -21,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 单聊与群聊的消息流改用同一套列表外壳：虚拟滚动、阅读位置保持、轮次跳转与底部锚点只维护一份，两边滚动行为保持一致。
 - 前端收拢重复的异步读取防过期逻辑：固定 Connector 与自定义 MCP 的工具目录、记忆页与子智能体面板的作用域状态、WorkGraph 历史目录与历史详情各自改用同一份读取边界；子智能体面板的实时刷新改用共享的事件刷新协调器，同一时刻最多一次读取，读取期间的新变化会再补读一次。
 - 常规设置与主动跟进的保存/对账改用同一套请求栅栏（单飞、最新请求与账号切换失效），并补齐两者的保存、冲突、结果未知与账号切换行为测试；界面行为不变。
+- 工作台新增内置浏览器（Browser）：采用双引擎设计——桌面端通过 `DesktopBridge` 驱动与主窗口会话/cookie 严格隔离的原生子窗格（macOS 独立非持久 `WKWebsiteDataStore.nonPersistent()` 的子 `WKWebView` + Windows 独立 `WebView2/workbench-browser` 目录的子 `WebView2CompositionControl`，支持 `ResizeObserver` 视口矩形同步、React 弹窗遮挡自动隐藏及隔离站点数据清除），Web 端或旧版桌面宿主平滑回落到带独立导航栈的安全 `<iframe>` 预览（仅允许 `http://`/`https://`，与 Nexus 同源的地址以不透明源加载以免读取登录态，内置常用 `localhost` 快捷入口、后退/前进/刷新、复制链接与系统浏览器打开）。
+- 工作台新增交互式终端（Terminal）：后端新增绑定 Agent 工作区与 owner 隔离的 PTY 终端服务（Unix `creack/pty` 按进程组回收、Windows ConPTY + Job Object 回收、256 KiB 环形缓冲用于折叠恢复与重连回放、单 owner 上限 6 个；workspace 隔离为 `audit`/`enforce` 或开启桌面沙箱时显式返回 `terminal.sandbox_unavailable`，终端环境只继承白名单变量）及 `/agents/{agent_id}/terminals`、`/ws/terminals/{terminal_id}` 二进制流接口；前端按需懒加载 `@xterm/xterm`（适配浅色/暗色/雨天三主题、输出搜索、点击本地链接直开工作台浏览器、选中输出一键发往聊天输入框，收起工作台保活、刷新页面或切换 Room 后重新挂接原 PTY、断线自动重连、关闭标签自动回收 PTY 进程）。
+- 工作区文件浏览器全栈性能重构与源码编辑器升级：后端新增按目录懒加载（`/workspace/tree`）、有界剪枝搜索（`/workspace/search`）与批量存在性检查（`/workspace/stat`），搜索与监听的递归遍历跳过依赖和产物目录（`vendor`/`target`/`.venv`/`Pods`/`.gradle` 等，仍可手动展开浏览），并重写工作区实时监听器（订阅建连不再持有全局锁全仓扫描或将整仓正文预读入内存，改为异步有界监听 + 200ms 增量节流 + `dir_changed` 父目录增量刷新）；前端改用按目录缓存与 `@tanstack/react-virtual` 扁平虚拟树、单实例上提菜单、防抖快速筛选、owner-scoped 20 文件 / 8 MiB 正文 LRU 缓存，并将源码预览与编辑升级为按语言分片懒加载的 CodeMirror 6（支持视口虚拟化、行号、语法高亮与 `Mod+F` 搜索）。
+- 聊天窗口右侧改造为多标签工作台并移除聊天内「Agent 简介」：工作台是与聊天并排、顶到窗口顶部的整高列，标签栏与会话顶栏同处一行，右上角固定一个工作台开关；标签栏的「+」直接弹出 文件 / 终端 / 浏览器 菜单，空工作台提供 Omnibox（搜工作区文件或输入地址）与快捷键启动列表（`⌘\` / `⇧⌘F` / `⌘J` / `⇧⌘B`）、展开至 72% 宽幅以及收起保活；点击单聊头像或移动菜单入口跳转至联系人详情页，工作区文件浏览器同步开放 `AGENTS.md` 查看与编辑。工作图标签不再单独占一行标题栏：标题与历史切换、状态和「保存为草图」并入画布工具栏同一行。主侧栏的收起/展开按钮改用与工作台开关对称的无箭头面板图标。
 - 首页侧栏会话摘要改为纯文本，不再在首页加载后后台下载 Markdown 与公式渲染分块（约 438 KB）；配对页不再整份加载中文能力文案；在网络较慢时点击「新建智能体」，按钮会立即显示加载状态，头像素材到达后自动打开弹窗。
 - 前端收拢重复的浏览器与交互原语：四个锚定浮层（头像选择、定时任务目标、配对会话、保存详情）共用同一 Tab 退出逻辑；下载、复制、输入法判断、日期/数字的语言区域与一次性重载哨兵都改用唯一的共享入口；组织邀请与工作图删除的防重复提交改用共享命令锁；常规设置与主动跟进的保存恢复提示共用同一视图。
 - 网页首屏加载更快：应用启动不再下载全部中英文翻译（只预载当前语言，切换语言时再下载另一份），组合头像素材、侧栏摘要与设置预览用的 Markdown/公式渲染器、聊天页右侧的工作图/工作区/简介/子智能体面板和消息里工作图对照画布都改为首次用到时再加载。打开首页需要的脚本从约 2.7 MB（gzip 约 800 KB）降到约 0.9 MB（gzip 约 300 KB），聊天页从约 3.7 MB（gzip 约 1.1 MB）降到约 2.1 MB（gzip 约 660 KB）。组合头像加载完成前保持空白头像框，不先闪现姓名缩写。
@@ -33,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Windows 桌面端在网页界面切换为英文后，原生标题栏菜单、托盘菜单与原生弹窗不再保持硬编码中文；现根据网页语言实时切换并持久化，首次启动未记录偏好时跟随系统界面语言。
+- macOS 桌面端应用图标（`AppIcon.icns`）在 Dock 和 Finder 里不再比系统原生图标大一圈：导出脚本与生成的 `.icns` 现按 Apple macOS HIG 规范将主体居中内缩至 824×824/1024 安全区并附带柔和底阴影，同时保持母版 `AppIconSource.png` 满幅供 Windows `.ico` 与官网复用。
 - Windows 桌面端切换到深色或雨天主题时，原生标题栏、应用菜单弹窗、`NexusDialogWindow` 对话框（如「关于」）与托盘右键菜单不再停留在浅色白底，而是跟随当前 Web 视觉主题同步更新并在启动时恢复。
 - Windows 桌面正常使用期间不再频繁误报「系统内存紧张，请等待内存释放后重试」与内部 `context deadline exceeded`：内存准入改为直接遵守保留配置（默认 512 MiB，去掉隐藏的 15%/2 GiB 下限），Windows 单独按较小提交底线（上限 256 MiB）判断系统自动扩展分页文件余量，复用已连接的常驻会话续聊不再被内存准入阻塞，展示给用户的提示也收口掉内部超时细节。
 - 收敛 Windows 桌面端与本地 sidecar 的常驻内存占用：Windows 窗口隐藏/最小化时切换 `CoreWebView2.MemoryUsageTargetLevel` 为 `Low` 并恢复系统遮挡回收能力；雨天主题装饰画布限制 DPR 上限（1.5）并在隐藏时释放离屏显存，并移除全屏弹窗遮罩、高不透明浮层/提示条与入场动画上非必要的 `backdrop-filter` / `filter: blur` 模糊层；桌面端 `nexus-server` 默认设置 128 MiB Go 内存软上限（尊重显式 `GOMEMLIMIT`），同时下调 SQLite 默认页缓存（主库 64 MiB → 16 MiB，历史库上限 8 MiB 并启用空闲连接回收）。

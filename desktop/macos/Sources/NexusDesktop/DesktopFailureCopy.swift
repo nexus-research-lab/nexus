@@ -105,6 +105,14 @@ enum DesktopFailureCopy {
 
       先等待原生更新窗口；没有出现时再从应用菜单检查更新。
       """
+    case "browser.create", "browser.navigate", "browser.set_bounds", "browser.set_visible",
+         "browser.go_back", "browser.go_forward", "browser.reload", "browser.stop",
+         "browser.clear_data", "browser.destroy":
+      return """
+      内置浏览器窗格操作未能完成。你的对话、任务和工作区文件未受影响。
+
+      可以刷新或重新打开浏览器标签，或直接点击按钮在系统浏览器中打开该链接。
+      """
     default:
       return """
       桌面操作结果待确认。相关设置或内容需要到对应页面核对。

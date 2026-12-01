@@ -1,10 +1,8 @@
 /**
  * INPUT: 向导阶段、Provider 预设/配置、owner 作用域、写前 journal 与默认偏好。
- * OUTPUT: 向导阶段/失败类型契约、可见预设与阶段投影、写前 journal 的创建/恢复/放弃、默认模型选择与偏好持久化。
+ * OUTPUT: 向导阶段/失败类型契约、可见预设与阶段投影、写前 journal 的创建与先落盘后提交、默认模型选择与偏好持久化。
  * POS: Provider 初始化向导的纯流程与持久化辅助；不持有 React 状态，journal 不保存密钥、Base URL、请求正文或 HTTP 身份。
  */
-
-import type { Dispatch, SetStateAction } from "react";
 
 import { setUserPreferences } from "@/config/runtime-options";
 import { invalidateProviderAvailability } from "@/hooks/capability/use-provider-availability";
@@ -19,7 +17,6 @@ import type { UserPreferences } from "@/types/settings/preferences";
 import type { ProviderSetupPreset } from "./provider-setup-model";
 import {
   fingerprintProviderSetup,
-  removeProviderSetupJournal,
   writeProviderSetupJournal,
   type ProviderSetupJournal,
 } from "./provider-setup-recovery";
@@ -145,7 +142,7 @@ export function providerSetupPayload(
 
 export function storeJournalBeforeEffect(
   next: ProviderSetupJournal,
-  setJournal: Dispatch<SetStateAction<ProviderSetupJournal | null>>,
+  setJournal: (journal: ProviderSetupJournal | null) => void,
 ): boolean {
   if (!writeProviderSetupJournal(next)) {
     return false;
@@ -154,58 +151,10 @@ export function storeJournalBeforeEffect(
   return true;
 }
 
-export function abandonProviderSetupJournal(
-  ownerScope: string | null,
-  setJournal: Dispatch<SetStateAction<ProviderSetupJournal | null>>,
-): void {
-  if (ownerScope) {
-    removeProviderSetupJournal(ownerScope);
-  }
-  setJournal(null);
-}
-
 export function validConfigurationVersion(value: unknown): value is number {
   return typeof value === "number"
     && Number.isSafeInteger(value)
     && value > 0;
-}
-
-export function restoreProviderSetupJournal({
-  journal,
-  providers,
-  setBaseUrl,
-  setCustomBaseUrl,
-  setCustomModelId,
-  setCustomProviderName,
-  setModelId,
-  setScene,
-  setSelectedPresetKey,
-}: {
-  journal: ProviderSetupJournal;
-  providers: readonly ProviderConfigRecord[];
-  setBaseUrl: Dispatch<SetStateAction<string>>;
-  setCustomBaseUrl: Dispatch<SetStateAction<string>>;
-  setCustomModelId: Dispatch<SetStateAction<string>>;
-  setCustomProviderName: Dispatch<SetStateAction<string>>;
-  setModelId: Dispatch<SetStateAction<string>>;
-  setScene: Dispatch<SetStateAction<SetupScene>>;
-  setSelectedPresetKey: Dispatch<SetStateAction<string>>;
-}): void {
-  const record = providers.find((item) => (
-    item.can_manage && item.provider === journal.providerKey
-  )) ?? null;
-  const model = journal.model || defaultModelID(record);
-  if (journal.presetKey === "custom") {
-    setCustomProviderName(record?.display_name || journal.providerDisplayName);
-    setCustomBaseUrl(record?.base_url || "");
-    setCustomModelId(model);
-    setScene("custom");
-    return;
-  }
-  setSelectedPresetKey(journal.presetKey);
-  setBaseUrl(record?.base_url || "");
-  setModelId(model);
-  setScene("credentials");
 }
 
 export function failureKindForUnknownStage(

@@ -48,7 +48,7 @@ scripts/desktop/package-macos-app.sh
 ```
 
 `run-macos-dev.sh` 会先构建前端，再启动 Swift shell。直接运行 Swift shell 时若 `web/dist` 缺失或已过期，启动会明确失败并提示执行 `make app-run-dev`；正式 `.app` 内的打包资源不参与该开发态时效校验。首次启动会初始化桌面专用 SQLite 数据库。
-应用图标的矢量母版为 `desktop/macos/Resources/AppIconSource.svg`。更新时先导出透明背景的 1024×1024 `AppIconSource.png`，再运行 `swift scripts/desktop/generate-macos-icon.swift` 生成 Finder / Dock 使用的 `AppIcon.icns`。Windows 的 `desktop/windows/Nexus.Desktop/Resources/AppIcon.ico` 从同一 PNG 导出，包含 16、24、32、48、64、128、256 像素层；同步更新官网仓 `nexus-atlas/public/images/nexus-app-icon.png`，首页、下载页及结构化数据复用该文件。
+应用图标的矢量母版为 `desktop/macos/Resources/AppIconSource.svg`。更新时先导出透明背景的满幅 1024×1024 `AppIconSource.png`，再运行 `swift scripts/desktop/generate-macos-icon.swift` 生成 Finder / Dock 使用的 `AppIcon.icns`（脚本会自动将主体居中内缩至 Apple HIG 规范的 824×824/1024 安全区并叠加柔和底阴影，避免在 Dock 里比系统图标大一圈）。Windows 的 `desktop/windows/Nexus.Desktop/Resources/AppIcon.ico` 直接从同一满幅 PNG 导出，包含 16、24、32、48、64、128、256 像素层；同步更新官网仓 `nexus-atlas/public/images/nexus-app-icon.png`，首页、下载页及结构化数据复用该文件。
 `build-macos-app.sh` 会组装 `desktop/macos/.build/app/Nexus.app`，其中包含 Swift shell、Go sidecar、`web/dist`、`db/migrations` 与内置 `skills`。
 `smoke-macos-app.sh` 会启动已组装 `.app`，校验 ad-hoc Keychain 旁路、主窗口默认 `/app` ready reveal、`nexus://open` 路由 ready、旧 `nexus://launcher` 进入 `/app`、material 标记和退出后 sidecar 无残留。
 测试从目标 App 的 Info.plist 读取 bundle ID，通知和 URL 路由只发给该 App。未注册 URL scheme 的独立预览包通过自身通知验证窗口路由，不注册或打开正式版的深链接。

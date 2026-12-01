@@ -24,6 +24,7 @@ interface RoomSurfaceHeaderProps {
   currentAgent: Agent;
   currentRoomTitle: string;
   isDm: boolean;
+  isWorkbenchOpen: boolean;
   onChangeSurfaceTab: (tab: RoomSurfaceTabKey) => void;
   onCloseAuxiliaryPanel: () => void;
   onCloseConversation: (conversationId: string) => Promise<void>;
@@ -31,8 +32,10 @@ interface RoomSurfaceHeaderProps {
   onReplaceFinalConversation: FinalConversationReplacementHandler;
   onDeleteConversation: (conversationId: string) => Promise<string | null>;
   onManageRoom: (submission: RoomDialogSubmission) => Promise<void>;
+  onOpenAgentContact?: (agentId: string) => void;
   onOpenMemberManager: () => Promise<void>;
   onSelectConversation: (conversationId: string) => void;
+  onToggleWorkbench: () => void;
   onUpdateConversationTitle?: (conversationId: string, title: string) => Promise<void>;
   roomAvatar?: string | null;
   roomHostAgentId: string | null;
@@ -52,6 +55,7 @@ export function RoomSurfaceHeader({
   currentAgent,
   currentRoomTitle,
   isDm,
+  isWorkbenchOpen,
   onChangeSurfaceTab,
   onCloseAuxiliaryPanel,
   onCloseConversation,
@@ -59,8 +63,10 @@ export function RoomSurfaceHeader({
   onReplaceFinalConversation,
   onDeleteConversation,
   onManageRoom,
+  onOpenAgentContact,
   onOpenMemberManager,
   onSelectConversation,
+  onToggleWorkbench,
   onUpdateConversationTitle,
   roomAvatar,
   roomHostAgentId,
@@ -82,12 +88,14 @@ export function RoomSurfaceHeader({
     activeTab: activeSurfaceTab,
     conversationId,
     conversations,
+    isWorkbenchOpen,
     onChangeTab: handleToggleSurfaceTab,
     onCloseConversation,
     onCreateConversation,
     onReplaceFinalConversation,
     onDeleteConversation,
     onSelectConversation,
+    onToggleWorkbench,
     onUpdateConversationTitle,
     tabAvailability,
   };
@@ -97,6 +105,9 @@ export function RoomSurfaceHeader({
       {...conversationNavigation}
       currentAgentAvatar={currentAgent.avatar ?? null}
       currentAgentName={currentAgent.name}
+      onOpenAgentContact={onOpenAgentContact
+        ? () => onOpenAgentContact(currentAgent.agent_id)
+        : undefined}
       singleConversation={isMainAgent(currentAgent.agent_id)}
     />
   ) : (

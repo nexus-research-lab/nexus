@@ -51,6 +51,7 @@ import (
 	skillsvc "github.com/nexus-research-lab/nexus/internal/service/skills"
 	slashcommandsvc "github.com/nexus-research-lab/nexus/internal/service/slashcommand"
 	subscriptionsvc "github.com/nexus-research-lab/nexus/internal/service/subscription"
+	terminalsvc "github.com/nexus-research-lab/nexus/internal/service/terminal"
 	usagesvc "github.com/nexus-research-lab/nexus/internal/service/usage"
 	workgraphworkflowsvc "github.com/nexus-research-lab/nexus/internal/service/workgraphworkflow"
 	workspacepkg "github.com/nexus-research-lab/nexus/internal/service/workspace"
@@ -70,6 +71,7 @@ type AppServices struct {
 	Provider               *providercfg.Service
 	Subscription           *subscriptionsvc.Service
 	Workspace              *workspacepkg.Service
+	Terminal               *terminalsvc.Service
 	ProjectPermission      *projectpermissionsvc.Service
 	Skills                 *skillsvc.Service
 	Connectors             *connectorsvc.Service
@@ -133,6 +135,9 @@ func (s *AppServices) Close(ctx context.Context) error {
 	}
 	if s.Browser != nil {
 		s.Browser.Close()
+	}
+	if s.Terminal != nil {
+		closeErrors = append(closeErrors, s.Terminal.Close(ctx))
 	}
 	if s.ownsDB && s.DB != nil {
 		closeErrors = append(closeErrors, s.DB.Close())
@@ -242,7 +247,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		MaxSessions:  maxSessions,
 		MaxSubagents: cfg.RuntimeMaxSubagents,
 		MemoryAvailable: hostmemory.NewAdmissionProbe(cfg.RuntimeMemoryReserveMB, func(err error) {
-			memoryLogger.Warn("host memory probe unavailable; admitting runtime work without memory check", "error", err)
+			memoryLogger.Warn("host memory probe unavailable; admitting runtime work without memory check", "err", err)
 		}, func(detail string) {
 			memoryLogger.Warn("host memory pressure active; deferring new runtime work", "snapshot", detail)
 		}),
@@ -522,6 +527,14 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		panic(err)
 	}
 
+	terminalService := terminalsvc.NewService(cfg, core.Agent, func(ctx context.Context, ownerUserID string) (bool, error) {
+		prefs, err := preferencesService.Get(ctx, ownerUserID)
+		if err != nil {
+			return false, err
+		}
+		return prefs.DesktopSandboxEnabled, nil
+	})
+
 	return &AppServices{
 		DB:                     db,
 		Core:                   core,
@@ -530,6 +543,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		Subscription:           subscriptionService,
 		Preferences:            preferencesService,
 		Workspace:              workspaceService,
+		Terminal:               terminalService,
 		ProjectPermission:      projectPermissionService,
 		Skills:                 skillService,
 		Connectors:             connectorService,

@@ -12,6 +12,8 @@ const (
 	LiveEventFileWriteEnd = "file_write_end"
 	// LiveEventFileDeleted 表示文件已删除。
 	LiveEventFileDeleted = "file_deleted"
+	// LiveEventDirChanged 表示目录结构发生变化，供前端按父目录增量失效。
+	LiveEventDirChanged = "dir_changed"
 
 	// LiveSourceAgent 表示来自 Agent 运行时的文件变更。
 	LiveSourceAgent = "agent"

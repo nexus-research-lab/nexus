@@ -1059,7 +1059,7 @@ func (h *conversationHistoryStore) runFlight(key string, flight *conversationHis
 	if err != nil {
 		logger.Warn("会话历史回填失败", append(args, "err", err)...)
 	} else {
-		logger.Info("会话历史回填完成", args...)
+		logger.Debug("会话历史回填完成", args...)
 	}
 }
 

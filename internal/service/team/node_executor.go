@@ -452,7 +452,7 @@ func (e *NodeExecutor) drain(ctx context.Context, grant teamstore.NodeGrant, job
 		if err = e.nodes.store.AckNodeOutput(ctx, job.ID, output.Sequence); err != nil {
 			return err
 		}
-		e.logger.Info("在线 Agent 输出已确认", append(nodeJobLogAttrs(grant, job), "output_id", output.ID, "output_kind", output.Input.Kind, "sequence", output.Sequence)...)
+		e.logger.Debug("在线 Agent 输出已确认", append(nodeJobLogAttrs(grant, job), "output_id", output.ID, "output_kind", output.Input.Kind, "sequence", output.Sequence)...)
 		stage = "read_output"
 	}
 	if job.State == "draining" {

@@ -25,7 +25,7 @@
  * - `team-message-feed.tsx` 承载在线 Room 消息轨道与本机/远端投递状态投影，统一通过 `MessageUserSection` 渲染真人消息、通过 `RoomAgentResultCard` 渲染 Agent 回复及未回复任务/投递卡片。
  * - `POST /team-node/room` 为当前已加入的本人 Agent 准备确定性执行 Room；不需要 Node 授权或历史任务，不启动 runtime。工作图和子智能体沿原生会话空态展示，模型权限设置在第一轮前可用。成员与本机目录交集由服务端重新核验。
  *
- * - `team-execution-surface.tsx` 按已验证成员绑定直接复用 `RoomAuxiliaryTabContent`（工作图、子智能体、Agent 工作区与简介）；只允许当前群 active Agent 与本机目录的交集，文件导航回到同一 Agent。本机工作区不冒充 Relay 共享目录。简介保存沿用 Agent Options 命令，工作图消费原生 execution_invalidated。
+ * - `team-execution-surface.tsx` 按已验证成员绑定直接复用 `RoomAuxiliaryTabContent`（工作图、子智能体与 Agent 工作区）；只允许当前群 active Agent 与本机目录的交集，文件导航回到同一 Agent。本机工作区不冒充 Relay 共享目录。工作图消费原生 execution_invalidated。
  *
  * - `team-execution-thread.tsx` 在 Thread 打开前通过 TeamExecutionObserver 按绑定的 Conversation 去重订阅原生 useAgentConversation；连接和执行状态变化触发任务关联对账，流式 delta 不触发 HTTP，任务读取不设定时轮询。本机终态复用 Room Agent round 投影，避免任务持久化稍晚导致 UI 持续思考。Thread 按精确 round/Agent 读取过程与权限；窄屏复用 Room 模态外壳。远程成员不订阅本机执行流。
  * - Thread 活动态复用 Room Agent round 投影，不以 session/history fetching 充当执行中。精确 delivery 的 final 或本机任务终态关闭活动提示，并补读当前轮持久历史；普通中间 assistant 回复不代表执行完成。

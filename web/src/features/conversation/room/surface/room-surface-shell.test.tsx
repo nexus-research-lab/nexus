@@ -26,7 +26,6 @@ function baseProps(): ComponentProps<typeof RoomSurfaceShell> {
     onReplaceFinalConversation: vi.fn(async () => undefined), onSelectConversation: vi.fn(), onCloseConversation: vi.fn(async () => undefined),
     onDeleteConversation: vi.fn(async () => null), onForkConversation: vi.fn(async () => null),
     onManageRoom: vi.fn(async () => undefined), onOpenMemberManager: vi.fn(async () => undefined),
-    onSaveAgentOptions: vi.fn(async () => undefined), onValidateAgentName: vi.fn(),
     onUpdateConversationTitle: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(),
     onSidePanelWidthChange: vi.fn(), onConversationSnapshotChange: vi.fn(),
   };

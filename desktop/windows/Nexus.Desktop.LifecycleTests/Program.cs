@@ -1,10 +1,12 @@
 // Native lifecycle acceptance: no mock of Windows Jobs, inherited pipes or process termination.
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Nexus.Desktop.Localization;
 using Nexus.Desktop.Sidecar;
 
 static ProcessStartInfo Self(params string[] args)
@@ -91,6 +93,143 @@ if (args.Length == 0 || args[0] == "identity-only")
     }
     finally { Directory.Delete(recordDirectory, recursive: true); }
     Console.WriteLine("PASS recovery identity and atomic persistence (platform-neutral)");
+
+    static void AssertLocalization()
+    {
+        if (DesktopLocale.Parse("en") != DesktopLanguage.En ||
+            DesktopLocale.Parse("en-US") != DesktopLanguage.En ||
+            DesktopLocale.Parse("EN_gb") != DesktopLanguage.En ||
+            DesktopLocale.Parse("zh") != DesktopLanguage.Zh ||
+            DesktopLocale.Parse("zh-CN") != DesktopLanguage.Zh ||
+            DesktopLocale.Parse("zh_TW") != DesktopLanguage.Zh ||
+            DesktopLocale.Parse("") is not null ||
+            DesktopLocale.Parse("fr-FR") is not null)
+        {
+            throw new Exception("DesktopLocale.Parse failed to normalize locale values");
+        }
+
+        if (DesktopLocale.ResolveInitial("en", new CultureInfo("zh-CN")) != DesktopLanguage.En ||
+            DesktopLocale.ResolveInitial("zh", new CultureInfo("en-US")) != DesktopLanguage.Zh ||
+            DesktopLocale.ResolveInitial(null, new CultureInfo("zh-CN")) != DesktopLanguage.Zh ||
+            DesktopLocale.ResolveInitial(null, new CultureInfo("en-US")) != DesktopLanguage.En ||
+            DesktopLocale.ResolveInitial(null, new CultureInfo("ja-JP")) != DesktopLanguage.En)
+        {
+            throw new Exception("DesktopLocale.ResolveInitial failed persisted/system fallback rules");
+        }
+
+        var observedChanges = new List<DesktopLanguage>();
+        Action<DesktopLanguage> handler = language => observedChanges.Add(language);
+        DesktopLocale.Changed += handler;
+        try
+        {
+            DesktopLocale.Set(DesktopLanguage.Zh);
+            observedChanges.Clear();
+            string? persisted = null;
+            if (!DesktopLocale.ApplyFromWeb("en-US", code => persisted = code) ||
+                DesktopLocale.Current != DesktopLanguage.En ||
+                persisted != "en" ||
+                observedChanges.Count != 1 ||
+                observedChanges[0] != DesktopLanguage.En)
+            {
+                throw new Exception("DesktopLocale.ApplyFromWeb did not switch to English and notify");
+            }
+            if (DesktopLocale.ApplyFromWeb("en", code => persisted = code) || observedChanges.Count != 1)
+            {
+                throw new Exception("DesktopLocale.ApplyFromWeb should not fire duplicate change events");
+            }
+            if (DesktopLocale.ApplyFromWeb("invalid", _ => throw new Exception("Invalid locale must not persist")))
+            {
+                throw new Exception("DesktopLocale.ApplyFromWeb accepted an invalid locale");
+            }
+            if (!DesktopLocale.ApplyFromWeb("zh-CN", code => persisted = code) ||
+                DesktopLocale.Current != DesktopLanguage.Zh ||
+                persisted != "zh" ||
+                observedChanges.Count != 2 ||
+                observedChanges[1] != DesktopLanguage.Zh)
+            {
+                throw new Exception("DesktopLocale.ApplyFromWeb did not switch back to Chinese");
+            }
+        }
+        finally
+        {
+            DesktopLocale.Changed -= handler;
+        }
+
+        static bool ContainsCjk(string text) => text.Any(ch => ch is >= '\u4E00' and <= '\u9FFF');
+
+        (string Name, Func<DesktopLanguage, string> Lookup)[] catalog =
+        [
+            ("WindowMenu", l => DesktopStrings.WindowMenu(l)),
+            ("ApplicationMenu", l => DesktopStrings.ApplicationMenu(l)),
+            ("Back", l => DesktopStrings.Back(l)),
+            ("Forward", l => DesktopStrings.Forward(l)),
+            ("Minimize", l => DesktopStrings.Minimize(l)),
+            ("Maximize", l => DesktopStrings.Maximize(l)),
+            ("Restore", l => DesktopStrings.Restore(l)),
+            ("Close", l => DesktopStrings.Close(l)),
+            ("FileMenuHeader", l => DesktopStrings.FileMenuHeader(l)),
+            ("FileMenuName", l => DesktopStrings.FileMenuName(l)),
+            ("EditMenuHeader", l => DesktopStrings.EditMenuHeader(l)),
+            ("EditMenuName", l => DesktopStrings.EditMenuName(l)),
+            ("ViewMenuHeader", l => DesktopStrings.ViewMenuHeader(l)),
+            ("ViewMenuName", l => DesktopStrings.ViewMenuName(l)),
+            ("HelpMenuHeader", l => DesktopStrings.HelpMenuHeader(l)),
+            ("HelpMenuName", l => DesktopStrings.HelpMenuName(l)),
+            ("CloseWindow", l => DesktopStrings.CloseWindow(l)),
+            ("ExitNexus", l => DesktopStrings.ExitNexus(l)),
+            ("Undo", l => DesktopStrings.Undo(l)),
+            ("Redo", l => DesktopStrings.Redo(l)),
+            ("Cut", l => DesktopStrings.Cut(l)),
+            ("Copy", l => DesktopStrings.Copy(l)),
+            ("Paste", l => DesktopStrings.Paste(l)),
+            ("SelectAll", l => DesktopStrings.SelectAll(l)),
+            ("Reload", l => DesktopStrings.Reload(l)),
+            ("ClearCacheAndReload", l => DesktopStrings.ClearCacheAndReload(l)),
+            ("CheckForUpdates", l => DesktopStrings.CheckForUpdates(l)),
+            ("AboutNexus", l => DesktopStrings.AboutNexus(l)),
+            ("Ok", l => DesktopStrings.Ok(l)),
+            ("Cancel", l => DesktopStrings.Cancel(l)),
+            ("Exit", l => DesktopStrings.Exit(l)),
+            ("Details", l => DesktopStrings.Details(l)),
+            ("CloseNexusTitle", l => DesktopStrings.CloseNexusTitle(l)),
+            ("CloseNexusMessage", l => DesktopStrings.CloseNexusMessage(l)),
+            ("MinimizeToTray", l => DesktopStrings.MinimizeToTray(l)),
+            ("AboutMessage", l => DesktopStrings.AboutMessage("1.0.0", "42", l)),
+            ("TrayOpenNexus", l => DesktopStrings.TrayOpenNexus(l)),
+            ("TrayReloadWindow", l => DesktopStrings.TrayReloadWindow(l)),
+            ("TrayClearWebCache", l => DesktopStrings.TrayClearWebCache(l)),
+            ("TrayRunningTooltip", l => DesktopStrings.TrayRunningTooltip(l)),
+            ("VersionDisplay", l => DesktopStrings.VersionDisplay("1.0.0", "42", l)),
+            ("UpdateUpToDateTitle", l => DesktopStrings.UpdateUpToDateTitle(l)),
+            ("UpdateAvailableTitle", l => DesktopStrings.UpdateAvailableTitle(l)),
+            ("UpdateReadyTitle", l => DesktopStrings.UpdateReadyTitle("1.0.0", l)),
+            ("DownloadUpdateWindowTitle", l => DesktopStrings.DownloadUpdateWindowTitle(l)),
+            ("StartupFailureTitle", l => DesktopStrings.StartupFailureTitle(l)),
+            ("StartupFailureMessage", l => DesktopStrings.StartupFailureMessage(true, l)),
+            ("BridgeFailureMessage", l => DesktopStrings.BridgeFailureMessage("app.export_logs", l)),
+        ];
+
+        foreach ((string name, Func<DesktopLanguage, string> lookup) in catalog)
+        {
+            string zh = lookup(DesktopLanguage.Zh);
+            string en = lookup(DesktopLanguage.En);
+            if (string.IsNullOrWhiteSpace(zh) || string.IsNullOrWhiteSpace(en))
+            {
+                throw new Exception($"DesktopStrings.{name} returned empty copy");
+            }
+            if (ContainsCjk(en))
+            {
+                throw new Exception($"DesktopStrings.{name} English copy contains CJK characters: {en}");
+            }
+            if (string.Equals(zh, en, StringComparison.Ordinal))
+            {
+                throw new Exception($"DesktopStrings.{name} Chinese and English copy are identical: {en}");
+            }
+        }
+    }
+
+    AssertLocalization();
+    Console.WriteLine("PASS desktop localization catalog and locale sync (platform-neutral)");
     if (args.Length > 0) return;
 }
 

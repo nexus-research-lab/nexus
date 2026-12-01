@@ -8,7 +8,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/nexus-research-lab/nexus/internal/infra/logx"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
@@ -78,7 +77,6 @@ func (s *Service) queueRunningInput(
 		"round_id", request.RoundID,
 		"running_round_ids", runningRoundIDs,
 		"content_chars", utf8.RuneCountInString(content),
-		"content_preview", logx.PreviewText(content, 240),
 	)
 	return true, nil
 }
@@ -155,7 +153,6 @@ func (s *Service) guideRunningInput(
 		"recovered_to_queue", recovered,
 		"running_round_ids", runningRoundIDs,
 		"content_chars", utf8.RuneCountInString(content),
-		"content_preview", logx.PreviewText(content, 240),
 	)
 	return true, nil
 }

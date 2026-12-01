@@ -1,9 +1,10 @@
-// INPUT: DM 身份、会话目录、当前标签、导航命令与是否为单会话主窗口。
-// OUTPUT: DM Header；头像只在确认会话已有内容后显示（加载中与空会话不显示，避免切换闪现），首条输入后头像从中央飞入顶栏（主智能体居中，其余在左上，侧栏收起时普通 DM 显示名称）；主智能体主窗口不显示会话标签与历史菜单，视图入口与普通 DM 一样靠右只显示图标，且只保留工作区与简介。
+// INPUT: DM 身份、会话目录、活跃面板状态、工作台开关与导航命令。
+// OUTPUT: DM Header；头像只在确认会话已有内容后显示，顶栏右侧收敛为活跃状态入口与单一工作台开关。
 // POS: DM 顶栏装配；标签持久化与创建/关闭事务归 navigation owner。
 
 "use client";
 
+import { PanelRight } from "lucide-react";
 import { memo, useRef } from "react";
 
 import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
@@ -11,6 +12,7 @@ import { buildRoomHeaderTabs } from "@/features/conversation/room/surface/header
 import { RoomHistoryMenu } from "@/features/conversation/room/surface/history/room-history-menu";
 import { useSidebarStore } from "@/store/sidebar";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import { UiIconButton } from "@/shared/ui/button/button";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import {
   useConversationHasContent,
@@ -28,12 +30,15 @@ interface DmConversationHeaderProps {
   conversations: RoomConversationView[];
   currentAgentAvatar?: string | null;
   currentAgentName: string | null;
+  isWorkbenchOpen: boolean;
   onChangeTab: (tab: RoomSurfaceTabKey) => void;
   onCloseConversation: (conversationId: string) => Promise<void>;
   onCreateConversation: (title?: string) => Promise<string | null>;
   onReplaceFinalConversation: FinalConversationReplacementHandler;
   onDeleteConversation: (conversationId: string) => Promise<string | null>;
+  onOpenAgentContact?: () => void;
   onSelectConversation: (conversationId: string) => void;
+  onToggleWorkbench: () => void;
   onUpdateConversationTitle?: (conversationId: string, title: string) => Promise<void>;
   tabAvailability?: RoomHeaderTabAvailability;
   singleConversation?: boolean;
@@ -45,12 +50,15 @@ export const DmConversationHeader = memo(function DmConversationHeader({
   conversations,
   currentAgentAvatar,
   currentAgentName,
+  isWorkbenchOpen,
   onChangeTab,
   onCloseConversation,
   onCreateConversation,
   onReplaceFinalConversation,
   onDeleteConversation,
+  onOpenAgentContact,
   onSelectConversation,
+  onToggleWorkbench,
   onUpdateConversationTitle,
   tabAvailability,
   singleConversation = false,
@@ -58,10 +66,12 @@ export const DmConversationHeader = memo(function DmConversationHeader({
   const { t } = useI18n();
   const widePanelCollapsed = useSidebarStore((state) => state.wide_panel_collapsed);
   const headerTitle = currentAgentName?.trim() || t("room.untitled_dm");
-  const roomTabs = buildRoomHeaderTabs(t, {
+  // 工作台打开后工作图/子智能体已是工作台标签（也可从「+」打开），Header 不再重复这组入口。
+  const roomTabs = isWorkbenchOpen ? [] : buildRoomHeaderTabs(t, {
     activeTab,
     availability: tabAvailability,
     mainAgent: singleConversation,
+    workbenchMode: true,
   });
   const hasContent = useConversationHasContent(conversationId);
   const avatar = !hasContent ? null : (
@@ -69,6 +79,7 @@ export const DmConversationHeader = memo(function DmConversationHeader({
       avatar={currentAgentAvatar}
       conversationId={conversationId}
       name={headerTitle}
+      onClick={onOpenAgentContact}
     />
   );
   const leadingAvatar = singleConversation || widePanelCollapsed ? undefined : avatar ?? undefined;
@@ -83,7 +94,7 @@ export const DmConversationHeader = memo(function DmConversationHeader({
       onChangeTab={onChangeTab}
       tabs={roomTabs}
       tabsLeading={singleConversation ? (
-        // 空占位撑开会话导航区，让视图入口与普通 DM 一样靠右并收成纯图标。
+        // 空占位撑开会话导航区，让工作台开关与普通 DM 一样固定在最右侧。
         <span aria-hidden="true" />
       ) : (
         <RoomConversationTabs
@@ -108,6 +119,19 @@ export const DmConversationHeader = memo(function DmConversationHeader({
         />
       )}
       title={widePanelCollapsed ? headerTitle : undefined}
+      // 工作台打开后开关由工作台顶栏右上角接管，会话 Header 不重复渲染。
+      trailing={isWorkbenchOpen ? undefined : (
+        <UiIconButton
+          aria-label={t("workbench.toggle_open")}
+          data-tour-anchor={CONVERSATION_TOUR_ANCHORS.tab_workspace}
+          onClick={onToggleWorkbench}
+          size="sm"
+          tooltip={t("workbench.toggle_open")}
+          variant="ghost"
+        >
+          <PanelRight aria-hidden="true" className="h-4 w-4" />
+        </UiIconButton>
+      )}
     />
   );
 });
@@ -116,13 +140,29 @@ function DmHeaderAvatar({
   avatar,
   conversationId,
   name,
+  onClick,
 }: {
   avatar?: string | null;
   conversationId: string | null;
   name: string;
+  onClick?: () => void;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   useIdentityAvatarArrival(conversationId, ref);
+  if (onClick) {
+    return (
+      <span className="pointer-events-auto inline-flex" ref={ref}>
+        <button
+          aria-label={name}
+          className="inline-flex rounded-md border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
+          onClick={onClick}
+          type="button"
+        >
+          <UiAgentAvatar avatar={avatar} name={name} size="md" />
+        </button>
+      </span>
+    );
+  }
   return (
     <span className="inline-flex" ref={ref}>
       <UiAgentAvatar avatar={avatar} name={name} size="md" />

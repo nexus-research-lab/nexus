@@ -13,7 +13,6 @@ import (
 
 	dmdomain "github.com/nexus-research-lab/nexus/internal/chat/dm"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
-	"github.com/nexus-research-lab/nexus/internal/infra/logx"
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
@@ -688,7 +687,6 @@ func (e *dmChatExecution) logAcceptance() {
 		"round_id", e.request.RoundID,
 		"client_request_id", e.request.ClientRequestID,
 		"content_chars", utf8.RuneCountInString(strings.TrimSpace(e.request.Content)),
-		"content_preview", logx.PreviewText(strings.TrimSpace(e.request.Content), 240),
 		"attachment_count", len(e.request.Attachments),
 	)
 }

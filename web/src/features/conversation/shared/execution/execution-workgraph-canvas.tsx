@@ -1,6 +1,6 @@
 /**
  * INPUT: 权威 Execution Graph 骨架（或内联预览图）与可选节点详情读取函数、Agent 目录、当前 Graph 节点、节点展示密度与精确 Agent round Task run。
- * OUTPUT: 在焦点稳定、全边界可达且不叠加伪主图底框的工作板上显示图标或可读摘要卡片、可整体悬停聚焦的子图、正交流程边、唯一节点/边检查器外壳、公共静态运行活动行、共享关闭动作、统一节点/运行耗时及完整交互的大图弹窗；工具栏和关系图例独立于点阵画布，详情按可视视口避让所选节点/边端点并保持屏幕字号。
+ * OUTPUT: 在焦点稳定、全边界可达且不叠加伪主图底框的工作板上显示图标或可读摘要卡片、可整体悬停聚焦的子图、正交流程边、唯一节点/边检查器外壳、公共静态运行活动行、共享关闭动作、统一节点/运行耗时及完整交互的大图弹窗；工具栏（可并入宿主 Surface 的标题与动作槽位）和关系图例独立于点阵画布，详情按可视视口避让所选节点/边端点并保持屏幕字号。
  * POS: DM/Room 共用的 Execution Graph 读图与显式恢复入口，只持有选择、折叠、搜索、悬停追踪与 SVG 渲染；白板视口交互归 `use-execution-graph-viewport.ts`，检查器正文归 `execution-workgraph-inspectors.tsx`；恢复只受理请求，不改画布状态；历史 Task 按节点 Attempt 隔离，文件操作使用真实节点工作区身份；一级运行树外框与内部方向边只按结构化父身份投影，不从自由文本反推关系。
  */
 "use client";
@@ -14,6 +14,7 @@ import {
   useMemo,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import { ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 
@@ -81,6 +82,9 @@ interface ExecutionWorkGraphCanvasProps {
   taskRuns: readonly ConversationTaskRun[];
   /** 公共骨架图必须提供：检查器按节点读取摘要、NodeRun 与子节点；内联预览图缺省。 */
   loadNodeDetail?: ExecutionNodeDetailLoader;
+  /** 宿主 Surface 的标题/历史与动作，并入画布控制行而不另起顶栏；大图弹窗不继承。 */
+  toolbarLeading?: ReactNode;
+  toolbarTrailing?: ReactNode;
 }
 
 export function ExecutionWorkGraphCanvas({
@@ -93,6 +97,8 @@ export function ExecutionWorkGraphCanvas({
   onOpenWorkspaceFile,
   taskRuns,
   loadNodeDetail,
+  toolbarLeading,
+  toolbarTrailing,
 }: ExecutionWorkGraphCanvasProps) {
   const { t } = useI18n();
   const markerId = `execution-arrow-${useId().replace(/:/g, "")}`;
@@ -330,6 +336,7 @@ export function ExecutionWorkGraphCanvas({
         collapsibleCount={collapsibleNodeIds.length}
         collapsedCount={collapsedCount}
         currentResultIndex={currentSearchResultIndex}
+        leading={toolbarLeading}
         onCollapseAll={() => setCollapsedNodeIds(new Set(collapsibleNodeIds))}
         onExpandAll={() => setCollapsedNodeIds(new Set())}
         onFit={fitGraph}
@@ -348,6 +355,7 @@ export function ExecutionWorkGraphCanvas({
         )}
         query={query}
         resultCount={searchResultIds.length}
+        trailing={toolbarTrailing}
         zoom={zoom}
       />
       {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The focusable ARIA application is the native interaction surface for this read-only whiteboard; pan and zoom handlers come from useExecutionGraphViewportNavigation, and no HTML element provides equivalent semantics. */}
@@ -864,7 +872,7 @@ function ExecutionWorkGraphExpandedDialog({
   onOpenWorkspaceFile,
   taskRuns,
   loadNodeDetail,
-}: Omit<ExecutionWorkGraphCanvasProps, "onCloseExpanded"> & {
+}: Omit<ExecutionWorkGraphCanvasProps, "onCloseExpanded" | "toolbarLeading" | "toolbarTrailing"> & {
   onClose: () => void;
 }) {
   const { t } = useI18n();

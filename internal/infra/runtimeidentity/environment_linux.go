@@ -119,11 +119,9 @@ func sanitizedRuntimeEnvironment(
 		"/bin",
 	}, ":")
 	for name, value := range map[string]string{
-		"APPDATA":                     filepath.Join(homeRoot, "AppData", "Roaming"),
 		"CACHE_FILE_DIR":              filepath.Join(runtimeRoot, "cache"),
 		"CLAUDE_CONFIG_DIR":           runtimeRoot,
 		"HOME":                        homeRoot,
-		"LOCALAPPDATA":                filepath.Join(homeRoot, "AppData", "Local"),
 		"LOG_PATH":                    filepath.Join(runtimeRoot, "logs", "runtime.log"),
 		"LOGNAME":                     policy.Identity.Username,
 		"NEXUS_CONFIG_DIR":            runtimeRoot,
@@ -134,11 +132,8 @@ func sanitizedRuntimeEnvironment(
 		"PATH":                        pathValue,
 		"PWD":                         policy.CWD,
 		"SHELL":                       "/bin/bash",
-		"TEMP":                        tempRoot,
-		"TMP":                         tempRoot,
 		"TMPDIR":                      tempRoot,
 		"USER":                        policy.Identity.Username,
-		"USERPROFILE":                 homeRoot,
 		"WORKSPACE_PATH":              policy.CWD,
 		"XDG_CACHE_HOME":              filepath.Join(runtimeRoot, "cache"),
 		"XDG_CONFIG_HOME":             filepath.Join(homeRoot, ".config"),

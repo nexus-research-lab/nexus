@@ -17,7 +17,6 @@ import (
 	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	sdkprotocol "github.com/nexus-research-lab/nexus-agent-sdk-bridge/protocol"
 	roomdomain "github.com/nexus-research-lab/nexus/internal/chat/room"
-	"github.com/nexus-research-lab/nexus/internal/infra/logx"
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
@@ -93,9 +92,9 @@ func (s *Service) runSlot(
 			)
 		}
 		s.LoggerFor(ctx).Error("Room slot 缺少 agent 配置",
-			"s", roundValue.SessionKey,
-			"r", roundValue.RoomID,
-			"c", roundValue.ConversationID,
+			"session_key", roundValue.SessionKey,
+			"room_id", roundValue.RoomID,
+			"conversation_id", roundValue.ConversationID,
 		)
 		return
 	}
@@ -103,13 +102,13 @@ func (s *Service) runSlot(
 	slotCtx, cancel := context.WithCancel(ctx)
 	slot.setCancel(cancel)
 	logger := s.LoggerFor(slotCtx).With(
-		"s", roundValue.SessionKey,
-		"r", roundValue.RoomID,
-		"c", roundValue.ConversationID,
+		"session_key", roundValue.SessionKey,
+		"room_id", roundValue.RoomID,
+		"conversation_id", roundValue.ConversationID,
 	)
 	streamLogger := s.LoggerFor(slotCtx).With(
-		"s", roundValue.SessionKey,
-		"a", slot.AgentID,
+		"session_key", roundValue.SessionKey,
+		"agent_id", slot.AgentID,
 	)
 	mapper := roomdomain.NewSlotMessageMapper(
 		roundValue.SessionKey,
@@ -440,7 +439,6 @@ func (e *slotExecution) sendQueuedInputs(client runtimectx.Client) error {
 		e.logger.Info("发送已排队的 Room 消息",
 			"queued_round_id", input.RoundID,
 			"content_chars", utf8.RuneCountInString(input.Content),
-			"content_preview", logx.PreviewText(input.Content, 240),
 		)
 	}
 	return nil

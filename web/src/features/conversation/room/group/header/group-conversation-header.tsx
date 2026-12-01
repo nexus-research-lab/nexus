@@ -1,9 +1,10 @@
-// INPUT: Room 身份、成员、会话导航与目录准备/管理命令。
-// OUTPUT: 与目录一致的九成员群头像、共享标签与按当前 Room/owner 隔离的成员入口。
+// INPUT: Room 身份、成员、会话导航、工作台开关与目录准备/管理命令。
+// OUTPUT: 与目录一致的九成员群头像、共享标签、成员入口与右侧工作台开关。
 // POS: 群聊 Header 装配；成员写事务归页面命令，临时打开流程归本目录 Hook。
 
 "use client";
 
+import { PanelRight } from "lucide-react";
 import { memo } from "react";
 
 import type { RoomDialogSubmission } from "@/features/conversation/room/members/create-room-dialog";
@@ -11,6 +12,7 @@ import { RoomMemberManagerDialog } from "@/features/conversation/room/members/ro
 import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
 import { useSidebarStore } from "@/store/sidebar";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import { UiIconButton } from "@/shared/ui/button/button";
 import { UiRoomAvatar } from "@/shared/ui/display/avatar";
 import { RoomConversationTabs } from "@/features/navigation/conversation-tabs/room-conversation-tabs";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
@@ -30,6 +32,7 @@ interface GroupConversationHeaderProps {
   conversationId: string | null;
   conversations: RoomConversationView[];
   currentRoomTitle: string | null;
+  isWorkbenchOpen: boolean;
   onChangeTab: (tab: RoomSurfaceTabKey) => void;
   onCloseConversation: (conversationId: string) => Promise<void>;
   onCreateConversation: (title?: string) => Promise<string | null>;
@@ -38,6 +41,7 @@ interface GroupConversationHeaderProps {
   onManageRoom: (submission: RoomDialogSubmission) => Promise<void>;
   onOpenMemberManager: () => Promise<void>;
   onSelectConversation: (conversationId: string) => void;
+  onToggleWorkbench: () => void;
   onUpdateConversationTitle?: (conversationId: string, title: string) => Promise<void>;
   tabAvailability?: RoomHeaderTabAvailability;
   roomAvatar?: string | null;
@@ -55,6 +59,7 @@ export const GroupConversationHeader = memo(function GroupConversationHeader({
   conversationId,
   conversations,
   currentRoomTitle,
+  isWorkbenchOpen,
   onChangeTab,
   onCloseConversation,
   onCreateConversation,
@@ -63,6 +68,7 @@ export const GroupConversationHeader = memo(function GroupConversationHeader({
   onManageRoom,
   onOpenMemberManager,
   onSelectConversation,
+  onToggleWorkbench,
   onUpdateConversationTitle,
   tabAvailability,
   roomAvatar,
@@ -77,7 +83,12 @@ export const GroupConversationHeader = memo(function GroupConversationHeader({
   const widePanelCollapsed = useSidebarStore((state) => state.wide_panel_collapsed);
   const memberManager = useRoomMemberManager(roomId, onOpenMemberManager);
   const headerTitle = currentRoomTitle?.trim() || t("room.untitled_collaboration");
-  const roomTabs = buildRoomHeaderTabs(t, { activeTab, availability: tabAvailability });
+  // 工作台打开后工作图/子智能体已是工作台标签（也可从「+」打开），Header 不再重复这组入口。
+  const roomTabs = isWorkbenchOpen ? [] : buildRoomHeaderTabs(t, {
+    activeTab,
+    availability: tabAvailability,
+    workbenchMode: true,
+  });
 
   return (
     <>
@@ -132,6 +143,19 @@ export const GroupConversationHeader = memo(function GroupConversationHeader({
           />
         )}
         title={widePanelCollapsed ? headerTitle : undefined}
+        // 工作台打开后开关由工作台顶栏右上角接管，会话 Header 不重复渲染。
+        trailing={isWorkbenchOpen ? undefined : (
+          <UiIconButton
+            aria-label={t("workbench.toggle_open")}
+            data-tour-anchor={CONVERSATION_TOUR_ANCHORS.tab_workspace}
+            onClick={onToggleWorkbench}
+            size="sm"
+            tooltip={t("workbench.toggle_open")}
+            variant="ghost"
+          >
+            <PanelRight aria-hidden="true" className="h-4 w-4" />
+          </UiIconButton>
+        )}
       />
 
       <RoomMemberManagerDialog

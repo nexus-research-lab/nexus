@@ -35,7 +35,7 @@ func TestResolvedOldConnectionCannotRepopulateSessionAfterReplacement(t *testing
 func TestCommandProgressUsesConfiguredLoggerWithoutArguments(t *testing.T) {
 	var output bytes.Buffer
 	service := NewService()
-	service.SetLogger(slog.New(slog.NewJSONHandler(&output, nil)))
+	service.SetLogger(slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	id, detach := service.Attach("0.8.6", "Chrome", "browser", "generation", func(context.Context, any) error { return nil }, nil)
 	defer detach()
 	service.pending["test"] = make(chan commandResponse, 1)

@@ -13,11 +13,14 @@ import {
   ApiAgentCreationRequestResult,
   CreateAgentParams,
   UpdateAgentParams,
+  WorkspaceDirectoryListing,
   WorkspaceFileContent,
   WorkspaceFileEntry,
   WorkspaceFileTextChunk,
   WorkspaceEntryMutationResponse,
   WorkspaceEntryRenameResponse,
+  WorkspaceSearchResult,
+  WorkspaceStatEntry,
 } from "@/types/agent/agent";
 import {
   applyDesktopRequestHeaders,
@@ -173,6 +176,58 @@ export const getWorkspaceFilesApi = async (
     `${AGENT_API_BASE_URL}/agents/${agentId}/workspace/files`,
     {
       method: "GET",
+    },
+  );
+};
+
+/** 按单个目录浅层读取工作区直接子项，避免大型仓库全量递归。 */
+export const getWorkspaceTreeApi = async (
+  agentId: string,
+  dir = "",
+): Promise<WorkspaceDirectoryListing> => {
+  const query = new URLSearchParams();
+  if (dir) {
+    query.set("dir", dir);
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return requestApi<WorkspaceDirectoryListing>(
+    `${AGENT_API_BASE_URL}/agents/${encodeURIComponent(agentId)}/workspace/tree${suffix}`,
+    {
+      method: "GET",
+    },
+  );
+};
+
+/** 对工作区执行服务端剪枝有界搜索，供 Omnibox 与目录筛选使用。 */
+export const searchWorkspaceFilesApi = async (
+  agentId: string,
+  query: string,
+  limit = 50,
+  signal?: AbortSignal,
+): Promise<WorkspaceSearchResult> => {
+  const params = new URLSearchParams({
+    q: query,
+    limit: String(limit),
+  });
+  return requestApi<WorkspaceSearchResult>(
+    `${AGENT_API_BASE_URL}/agents/${encodeURIComponent(agentId)}/workspace/search?${params.toString()}`,
+    {
+      method: "GET",
+      signal,
+    },
+  );
+};
+
+/** 批量检查一组相对路径的存在性与元数据。 */
+export const statWorkspacePathsApi = async (
+  agentId: string,
+  paths: string[],
+): Promise<WorkspaceStatEntry[]> => {
+  return requestApi<WorkspaceStatEntry[]>(
+    `${AGENT_API_BASE_URL}/agents/${encodeURIComponent(agentId)}/workspace/stat`,
+    {
+      method: "POST",
+      body: JSON.stringify({ paths }),
     },
   );
 };
