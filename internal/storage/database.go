@@ -32,13 +32,14 @@ func openDB(cfg config.Config, enforceForeignKeys bool) (*sql.DB, error) {
 	driver := NormalizeSQLDriver(cfg.DatabaseDriver)
 	dsn := NormalizeDatabaseURL(cfg.DatabaseURL)
 
+	var applyDefaultWAL bool
 	// SQLite 场景需要提前创建父目录，否则第一次启动会直接报错。
 	if IsSQLiteSQLDriver(driver) {
 		if err := ensureParentDir(dsn); err != nil {
 			return nil, err
 		}
 		var err error
-		dsn, err = sqliteConnectionDSN(dsn, enforceForeignKeys)
+		dsn, applyDefaultWAL, err = sqliteConnectionDSN(dsn, enforceForeignKeys)
 		if err != nil {
 			return nil, err
 		}
@@ -52,18 +53,27 @@ func openDB(cfg config.Config, enforceForeignKeys bool) (*sql.DB, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	if err := configureConnectionPool(db, driver, enforceForeignKeys); err != nil {
+	if err := configureConnectionPool(db, driver, enforceForeignKeys, applyDefaultWAL); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	return db, nil
 }
 
-func configureConnectionPool(db *sql.DB, driver string, enforceForeignKeys bool) error {
+func configureConnectionPool(db *sql.DB, driver string, enforceForeignKeys bool, applyDefaultWAL bool) error {
 	if IsSQLiteSQLDriver(driver) {
 		// SQLite 只有单写者，收敛连接数能避免多连接写入互相抢锁。
 		db.SetMaxOpenConns(1)
 		db.SetMaxIdleConns(1)
+		if applyDefaultWAL {
+			// modernc.org/sqlite 会把 DSN 中的 _pragma 按字典序执行（除 busy_timeout 外），
+			// 若把 journal_mode(WAL) 放进 DSN，它会排在 page_size 之前并提前初始化页头，导致显式建库选项被忽略。
+			// 在连接已执行完所有 DSN pragma 后再启用 WAL；WAL 持久化在库头中，单连接池与后续重连都会保持生效。
+			var mode string
+			if err := db.QueryRow("PRAGMA journal_mode=WAL").Scan(&mode); err != nil {
+				return fmt.Errorf("enable sqlite wal journal_mode: %w", err)
+			}
+		}
 		var foreignKeys int
 		if err := db.QueryRow("PRAGMA foreign_keys").Scan(&foreignKeys); err != nil {
 			return fmt.Errorf("read sqlite foreign_keys: %w", err)
@@ -84,14 +94,14 @@ func configureConnectionPool(db *sql.DB, driver string, enforceForeignKeys bool)
 	return nil
 }
 
-func sqliteConnectionDSN(dsn string, enforceForeignKeys bool) (string, error) {
+func sqliteConnectionDSN(dsn string, enforceForeignKeys bool) (string, bool, error) {
 	base, rawQuery, _ := strings.Cut(dsn, "?")
 	values, err := url.ParseQuery(rawQuery)
 	if err != nil {
-		return "", fmt.Errorf("parse sqlite DSN query: %w", err)
+		return "", false, fmt.Errorf("parse sqlite DSN query: %w", err)
 	}
-	userPragmas := make([]string, 0, len(values["_pragma"]))
-	journalMode := sqliteDefaultJournalMode
+	pragmas := values["_pragma"][:0]
+	applyDefaultWAL := true
 	synchronous := sqliteDefaultSynchronous
 	cacheSize := sqliteDefaultCacheSize
 	for _, pragma := range values["_pragma"] {
@@ -99,24 +109,13 @@ func sqliteConnectionDSN(dsn string, enforceForeignKeys bool) (string, error) {
 		case "busy_timeout", "foreign_keys":
 			continue
 		case "journal_mode":
-			journalMode = ""
+			applyDefaultWAL = false
 		case "synchronous":
 			synchronous = ""
 		case "cache_size":
 			cacheSize = ""
 		}
-		userPragmas = append(userPragmas, pragma)
-	}
-	foreignKeys := "foreign_keys(0)"
-	if enforceForeignKeys {
-		foreignKeys = "foreign_keys(1)"
-	}
-	// busy_timeout 必须排在 journal_mode 之前：多连接同时打开同一库时，
-	// PRAGMA journal_mode(WAL) 可能需要等待锁，先设 busy_timeout 避免立刻返回 SQLITE_BUSY。
-	pragmas := make([]string, 0, 5+len(userPragmas))
-	pragmas = append(pragmas, "busy_timeout(5000)", foreignKeys)
-	if journalMode != "" {
-		pragmas = append(pragmas, journalMode)
+		pragmas = append(pragmas, pragma)
 	}
 	if synchronous != "" {
 		pragmas = append(pragmas, synchronous)
@@ -124,22 +123,21 @@ func sqliteConnectionDSN(dsn string, enforceForeignKeys bool) (string, error) {
 	if cacheSize != "" {
 		pragmas = append(pragmas, cacheSize)
 	}
-	pragmas = append(pragmas, userPragmas...)
+	foreignKeys := "foreign_keys(0)"
+	if enforceForeignKeys {
+		foreignKeys = "foreign_keys(1)"
+	}
 	// Mutation repositories perform an idempotency read before their first
 	// write. Deferred SQLite transactions can lose that read-to-write upgrade
 	// with SQLITE_BUSY_SNAPSHOT, which intentionally bypasses busy_timeout.
 	// Reserving the single-writer slot at BeginTx keeps that transaction atomic;
 	// busy_timeout then applies while competing writers are still ahead of it.
 	values.Set("_txlock", "immediate")
-	values["_pragma"] = pragmas
-	return base + "?" + values.Encode(), nil
+	values["_pragma"] = append(pragmas, "busy_timeout(5000)", foreignKeys)
+	return base + "?" + values.Encode(), applyDefaultWAL, nil
 }
 
 const (
-	// sqliteDefaultJournalMode 默认启用 WAL，避免回滚日志模式在每次事务提交时创建/删除日志并强制刷盘
-	// （在 Windows NTFS 上会显著放大写事务与冷启动迁移耗时）；DSN 显式给出 journal_mode 时尊重配置。
-	sqliteDefaultJournalMode = "journal_mode(WAL)"
-
 	// sqliteDefaultSynchronous 配合 WAL 默认使用 NORMAL，保持崩溃一致并避免每事务 fsync，
 	// 与 workspace/conversation_history.go 一致；DSN 显式给出 synchronous 时尊重配置。
 	sqliteDefaultSynchronous = "synchronous(NORMAL)"

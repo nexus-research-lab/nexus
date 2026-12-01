@@ -20,26 +20,29 @@ func TestSQLiteConnectionDSNDefaultsPragmasAndKeepsExplicitValues(t *testing.T) 
 		return values["_pragma"]
 	}
 
-	defaulted, err := sqliteConnectionDSN("nexus.db", true)
+	defaulted, applyDefaultWAL, err := sqliteConnectionDSN("nexus.db", true)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !applyDefaultWAL {
+		t.Fatalf("expected applyDefaultWAL=true for default DSN: %s", defaulted)
+	}
 	defaultPragmas := pragmasOf(defaulted)
-	for _, want := range []string{"busy_timeout(5000)", "foreign_keys(1)", sqliteDefaultJournalMode, sqliteDefaultSynchronous, sqliteDefaultCacheSize} {
+	for _, want := range []string{"busy_timeout(5000)", "foreign_keys(1)", sqliteDefaultSynchronous, sqliteDefaultCacheSize} {
 		if !slices.Contains(defaultPragmas, want) {
 			t.Fatalf("default pragma %q missing: %v", want, defaultPragmas)
 		}
 	}
-	if slices.Index(defaultPragmas, "busy_timeout(5000)") >= slices.Index(defaultPragmas, sqliteDefaultJournalMode) {
-		t.Fatalf("busy_timeout must precede journal_mode: %v", defaultPragmas)
-	}
 
-	explicit, err := sqliteConnectionDSN("nexus.db?_pragma=journal_mode(DELETE)&_pragma=synchronous(FULL)&_pragma=cache_size(-1000)", true)
+	explicit, explicitApplyWAL, err := sqliteConnectionDSN("nexus.db?_pragma=journal_mode(DELETE)&_pragma=synchronous(FULL)&_pragma=cache_size(-1000)", true)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if explicitApplyWAL {
+		t.Fatalf("expected applyDefaultWAL=false when journal_mode is explicit: %s", explicit)
+	}
 	explicitPragmas := pragmasOf(explicit)
-	for _, forbidden := range []string{sqliteDefaultJournalMode, sqliteDefaultSynchronous, sqliteDefaultCacheSize} {
+	for _, forbidden := range []string{sqliteDefaultSynchronous, sqliteDefaultCacheSize} {
 		if slices.Contains(explicitPragmas, forbidden) {
 			t.Fatalf("default pragma %q must not override explicit value: %v", forbidden, explicitPragmas)
 		}
@@ -97,4 +100,61 @@ func TestOpenDBSupportsInMemorySQLiteWithWALDefault(t *testing.T) {
 	if synchronous != 1 {
 		t.Fatalf("synchronous = %d, want 1 (NORMAL)", synchronous)
 	}
+}
+
+func TestOpenDBAppliesCreationPragmasBeforeDefaultWAL(t *testing.T) {
+	t.Run("page_size", func(t *testing.T) {
+		cfg := config.Config{
+			DatabaseDriver: "sqlite",
+			DatabaseURL:    filepath.Join(t.TempDir(), "page_size.db") + "?_pragma=page_size(8192)",
+		}
+		db, err := OpenDB(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+
+		var pageSize int
+		if err := db.QueryRow("PRAGMA page_size").Scan(&pageSize); err != nil {
+			t.Fatal(err)
+		}
+		if pageSize != 8192 {
+			t.Fatalf("page_size = %d, want 8192", pageSize)
+		}
+		var journalMode string
+		if err := db.QueryRow("PRAGMA journal_mode").Scan(&journalMode); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.EqualFold(journalMode, "wal") {
+			t.Fatalf("journal_mode = %q, want wal", journalMode)
+		}
+	})
+
+	t.Run("auto_vacuum", func(t *testing.T) {
+		cfg := config.Config{
+			DatabaseDriver: "sqlite",
+			DatabaseURL:    filepath.Join(t.TempDir(), "auto_vacuum.db") + "?_pragma=auto_vacuum(INCREMENTAL)",
+		}
+		db, err := OpenDB(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+
+		var autoVacuum int
+		if err := db.QueryRow("PRAGMA auto_vacuum").Scan(&autoVacuum); err != nil {
+			t.Fatal(err)
+		}
+		// SQLite PRAGMA auto_vacuum: 0=NONE, 1=FULL, 2=INCREMENTAL.
+		if autoVacuum != 2 {
+			t.Fatalf("auto_vacuum = %d, want 2 (INCREMENTAL)", autoVacuum)
+		}
+		var journalMode string
+		if err := db.QueryRow("PRAGMA journal_mode").Scan(&journalMode); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.EqualFold(journalMode, "wal") {
+			t.Fatalf("journal_mode = %q, want wal", journalMode)
+		}
+	})
 }
