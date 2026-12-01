@@ -1,6 +1,6 @@
 /**
  * INPUT: Agent mention/宿主 handoff reply 身份、目录与可选联系人动作。
- * OUTPUT: 可点击且单行文字不裁剪的 mention chip 原位阶段，以及不可点击的 reply 身份 chip。
+ * OUTPUT: 无底色无描边、随正文排版的可点击 mention 文字（头像 + 主色名称）与原位阶段，以及不可点击的 reply 身份 chip。
  * POS: Agent @ 身份的共享视觉边界，reply 不创建 mention、wake 或 execution 卡片。
  */
 "use client";
@@ -60,9 +60,8 @@ export function AgentMentionChip({
         handoffLabel,
       ].filter(Boolean).join("，")}
       className={cn(
-        "mx-0.5 inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 align-middle text-[0.9em] font-medium leading-tight transition-colors",
-        "border-primary/20 bg-primary/8 text-primary",
-        interactive && "cursor-pointer hover:border-primary/40 hover:bg-primary/14 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ring)]",
+        "inline-flex max-w-full items-baseline gap-1 align-baseline font-medium text-primary transition-colors",
+        interactive && "cursor-pointer rounded-sm hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ring)]",
         !interactive && "cursor-default",
       )}
       disabled={!interactive}
@@ -71,7 +70,7 @@ export function AgentMentionChip({
     >
       <UiAgentAvatar
         avatar={identity.avatar}
-        className="h-4 w-4 border-0 shadow-none"
+        className="h-4 w-4 self-center border-0 shadow-none"
         name={identity.label}
         size="xs"
       />

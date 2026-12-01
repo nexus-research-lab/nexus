@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 输入框里的 Slash 指令（如 `/browser`）和 @ 提及不再包一层底色描边框，改为随正文排版的主色文字，指令前导 `/` 稍淡；消息里的指令和 @ 智能体也同样去掉底框，只保留头像、主色名称和原位状态。
 - 升级 `nexus-agent-sdk-bridge` 并收口 runtime 启动环境变量：保持默认继承策略（对齐 Claude Agent SDK，保留用户开发工具链如 `JAVA_HOME`、`GOPATH`、`NVM_DIR`、`DISPLAY` 等），将原 ~86 项宿主凭据与内部隔离空值占位（`KEY=""`）以及未配置的视觉/WebSearch/CLI 键全部改为经 `Options.UnsetEnv` 真正移除并拦截 `ExtraEnv` 覆写；将 `nxs` 非敏感行为参数（模型能力与上下文窗口、后台/子智能体模型、自动压缩阈值、提示词缓存、自动记忆/AutoDream 开关与唤醒模式、工作区指令文件、ToolSearch、宿主子智能体控制、非敏感 WebSearch 配置与单会话诊断）统一迁移至 `initialize.runtime_config`（`runtime_config_v1`），同时将其与 `UnsetEnv`/`EnvInheritance` 纳入进程策略指纹确保热复用时准确替换。
 - 智能体提问卡改版并收紧：问题本身作为卡片标题，和智能体头像放在同一行；多题改为右上角「← 2/4 →」翻页，并新增收起和跳过（×）按钮，收起后只留一行；底部只剩「或者直接输入回答」和「下一题/继续协作」。选项行距和字母标记缩小，卡片可用高度放宽，常见的四个带说明的选项不用滚动。
 - 后端日志与 runtime 启动环境长期治理：`nexus-server` 启动后注册 `slog.SetDefault` 统一收口全局日志到 `logx`；`logx` 为默认复合值增加 1024 rune 截断护栏并在 `internal/infra/logx/doc.go` 固化长期日志规范；精简 DM/Room runtime `INFO` 启动摘要（不再每次重复展开 90+ `runtime_env_keys`，详表移入 `Debug`，热连接复用降为 `Debug`）；移除 8 处 `INFO` 日志中的用户输入明文 `content_preview`；修复 Room 单字母日志键与 DM round 结束丢失 `request_id` 的问题；将 WebSocket 收发、只读 `nexus.command`、Browser 命令阶段、在线团队分片确认与后台协调器启动/空闲回收等高频噪声降为 `Debug`；workspace 策略审计模式告警由 `Error` 降为 `Warn`。同步清理 Claude 侧 `NEXUS_VISION_*` 泄漏、nxs 不再注入 Claude 专用的 `ANTHROPIC_DEFAULT_*`，并移除无效的 `NEXUS_AGENT_RUNTIME*` / `NEXUS_ROOM_ID` / `NEXUS_ROOM_AGENT_ID` 环境变量。
