@@ -1,7 +1,6 @@
 package clientopts
 
 import (
-	"runtime"
 	"testing"
 
 	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
@@ -72,21 +71,13 @@ func TestManagedUserRuntimeEnvScopesPlatformAndRuntimeKeys(t *testing.T) {
 	if _, exists := env["NEXUS_AGENT_RUNTIME"]; exists {
 		t.Fatal("dead NEXUS_AGENT_RUNTIME should not be injected")
 	}
-	if _, exists := env[claudeConfigDirEnvName]; exists {
-		t.Fatal("RuntimeNXS managedUserRuntimeEnv should not inject CLAUDE_CONFIG_DIR")
-	}
-	if runtime.GOOS == "windows" {
-		if env["USERPROFILE"] == "" || env["APPDATA"] == "" || env["TEMP"] == "" {
-			t.Fatalf("Windows managedUserRuntimeEnv missing Windows dirs: %+v", env)
-		}
-	} else {
-		if env["TMPDIR"] == "" || env["XDG_CONFIG_HOME"] == "" {
-			t.Fatalf("Unix managedUserRuntimeEnv missing Unix dirs: %+v", env)
-		}
-		for _, winOnly := range []string{"USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"} {
-			if _, exists := env[winOnly]; exists {
-				t.Fatalf("Unix managedUserRuntimeEnv should not include Windows-only key %q", winOnly)
-			}
+	// 默认继承策略下，路径类变量必须在所有平台和 runtime 上显式覆盖，防止宿主值透传。
+	for _, key := range []string{
+		claudeConfigDirEnvName, "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
+		"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "TMPDIR",
+	} {
+		if env[key] == "" {
+			t.Fatalf("managedUserRuntimeEnv missing owner-scoped %s: %+v", key, env)
 		}
 	}
 }

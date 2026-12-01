@@ -673,22 +673,22 @@ func managedUserRuntimeEnv(
 		legacyNexusCommandPathEnvName:              "",
 		nexusctlWorkspacePathEnvName:               "",
 	}
-	if !runtimeProfileForKind(runtimeKind).isNXS() {
-		env[claudeConfigDirEnvName] = runtimeRoot
-	}
-	if runtime.GOOS == "windows" {
-		// Windows PSEC 依赖这些合成用户目录与临时目录变量。
-		env["USERPROFILE"] = homeRoot
-		env["APPDATA"] = filepath.Join(homeRoot, "AppData", "Roaming")
-		env["LOCALAPPDATA"] = filepath.Join(homeRoot, "AppData", "Local")
-		env["TEMP"] = tmpRoot
-		env["TMP"] = tmpRoot
-	} else {
-		env["XDG_CONFIG_HOME"] = filepath.Join(homeRoot, ".config")
-		env["XDG_CACHE_HOME"] = filepath.Join(runtimeRoot, "cache")
-		env["XDG_DATA_HOME"] = filepath.Join(homeRoot, ".local", "share")
-		env["XDG_STATE_HOME"] = filepath.Join(homeRoot, ".local", "state")
-		env["TMPDIR"] = tmpRoot
+	// 宿主继承环境仍按默认策略透传；这些路径必须显式覆盖到 owner 边界，
+	// 不能按 runtime 或平台裁剪，否则宿主值（如 CLAUDE_CONFIG_DIR、XDG_*、TEMP）会直接进入子进程。
+	for name, value := range map[string]string{
+		claudeConfigDirEnvName: runtimeRoot,
+		"USERPROFILE":          homeRoot,
+		"APPDATA":              filepath.Join(homeRoot, "AppData", "Roaming"),
+		"LOCALAPPDATA":         filepath.Join(homeRoot, "AppData", "Local"),
+		"TEMP":                 tmpRoot,
+		"TMP":                  tmpRoot,
+		"XDG_CONFIG_HOME":      filepath.Join(homeRoot, ".config"),
+		"XDG_CACHE_HOME":       filepath.Join(runtimeRoot, "cache"),
+		"XDG_DATA_HOME":        filepath.Join(homeRoot, ".local", "share"),
+		"XDG_STATE_HOME":       filepath.Join(homeRoot, ".local", "state"),
+		"TMPDIR":               tmpRoot,
+	} {
+		env[name] = value
 	}
 	env[workspacePathEnvName] = workspacePath
 	return env
