@@ -21,7 +21,7 @@ import {
   listAgentPrivateEventsApi,
   listAgentPrivateThreadsApi,
 } from "@/lib/api/agent/private-domain-api";
-import { isExternalSessionConversationId } from "@/lib/conversation/external-session";
+import { isExternalSessionConversationId } from "@/shared/navigation/external-session-conversation-id";
 import { isResourceChange } from "@/lib/websocket/protocol/resource-change";
 import { useAppEventRefresh } from "@/lib/websocket/use-app-event-refresh";
 import { useI18n } from "@/shared/i18n/i18n-context";

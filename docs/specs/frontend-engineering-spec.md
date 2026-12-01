@@ -76,6 +76,8 @@ entries -> app -> pages -> widgets -> features -> entities -> shared
 - 路由能力由 page/app 注入，或使用无业务状态的 `shared/navigation/route-paths.ts`；页面和 Feature 不为构造 URL 导入 App 装配层。
 - 已迁移的 entity/feature/widget 切片之间只访问对方 `public.ts`；未迁移目录直接导入职责文件，不为命名形式新增全域 barrel。
 - ESLint `nexus/dependency-direction` 用 TypeScript AST 检查别名、相对路径、重导出、动态与 side-effect import，没有白名单；不得通过改写 import、移到含混目录或加例外恢复向上耦合。
+- `shared` 同样不得依赖历史 `lib/`、`config/` 与手写 `types/`（`types/generated` 除外）：共享 UI 需要的数据形状在自身声明，由调用方直接传入协议对象；纯工具迁入 `shared/` 后由 `lib/` 反向依赖。
+- 生产模块之间不得形成静态 import 环（含 type import 与 re-export；动态 import 作为懒加载边界不计入），由 `web/scripts/frontend-dependency-cycles.test.mjs` 在 `test:contracts` 中检查；出现环时把共同契约移到单一所有者，而不是合并文件或改为动态 import。
 
 ### 2.1 现有目录的归属
 
@@ -91,7 +93,7 @@ entries -> app -> pages -> widgets -> features -> entities -> shared
 | `types/generated` | `generated` |
 | 其他业务 types | 对应 entity/feature 的 `model` |
 | `shared/ui/workspace` | workspace widget；只留下真正无业务的原语 |
-| `shared/ui/onboarding` | onboarding feature |
+| `shared/ui/onboarding`（已迁移） | `features/onboarding/tour` |
 | `conversation/shared/feed`、`composer`、`thread` | 对应 conversation widgets |
 | `conversation/shared/session`、`goal`、`execution` | 对应 entities 与用户动作 features |
 
@@ -142,7 +144,7 @@ design token -> visual recipe -> primitive -> pattern -> domain widget
 - 宿主或组件局部注入的可选变量必须有有效 fallback。
 - 静态声明不能证明 DOM 继承或属性类型正确；运行时拼接、生成式文档和外部 CSS 仍按实际 Surface 验证。
 
-Windows `NexusNativeTheme` 是 Web token 的平台投影，不能独立调色：当前只投影浅色主题；`native-theme-contract.test.mjs` 校验每个语义 Brush 与阴影颜色的来源，并显式保留“顶层窗口背景不透明”的宿主差异。改 Web token 须同步该投影；源码检查不代替 WPF 渲染或原生多主题验收。
+Windows `NexusNativeTheme` 是 Web token 的平台投影，不能独立调色：覆盖 `light` / `dark` / `rain` 三套视觉主题并随 Web `app.set_theme` 实时切换；`native-theme-contract.test.mjs` 校验三套调色板每个语义 Brush 与阴影颜色的来源，并显式保留“顶层窗口背景不透明”的宿主差异。改 Web token 须同步该投影；源码检查不代替 WPF 渲染或原生实机验收。
 
 ### 4.2 Visual recipe
 

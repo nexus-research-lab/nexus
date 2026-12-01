@@ -1,10 +1,10 @@
-// INPUT: 浏览器拒绝读写本机偏好。
-// OUTPUT: 主题和正文排版仍能应用到当前文档。
+// INPUT: 浏览器拒绝读写本机偏好；宿主注入的视觉主题回调。
+// OUTPUT: 主题和正文排版仍能应用到当前文档；视觉主题变化按解析后的值通知宿主。
 // POS: 可选视觉存储失败边界回归。
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "./theme-provider";
-import { useTheme } from "./theme-context";
+import { useTheme, type Theme } from "./theme-context";
 import { DEFAULT_CHAT_TYPOGRAPHY, useChatTypography } from "./chat-typography";
 vi.mock("./theme-overlay", () => ({ ThemeOverlay: () => null }));
 beforeEach(() => vi.stubGlobal("matchMedia", () => ({ matches: false })));
@@ -39,4 +39,22 @@ it("applies typography changes without re-rendering theme consumers", () => {
   expect(renders).toBe(before);
   expect(document.documentElement.style.getPropertyValue("--chat-font-size"))
     .toBe(`${DEFAULT_CHAT_TYPOGRAPHY.fontSize + 1}px`);
+});
+
+it("reports resolved visual themes to the injected host callback", () => {
+  const onVisualThemeChange = vi.fn();
+  function SetTheme({ next }: { next: Theme }) {
+    const { setTheme } = useTheme();
+    return <button onClick={() => setTheme(next)}>{next}</button>;
+  }
+  render(
+    <ThemeProvider onVisualThemeChange={onVisualThemeChange}>
+      <SetTheme next="rain" />
+      <SetTheme next="sunny" />
+    </ThemeProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "rain" }));
+  fireEvent.click(screen.getByRole("button", { name: "sunny" }));
+
+  expect(onVisualThemeChange.mock.calls.map(([theme]) => theme)).toEqual(["light", "rain", "light"]);
 });

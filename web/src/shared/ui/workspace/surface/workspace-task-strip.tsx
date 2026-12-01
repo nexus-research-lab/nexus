@@ -36,14 +36,13 @@ import {
   OVERLAY_SURFACE_CLASS_NAME,
 } from "@/shared/ui/overlay/overlay-styles";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import type { TodoItem } from "@/types/conversation/todo";
 
 import { getConversationActivityChipClassName } from "./conversation-activity-chip-styles";
-import { resolveWorkspaceTaskState } from "./workspace-task-strip-model";
+import { resolveWorkspaceTaskState, type WorkspaceTaskItem } from "./workspace-task-strip-model";
 
 interface WorkspaceTaskPanelProps {
   scopeKey?: string;
-  todos: TodoItem[];
+  todos: WorkspaceTaskItem[];
   className?: string;
   source?: WorkspaceTaskSource;
   sourceControl?: ReactNode;
@@ -140,7 +139,7 @@ export function WorkspaceTaskPanel({
     totalCount,
   } = taskState.summary;
 
-  const taskStatusLabel = (status: TodoItem["status"]) => {
+  const taskStatusLabel = (status: WorkspaceTaskItem["status"]) => {
     if (status === "completed") {
       return t("tasks.status_completed");
     }
@@ -150,7 +149,7 @@ export function WorkspaceTaskPanel({
     return t("tasks.status_pending");
   };
 
-  const renderStatusMarker = (status: TodoItem["status"]) => {
+  const renderStatusMarker = (status: WorkspaceTaskItem["status"]) => {
     if (status === "completed") {
       return <CircleCheck aria-hidden="true" className="h-3.5 w-3.5 text-(--success)" />;
     }
@@ -386,7 +385,7 @@ function WorkspaceTaskSourceIdentity({
   );
 }
 
-function taskDetail(todo: TodoItem): string {
+function taskDetail(todo: WorkspaceTaskItem): string {
   const detail = todo.active_form?.trim() ?? "";
   return detail !== todo.content.trim() ? detail : "";
 }

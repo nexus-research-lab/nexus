@@ -3,7 +3,6 @@ import type { ExecutionResource } from "@/features/conversation/shared/execution
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import type { RoomEventPayload } from "@/types/agent/agent-conversation";
 import type { RoomConversationSnapshotPayload } from "@/types/conversation/conversation";
-import type { TodoItem } from "@/types/conversation/todo";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 
 export interface GroupChatPanelProps {
@@ -28,7 +27,6 @@ export interface GroupChatPanelProps {
   onOpenWorkGraph?: () => void;
   onOpenWorkspaceFile?: (path: string) => void;
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
-  onTodosChange?: (todos: TodoItem[]) => void;
   roomHostAgentId: string | null;
   roomHostAutoReplyEnabled: boolean;
   roomId: string | null;

@@ -4,7 +4,7 @@
  * POS: AuthProvider 的 bootstrap 并发边界；不持有身份、cookie 或 React 状态。
  */
 
-import type { AuthStatus } from "@/lib/api/account/auth-api";
+import type { AuthStatus } from "@/shared/auth/auth-status";
 import {
   assertAuthOwnerScopeGenerationCurrent,
   captureAuthOwnerScopeGeneration,

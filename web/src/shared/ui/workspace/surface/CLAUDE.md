@@ -24,3 +24,5 @@
 - 标题、标签和中部导航的可选组合在各自私有组件内收口，根 Header 不维护布尔状态矩阵。
 
 PageFrame 只提供可收缩 Flex 与留白；Scaffold 按显式 bodyScrollable 决定正文滚动，stableGutter 仅滚动模式有效。加载占位允许文案换行和横向收缩，不拥有固定业务宽度。
+
+任务入口只消费自身声明的 `WorkspaceTaskItem` 形状（与会话 Todo 协议结构一致），调用方直接传入协议对象；不得重新导入 `types/conversation`。

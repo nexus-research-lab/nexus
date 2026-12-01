@@ -180,6 +180,70 @@ func TestResourceAdmissionMemoryPressureReclaimsOncePerWaiter(t *testing.T) {
 	})
 }
 
+type statefulConnectedClient struct {
+	fakeRuntimeClient
+	connected bool
+}
+
+func (c *statefulConnectedClient) IsConnected() bool { return c.connected }
+
+func (c *statefulConnectedClient) Connect(context.Context) error {
+	c.connected = true
+	return nil
+}
+
+// 已有连接的热会话续聊不会拉起新子进程，内存紧张时应直接放行且不误回收其他会话；
+// 已断开的会话重连仍须经过内存准入。
+func TestResourceAdmissionAllowsConnectedWarmSessionUnderMemoryPressure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		clients := map[string]*statefulConnectedClient{}
+		m := NewManagerWithFactory(runtimeFactoryFunc(func(opts agentclient.Options) Client {
+			client := &statefulConnectedClient{}
+			clients[opts.CWD] = client
+			return client
+		}))
+		for _, key := range []string{"warm", "other"} {
+			startup, err := m.BeginClientStartup(t.Context(), key, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := startup.GetOrCreateWithFactory(t.Context(), agentclient.Options{CWD: key}, nil); err != nil {
+				startup.Close()
+				t.Fatal(err)
+			}
+			if err := startup.Connect(t.Context()); err != nil {
+				startup.Close()
+				t.Fatal(err)
+			}
+			startup.Close()
+		}
+		m.SetResourceLimits(ResourceLimits{MemoryAvailable: func() bool { return false }})
+
+		startup, err := m.BeginClientStartup(t.Context(), "warm", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := startup.GetOrCreateWithFactory(t.Context(), agentclient.Options{CWD: "warm"}, nil); err != nil {
+			startup.Close()
+			t.Fatalf("warm connected session blocked by memory pressure: %v", err)
+		}
+		if err := startup.Connect(t.Context()); err != nil {
+			startup.Close()
+			t.Fatalf("warm connected session connect blocked by memory pressure: %v", err)
+		}
+		startup.Close()
+		if m.SessionClient("other") == nil {
+			t.Fatal("warm session reuse should not evict other idle sessions")
+		}
+
+		// 底层进程断开后重连会拉起新进程，必须重新接受内存准入。
+		clients["warm"].connected = false
+		if _, err := m.GetOrCreate(t.Context(), "warm", agentclient.Options{CWD: "warm"}); !errors.Is(err, ErrRuntimeMemoryPressure) {
+			t.Fatalf("disconnected session bypassed memory pressure: %v", err)
+		}
+	})
+}
+
 func TestDesktopSandboxFullAccessKeepsMCPWithoutRestrictedCapabilities(t *testing.T) {
 	options := agentclient.Options{Runtime: agentclient.RuntimeOptions{Kind: agentclient.RuntimeNXS, PermissionMode: sdkpermission.ModeBypassPermissions}}
 	options.MCP.StrictConfig = true

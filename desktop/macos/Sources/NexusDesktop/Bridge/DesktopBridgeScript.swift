@@ -34,6 +34,7 @@ enum DesktopBridgeScript {
         if ([
           "app.set_persistent_state",
           "app.remove_persistent_state",
+          "app.set_theme",
           "app.set_global_shortcut_enabled",
           "app.set_global_shortcut_accelerator",
           "app.reset_global_shortcut_accelerator",

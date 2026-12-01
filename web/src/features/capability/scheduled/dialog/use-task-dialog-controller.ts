@@ -34,7 +34,7 @@ import type {
   ScheduledTaskCreateRequestStatus,
   UpdateScheduledTaskParams,
 } from "@/types/capability/scheduled-task/task";
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 
 import {
   projectScheduledTaskMutationFailure,

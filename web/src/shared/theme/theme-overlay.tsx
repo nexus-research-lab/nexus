@@ -113,8 +113,13 @@ function drawRain(
   }
 }
 
+// 限制全屏装饰画布 DPR 上限，避免高分屏（2x/2.5x）单张离屏纹理占用数十 MB GPU 内存。
+const RAIN_MAX_DPR = 1.5;
+
 function RainCanvas({ active }: { active: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const stateRef = useRef({
     raf: 0,
     W: 0, H: 0,
@@ -129,26 +134,33 @@ function RainCanvas({ active }: { active: boolean }) {
     if (!ctx) return;
     const s = stateRef.current;
 
-    /* ── resize：DPR 缩放 + 重新生成雨滴 ── */
+    /* ── resize：DPR 封顶缩放 + 重新生成雨滴（隐藏态不分配离屏显存） ── */
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, RAIN_MAX_DPR);
       s.W = window.innerWidth;
       s.H = window.innerHeight;
-      canvas.width = s.W * dpr;
-      canvas.height = s.H * dpr;
       canvas.style.width = s.W + "px";
       canvas.style.height = s.H + "px";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       s.batches = makeRainBatches(s.W, s.H);
       s.splashes.length = 0;
+      if (!activeRef.current) {
+        return;
+      }
+      canvas.width = Math.round(s.W * dpr);
+      canvas.height = Math.round(s.H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
     resize();
     window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    return () => {
+      window.removeEventListener("resize", resize);
+      canvas.width = 0;
+      canvas.height = 0;
+    };
   }, []);
 
-  /* ── active 变化 → 启动/停止 RAF ── */
+  /* ── active 变化 → 启动/停止 RAF，并在隐藏时释放画布后备缓冲 ── */
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -159,11 +171,25 @@ function RainCanvas({ active }: { active: boolean }) {
     if (!active) {
       cancelAnimationFrame(s.raf);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.width = 0;
+      canvas.height = 0;
       return;
     }
 
-    /* 确保 DPR transform 正确（从其他主题切回时 resize 可能没触发） */
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, RAIN_MAX_DPR);
+    if (s.W <= 0 || s.H <= 0) {
+      s.W = window.innerWidth;
+      s.H = window.innerHeight;
+      canvas.style.width = s.W + "px";
+      canvas.style.height = s.H + "px";
+      s.batches = makeRainBatches(s.W, s.H);
+    }
+    const targetWidth = Math.round(s.W * dpr);
+    const targetHeight = Math.round(s.H * dpr);
+    if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     let running = true;

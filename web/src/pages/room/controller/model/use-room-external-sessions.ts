@@ -15,10 +15,10 @@ import {
 } from "@/lib/error-message";
 import { subscribeRoomDirectoryUpdates } from "@/lib/conversation/room-directory-events";
 import {
-  buildExternalSessionConversationId,
   formatExternalSessionTitle,
   isExternalSessionChannel,
 } from "@/lib/conversation/external-session";
+import { buildExternalSessionConversationId } from "@/shared/navigation/external-session-conversation-id";
 import { AgentSession } from "@/types/agent/agent";
 import { RoomConversationView } from "@/types/conversation/conversation";
 

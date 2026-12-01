@@ -7,7 +7,7 @@ import { MessageCircle, Puzzle, Users2 } from "lucide-react";
 
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 import { SIDEBAR_TOUR_ANCHORS } from "@/features/onboarding/tours/sidebar-navigation-tour";
-import type { AuthStatus } from "@/lib/api/account/auth-api";
+import type { AuthStatus } from "@/shared/auth/auth-status";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import type { PinnedConversationPreference } from "@/store/room-navigation";

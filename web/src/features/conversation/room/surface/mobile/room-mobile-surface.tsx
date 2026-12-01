@@ -32,7 +32,6 @@ import type {
   ConversationSnapshotPayload,
   RoomConversationView,
 } from "@/types/conversation/conversation";
-import type { TodoItem } from "@/types/conversation/todo";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
 
@@ -63,7 +62,6 @@ interface RoomMobileSurfaceProps {
   currentRoomConversations: RoomConversationView[];
   currentRoomTitle: string;
   currentRoomType: string;
-  currentTodos: TodoItem[];
   executionResource: ExecutionResource;
   executionTaskRuns: ConversationTaskRun[];
   externalSessionsReliability: RoomExternalSessionsReliability;
@@ -89,7 +87,6 @@ interface RoomMobileSurfaceProps {
     identity: AgentIdentityDraft,
   ) => Promise<void>;
   onSelectConversation: (conversationId: string) => void;
-  onTodosChange: (todos: TodoItem[]) => void;
   onUpdateConversationTitle: (
     conversationId: string,
     title: string,
@@ -118,7 +115,6 @@ export function RoomMobileSurface({
   currentRoomConversations,
   currentRoomTitle,
   currentRoomType,
-  currentTodos,
   executionResource,
   executionTaskRuns,
   externalSessionsReliability,
@@ -136,7 +132,6 @@ export function RoomMobileSurface({
   onRoomEvent,
   onSaveAgentOptions,
   onSelectConversation,
-  onTodosChange,
   onUpdateConversationTitle,
   onValidateAgentName,
   roomHostAgentId,
@@ -254,13 +249,11 @@ export function RoomMobileSurface({
       onOpenWorkGraph={() => handleOpenAuxiliaryTab("workgraph")}
       onOpenWorkspaceFile={handleOpenWorkspaceFile}
       onRoomEvent={onRoomEvent}
-      onTodosChange={onTodosChange}
       roomHostAgentId={roomHostAgentId}
       roomHostAutoReplyEnabled={roomHostAutoReplyEnabled}
       roomId={roomId}
       roomMembers={roomMembers}
       runtimeKind={runtimeKind}
-      todos={currentTodos}
     />
   );
 

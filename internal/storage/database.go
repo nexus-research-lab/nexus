@@ -142,10 +142,10 @@ const (
 	// 与 workspace/conversation_history.go 一致；DSN 显式给出 synchronous 时尊重配置。
 	sqliteDefaultSynchronous = "synchronous(NORMAL)"
 
-	// sqliteDefaultCacheSize 把单连接页缓存从 SQLite 默认 2 MiB 提到 64 MiB（按需分配的上限）。
-	// 连接池固定单连接，长历史 WorkGraph 读取的工作集远超 2 MiB，默认缓存会在同一次读取内反复换页；
+	// sqliteDefaultCacheSize 把单连接页缓存从 SQLite 默认 2 MiB 提到 16 MiB（按需分配的上限）。
+	// 既覆盖常见长历史 WorkGraph 读取工作集，也避免桌面端常驻 64 MiB 页缓存迟迟不回落；
 	// DSN 显式给出 cache_size 时尊重配置。
-	sqliteDefaultCacheSize = "cache_size(-65536)"
+	sqliteDefaultCacheSize = "cache_size(-16384)"
 )
 
 func sqlitePragmaName(value string) string {

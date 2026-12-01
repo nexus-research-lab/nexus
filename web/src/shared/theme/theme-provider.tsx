@@ -1,5 +1,5 @@
-// INPUT: 当前主题、聊天排版、侧栏天空偏好及跨窗口存储事件。
-// OUTPUT: 应用到文档的主题与排版；持久化不可用时保持实时偏好。
+// INPUT: 当前主题、聊天排版、侧栏天空偏好、跨窗口存储事件及宿主注入的视觉主题回调。
+// OUTPUT: 应用到文档的主题与排版；持久化不可用时保持实时偏好；视觉主题变化时通知宿主。
 // POS: 主题 Context 与文档同步 owner，不拥有业务设置事务。
 
 "use client";
@@ -9,10 +9,12 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import {
   applyTheme,
   detectInitialTheme,
+  resolveVisualTheme,
   THEME_CONTEXT,
   Theme,
   ThemeContextValue,
   THEME_STORAGE_KEY,
+  VisualTheme,
 } from "./theme-context";
 import { applyChatTypography, syncChatTypography, useChatTypography } from "./chat-typography";
 import { syncSidebarSkyPreference } from "./sidebar-sky-preference";
@@ -26,7 +28,14 @@ function ChatTypographyDocumentSync() {
   return null;
 }
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
+export function ThemeProvider({
+  children,
+  onVisualThemeChange,
+}: {
+  children: ReactNode;
+  /** 宿主（如桌面壳）需要跟随的视觉主题；shared 不直接依赖桥接，由 app 层注入。 */
+  onVisualThemeChange?: (theme: VisualTheme) => void;
+}) {
   useEffect(() => {
     window.addEventListener("storage", syncChatTypography);
     window.addEventListener("storage", syncSidebarSkyPreference);
@@ -41,6 +50,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyTheme(theme);
     writeThemePreference(THEME_STORAGE_KEY, theme);
   }, [theme]);
+
+  const visualTheme = resolveVisualTheme(theme);
+  useEffect(() => {
+    onVisualThemeChange?.(visualTheme);
+  }, [onVisualThemeChange, visualTheme]);
 
   const value = useMemo<ThemeContextValue>(() => ({ theme, setTheme }), [theme]);
 

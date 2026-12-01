@@ -18,7 +18,8 @@ import {
 } from "react";
 
 import { hydrateRuntimeOptions } from "@/app/runtime-options-resource";
-import { AuthStatus, getAuthStatus, loginApi, logoutApi } from "@/lib/api/account/auth-api";
+import { getAuthStatus, loginApi, logoutApi } from "@/lib/api/account/auth-api";
+import type { AuthStatus } from "@/shared/auth/auth-status";
 import { AUTH_REQUIRED_EVENT } from "@/lib/api/core/http-auth";
 import { getErrorMessage } from "@/lib/error-message";
 import { AUTH_CONTEXT } from "@/shared/auth/auth-context";

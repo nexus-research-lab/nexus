@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
@@ -52,14 +53,13 @@ internal sealed class WebViewHost : IDisposable
         Directory.CreateDirectory(userDataFolder);
         webView.DefaultBackgroundColor = System.Drawing.Color.Transparent;
 
+        // 仅保留渲染器/定时器防冻结参数，允许 Windows 遮挡检测正常释放被覆盖窗口的 GPU 合成缓存。
         var options = new CoreWebView2EnvironmentOptions
         {
             AdditionalBrowserArguments = string.Join(
                 " ",
                 "--disable-renderer-backgrounding",
-                "--disable-background-timer-throttling",
-                "--disable-backgrounding-occluded-windows",
-                "--disable-features=CalculateNativeWinOcclusion"),
+                "--disable-background-timer-throttling"),
         };
         CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
         await webView.EnsureCoreWebView2Async(environment);
@@ -127,6 +127,9 @@ internal sealed class WebViewHost : IDisposable
             return;
         }
 
+        // 隐藏到托盘或最小化时切换到低内存目标，主动回收 GPU 纹理缓存与闲置 JS 堆，同时保持 WebSocket 不断开。
+        ApplyMemoryUsageTargetLevel(interactive);
+
         Visibility visibility = interactive ? Visibility.Visible : Visibility.Hidden;
         if (webView.Visibility == visibility)
         {
@@ -140,6 +143,29 @@ internal sealed class WebViewHost : IDisposable
             ["reason"] = reason,
             ["state"] = interactive ? "interactive" : "suspended",
         });
+    }
+
+    private void ApplyMemoryUsageTargetLevel(bool interactive)
+    {
+        if (webView.CoreWebView2 is not CoreWebView2 core)
+        {
+            return;
+        }
+
+        CoreWebView2MemoryUsageTargetLevel target = interactive
+            ? CoreWebView2MemoryUsageTargetLevel.Normal
+            : CoreWebView2MemoryUsageTargetLevel.Low;
+        try
+        {
+            if (core.MemoryUsageTargetLevel != target)
+            {
+                core.MemoryUsageTargetLevel = target;
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException or COMException)
+        {
+            // 控件销毁或旧版 WebView2 运行时不支持时静默跳过，不影响窗口可见性切换。
+        }
     }
 
     public Task LoadRouteAsync(DesktopWebRoute route)

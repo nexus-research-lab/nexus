@@ -116,7 +116,7 @@ export function MermaidPreviewDialog({
             {t("markdown.mermaid.preview_title")}
           </h2>
           <UiDialogCloseButton
-            className="absolute right-3 top-3 z-10 border border-(--surface-paper-border) bg-[color:color-mix(in_srgb,var(--surface-paper-background)_88%,transparent)] text-(--surface-paper-foreground) shadow-sm backdrop-blur"
+            className="absolute right-3 top-3 z-10 border border-(--surface-paper-border) bg-(--surface-paper-background) text-(--surface-paper-foreground) shadow-sm"
             onClose={onClose}
           />
           {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The overflow region needs keyboard focus for native scrolling. */}

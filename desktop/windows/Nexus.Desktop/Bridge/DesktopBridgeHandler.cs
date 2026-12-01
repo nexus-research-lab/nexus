@@ -18,6 +18,7 @@ using Nexus.Desktop.Diagnostics;
 using Nexus.Desktop.Lifecycle;
 using Nexus.Desktop.Runtime;
 using Nexus.Desktop.Sidecar;
+using Nexus.Desktop.Theme;
 
 namespace Nexus.Desktop.Bridge;
 
@@ -69,6 +70,7 @@ internal sealed class DesktopBridgeHandler
                         .Select(font => font.Source).Distinct().OrderBy(name => name).ToArray(),
                 },
                 "app.set_attention" => SetAttention(payload),
+                "app.set_theme" => SetTheme(payload),
                 "app.get_state_root" => SafeStateRootStatus(),
                 "app.choose_state_root" => ChooseStateRoot(payload),
                 "app.relocate_state_root" => RelocateStateRoot(payload),
@@ -572,6 +574,35 @@ internal sealed class DesktopBridgeHandler
             window.SetNeedsAttention(pending);
         }
         return new { updated = true };
+    }
+
+    private static object SetTheme(JsonElement payload)
+    {
+        string rawTheme = StringPayload(payload, "theme");
+        if (!NexusNativeTheme.TryParseTheme(rawTheme, out NexusNativeVisualTheme theme))
+        {
+            throw new ArgumentException($"不支持的桌面主题：{rawTheme}");
+        }
+
+        if (System.Windows.Application.Current is { Dispatcher: { HasShutdownStarted: false } dispatcher })
+        {
+            if (dispatcher.CheckAccess())
+            {
+                NexusNativeTheme.ApplyTheme(theme);
+            }
+            else
+            {
+                dispatcher.Invoke(() => NexusNativeTheme.ApplyTheme(theme));
+            }
+        }
+        else
+        {
+            NexusNativeTheme.ApplyTheme(theme);
+        }
+
+        DesktopPersistentStateStore.Set(NexusNativeTheme.PersistentStateKey, NexusNativeTheme.SerializeTheme(theme));
+
+        return new { updated = true, theme = NexusNativeTheme.SerializeTheme(theme) };
     }
 
     private static string StringPayload(JsonElement payload, string name)

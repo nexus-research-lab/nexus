@@ -2,7 +2,7 @@
 
 本目录提供不属于具体页面 Feature 的会话标识、外部通道和跨消费者失效通知。
 
-- `external-session.ts` 统一外部通道别名、标签、合成会话 ID 与会话投影。
+- `external-session.ts` 统一外部通道别名、标签与会话投影；外部会话在 Room 路由中的 conversation_id 编码归 `shared/navigation/external-session-conversation-id.ts`。
 - `agent-conversation-identity.ts` 将 DM、Room 与 Session 身份投影为稳定作用域键。
 - `session-key.ts` 通过前缀规则表统一构造、校验和解析稳定 Session Key 协议；会话身份按原串有界缓存，供流式帧内逐条消息比较。
 - `room-directory-events.ts` 只广播 Room/DM 目录快照失效，不解释刷新策略。

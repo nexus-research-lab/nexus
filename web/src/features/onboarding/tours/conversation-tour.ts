@@ -1,5 +1,5 @@
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
-import type { OnboardingTourDefinition } from "@/shared/ui/onboarding/tour-contract";
+import type { OnboardingTourDefinition } from "@/features/onboarding/tour/tour-contract";
 
 export const CONVERSATION_TOUR_ANCHORS = {
   composer: "conversation-composer",

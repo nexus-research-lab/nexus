@@ -93,20 +93,3 @@ test("外观恢复的主题默认值跟随系统配色", async () => {
     else globalThis.window = previousWindow;
   }
 });
-
-test("字体目录通过版本化桌面桥接读取且不发送字体文件", async () => {
-  const { getDesktopSystemFonts } = await import("@/lib/desktop-bridge/desktop-bridge.ts");
-  const previousWindow = globalThis.window;
-  let request;
-  try {
-    globalThis.window = { __NEXUS_DESKTOP_BRIDGE__: { invoke: async (message) => {
-      request = message;
-      return { families: ["Academy Engraved LET", "Al Bayan", "PT Mono"] };
-    } } };
-    assert.deepEqual(await getDesktopSystemFonts(), { families: ["Academy Engraved LET", "Al Bayan", "PT Mono"] });
-    assert.deepEqual(request, { schema_version: 1, kind: "app.get_system_fonts", payload: {} });
-  } finally {
-    if (previousWindow === undefined) delete globalThis.window;
-    else globalThis.window = previousWindow;
-  }
-});

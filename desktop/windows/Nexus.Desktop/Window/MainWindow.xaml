@@ -3,10 +3,9 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-  xmlns:theme="clr-namespace:Nexus.Desktop.Theme"
   xmlns:webview="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
   Title="Nexus"
-  Background="#F9F9F7"
+  Background="{DynamicResource Nexus.CanvasBrush}"
   Icon="pack://application:,,,/Resources/AppIcon.ico"
   ResizeMode="CanResize"
   SizeChanged="HandleWindowSizeChanged"
@@ -29,7 +28,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Focusable" Value="False" />
-      <Setter Property="Foreground" Value="#FF292929" />
+      <Setter Property="Foreground" Value="{DynamicResource Nexus.TextDefaultBrush}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Template">
@@ -45,13 +44,15 @@
       </Setter>
       <Style.Triggers>
         <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="#12000000" />
+          <Setter Property="Background" Value="{DynamicResource Nexus.InteractiveHoverBrush}" />
+          <Setter Property="Foreground" Value="{DynamicResource Nexus.TextStrongBrush}" />
         </Trigger>
         <Trigger Property="IsPressed" Value="True">
-          <Setter Property="Background" Value="#22000000" />
+          <Setter Property="Background" Value="{DynamicResource Nexus.InteractiveActiveBrush}" />
+          <Setter Property="Foreground" Value="{DynamicResource Nexus.TextStrongBrush}" />
         </Trigger>
         <Trigger Property="IsEnabled" Value="False">
-          <Setter Property="Foreground" Value="#66000000" />
+          <Setter Property="Opacity" Value="0.40" />
         </Trigger>
       </Style.Triggers>
     </Style>
@@ -83,7 +84,7 @@
           <ControlTemplate TargetType="{x:Type Control}">
             <Border
               Margin="4,1"
-              BorderBrush="{x:Static theme:NexusNativeTheme.FocusBrush}"
+              BorderBrush="{DynamicResource Nexus.FocusBrush}"
               BorderThickness="2"
               CornerRadius="8" />
           </ControlTemplate>
@@ -117,7 +118,7 @@
               Margin="28,0,2,0"
               VerticalAlignment="Center"
               FontSize="12"
-              Foreground="{x:Static theme:NexusNativeTheme.TextMutedBrush}"
+              Foreground="{DynamicResource Nexus.TextMutedBrush}"
               Text="{TemplateBinding InputGestureText}" />
             <TextBlock
               x:Name="SubmenuArrow"
@@ -125,7 +126,7 @@
               Margin="14,0,2,0"
               VerticalAlignment="Center"
               FontSize="17"
-              Foreground="{x:Static theme:NexusNativeTheme.IconDefaultBrush}"
+              Foreground="{DynamicResource Nexus.IconDefaultBrush}"
               Text="›"
               Visibility="Collapsed" />
           </Grid>
@@ -146,8 +147,8 @@
             <Border
               Grid.IsSharedSizeScope="True"
               Padding="4"
-              Background="{x:Static theme:NexusNativeTheme.OverlayBrush}"
-              BorderBrush="{x:Static theme:NexusNativeTheme.OverlayBorderBrush}"
+              Background="{DynamicResource Nexus.OverlayBrush}"
+              BorderBrush="{DynamicResource Nexus.OverlayBorderBrush}"
               BorderThickness="1"
               CornerRadius="16">
               <ScrollViewer
@@ -187,18 +188,18 @@
           <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible" />
         </Trigger>
         <Trigger Property="IsHighlighted" Value="True">
-          <Setter Property="Foreground" Value="{x:Static theme:NexusNativeTheme.TextStrongBrush}" />
+          <Setter Property="Foreground" Value="{DynamicResource Nexus.TextStrongBrush}" />
           <Setter
             TargetName="MenuItemSurface"
             Property="Background"
-            Value="{x:Static theme:NexusNativeTheme.InteractiveHoverBrush}" />
+            Value="{DynamicResource Nexus.InteractiveHoverBrush}" />
         </Trigger>
         <Trigger Property="IsSubmenuOpen" Value="True">
-          <Setter Property="Foreground" Value="{x:Static theme:NexusNativeTheme.TextStrongBrush}" />
+          <Setter Property="Foreground" Value="{DynamicResource Nexus.TextStrongBrush}" />
           <Setter
             TargetName="MenuItemSurface"
             Property="Background"
-            Value="{x:Static theme:NexusNativeTheme.InteractiveActiveBrush}" />
+            Value="{DynamicResource Nexus.InteractiveActiveBrush}" />
         </Trigger>
         <Trigger Property="IsEnabled" Value="False">
           <Setter TargetName="MenuItemSurface" Property="Opacity" Value="0.50" />
@@ -209,7 +210,7 @@
       <Setter Property="FontFamily" Value="Segoe UI" />
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="Normal" />
-      <Setter Property="Foreground" Value="{x:Static theme:NexusNativeTheme.TextDefaultBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource Nexus.TextDefaultBrush}" />
       <Setter Property="FocusVisualStyle" Value="{StaticResource TitleBarMenuFocusVisualStyle}" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Template" Value="{StaticResource TitleBarMenuItemTemplate}" />
@@ -223,7 +224,7 @@
             <Border
               Height="1"
               VerticalAlignment="Center"
-              Background="{x:Static theme:NexusNativeTheme.DividerSubtleBrush}"
+              Background="{DynamicResource Nexus.DividerSubtleBrush}"
               SnapsToDevicePixels="True" />
           </ControlTemplate>
         </Setter.Value>
@@ -238,8 +239,8 @@
 
     <Border
       Grid.Row="0"
-      Background="#F9F9F7"
-      BorderBrush="#18000000"
+      Background="{DynamicResource Nexus.CanvasBrush}"
+      BorderBrush="{DynamicResource Nexus.DividerSubtleBrush}"
       BorderThickness="0,0,0,1">
       <Grid x:Name="NativeTitleBar">
         <Grid.Style>
