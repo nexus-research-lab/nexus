@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 工作台终端支持让智能体感知输出（仅桌面 App）：在单一 `nexus` MCP 下新增严格只读的 `read_terminal` 工具（与终端 HTTP/WS 路由共用 `DesktopHostAllowed` 本机桌面宿主门禁，绑定不可变 owner 与当前 Agent 身份，开启隔离/桌面沙箱时 fail closed，服务端自动剥离 ANSI/OSC/CSI K/回车进度条与退格控制序列并按行数与字节预算截取尾部纯文本）；前端终端工具条在未手动框选文本时额外提供「发送最近输出」一键按钮，直接从 `xterm.js` 活动缓冲区提取末尾可读内容附入聊天输入框。
 - 输入框里的 Slash 指令（如 `/browser`）和 @ 提及不再包一层底色描边框，改为随正文排版的主色文字，指令前导 `/` 稍淡；消息里的指令和 @ 智能体也同样去掉底框，只保留头像、主色名称和原位状态。
 - 升级 `nexus-agent-sdk-bridge` 并收口 runtime 启动环境变量：保持默认继承策略（对齐 Claude Agent SDK，保留用户开发工具链如 `JAVA_HOME`、`GOPATH`、`NVM_DIR`、`DISPLAY` 等），将原 ~86 项宿主凭据与内部隔离空值占位（`KEY=""`）以及未配置的视觉/WebSearch/CLI 键全部改为经 `Options.UnsetEnv` 真正移除并拦截 `ExtraEnv` 覆写；将 `nxs` 非敏感行为参数（模型能力与上下文窗口、后台/子智能体模型、自动压缩阈值、提示词缓存、自动记忆/AutoDream 开关与唤醒模式、工作区指令文件、ToolSearch、宿主子智能体控制、非敏感 WebSearch 配置与单会话诊断）统一迁移至 `initialize.runtime_config`（`runtime_config_v1`），同时将其与 `UnsetEnv`/`EnvInheritance` 纳入进程策略指纹确保热复用时准确替换。
 - 智能体提问卡改版并收紧：问题本身作为卡片标题，和智能体头像放在同一行；多题改为右上角「← 2/4 →」翻页，并新增收起和跳过（×）按钮，收起后只留一行；底部只剩「或者直接输入回答」和「下一题/继续协作」。选项行距和字母标记缩小，卡片可用高度放宽，常见的四个带说明的选项不用滚动。

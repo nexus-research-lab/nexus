@@ -1,4 +1,4 @@
-// INPUT: 当前 Agent round 与 Browser、Imagegen、Visualize、Workspace 服务。
+// INPUT: 当前 Agent round 与 Browser、Imagegen、Visualize、Workspace、Terminal 服务。
 // OUTPUT: 按当前配置动态可见的 Nexus 内建工具。
 // POS: nexus MCP 的通用内建工具装配入口。
 package runtime
@@ -7,16 +7,19 @@ import (
 	"context"
 	"strings"
 
+	"github.com/nexus-research-lab/nexus/internal/config"
 	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
 	artifactmcp "github.com/nexus-research-lab/nexus/internal/mcp/artifact"
 	browsermcp "github.com/nexus-research-lab/nexus/internal/mcp/browser"
 	imagegenmcp "github.com/nexus-research-lab/nexus/internal/mcp/imagegen"
 	imagegenmcpcontract "github.com/nexus-research-lab/nexus/internal/mcp/imagegen/contract"
 	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
+	terminalmcp "github.com/nexus-research-lab/nexus/internal/mcp/terminal"
 	visualizemcp "github.com/nexus-research-lab/nexus/internal/mcp/visualize"
 	browsersvc "github.com/nexus-research-lab/nexus/internal/service/browser"
 	preferencessvc "github.com/nexus-research-lab/nexus/internal/service/preferences"
 	providercfg "github.com/nexus-research-lab/nexus/internal/service/provider"
+	terminalsvc "github.com/nexus-research-lab/nexus/internal/service/terminal"
 )
 
 // NewArtifactToolBuilder binds explicit file delivery to the current runtime Agent.
@@ -30,6 +33,71 @@ func NewArtifactToolBuilder(service artifactmcp.Service) ToolBuilder {
 			OwnerUserID: agent.OwnerUserID, AgentID: agent.AgentID,
 			AgentRoundID: round.CommandContext.AgentRoundID,
 		})
+	}
+}
+
+// NewTerminalToolBuilder 仅在满足本机桌面宿主条件时挂载只读 read_terminal 工具。
+func NewTerminalToolBuilder(cfg config.Config, service *terminalsvc.Service) ToolBuilder {
+	if service == nil || !terminalsvc.DesktopHostAllowed(cfg) {
+		return nil
+	}
+	adapter := terminalReadAdapter{service: service}
+	return func(_ context.Context, round nexusmcp.RoundContext) []sdktool.Tool {
+		agent := round.CommandContext.Agent
+		if agent == nil {
+			return nil
+		}
+		return terminalmcp.BuildTools(adapter, terminalmcp.Context{
+			OwnerUserID: agent.OwnerUserID,
+			AgentID:     agent.AgentID,
+		})
+	}
+}
+
+type terminalReadAdapter struct {
+	service *terminalsvc.Service
+}
+
+func (a terminalReadAdapter) ReadOutput(
+	ctx context.Context,
+	params terminalmcp.ReadParams,
+) (*terminalmcp.Snapshot, error) {
+	snap, err := a.service.ReadOutput(ctx, terminalsvc.ReadOutputParams{
+		AgentID:    params.AgentID,
+		TerminalID: params.TerminalID,
+		TailLines:  params.TailLines,
+		ListOnly:   params.ListOnly,
+	})
+	if err != nil {
+		return nil, err
+	}
+	summaries := make([]terminalmcp.SessionSummary, len(snap.Terminals))
+	for i, item := range snap.Terminals {
+		summaries[i] = toTerminalSessionSummary(item)
+	}
+	var selected *terminalmcp.SessionSummary
+	if snap.Selected != nil {
+		converted := toTerminalSessionSummary(*snap.Selected)
+		selected = &converted
+	}
+	return &terminalmcp.Snapshot{
+		Terminals: summaries,
+		Selected:  selected,
+		Output:    snap.Output,
+		LineCount: snap.LineCount,
+		Truncated: snap.Truncated,
+	}, nil
+}
+
+func toTerminalSessionSummary(item terminalsvc.SessionInfo) terminalmcp.SessionSummary {
+	return terminalmcp.SessionSummary{
+		TerminalID:   item.TerminalID,
+		Cwd:          item.Cwd,
+		Shell:        item.Shell,
+		Status:       item.Status,
+		ExitCode:     item.ExitCode,
+		CreatedAt:    item.CreatedAt,
+		LastOutputAt: item.LastOutputAt,
 	}
 }
 

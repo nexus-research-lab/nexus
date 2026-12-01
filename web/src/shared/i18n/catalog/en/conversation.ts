@@ -802,6 +802,7 @@ export const enConversationMessages = {
   "workbench.terminal_exited": "Exited ({code})",
   "workbench.terminal_reconnecting": "Reconnecting…",
   "workbench.terminal_send_to_chat": "Send to chat",
+  "workbench.terminal_send_recent_to_chat": "Send recent output",
   "workbench.terminal_search": "Search terminal output",
   "workbench.terminal_search_placeholder": "Find in terminal…",
   "workbench.terminal_restart": "Restart terminal",

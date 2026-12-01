@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -68,15 +69,16 @@ type managedTerminal struct {
 	pty         ptyProcess
 	history     *ringBuffer
 
-	mu          sync.Mutex
-	cols        int
-	rows        int
-	status      string
-	exitCode    *int
-	closed      bool
-	done        chan struct{}
-	subscribers map[string]*terminalSubscriber
-	detachedAt  time.Time
+	mu           sync.Mutex
+	cols         int
+	rows         int
+	status       string
+	exitCode     *int
+	closed       bool
+	done         chan struct{}
+	subscribers  map[string]*terminalSubscriber
+	detachedAt   time.Time
+	lastOutputAt time.Time
 }
 
 // Attachment 表示客户端挂载到单个终端会话的实时输出流与初始回放快照。
@@ -114,6 +116,24 @@ func NewService(cfg config.Config, agents *agentsvc.Service, desktopSandbox Desk
 	}
 	go s.sweepDetached()
 	return s
+}
+
+// DesktopHostAllowed 判断当前配置是否满足桌面端本机交互式终端的全部前置条件：
+// desktop 模式、loopback 监听地址与宿主注入的 DesktopSessionToken 三者缺一不可。
+func DesktopHostAllowed(cfg config.Config) bool {
+	return strings.EqualFold(strings.TrimSpace(cfg.AppMode), "desktop") &&
+		strings.TrimSpace(cfg.DesktopSessionToken) != "" &&
+		IsLoopbackHost(cfg.Host)
+}
+
+// IsLoopbackHost 判断监听地址是否为本机回环地址。
+func IsLoopbackHost(host string) bool {
+	trimmed := strings.Trim(strings.TrimSpace(host), "[]")
+	if strings.EqualFold(trimmed, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(trimmed)
+	return ip != nil && ip.IsLoopback()
 }
 
 // Create 在已校验的 Agent workspace 内启动一个新的 PTY 终端会话。
@@ -168,21 +188,23 @@ func (s *Service) Create(ctx context.Context, params CreateParams) (*SessionInfo
 		return nil, err
 	}
 
+	now := time.Now().UTC()
 	sessionID := newTerminalID()
 	session := &managedTerminal{
-		id:          sessionID,
-		agentID:     agentValue.AgentID,
-		ownerUserID: ownerUserID,
-		cwd:         relCwd,
-		createdAt:   time.Now().UTC(),
-		pty:         proc,
-		history:     newRingBuffer(defaultRingBufferCapacity),
-		cols:        cols,
-		rows:        rows,
-		status:      StatusRunning,
-		done:        make(chan struct{}),
-		subscribers: make(map[string]*terminalSubscriber),
-		detachedAt:  time.Now(),
+		id:           sessionID,
+		agentID:      agentValue.AgentID,
+		ownerUserID:  ownerUserID,
+		cwd:          relCwd,
+		createdAt:    now,
+		pty:          proc,
+		history:      newRingBuffer(defaultRingBufferCapacity),
+		cols:         cols,
+		rows:         rows,
+		status:       StatusRunning,
+		done:         make(chan struct{}),
+		subscribers:  make(map[string]*terminalSubscriber),
+		detachedAt:   now,
+		lastOutputAt: now,
 	}
 
 	s.mu.Lock()
@@ -228,6 +250,109 @@ func (s *Service) List(ctx context.Context, agentID string) ([]SessionInfo, erro
 		return strings.Compare(a.TerminalID, b.TerminalID)
 	})
 	return items, nil
+}
+
+// ReadOutput 只读读取当前 owner 与 Agent 作用域下的工作台终端输出（经 ANSI 清洗与大小截断）。
+// 不允许跨 owner、跨 Agent，且在开启任何沙箱合同时 fail closed。
+func (s *Service) ReadOutput(ctx context.Context, params ReadOutputParams) (*OutputSnapshot, error) {
+	ownerUserID := resolveOwnerUserID(ctx)
+	if err := s.ensureUnsandboxed(ctx, ownerUserID); err != nil {
+		return nil, err
+	}
+	agentValue, err := s.agents.GetAgent(ctx, params.AgentID)
+	if err != nil {
+		return nil, err
+	}
+
+	s.mu.Lock()
+	owned := make([]*managedTerminal, 0)
+	for _, session := range s.sessions {
+		if session.ownerUserID == ownerUserID && session.agentID == agentValue.AgentID {
+			owned = append(owned, session)
+		}
+	}
+	s.mu.Unlock()
+
+	type candidate struct {
+		session *managedTerminal
+		info    SessionInfo
+	}
+	candidates := make([]candidate, 0, len(owned))
+	for _, session := range owned {
+		candidates = append(candidates, candidate{
+			session: session,
+			info:    session.info(),
+		})
+	}
+	slices.SortFunc(candidates, func(a candidate, b candidate) int {
+		if a.info.CreatedAt.Before(b.info.CreatedAt) {
+			return -1
+		}
+		if a.info.CreatedAt.After(b.info.CreatedAt) {
+			return 1
+		}
+		return strings.Compare(a.info.TerminalID, b.info.TerminalID)
+	})
+
+	summaries := make([]SessionInfo, len(candidates))
+	for i, c := range candidates {
+		summaries[i] = c.info
+	}
+	if params.ListOnly {
+		return &OutputSnapshot{Terminals: summaries}, nil
+	}
+
+	var chosen *candidate
+	if params.TerminalID != "" {
+		for i := range candidates {
+			if candidates[i].info.TerminalID == params.TerminalID {
+				chosen = &candidates[i]
+				break
+			}
+		}
+		if chosen == nil {
+			return nil, ErrTerminalNotFound
+		}
+	} else {
+		// 未指定 terminal_id 时优先选运行中、其次最近有输出的终端，方便直接查看当前 dev server 或刚报错的命令。
+		for i := range candidates {
+			if chosen == nil || isMoreActiveTerminal(candidates[i].info, chosen.info) {
+				chosen = &candidates[i]
+			}
+		}
+	}
+	if chosen == nil {
+		return &OutputSnapshot{Terminals: summaries}, nil
+	}
+
+	chosen.session.mu.Lock()
+	raw := chosen.session.history.Snapshot()
+	selectedInfo := chosen.session.infoLocked()
+	chosen.session.mu.Unlock()
+
+	output, lineCount, truncated := sanitizeTerminalOutput(raw, params.TailLines, params.MaxBytes)
+	return &OutputSnapshot{
+		Terminals: summaries,
+		Selected:  &selectedInfo,
+		Output:    output,
+		LineCount: lineCount,
+		Truncated: truncated,
+	}, nil
+}
+
+func isMoreActiveTerminal(a SessionInfo, b SessionInfo) bool {
+	aRunning := a.Status == StatusRunning
+	bRunning := b.Status == StatusRunning
+	if aRunning != bRunning {
+		return aRunning
+	}
+	if !a.LastOutputAt.Equal(b.LastOutputAt) {
+		return a.LastOutputAt.After(b.LastOutputAt)
+	}
+	if !a.CreatedAt.Equal(b.CreatedAt) {
+		return a.CreatedAt.After(b.CreatedAt)
+	}
+	return a.TerminalID > b.TerminalID
 }
 
 // Attach 订阅终端实时输出并原子获取环形缓冲回放快照。
@@ -432,6 +557,7 @@ func (m *managedTerminal) appendOutput(chunk []byte) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.history.Write(chunk)
+	m.lastOutputAt = time.Now().UTC()
 	for id, sub := range m.subscribers {
 		select {
 		case sub.ch <- chunk:
@@ -472,15 +598,16 @@ func (m *managedTerminal) infoLocked() SessionInfo {
 		codeCopy = &v
 	}
 	return SessionInfo{
-		TerminalID: m.id,
-		AgentID:    m.agentID,
-		Cwd:        m.cwd,
-		Shell:      m.pty.Shell(),
-		Cols:       m.cols,
-		Rows:       m.rows,
-		Status:     m.status,
-		ExitCode:   codeCopy,
-		CreatedAt:  m.createdAt,
+		TerminalID:   m.id,
+		AgentID:      m.agentID,
+		Cwd:          m.cwd,
+		Shell:        m.pty.Shell(),
+		Cols:         m.cols,
+		Rows:         m.rows,
+		Status:       m.status,
+		ExitCode:     codeCopy,
+		CreatedAt:    m.createdAt,
+		LastOutputAt: m.lastOutputAt,
 	}
 }
 
