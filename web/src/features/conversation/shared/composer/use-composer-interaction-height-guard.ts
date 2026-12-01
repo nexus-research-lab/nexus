@@ -1,7 +1,7 @@
 /**
- * INPUT: Composer 输入壳、当前人工介入 epoch 与 Session 草稿作用域。
- * OUTPUT: 同一权限/问答队列内单调不减的外壳高度，并在恢复输入框时原子释放高度负债。
- * POS: Composer 人工介入替换面的几何稳定层；内容继续在既有 max-height 内独立滚动。
+ * INPUT: 输入壳上方的人工确认卡槽位、当前人工介入 epoch 与 Session 草稿作用域。
+ * OUTPUT: 同一权限/问答队列内单调不减的槽位高度，并在最后一个请求完成时原子释放高度负债。
+ * POS: Composer 人工确认卡的几何稳定层；内容继续在既有 max-height 内独立滚动。
  */
 import {
   useCallback,

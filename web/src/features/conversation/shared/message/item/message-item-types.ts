@@ -2,10 +2,7 @@ import type { ReactNode } from "react";
 
 import type { AgentConversationRuntimePhase } from "@/types/agent/agent-conversation";
 import type { Message } from "@/types/conversation/message/entity";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
 import type { AssistantContentMode } from "./message-item-projection";
 import type { MessageActivityState } from "./activity/message-activity-state";
@@ -27,7 +24,6 @@ export interface MessageItemProps {
   runtimePhase?: AgentConversationRuntimePhase | null;
   unresolvedToolStatus?: UnresolvedToolStatus;
   pendingPermissions?: PendingPermission[];
-  onPermissionResponse?: (payload: PermissionDecisionPayload) => boolean;
   canRespondToPermissions?: boolean;
   permissionReadOnlyReason?: string;
   hiddenToolNames?: string[];

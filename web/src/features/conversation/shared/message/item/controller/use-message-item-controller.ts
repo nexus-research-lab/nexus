@@ -11,7 +11,6 @@ import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
 import type { MessageItemProps } from "../message-item-types";
-import { resolvePendingInteractionOwner } from "../message-item-projection";
 import { resolveAssistantDisplayState } from "./display/message-item-display-model";
 import { useProcessExpansionLifecycle } from "./display/use-process-expansion-lifecycle";
 import { useMessageItemProjection } from "./projection/use-message-item-projection";
@@ -111,7 +110,6 @@ export function useMessageItemController({
       permissions: {
         all: projection.pendingInteractionPermissions,
         matchedByToolUseId: projection.matchedPendingPermissionsByToolUseId,
-        owner: resolvePendingInteractionOwner(assistantContentMode),
         unmatched: projection.unmatchedPendingPermissions,
       },
       direct: {
