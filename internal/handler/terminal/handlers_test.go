@@ -19,12 +19,17 @@ import (
 
 	serverapp "github.com/nexus-research-lab/nexus/internal/app/server"
 	"github.com/nexus-research-lab/nexus/internal/handler/handlertest"
+	handlershared "github.com/nexus-research-lab/nexus/internal/handler/shared"
 )
 
 func TestTerminalHTTPAndWebSocketRoundTrip(t *testing.T) {
 	cfg := handlertest.NewConfig(t)
-	// 终端路由只在桌面 App 模式挂载。
+	// 终端路由只给本机桌面宿主挂载：desktop 模式 + loopback + 宿主会话 token。
+	const desktopToken = "terminal-test-token"
 	cfg.AppMode = "desktop"
+	cfg.Host = "127.0.0.1"
+	cfg.DesktopSessionToken = desktopToken
+	desktopHeader := http.Header{handlershared.DesktopSessionTokenHeader: []string{desktopToken}}
 	handlertest.MigrateSQLite(t, cfg.DatabaseURL)
 	server, err := serverapp.New(cfg)
 	if err != nil {
@@ -38,7 +43,10 @@ func TestTerminalHTTPAndWebSocketRoundTrip(t *testing.T) {
 	// 1. POST /terminals
 	createURL := fmt.Sprintf("%s/nexus/v1/agents/%s/terminals", ts.URL, url.PathEscape(cfg.DefaultAgentID))
 	createBody := bytes.NewBufferString(`{"cols":90,"rows":24}`)
-	resp, err := http.Post(createURL, "application/json", createBody)
+	createReq, _ := http.NewRequest(http.MethodPost, createURL, createBody)
+	createReq.Header = desktopHeader.Clone()
+	createReq.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(createReq)
 	if err != nil {
 		t.Fatalf("POST /terminals 失败: %v", err)
 	}
@@ -65,7 +73,7 @@ func TestTerminalHTTPAndWebSocketRoundTrip(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 
-	conn, _, err := websocket.Dial(ctx, wsURL, nil)
+	conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPHeader: desktopHeader.Clone()})
 	if err != nil {
 		t.Fatalf("连接终端 WebSocket 失败: %v", err)
 	}
@@ -96,6 +104,7 @@ func TestTerminalHTTPAndWebSocketRoundTrip(t *testing.T) {
 		fmt.Sprintf("%s/nexus/v1/agents/%s/terminals/%s", ts.URL, url.PathEscape(cfg.DefaultAgentID), url.PathEscape(terminalID)),
 		nil,
 	)
+	delReq.Header = desktopHeader.Clone()
 	delResp, err := http.DefaultClient.Do(delReq)
 	if err != nil {
 		t.Fatalf("DELETE /terminals 失败: %v", err)

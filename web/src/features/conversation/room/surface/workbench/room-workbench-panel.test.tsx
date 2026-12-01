@@ -180,3 +180,22 @@ it("offers no terminal on the web: the + menu, the launcher list and Mod+J all l
   expect(useWorkbenchStore.getState().byRoom["room-1"]?.tabs.some((tab) => tab.kind === "terminal")).toBe(false);
   expect(screen.queryByText(/Terminal ready/)).toBeNull();
 });
+
+it("never mounts a terminal view on the web, even if a terminal tab reaches the store", () => {
+  delete window.__NEXUS_DESKTOP_RUNTIME__;
+  // 模拟跨标签页 storage 同步或异常状态绕过 Store 守卫直接写入终端标签。
+  useWorkbenchStore.setState({
+    byRoom: {
+      "room-1": {
+        activeTabId: "terminal-1",
+        isExpanded: false,
+        isOpen: true,
+        tabs: [{ agentId: "agent-1", id: "terminal-1", kind: "terminal", terminalId: "term_abc", title: "Terminal" }],
+      },
+    },
+  });
+
+  render(<WorkbenchHarness />);
+
+  expect(screen.queryByText(/Terminal ready/)).toBeNull();
+});

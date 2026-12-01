@@ -4,6 +4,7 @@
 package server
 
 import (
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -291,7 +292,7 @@ func (s *Server) mountAgentRoutes() {
 	s.router.Patch(s.prefixPath("/agents/{agent_id}/workspace/entry"), s.handlers.workspace.HandleRenameWorkspaceEntry)
 	s.router.Delete(s.prefixPath("/agents/{agent_id}/workspace/entry"), s.handlers.workspace.HandleDeleteWorkspaceEntry)
 	// 交互式终端只属于桌面 App：网页部署不挂载这些路由，浏览器无法在服务器上开 Shell。
-	if strings.EqualFold(strings.TrimSpace(s.config.AppMode), "desktop") {
+	if s.desktopTerminalAllowed() {
 		s.router.Post(s.prefixPath("/agents/{agent_id}/terminals"), s.handlers.terminal.HandleCreateTerminal)
 		s.router.Get(s.prefixPath("/agents/{agent_id}/terminals"), s.handlers.terminal.HandleListTerminals)
 		s.router.Delete(s.prefixPath("/agents/{agent_id}/terminals/{terminal_id}"), s.handlers.terminal.HandleCloseTerminal)
@@ -558,4 +559,35 @@ func (s *Server) mountPlaceholderGroup(group string) {
 	base := strings.TrimPrefix(group, "/")
 	s.router.HandleFunc(s.prefixPath("/"+base), s.api.HandleNotImplemented(group))
 	s.router.HandleFunc(s.prefixPath("/"+base+"/*"), s.api.HandleNotImplemented(group))
+}
+
+// desktopTerminalAllowed 判断是否挂载交互式终端：只给本机桌面宿主。
+// 三个条件缺一不可——desktop 模式、loopback 监听地址、宿主注入的 DesktopSessionToken。
+// 桌面宿主（macOS/Windows sidecar）总是同时设置三者；公网或容器部署误设
+// NEXUS_APP_MODE=desktop 时监听地址或 token 不满足，终端仍不挂载，并记录一条告警。
+func (s *Server) desktopTerminalAllowed() bool {
+	if !strings.EqualFold(strings.TrimSpace(s.config.AppMode), "desktop") {
+		return false
+	}
+	hasToken := strings.TrimSpace(s.config.DesktopSessionToken) != ""
+	loopback := isLoopbackListenHost(s.config.Host)
+	if hasToken && loopback {
+		return true
+	}
+	s.api.BaseLogger().Warn(
+		"desktop 模式缺少本机宿主条件，不挂载交互式终端",
+		"host", s.config.Host,
+		"loopback", loopback,
+		"has_desktop_session_token", hasToken,
+	)
+	return false
+}
+
+func isLoopbackListenHost(host string) bool {
+	host = strings.Trim(strings.TrimSpace(host), "[]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
