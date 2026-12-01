@@ -3,7 +3,7 @@
 import { getControlAuthBaseUrl } from "@/config/runtime-endpoints";
 import { requestApi } from "@/lib/api/core/http";
 
-import type { AuthStatus } from "./auth-api";
+import type { AuthStatus } from "@/shared/auth/auth-status";
 
 const CONTROL_AUTH_BASE_URL = getControlAuthBaseUrl();
 

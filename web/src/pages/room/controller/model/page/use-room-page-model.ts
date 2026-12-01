@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 
-import { getExternalSessionKeyFromConversationId } from "@/lib/conversation/external-session";
+import { getExternalSessionKeyFromConversationId } from "@/shared/navigation/external-session-conversation-id";
 import type { Agent } from "@/types/agent/agent";
 import type { RoomContextAggregate } from "@/types/conversation/room";
 

@@ -61,11 +61,23 @@ import yamlIconSrc from "material-icon-theme/icons/yaml.svg";
 
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import type { WorkspaceFileEntry } from "@/types/agent/agent";
+
+/**
+ * 文件树消费的目录条目形状；与 Agent workspace 协议条目结构一致，由调用方直接传入协议对象。
+ * 共享 UI 在此声明自身所需契约，不反向依赖领域协议类型。
+ */
+export interface WorkspaceTreeEntry {
+  path: string;
+  name: string;
+  is_dir: boolean;
+  size?: number | null;
+  modified_at: string;
+  depth: number;
+}
 
 export interface WorkspaceFileTreeNode {
   children: WorkspaceFileTreeNode[];
-  entry: WorkspaceFileEntry;
+  entry: WorkspaceTreeEntry;
 }
 
 interface WorkspaceFileVisual {
@@ -169,7 +181,7 @@ const FILE_VISUAL_BY_EXTENSION = new Map<string, WorkspaceFileVisual>([
 ]);
 
 export function buildWorkspaceFileTree(
-  entries: WorkspaceFileEntry[],
+  entries: WorkspaceTreeEntry[],
 ): WorkspaceFileTreeNode[] {
   const roots: WorkspaceFileTreeNode[] = [];
   const nodeByPath = new Map<string, WorkspaceFileTreeNode>();
@@ -213,7 +225,7 @@ export function getWorkspaceFileTreeRowPresentation({
 }: {
   activePath: string | null;
   depth: number;
-  entry: WorkspaceFileEntry;
+  entry: WorkspaceTreeEntry;
   focusedDirectoryPath: string | null;
   isOpen: boolean;
 }): WorkspaceFileTreeRowPresentation {
@@ -249,8 +261,8 @@ export function getWorkspaceFileTreeRowPresentation({
 }
 
 function compareWorkspaceEntries(
-  left: WorkspaceFileEntry,
-  right: WorkspaceFileEntry,
+  left: WorkspaceTreeEntry,
+  right: WorkspaceTreeEntry,
 ): number {
   return Number(right.is_dir) - Number(left.is_dir)
     || left.path.localeCompare(right.path);

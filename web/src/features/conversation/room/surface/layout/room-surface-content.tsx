@@ -39,7 +39,6 @@ export function RoomSurfaceContent({
   currentRoomTitle,
   currentRoomType,
   runtimeKind,
-  currentTodos,
   executionResource,
   executionTaskRuns,
   externalSessionsReliability,
@@ -62,7 +61,6 @@ export function RoomSurfaceContent({
   onSaveAgentOptions,
   onSelectConversation,
   onSidePanelWidthChange,
-  onTodosChange,
   onUpdateConversationTitle,
   onValidateAgentName,
   roomAvatar,
@@ -183,13 +181,11 @@ export function RoomSurfaceContent({
                   onOpenWorkGraph={() => layout.handleChangeSurfaceTab("workgraph")}
                   onOpenWorkspaceFile={onOpenWorkspaceFile}
                   onRoomEvent={onRoomEvent}
-                  onTodosChange={onTodosChange}
                   roomHostAgentId={roomHostAgentId}
                   roomHostAutoReplyEnabled={roomHostAutoReplyEnabled}
                   roomId={roomId}
                   roomMembers={roomMembers}
                   runtimeKind={runtimeKind}
-                  todos={currentTodos}
                 />
               </div>
             </div>

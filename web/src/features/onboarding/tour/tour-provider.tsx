@@ -15,17 +15,17 @@ import {
   Suspense,
 } from "react";
 
-import { ONBOARDING_TOUR_CONTEXT } from "@/shared/ui/onboarding/tour-context";
+import { ONBOARDING_TOUR_CONTEXT } from "@/features/onboarding/tour/tour-context";
 import type {
   OnboardingTourContextValue,
   OnboardingTourDefinition,
-} from "@/shared/ui/onboarding/tour-contract";
+} from "@/features/onboarding/tour/tour-contract";
 import {
   hydrateOnboardingStateFromDesktop,
   readCompletedTours,
   resetAllTourState,
   writeCompletedTours,
-} from "@/shared/ui/onboarding/tour-state";
+} from "@/features/onboarding/tour/tour-state";
 
 interface ActiveTourState {
   tourId: string;
@@ -33,7 +33,7 @@ interface ActiveTourState {
 }
 
 const OnboardingTourOverlay = lazy(() =>
-  import("@/shared/ui/onboarding/overlay/tour-overlay").then((m) => ({
+  import("@/features/onboarding/tour/overlay/tour-overlay").then((m) => ({
     default: m.OnboardingTourOverlay,
   })),
 );

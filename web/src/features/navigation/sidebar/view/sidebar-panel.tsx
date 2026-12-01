@@ -14,7 +14,7 @@ import { CapabilitySidebarPanel } from "@/features/capability/sidebar/capability
 import { ChatSidebarPanelContent } from "@/features/home/sidebar/chat-sidebar-panel";
 import { ContactsSidebarPanelContent } from "@/features/home/sidebar/contacts-sidebar-panel";
 import { SIDEBAR_TOUR_ANCHORS } from "@/features/onboarding/tours/sidebar-navigation-tour";
-import { HOME_SIDEBAR_PADDING_CLASS } from "@/lib/layout/home-layout";
+import { HOME_SIDEBAR_PADDING_CLASS } from "@/shared/ui/layout/home-layout";
 import { cn } from "@/shared/ui/class-name";
 import { WORKSPACE_HEADER_HEIGHT_CLASS } from "@/shared/ui/workspace/surface/workspace-header-layout";
 

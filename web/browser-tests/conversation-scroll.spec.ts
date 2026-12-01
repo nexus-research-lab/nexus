@@ -856,7 +856,7 @@ test("process icons stay aligned when collapsed and expanded", async ({ page }) 
       React.createElement(AssistantToolRuns, {
         activity: { emptyStreamStatus: null, label: null, showCursor: true, standalone: false, state: "thinking", toolUseSummary: null },
         environment: { mode: "dm_live", hiddenToolNames: [], canRespondToPermissions: false },
-        permissions: { all: [], matchedByToolUseId: new Map(), owner: "composer", unmatched: [] },
+        permissions: { all: [], matchedByToolUseId: new Map(), unmatched: [] },
         projection: { content: [
           { type: "text", text: "Alignment paragraph" },
           { type: "thinking", thinking: "Inspect source" },

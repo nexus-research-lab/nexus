@@ -1,5 +1,5 @@
 /**
- * INPUT: DM 会话、当前 Agent、Goal、Composer 与面板环境。
+ * INPUT: DM 会话（含自身 Todo/TaskRun 投影）、当前 Agent、Goal、Composer、嵌入编辑器身份与面板环境。
  * OUTPUT: Feed、Goal、带来源的进程和输入区纯视图模型。
  * POS: DM Chat 控制器状态到纯视图 props 的唯一投影入口；导航与人工介入共用当前身份名称表。
  */
@@ -27,7 +27,7 @@ import type { Goal } from "@/types/conversation/goal";
 import type {
   DmChatComposerModel,
   DmChatPanelViewModel,
-} from "../view/dm-chat-panel-view";
+} from "../view/dm-chat-panel-view-model";
 import type { DmGoalControllerModel } from "./use-dm-goal-controller";
 
 type DmChatSession = Omit<
@@ -45,6 +45,7 @@ type DmChatSession = Omit<
   >;
   roundIndexItems: SessionRoundIndexItem[];
   taskRuns: ConversationTaskRun[];
+  todos: TodoItem[];
   scroll: ConversationPanelSessionSource["scroll"] & {
     bottomAnchorRef: RefObject<HTMLDivElement | null>;
     feedRef: RefObject<HTMLDivElement | null>;
@@ -61,8 +62,11 @@ type DmGoalProjection = Pick<
 
 interface BuildDmChatPanelViewModelOptions {
   composer: DmChatComposerModel;
+  conversationId: string | null;
   currentAgentAvatar: string | null;
   currentAgentName: string | null;
+  /** 非 null 即嵌入编辑器：隐藏 Execution 与 Todo 活动层。 */
+  embeddedIntroduction: DmChatPanelViewModel["embeddedIntroduction"];
   environment: ConversationPanelEnvironment;
   execution: {
     dismiss: () => void;
@@ -82,14 +86,15 @@ interface BuildDmChatPanelViewModelOptions {
   onOpenWorkGraph?: () => void;
   onOpenWorkspaceFile?: (path: string) => void;
   session: DmChatSession;
-  todos: TodoItem[];
   workspaceAgentId: string | null;
 }
 
 export function buildDmChatPanelViewModel({
   composer,
+  conversationId,
   currentAgentAvatar,
   currentAgentName,
+  embeddedIntroduction,
   environment,
   execution,
   goal,
@@ -103,17 +108,17 @@ export function buildDmChatPanelViewModel({
   onOpenWorkGraph,
   onOpenWorkspaceFile,
   session,
-  todos,
   workspaceAgentId,
 }: BuildDmChatPanelViewModelOptions): DmChatPanelViewModel {
+  const embedded = embeddedIntroduction !== null;
   const agentNameMap = workspaceAgentId && currentAgentName
     ? { [workspaceAgentId]: currentAgentName }
     : {};
   return {
     ...buildConversationPanelFrameModel(session, environment, agentNameMap),
-    conversationId: null,
-    embedded: false,
-    embeddedIntroduction: null,
+    conversationId,
+    embedded,
+    embeddedIntroduction,
     composer,
     composerInteraction: {
       agentAvatarMap: workspaceAgentId
@@ -139,7 +144,7 @@ export function buildDmChatPanelViewModel({
       session,
       workspaceAgentId,
     }),
-    executionPanel: buildDmExecutionPanelModel({
+    executionPanel: embedded ? null : buildDmExecutionPanelModel({
       currentAgentAvatar,
       currentAgentName,
       execution: execution.execution,
@@ -166,7 +171,7 @@ export function buildDmChatPanelViewModel({
           name: currentAgentName,
         }
       : undefined,
-    todos,
+    todos: embedded ? [] : session.todos,
   };
 }
 
@@ -253,7 +258,6 @@ function buildDmFeedModel({
       onOpenAgentContact,
       onOpenSubagentTask,
       onOpenWorkspaceFile,
-      onPermissionResponse: conversation.send_permission_response,
       workspaceAgentId,
     },
     source: {
@@ -289,28 +293,4 @@ function buildDmGoalPanelModel(
     scopeLabel,
     sessionKey,
   };
-}
-
-/**
- * 空态与顶栏头像共用的会话内容判定：有轮次、待发送输入或运行中即有内容，空态介绍在场即为空，其余视为仍在加载（null）。
- */
-export function projectDmConversationContent(model: Pick<
-  DmChatPanelViewModel,
-  "composer" | "embedded" | "feed" | "isSessionLoading" | "sessionKey" | "viewport"
->): { hasContent: boolean | null; showIntroduction: boolean; timelineEmpty: boolean } {
-  const timelineEmpty = model.feed.source.roundIds.length === 0
-    && model.feed.source.liveRoundIds.length === 0;
-  const queued = model.composer.inputQueueItems.length > 0;
-  const showIntroduction = !model.embedded
-    && Boolean(model.sessionKey)
-    && !model.isSessionLoading
-    && !model.viewport.isHistoryLoading
-    && !model.composer.isLoading
-    && !queued
-    && timelineEmpty;
-  // 运行中（含刚发出首条输入、尚未回显）同样视为有内容，保证头像在中央离场后立即接力。
-  const hasContent = !timelineEmpty || queued || model.composer.isLoading
-    ? true
-    : showIntroduction ? false : null;
-  return { hasContent, showIntroduction, timelineEmpty };
 }

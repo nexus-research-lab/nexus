@@ -33,7 +33,6 @@ import {
   WORKSPACE_PANEL_HEADER_ICON_CLASS,
   WORKSPACE_PANEL_HEADER_PADDING_CLASS,
 } from "@/shared/ui/workspace/surface/workspace-header-layout";
-import type { PermissionDecisionPayload } from "@/types/conversation/interaction/permission";
 import type { UnresolvedToolStatus } from "@/features/conversation/shared/message/item/view/content/content-renderer-contract";
 
 import type {
@@ -47,7 +46,6 @@ export interface ConversationThreadMessageContext {
   agentAvatar: string | null;
   agentName: string;
   onOpenWorkspaceFile?: WorkspaceFileOpenHandler;
-  onPermissionResponse?: (payload: PermissionDecisionPayload) => boolean;
   onStopMessage?: (msgId: string) => void;
   unresolvedToolStatus?: UnresolvedToolStatus;
   workspaceAgentId: string | null;
@@ -405,7 +403,6 @@ function ThreadRound({
         isLoading={round.isLoading}
         messages={round.messages}
         onOpenWorkspaceFile={messageContext.onOpenWorkspaceFile}
-        onPermissionResponse={messageContext.onPermissionResponse}
         onStopMessage={messageContext.onStopMessage}
         pendingPermissions={round.pendingPermissions}
         roundId={round.roundId}

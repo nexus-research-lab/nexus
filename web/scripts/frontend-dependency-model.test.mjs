@@ -3,7 +3,9 @@ import test from "node:test";
 
 import {
   collectFrontendModuleReferences,
+  collectFrontendStaticModuleEdges,
   findFrontendBoundaryViolations,
+  findFrontendModuleCycles,
   getFrontendLayer,
   resolveFrontendModule,
 } from "./frontend-dependency-model.mjs";
@@ -127,4 +129,47 @@ test("protocol declarations and API clients cannot pull runtime implementation o
   ]) {
     assert.deepEqual(findFrontendBoundaryViolations(from, `import type { Value } from "${to}";`), [], `${from} -> ${to}`);
   }
+});
+
+test("shared cannot absorb legacy lib, config or hand-written types, but may use generated protocol", () => {
+  for (const specifier of ["@/lib/avatar", "@/config/runtime-options", "@/types/agent/agent", "../../lib/api/core/http"]) {
+    assert.equal(
+      findFrontendBoundaryViolations("src/shared/ui/example.tsx", `import type { Value } from "${specifier}";`).length,
+      1,
+      `shared -> ${specifier}`,
+    );
+  }
+  assert.deepEqual(findFrontendBoundaryViolations(
+    "src/shared/ui/example.tsx",
+    'import type { EventMessage } from "@/types/generated/protocol";',
+  ), []);
+  assert.deepEqual(findFrontendBoundaryViolations(
+    "src/lib/example.ts",
+    'import { value } from "@/shared/lib/example";',
+  ), []);
+});
+
+test("module cycle detection reports strongly connected components and self-imports only", () => {
+  const graph = new Map([
+    ["src/a", ["src/b"]],
+    ["src/b", ["src/c", "src/external"]],
+    ["src/c", ["src/a"]],
+    ["src/d", ["src/d"]],
+    ["src/e", ["src/a"]],
+  ]);
+  assert.deepEqual(findFrontendModuleCycles(graph), [["src/a", "src/b", "src/c"], ["src/d"]]);
+  assert.deepEqual(findFrontendModuleCycles(new Map([["src/a", ["src/b"]], ["src/b", []]])), []);
+});
+
+test("static module edges ignore dynamic imports and normalize specifiers", () => {
+  const source = [
+    'import { value } from "./value.ts";',
+    'import type { Other } from "@/shared/other";',
+    'const lazy = () => import("./lazy");',
+    'import "react";',
+  ].join("\n");
+  assert.deepEqual(
+    collectFrontendStaticModuleEdges("src/features/example/view.tsx", source),
+    ["src/features/example/value", "src/shared/other"],
+  );
 });

@@ -12,7 +12,7 @@ import { useExecutionResource } from "@/features/conversation/shared/execution/u
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import { useMediaQuery } from "@/shared/lib/react/use-media-query";
 import { useDefaultAgentRuntimeKind } from "@/hooks/settings/use-default-agent-runtime-kind";
-import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/lib/layout/home-layout";
+import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/home-layout";
 import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
 import type { RoomDialogSubmission } from "@/features/conversation/room/members/create-room-dialog";
@@ -21,7 +21,6 @@ import { AgentConversationIdentity } from "@/types/agent/agent-conversation";
 import { ConversationSnapshotPayload, RoomConversationView } from "@/types/conversation/conversation";
 import { normalizeAgentRuntimeKind } from "@/types/settings/preferences";
 import type { RoomSurfaceTabKey } from "@/features/conversation/room/surface/header/room-header-tabs";
-import { TodoItem } from "@/types/conversation/todo";
 
 import { RoomMobileSurface } from "./mobile/room-mobile-surface";
 import { RoomSurfaceLayout } from "./layout/room-surface-layout";
@@ -47,7 +46,6 @@ interface RoomSurfaceShellProps {
   initialDraft?: string | null;
   onInitialDraftConsumed?: () => void;
   sidePanelWidthPercent: number;
-  currentTodos: TodoItem[];
   externalSessionsReliability: RoomExternalSessionsReliability;
   onBackToDirectory: () => void;
   onCreateConversation: (title?: string) => Promise<string | null>;
@@ -66,7 +64,6 @@ interface RoomSurfaceShellProps {
   onUpdateConversationTitle: (conversationId: string, title: string) => Promise<void>;
   onOpenWorkspaceFile: (path: string | null, workspaceAgentId?: string | null) => void;
   onSidePanelWidthChange: (percent: number) => void;
-  onTodosChange: (todos: TodoItem[]) => void;
   onConversationSnapshotChange: (snapshot: ConversationSnapshotPayload) => void;
   onRoomEvent?: (eventType: string, data: import("@/types/agent/agent-conversation").RoomEventPayload) => void;
 }
@@ -91,7 +88,6 @@ export function RoomSurfaceShell({
   initialDraft,
   onInitialDraftConsumed,
   sidePanelWidthPercent,
-  currentTodos,
   externalSessionsReliability,
   onBackToDirectory,
   onCreateConversation,
@@ -107,7 +103,6 @@ export function RoomSurfaceShell({
   onUpdateConversationTitle,
   onOpenWorkspaceFile,
   onSidePanelWidthChange,
-  onTodosChange,
   onConversationSnapshotChange,
   onRoomEvent,
 }: RoomSurfaceShellProps) {
@@ -223,7 +218,6 @@ export function RoomSurfaceShell({
         currentRoomConversations={currentRoomConversations}
         currentRoomTitle={currentRoomTitle}
         runtimeKind={runtimeKind}
-        currentTodos={currentTodos}
         executionResource={executionResource}
         executionTaskRuns={executionTaskRuns}
         externalSessionsReliability={externalSessionsReliability}
@@ -241,7 +235,6 @@ export function RoomSurfaceShell({
         onRoomEvent={handleRoomEvent}
         onSaveAgentOptions={onSaveAgentOptions}
         onSelectConversation={onSelectConversation}
-        onTodosChange={onTodosChange}
         onUpdateConversationTitle={onUpdateConversationTitle}
         onValidateAgentName={onValidateAgentName}
         roomAvatar={roomAvatar}
@@ -276,7 +269,6 @@ export function RoomSurfaceShell({
       initialDraft={initialDraft}
       onExecutionTaskRunsChange={handleExecutionTaskRunsChange}
       onInitialDraftConsumed={onInitialDraftConsumed}
-      currentTodos={currentTodos}
       sidePanelWidthPercent={sidePanelWidthPercent}
       onManageRoom={onManageRoom}
       onOpenMemberManager={onOpenMemberManager}
@@ -293,7 +285,6 @@ export function RoomSurfaceShell({
       onUpdateConversationTitle={onUpdateConversationTitle}
       onSelectConversation={onSelectConversation}
       onSidePanelWidthChange={onSidePanelWidthChange}
-      onTodosChange={onTodosChange}
       onRoomEvent={handleRoomEvent}
     /></ExecutionContinuationProvider>
   );

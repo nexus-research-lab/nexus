@@ -5,7 +5,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import { getIconAvatarSrc } from "@/lib/avatar";
+import { getIconAvatarSrc } from "@/shared/lib/avatar";
 import { loadHumationAvatars } from "@/shared/lib/humation/humation-avatar-loader";
 import { IconPickerPopover } from "./icon-picker-popover";
 

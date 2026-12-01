@@ -22,7 +22,7 @@ import { createPortal } from "react-dom";
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
 import { getTabbableElements } from "@/shared/lib/browser/focus-navigation";
 import { useAnchoredOverlayTabExit } from "@/shared/ui/overlay/use-anchored-overlay-tab-exit";
-import type { AvatarIconFamily } from "@/lib/avatar";
+import type { AvatarIconFamily } from "@/shared/lib/avatar";
 import { cn } from "@/shared/ui/class-name";
 import { useAnchoredOverlayLayer } from "@/shared/ui/overlay/anchored-overlay-layer";
 import { resolveAnchoredOverlayPosition } from "@/shared/ui/overlay/anchored-overlay-model";

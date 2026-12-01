@@ -9,7 +9,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 import { deleteSessionApi } from "@/lib/api/conversation/session-api";
-import { getExternalSessionKeyFromConversationId } from "@/lib/conversation/external-session";
+import { getExternalSessionKeyFromConversationId } from "@/shared/navigation/external-session-conversation-id";
 import { notifyRoomDirectoryUpdated } from "@/lib/conversation/room-directory-events";
 import {
   replaceFinalConversation as runFinalConversationReplacement,

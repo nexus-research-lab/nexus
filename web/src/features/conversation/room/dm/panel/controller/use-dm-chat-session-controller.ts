@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 
 import { useConversationSession } from "@/features/conversation/shared/session/use-conversation-session";
 import {
@@ -25,7 +25,6 @@ interface UseDmChatSessionControllerOptions {
   onConversationSnapshotChange?: (snapshot: SessionSnapshotPayload) => void;
   onGoalEvent: () => void;
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
-  onTodosChange?: (todos: TodoItem[]) => void;
   visibleAfterUnixMilli?: number;
 }
 
@@ -35,7 +34,6 @@ export function useDmChatSessionController({
   onConversationSnapshotChange,
   onGoalEvent,
   onRoomEvent,
-  onTodosChange,
   visibleAfterUnixMilli,
 }: UseDmChatSessionControllerOptions) {
   const handleRoomEvent = useCallback(
@@ -56,17 +54,17 @@ export function useDmChatSessionController({
     visibleAfterUnixMilli,
   });
 
-  const taskRuns = useDmConversationObservers({
+  const { taskRuns, todos } = useDmConversationObservers({
     identity,
     messages: session.conversation.messages,
     onConversationSnapshotChange,
-    onTodosChange,
-    sessionKey: session.sessionKey,
+      sessionKey: session.sessionKey,
   });
 
   return {
     ...session,
     taskRuns,
+    todos,
   };
 }
 
@@ -74,18 +72,15 @@ function useDmConversationObservers({
   identity,
   messages,
   onConversationSnapshotChange,
-  onTodosChange,
   sessionKey,
 }: {
   identity: AgentConversationIdentity | null;
   messages: Message[];
   onConversationSnapshotChange?: (snapshot: SessionSnapshotPayload) => void;
-  onTodosChange?: (todos: TodoItem[]) => void;
   sessionKey: string | null;
-}): ConversationTaskRun[] {
+}): { taskRuns: ConversationTaskRun[]; todos: TodoItem[] } {
   const todos = useConversationTodos(messages, sessionKey);
   const taskRuns = useConversationTaskRuns(messages, sessionKey);
-  useEffect(() => onTodosChange?.(todos), [onTodosChange, todos]);
   const buildSnapshot = useCallback(
     (input: ConversationSnapshotBuildInput) => buildDmSnapshot(input, identity),
     [identity],
@@ -96,7 +91,7 @@ function useDmConversationObservers({
     on_snapshot_change: onConversationSnapshotChange,
     scope_key: sessionKey,
   });
-  return taskRuns;
+  return { taskRuns, todos };
 }
 
 function buildDmSnapshot(

@@ -28,7 +28,7 @@ import type {
 import { AgentMemoryView } from "@/features/memory/agent-memory-view";
 import { useMediaQuery } from "@/shared/lib/react/use-media-query";
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/lib/layout/home-layout";
+import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/home-layout";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";

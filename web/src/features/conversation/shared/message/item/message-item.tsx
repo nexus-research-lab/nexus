@@ -34,7 +34,6 @@ function MessageItemInner({
   onOpenAgentContact,
   onOpenSubagentTask,
   onOpenWorkspaceFile,
-  onPermissionResponse,
   canRespondToPermissions = true,
   permissionReadOnlyReason,
   hiddenToolNames = CONVERSATION_TASK_TOOL_NAMES,
@@ -104,7 +103,6 @@ function MessageItemInner({
           currentAgentAvatar={currentAgentAvatar}
           canRespondToPermissions={canRespondToPermissions}
           permissionReadOnlyReason={permissionReadOnlyReason}
-          onPermissionResponse={onPermissionResponse}
           onOpenAgentContact={onOpenAgentContact}
           onOpenSubagentTask={onOpenSubagentTask}
           onOpenWorkspaceFile={onOpenWorkspaceFile}

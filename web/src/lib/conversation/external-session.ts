@@ -18,7 +18,6 @@ const CHANNEL_LABELS: Record<string, string> = {
 
 const INTERNAL_CHANNELS = new Set(["", "websocket", "ws", "internal"]);
 const SUPPORTED_EXTERNAL_CHANNELS = new Set(Object.keys(CHANNEL_LABELS));
-const EXTERNAL_SESSION_CONVERSATION_PREFIX = "external-session:";
 
 function normalizeChannel(
   channelType?: string | null,
@@ -119,25 +118,6 @@ export function formatExternalSessionTitle({
   return (title ?? "").trim() || "New Chat";
 }
 
-export function buildExternalSessionConversationId(sessionKey: string): string {
-  return `${EXTERNAL_SESSION_CONVERSATION_PREFIX}${sessionKey.trim()}`;
-}
-
-export function getExternalSessionKeyFromConversationId(
-  conversationId?: string | null,
-): string | null {
-  const normalized = (conversationId ?? "").trim();
-  if (!normalized.startsWith(EXTERNAL_SESSION_CONVERSATION_PREFIX)) {
-    return null;
-  }
-  return normalized.slice(EXTERNAL_SESSION_CONVERSATION_PREFIX.length).trim() || null;
-}
-
-export function isExternalSessionConversationId(
-  conversationId?: string | null,
-): boolean {
-  return getExternalSessionKeyFromConversationId(conversationId) !== null;
-}
 
 function readStringOption(
   options: Record<string, unknown>,

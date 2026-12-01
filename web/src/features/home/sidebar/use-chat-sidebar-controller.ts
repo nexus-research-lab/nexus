@@ -24,7 +24,7 @@ import {
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { createUiSearchMatcher } from "@/shared/ui/form/search-query";
 import { useSidebarStore } from "@/store/sidebar";
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 
 import { useRoomActivity } from "../room-activity-resource";
 import {

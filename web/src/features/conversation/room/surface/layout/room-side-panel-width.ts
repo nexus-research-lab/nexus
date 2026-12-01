@@ -2,7 +2,7 @@
 // OUTPUT: 同一边界定义生成的 CSS 限制和实际可调整像素范围。
 // POS: Room 右栏尺寸投影；不持有偏好、不调用业务命令。
 
-import { HOME_SIDE_PANEL_MIN_WIDTH_PERCENT, HOME_SIDE_PANEL_MAX_WIDTH_PERCENT } from "@/lib/layout/home-layout";
+import { HOME_SIDE_PANEL_MIN_WIDTH_PERCENT, HOME_SIDE_PANEL_MAX_WIDTH_PERCENT } from "@/shared/ui/layout/home-layout";
 
 export type RoomSidePanelKind = "auxiliary" | "thread";
 // containerPercent 与宽度偏好同以分栏容器为参照（CSS 百分比 min/max-width 即相对包含块）；

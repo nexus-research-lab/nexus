@@ -12,7 +12,7 @@ import {
   resolveHumationAvatarSrc,
 } from "@/shared/lib/humation/humation-avatar-loader";
 import { useHumationAvatarsReady } from "@/shared/lib/humation/use-humation-avatars";
-import { getSeededAvatarAppearance } from "@/lib/seeded-avatar";
+import { getSeededAvatarAppearance } from "@/shared/lib/seeded-avatar";
 import { cn } from "@/shared/ui/class-name";
 
 type UiSeededAvatarSize = "2xs" | "xs" | "sm" | "md" | "lg";

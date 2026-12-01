@@ -12,7 +12,7 @@ import {
   useState,
 } from "react";
 
-import { splitTextGraphemes } from "@/lib/text-graphemes";
+import { splitTextGraphemes } from "@/shared/lib/text-graphemes";
 import { usePrefersReducedMotion } from "@/shared/lib/react/use-prefers-reduced-motion";
 import { MarkdownStreamBlockParser } from "./markdown-stream-blocks";
 import { AdaptiveStreamClock } from "./adaptive-stream-clock";

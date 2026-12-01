@@ -1,5 +1,5 @@
 // INPUT: Composer 权限请求、密钥输入、主决策与范围菜单用户事件。
-// OUTPUT: 证明请求/禁用切换关闭范围菜单，失败保留密钥，重试只提交 runtime 原始建议，直接打字回车即带原话拒绝。
+// OUTPUT: 证明请求/禁用切换关闭范围菜单，失败保留密钥，重试只提交 runtime 原始建议，直接打字回车即带原话拒绝，且不抢走正在写的草稿焦点。
 // POS: Composer 权限确认面行为测试；权限建议投影细节由纯模型测试负责。
 
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -76,6 +76,16 @@ describe("ComposerPermissionSurface", () => {
       request_id: "permission-1",
     });
     expect(screen.getByRole("button", { name: "composer.permission_deny_with_feedback" })).toBeTruthy();
+  });
+
+  it("does not pull focus away from a draft the user is still writing below the card", () => {
+    const draft = document.createElement("textarea");
+    draft.value = "half a sentence";
+    document.body.append(draft);
+    draft.focus();
+    renderPermissionSurface();
+    expect(document.activeElement).toBe(draft);
+    draft.remove();
   });
 
   it("opens the adjacent scope menu without replacing the allow-once command", async () => {

@@ -53,7 +53,7 @@ function ChatFixture(props: ComponentProps<typeof RoomChatSurface>) {
   </div>;
 }
 const emptySource = { agentAvatarMap: {}, messageGroups: new Map(), pendingPermissionGroups: new Map(),
-  pendingSlotGroups: new Map(), roomAgentExecutionStateGroups: new Map(), sendPermissionResponse: vi.fn(() => true) };
+  pendingSlotGroups: new Map(), roomAgentExecutionStateGroups: new Map() };
 function GroupSource({ conversationId, name }: { conversationId: string | null; name: string }) {
   const source = useMemo(() => ({ ...emptySource, agentNameMap: { agent: name }, conversationId }), [conversationId, name]);
   useRoomThreadSource(source);
@@ -78,14 +78,14 @@ function baseProps(): RoomSurfaceLayoutProps {
     executionResource: { dismiss: vi.fn(), error: null, execution: null, isLoading: false, isStale: false,
       lastSuccessfulAt: null, refresh: vi.fn(), sessionKey: null }, executionTaskRuns: [],
     externalSessionsReliability: { failure: null, isLoading: false, isStale: false, refresh: vi.fn() },
-    sidePanelWidthPercent: 42, currentTodos: [],
+    sidePanelWidthPercent: 42,
     onExecutionTaskRunsChange: vi.fn(), onChangeSurfaceTab: vi.fn(), onCreateConversation: vi.fn(async () => null),
     onReplaceFinalConversation: vi.fn(async () => undefined), onSelectConversation: vi.fn(), onCloseConversation: vi.fn(async () => undefined),
     onDeleteConversation: vi.fn(async () => null), onForkConversation: vi.fn(async () => undefined),
     onManageRoom: vi.fn(async () => undefined), onOpenMemberManager: vi.fn(async () => undefined),
     onSaveAgentOptions: vi.fn(async () => undefined), onValidateAgentName: vi.fn(),
     onUpdateConversationTitle: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(),
-    onSidePanelWidthChange: vi.fn(), onTodosChange: vi.fn(), onConversationSnapshotChange: vi.fn(),
+    onSidePanelWidthChange: vi.fn(), onConversationSnapshotChange: vi.fn(),
   };
 }
 function Harness({ props }: { props: RoomSurfaceLayoutProps }) {

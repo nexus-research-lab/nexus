@@ -21,7 +21,7 @@ import {
 	updateTeamRoomAgent,
   type TeamRoomDetails,
 } from "@/lib/api/conversation/team-api";
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 
 export function useTeamRoomMembers(roomId: string | null, open: boolean, onChanged?: (details: TeamRoomDetails) => void) {
   const [details, setDetails] = useState<TeamRoomDetails | null>(null);

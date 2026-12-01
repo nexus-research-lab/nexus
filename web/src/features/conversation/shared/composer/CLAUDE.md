@@ -5,7 +5,7 @@ L4 | 父级: web/src/features/conversation/shared
 ## 职责
 
 - `composer-panel.tsx`: Composer 各子域的纯视图装配
-- `use-composer-interaction-height-guard.ts`: 在同一人工介入队列内持有输入壳高度高水位，并在恢复普通输入时一次释放，不让连续权限卡反复改变消息 viewport
+- `use-composer-interaction-height-guard.ts`: 在同一人工介入队列内持有确认卡槽位高度高水位，并在最后一个请求完成时一次释放，不让连续权限卡反复改变消息 viewport
 - `controller/`: 草稿状态、消息投递、Goal、IME 与视图状态编排
 - `composer-history-store.ts`: 按 Room/DM 逻辑聊天隔离并在当前浏览器或 App WebView 内持久化发送历史
 - `use-composer-history.ts`: 将持久化发送历史接入上下键召回、游标与未发送草稿恢复
@@ -39,8 +39,8 @@ Slash 命令目录只消费后端从版本化内置清单合成的快照中的�
 Composer 输入壳以 `surface-lg`（12px）平直圆角、约 102px 空态高度和无分割线动作区形成独立聚焦面；只有输入壳保留黑色 3.5% 的短接触阴影，搜索框与普通表单不得继承这套尺寸。
 圆角与交互表面由共享 `theme-recipes.css` 的 `input-shell` / `nexus-chat-composer-shell` 唯一拥有；Composer 和消息编辑器只引用壳层标记，不另写同值圆角，也不保留无样式消费者的历史 class。
 Composer textarea 高度由浏览器真实排版决定：支持 `field-sizing: content` 时交给排版引擎按内容定高（`use-textarea-height.ts` 只写 min/max，不写内联高度，提交后也不得压成 0px）；不支持时以真实 `scrollHeight` 为准，并在 React 正文、原生 input/IME 组合输入与宽度变化时同步重测；测量必须包含实际字体、换行与内边距，短文本必须从旧上限立即回缩。正文最多把输入壳推高约 5 行，之后只在 textarea 内部滚动，不能继续挤压对话区。
-Composer 输入壳外层使用绝对定位、`pointer-events: none` 的 `::before` 将自身上缘向正文羽化；普通输入与权限、问答、计划确认替换面共用同一外缘。羽化不得挂到消息 viewport 或全宽 BottomArea、增加 padding/clearance、遮挡 Task/回到底部 Dock，或改变输入壳和虚拟列表测量。
-DM 或 Room 出现 pending permission、AskUserQuestion 或计划确认时，人工介入组件必须原位替换整个输入壳内容；不得悬浮在输入框上方，也不得在消息正文或 Thread 保留第二个操作入口。未发送草稿与附件继续保存在原 Session 草稿作用域，最后一个请求完成后输入壳原位恢复并重新聚焦。同一 pending interaction epoch 的输入壳外部高度只可增长，较短请求在壳内留出稳定空间，最后一个请求完成后再一次平滑恢复普通输入高度，禁止连续请求逐项挤压消息 viewport。多个请求按首次到达顺序在同一位置逐个接棒，重放的同 request 快照只能原位更新；Room 当前项显示请求 Agent 身份并按 `request_id` 回到原执行。
+Composer 输入壳外层使用绝对定位、`pointer-events: none` 的 `::before` 将自身上缘向正文羽化；权限、问答、计划确认卡位于同一外缘内、输入壳上方。羽化不得挂到消息 viewport 或全宽 BottomArea、增加 padding/clearance、遮挡 Task/回到底部 Dock，或改变输入壳和虚拟列表测量。
+DM 或 Room 出现 pending permission、AskUserQuestion 或计划确认时，人工介入组件以独立确认卡叠在输入壳正上方（同材质、同圆角，间隔 8px），输入壳、待发送队列、附件、停止与发送动作始终保留：确认卡出错或卡住时用户仍能输入、排队或停止。不得替换或隐藏输入壳，也不得在消息正文或 Thread 保留第二个操作入口。确认卡出现时不抢走输入框焦点，也不关闭正在使用的 Mention/Slash/动作菜单；权限卡的做法输入框只在用户没有在别处写草稿时自动聚焦；最后一个请求完成后焦点交还正文末尾。同一 pending interaction epoch 的确认卡槽位高度只可增长，较短请求让卡片贴底收紧、留白落在卡片上方的透明槽位而非卡内，最后一个请求完成后槽位一次退场，禁止连续请求逐项挤压消息 viewport。多个请求按首次到达顺序在同一位置逐个接棒，重放的同 request 快照只能原位更新；Room 当前项显示请求 Agent 身份并按 `request_id` 回到原执行。
 权限与计划确认采用紧凑决策面：首行只保留请求 Agent 与工具，正文只保留一句摘要及一个必要参数，底部是一行“直接告诉它怎么做”的输入框（无密钥时自动聚焦，回车即带原话拒绝）和拒绝/“允许本次”；持久范围进入相邻次级菜单，不平铺状态、时间和提示词元数据。
 Composer Footer 使用输入壳命名容器形成“动作/权限—内核品牌标注—模型/提交”三列；模型、思考强度与权限只写当前 Session 覆盖，空覆盖表示继续继承 Agent 默认值。DM 隐式使用当前 Agent，直接展示权限和模型；Room 左侧权限一次作用于当前 Conversation 的全部 Agent Session，右侧模型先列 Agent，并在横向空间足够时悬浮级联其模型选项。模型配置目标只存在于浮层内部，关闭后忘记，Room 的消息路由仍只由当前 Room 与正文 `@` 提及决定，不得把模型目标伪装成发送对象或借此回写 Agent 默认配置。中心品牌标注属于壳内三级弱信息，颜色必须由 `text-soft` 与输入壳背景混合后进一步后退。发送、排队、Goal 启动和停止统一使用 32px 圆形图标按钮，由 `aria-label` 提供完整语义，不随容器宽度扩展文字标签；空输入时发送按钮保留中性灰底，不退成透明 ghost。Goal 模式的负责人控件不可被压缩到不可操作，控制与提交保持第一行、运行状态独占第二行，品牌在该模式退场；460px 以下再把提交行独立堆叠。scope 文案可以收敛，但负责人、取消、状态和提交动作不得重叠或被裁切。
 新消息提交以 `auto` 贴住真实内容底部，随后每段正文增长都连续上推历史内容；只有用户显式点击“回到底部”或导航时才允许可见的平滑滚动。
@@ -51,7 +51,7 @@ Mention 目标只投影成员标记和标签；匹配、插入、键盘与浮层
 不支持消息附件的消费端使用 `attachmentsDisabledReason`：粘贴及已有草稿附件提交均明确拒绝并保留正文，不得通过返回空附件数组静默丢弃文件；隐藏动作菜单不能吞掉该能力错误。
 Composer 的工作图目录使用 plain Dialog 标题和扁平选择行，不显示解释选择动作的副标题或装饰图标；工作图在同一选择器内以目录/预览双栏查看，窄屏纵向排列。
 
-- 工作图选择器的临时打开意图按完整草稿/工作图 Session 与人工介入状态重置，切页返回不得恢复旧选择器。
+- 工作图选择器的临时打开意图按完整草稿/工作图 Session 重置，切页返回不得恢复旧选择器；人工确认卡出现不影响它。
 
 - `use-composer-mention.test.ts`: 验证已选名称匹配的边界、重叠名称与原文保真。
 
