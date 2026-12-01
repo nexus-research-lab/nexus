@@ -3,10 +3,8 @@
 // POS: Scheduled 写命令控制器的纯反馈与复核目标投影；不持有 React 状态，也不发起请求。
 
 import { useI18n } from "@/shared/i18n/i18n-context";
-import type {
-  AutomationPermissionDecision,
-  AutomationPermissionDecisionResult,
-} from "@/types/capability/scheduled-task/permission";
+import type { AutomationPermissionDecision } from "@/types/capability/scheduled-task/permission";
+import type { AutomationPermissionDecisionResult } from "@/types/capability/scheduled-task/permission-decision";
 import type { ScheduledTaskItem } from "@/types/capability/scheduled-task/task";
 
 import {
