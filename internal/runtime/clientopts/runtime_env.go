@@ -759,6 +759,8 @@ func managedUserUnsetEnvKeys() []string {
 		nexusRuntimeScopeModeEnvName,
 		claudeConfigDirEnvName,
 		"HOME",
+		"HOMEDRIVE",
+		"HOMEPATH",
 		"TMPDIR",
 		"USERPROFILE",
 		"APPDATA",
@@ -780,6 +782,8 @@ func managedUserUnsetEnvKeys() []string {
 }
 
 // managedUserRuntimeEnv 注入当前平台与 runtime 必需的最小 owner 目录边界。
+// Windows 同时保留 HOME=homeRoot（并经 Options.UnsetEnv 移除 HOMEDRIVE/HOMEPATH），
+// 防止 Git for Windows / MSYS 工具在缺失 HOME 时回落到宿主用户的 .gitconfig。
 // 其余跨平台目录（如 Unix 上的 USERPROFILE/TEMP、nxs 上的 CLAUDE_CONFIG_DIR）与可由
 // HOME/CWD 推导的目录键（XDG_*、WORKSPACE_PATH、NEXUS_MEMORY_DIR、CACHE_FILE_DIR、LOG_PATH）
 // 统一经 managedUserUnsetEnvKeys + Options.UnsetEnv 移除，防止宿主环境透传。
@@ -800,6 +804,7 @@ func managedUserRuntimeEnvForPlatform(
 	tmpRoot := filepath.Join(runtimeRoot, "tmp")
 	env := map[string]string{
 		nexusConfigDirEnvName: runtimeRoot,
+		"HOME":                homeRoot,
 	}
 	if !runtimeProfileForKind(runtimeKind).isNXS() {
 		env[claudeConfigDirEnvName] = runtimeRoot
@@ -812,7 +817,6 @@ func managedUserRuntimeEnvForPlatform(
 		env["TMP"] = tmpRoot
 		return env
 	}
-	env["HOME"] = homeRoot
 	env["TMPDIR"] = tmpRoot
 	return env
 }

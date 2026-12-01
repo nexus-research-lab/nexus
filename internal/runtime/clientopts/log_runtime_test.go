@@ -111,21 +111,22 @@ func TestManagedUserRuntimeEnvScopesPlatformAndRuntimeKeys(t *testing.T) {
 	}
 
 	winNXS := managedUserRuntimeEnvForPlatform("owner-a", runtimeKindNXS, "windows")
-	if len(winNXS) != 6 || winNXS["USERPROFILE"] == "" || winNXS["APPDATA"] == "" ||
+	if len(winNXS) != 7 || winNXS["HOME"] == "" || winNXS["USERPROFILE"] == "" ||
+		winNXS["HOME"] != winNXS["USERPROFILE"] || winNXS["APPDATA"] == "" ||
 		winNXS["LOCALAPPDATA"] == "" || winNXS["TEMP"] == "" || winNXS["TMP"] == "" ||
 		winNXS[nexusConfigDirEnvName] == "" {
-		t.Fatalf("windows nxs managedUserRuntimeEnv = %+v, want 6 Windows dir keys", winNXS)
+		t.Fatalf("windows nxs managedUserRuntimeEnv = %+v, want 7 Windows dir keys including HOME", winNXS)
 	}
-	if _, exists := winNXS["HOME"]; exists {
-		t.Fatalf("windows nxs managedUserRuntimeEnv should not inject HOME: %+v", winNXS)
+	if _, exists := winNXS["TMPDIR"]; exists {
+		t.Fatalf("windows nxs managedUserRuntimeEnv should not inject TMPDIR: %+v", winNXS)
 	}
 	if _, exists := winNXS[claudeConfigDirEnvName]; exists {
 		t.Fatalf("windows nxs managedUserRuntimeEnv should not inject CLAUDE_CONFIG_DIR: %+v", winNXS)
 	}
 
 	winClaude := managedUserRuntimeEnvForPlatform("owner-a", runtimeKindClaude, "windows")
-	if len(winClaude) != 7 || winClaude[claudeConfigDirEnvName] == "" {
-		t.Fatalf("windows claude managedUserRuntimeEnv = %+v, want 7 keys including CLAUDE_CONFIG_DIR", winClaude)
+	if len(winClaude) != 8 || winClaude[claudeConfigDirEnvName] == "" || winClaude["HOME"] == "" {
+		t.Fatalf("windows claude managedUserRuntimeEnv = %+v, want 8 keys including HOME and CLAUDE_CONFIG_DIR", winClaude)
 	}
 }
 

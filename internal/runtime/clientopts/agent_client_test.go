@@ -344,6 +344,7 @@ func TestBuildAgentClientOptionsMinimalNXSEnvSet(t *testing.T) {
 			"ANTHROPIC_API_KEY",
 			"ANTHROPIC_BASE_URL",
 			"APPDATA",
+			"HOME",
 			"LOCALAPPDATA",
 			"NEXUS_API_PROVIDER",
 			"NEXUS_CONFIG_DIR",
@@ -361,6 +362,7 @@ func TestBuildAgentClientOptionsMinimalNXSEnvSet(t *testing.T) {
 		nexusctlUserIDEnvName, nexusMemoryDirEnvName, workspacePathEnvName,
 		cacheFileDirEnvName, logPathEnvName, nexusNXSRuntimeCacheDirEnvName,
 		claudeConfigDirEnvName, anthropicModelEnvName, "OPENAI_MODEL", nexusOpenAIProtocolEnvName,
+		"HOMEDRIVE", "HOMEPATH",
 		"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
 	} {
 		if !slices.Contains(anthropicOpts.UnsetEnv, mustUnset) {
