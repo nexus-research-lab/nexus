@@ -151,7 +151,10 @@ const (
 func sqlitePragmaName(value string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
 	if index := strings.IndexAny(value, "(= \t"); index >= 0 {
-		return value[:index]
+		value = value[:index]
+	}
+	if schema, name, ok := strings.Cut(value, "."); ok && strings.TrimSpace(schema) == "main" {
+		return strings.TrimSpace(name)
 	}
 	return value
 }

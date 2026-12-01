@@ -52,6 +52,17 @@ func TestSQLiteConnectionDSNDefaultsPragmasAndKeepsExplicitValues(t *testing.T) 
 			t.Fatalf("explicit pragma %q missing: %v", kept, explicitPragmas)
 		}
 	}
+
+	qualified, qualifiedApplyWAL, err := sqliteConnectionDSN("nexus.db?_pragma=main.journal_mode(DELETE)&_pragma=main.synchronous(FULL)", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if qualifiedApplyWAL {
+		t.Fatalf("expected applyDefaultWAL=false when main.journal_mode is explicit: %s", qualified)
+	}
+	if slices.Contains(pragmasOf(qualified), sqliteDefaultSynchronous) {
+		t.Fatalf("default synchronous must not override main.synchronous: %v", pragmasOf(qualified))
+	}
 }
 
 func TestOpenDBAppliesWALAndSynchronousNormal(t *testing.T) {
