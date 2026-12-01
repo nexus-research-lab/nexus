@@ -584,7 +584,6 @@ internal sealed class DesktopBridgeHandler
             throw new ArgumentException($"不支持的桌面主题：{rawTheme}");
         }
 
-        DesktopPersistentStateStore.Set(NexusNativeTheme.PersistentStateKey, NexusNativeTheme.SerializeTheme(theme));
         if (System.Windows.Application.Current is { Dispatcher: { HasShutdownStarted: false } dispatcher })
         {
             if (dispatcher.CheckAccess())
@@ -600,6 +599,8 @@ internal sealed class DesktopBridgeHandler
         {
             NexusNativeTheme.ApplyTheme(theme);
         }
+
+        DesktopPersistentStateStore.Set(NexusNativeTheme.PersistentStateKey, NexusNativeTheme.SerializeTheme(theme));
 
         return new { updated = true, theme = NexusNativeTheme.SerializeTheme(theme) };
     }
