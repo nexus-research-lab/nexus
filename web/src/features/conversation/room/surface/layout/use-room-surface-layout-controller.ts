@@ -52,7 +52,6 @@ export function useRoomSurfaceLayoutController({
     (state) => state.byRoom[roomKey] ?? EMPTY_ROOM_WORKBENCH_STATE,
   );
   const storedWidthPercent = useWorkbenchStore((state) => state.widthPercent);
-  const addLauncherTabInStore = useWorkbenchStore((state) => state.addLauncherTab);
   const closePanelInStore = useWorkbenchStore((state) => state.closePanel);
   const closeTabInStore = useWorkbenchStore((state) => state.closeTab);
   const openBrowserTabInStore = useWorkbenchStore((state) => state.openBrowserTab);
@@ -168,9 +167,6 @@ export function useRoomSurfaceLayoutController({
     }
   }, [closePanelInStore, handleOpenFiles, handleOpenSubagents, handleOpenWorkGraph, roomKey]);
 
-  const handleAddLauncherTab = useCallback(() => {
-    addLauncherTabInStore(roomKey);
-  }, [addLauncherTabInStore, roomKey]);
 
   const handleCloseTab = useCallback((tabId: string) => {
     closeTabInStore(roomKey, tabId);
@@ -215,7 +211,6 @@ export function useRoomSurfaceLayoutController({
 
   return {
     activeHeaderTab,
-    handleAddLauncherTab,
     handleChangeHeaderTab,
     handleCloseTab,
     handleCloseWorkbench,

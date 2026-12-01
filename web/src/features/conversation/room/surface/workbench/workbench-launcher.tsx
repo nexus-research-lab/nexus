@@ -1,18 +1,10 @@
 // INPUT: 当前 Agent 工作区文件缓存、可用动态面板标记与工作台打开命令。
-// OUTPUT: 融合 Omnibox（搜文件/输网址）与快捷键启动列表的新标签页视图。
+// OUTPUT: 融合 Omnibox（搜文件/输网址）与「图标 + 名称 + 快捷键」启动列表的新标签页视图。
 // POS: 工作台空标签入口；不直接写 Store 或请求网络，命令全部交由父工作台派发。
 
 "use client";
 
-import {
-  Bot,
-  FileText,
-  FolderTree,
-  Globe,
-  Terminal,
-  Workflow,
-  type LucideIcon,
-} from "lucide-react";
+import { FileText, Globe } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 
 import { searchWorkspaceFilesApi } from "@/lib/api/agent/agent-api";
@@ -22,6 +14,10 @@ import { UiSearchInput } from "@/shared/ui/form/form-control";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { useWorkspaceFilesStore } from "@/store/workspace-files";
 import type { WorkspaceFileEntry } from "@/types/agent/agent";
+import {
+  buildWorkbenchLaunchActions,
+  type WorkbenchLaunchActionId,
+} from "./workbench-launch-actions";
 import { parseWorkbenchOmniboxUrl } from "./workbench-omnibox-url";
 
 const EMPTY_FILES: WorkspaceFileEntry[] = [];
@@ -32,36 +28,18 @@ interface WorkbenchLauncherProps {
   agentId: string;
   hasSubagentTasks: boolean;
   hasWorkGraph: boolean;
+  onLaunch: (action: WorkbenchLaunchActionId) => void;
   onOpenBrowser: (url?: string) => void;
   onOpenFiles: (path?: string | null) => void;
-  onOpenSubagents: () => void;
-  onOpenTerminal: () => void;
-  onOpenWorkGraph: () => void;
-}
-
-interface LauncherActionItem {
-  hint?: string;
-  icon: LucideIcon;
-  id: string;
-  label: string;
-  onSelect: () => void;
-  shortcut?: string;
-}
-
-function isMacPlatform(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
 }
 
 export function WorkbenchLauncher({
   agentId,
   hasSubagentTasks,
   hasWorkGraph,
+  onLaunch,
   onOpenBrowser,
   onOpenFiles,
-  onOpenSubagents,
-  onOpenTerminal,
-  onOpenWorkGraph,
 }: WorkbenchLauncherProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
@@ -70,7 +48,6 @@ export function WorkbenchLauncher({
     query: string;
   }>({ entries: [], query: "" });
   const files = useWorkspaceFilesStore((state) => state.files_by_agent[agentId] ?? EMPTY_FILES);
-  const isMac = isMacPlatform();
 
   const normalizedQuery = query.trim();
   const parsedUrl = useMemo(
@@ -120,44 +97,7 @@ export function WorkbenchLauncher({
     return matches;
   }, [files, normalizedQuery, remoteHits]);
 
-  const actions: LauncherActionItem[] = [
-    {
-      hint: t("workbench.launcher_files_hint"),
-      icon: FolderTree,
-      id: "files",
-      label: t("workbench.tab_files"),
-      onSelect: () => onOpenFiles(null),
-      shortcut: isMac ? "⇧⌘F" : "Ctrl+Shift+F",
-    },
-    {
-      hint: t("workbench.launcher_terminal_hint"),
-      icon: Terminal,
-      id: "terminal",
-      label: t("workbench.tab_terminal"),
-      onSelect: onOpenTerminal,
-      shortcut: isMac ? "⌘J" : "Ctrl+J",
-    },
-    {
-      hint: t("workbench.launcher_browser_hint"),
-      icon: Globe,
-      id: "browser",
-      label: t("workbench.tab_browser"),
-      onSelect: () => onOpenBrowser(),
-      shortcut: isMac ? "⇧⌘B" : "Ctrl+Shift+B",
-    },
-    ...(hasWorkGraph ? [{
-      icon: Workflow,
-      id: "workgraph",
-      label: t("workbench.tab_workgraph"),
-      onSelect: onOpenWorkGraph,
-    }] : []),
-    ...(hasSubagentTasks ? [{
-      icon: Bot,
-      id: "subagents",
-      label: t("workbench.tab_subagents"),
-      onSelect: onOpenSubagents,
-    }] : []),
-  ];
+  const actions = buildWorkbenchLaunchActions(t, { hasSubagentTasks, hasWorkGraph });
 
   const handleOmniboxKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -230,25 +170,18 @@ export function WorkbenchLauncher({
               return (
                 <button
                   key={item.id}
-                  className="flex min-h-10 w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-(--surface-interactive-hover-background) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)"
-                  onClick={item.onSelect}
+                  className="flex min-h-9 w-full items-center gap-3 rounded-md px-4 py-1.5 text-left transition-colors hover:bg-(--surface-interactive-hover-background) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ring)"
+                  onClick={() => onLaunch(item.id)}
                   type="button"
                 >
                   <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-(--icon-default)" />
-                  <span className="min-w-0 flex-1">
-                    <span className={cn("block truncate", getUiTypographyClassName({ role: "control", tone: "strong" }))}>
-                      {item.label}
-                    </span>
-                    {item.hint ? (
-                      <span className={cn("block truncate", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
-                        {item.hint}
-                      </span>
-                    ) : null}
+                  <span className={cn("min-w-0 flex-1 truncate", getUiTypographyClassName({ role: "control", tone: "strong" }))}>
+                    {item.label}
                   </span>
                   {item.shortcut ? (
-                    <kbd className={cn("shrink-0 font-mono", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
+                    <span className={cn("shrink-0", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
                       {item.shortcut}
-                    </kbd>
+                    </span>
                   ) : null}
                 </button>
               );

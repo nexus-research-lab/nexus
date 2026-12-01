@@ -50,7 +50,6 @@ const agent = {
 function WorkbenchHarness() {
   const roomKey = "room-1";
   const workbench = useWorkbenchStore((state) => state.byRoom[roomKey]);
-  const addLauncherTab = useWorkbenchStore((state) => state.addLauncherTab);
   const closeTab = useWorkbenchStore((state) => state.closeTab);
   const openBrowserTab = useWorkbenchStore((state) => state.openBrowserTab);
   const openFilesTab = useWorkbenchStore((state) => state.openFilesTab);
@@ -80,7 +79,7 @@ function WorkbenchHarness() {
     hasSubagentTasks: false,
     hasWorkGraph: false,
     isDm: true,
-    onAddLauncherTab: () => addLauncherTab(roomKey),
+    onClosePanel: vi.fn(),
     onCloseTab: (tabId) => closeTab(roomKey, tabId),
     onOpenBrowser: (url) => openBrowserTab(roomKey, { url }),
     onOpenFiles: (path) => openFilesTab(roomKey, { path: path ?? null, agentId: agent.agent_id }),
@@ -152,9 +151,9 @@ it("searches workspace files via omnibox and preserves mounted tab state when sw
   expect(screen.getByLabelText("Active workspace path").textContent).toBe("AGENTS.md");
   await user.type(note, "keep me");
 
-  // 新增标签并打开 Terminal，切回 Files 时内部状态保持不卸载。
+  // 「+」菜单直接打开 Terminal，切回 Files 时内部状态保持不卸载。
   await user.click(screen.getByRole("button", { name: MESSAGES.en["workbench.new_tab"] }));
-  await user.click(screen.getByRole("button", { name: /Terminal/ }));
+  await user.click(await screen.findByRole("menuitem", { name: /Terminal/ }));
   expect(await screen.findByText("Terminal ready: agent-1")).toBeTruthy();
   expect(workspaceUnmount).not.toHaveBeenCalled();
 

@@ -70,7 +70,6 @@ export const EMPTY_ROOM_WORKBENCH_STATE: RoomWorkbenchState = Object.freeze({
 interface WorkbenchStoreState {
   byRoom: Record<string, RoomWorkbenchState>;
   widthPercent: number;
-  addLauncherTab: (roomKey: string) => string;
   closePanel: (roomKey: string) => void;
   closeTab: (roomKey: string, tabId: string) => void;
   openBrowserTab: (
@@ -276,43 +275,6 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()(
             },
           };
         });
-      },
-
-      addLauncherTab: (roomKey) => {
-        const currentRoom = getRoomState(get().byRoom, roomKey);
-        const existingLauncher = currentRoom.tabs.find((tab) => tab.kind === "launcher");
-        if (existingLauncher) {
-          set((state) => {
-            const room = getRoomState(state.byRoom, roomKey);
-            return {
-              byRoom: {
-                ...state.byRoom,
-                [roomKey]: {
-                  ...room,
-                  activeTabId: existingLauncher.id,
-                  isOpen: true,
-                },
-              },
-            };
-          });
-          return existingLauncher.id;
-        }
-        const launcher: WorkbenchTab = { id: createTabId("launcher"), kind: "launcher" };
-        set((state) => {
-          const room = getRoomState(state.byRoom, roomKey);
-          return {
-            byRoom: {
-              ...state.byRoom,
-              [roomKey]: {
-                ...room,
-                activeTabId: launcher.id,
-                isOpen: true,
-                tabs: [...room.tabs, launcher],
-              },
-            },
-          };
-        });
-        return launcher.id;
       },
 
       openFilesTab: (roomKey, options) => {

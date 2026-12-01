@@ -19,6 +19,7 @@ import type { Agent } from "@/types/agent/agent";
 import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
 
 import { RoomSidePanelContainer } from "../layout/room-side-panel-container";
+import type { WorkbenchLaunchActionId } from "./workbench-launch-actions";
 import { WorkbenchLauncher } from "./workbench-launcher";
 import { WorkbenchTabBar } from "./workbench-tab-bar";
 
@@ -45,7 +46,7 @@ interface RoomWorkbenchPanelProps {
   hasSubagentTasks: boolean;
   hasWorkGraph: boolean;
   isDm: boolean;
-  onAddLauncherTab: () => void;
+  onClosePanel: () => void;
   onCloseTab: (tabId: string) => void;
   onOpenBrowser: (url?: string) => void;
   onOpenFiles: (path?: string | null) => void;
@@ -78,7 +79,7 @@ export function RoomWorkbenchPanel({
   hasSubagentTasks,
   hasWorkGraph,
   isDm,
-  onAddLauncherTab,
+  onClosePanel,
   onCloseTab,
   onOpenBrowser,
   onOpenFiles,
@@ -110,6 +111,26 @@ export function RoomWorkbenchPanel({
     onCloseTab(tabId);
   }, [currentAgentId, onCloseTab, tabs]);
 
+  const handleLaunch = useCallback((action: WorkbenchLaunchActionId) => {
+    switch (action) {
+      case "files":
+        onOpenFiles(null);
+        return;
+      case "terminal":
+        onOpenTerminal();
+        return;
+      case "browser":
+        onOpenBrowser();
+        return;
+      case "workgraph":
+        onOpenWorkGraph();
+        return;
+      case "subagents":
+        onOpenSubagents();
+        return;
+    }
+  }, [onOpenBrowser, onOpenFiles, onOpenSubagents, onOpenTerminal, onOpenWorkGraph]);
+
   // 没有任何已打开标签且面板关闭时无需挂载容器；有存活标签时折叠仅隐藏以保活。
   if (!workbench.isOpen && workbench.tabs.length === 0) {
     return null;
@@ -136,11 +157,9 @@ export function RoomWorkbenchPanel({
             agentId={currentAgent.agent_id}
             hasSubagentTasks={hasSubagentTasks}
             hasWorkGraph={hasWorkGraph}
+            onLaunch={handleLaunch}
             onOpenBrowser={onOpenBrowser}
             onOpenFiles={onOpenFiles}
-            onOpenSubagents={onOpenSubagents}
-            onOpenTerminal={onOpenTerminal}
-            onOpenWorkGraph={onOpenWorkGraph}
           />
         );
       case "files":
@@ -221,8 +240,11 @@ export function RoomWorkbenchPanel({
       <WorkbenchTabBar
         activeTabId={activeTabId}
         isExpanded={workbench.isExpanded}
-        onAddTab={onAddLauncherTab}
+        hasSubagentTasks={hasSubagentTasks}
+        hasWorkGraph={hasWorkGraph}
+        onClosePanel={onClosePanel}
         onCloseTab={handleCloseTab}
+        onLaunch={handleLaunch}
         onSelectTab={onSelectTab}
         onToggleExpand={onToggleExpand}
         tabs={workbench.tabs}

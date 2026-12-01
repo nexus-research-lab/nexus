@@ -2,7 +2,7 @@
 
 /**
  * INPUT: 桌面 Room 会话、任务快照、右侧工作台与页面命令。
- * OUTPUT: 将任务快照交给聊天 Bottom Dock，组合可折叠保活的多标签右栏工作台与 Thread 面板。
+ * OUTPUT: 将任务快照交给聊天 Bottom Dock；聊天列（Header + 正文 + Thread）与整高的多标签工作台列并排。
  * POS: Room 桌面 Surface 的主内容装配层；对话视觉效果必须裁剪在聊天栏内。
  */
 
@@ -205,34 +205,6 @@ export function RoomSurfaceContent({
               </div>
             </div>
 
-            <RoomWorkbenchPanel
-              activeWorkspacePath={activeWorkspacePath}
-              composerDraftScopeKey={composerDraftScopeKey}
-              currentAgent={currentAgent}
-              executionResource={executionResource}
-              executionTaskRuns={executionTaskRuns}
-              hasSubagentTasks={hasSubagentTasks !== false}
-              hasWorkGraph={hasWorkGraph}
-              isDm={isDm}
-              onAddLauncherTab={layout.handleAddLauncherTab}
-              onCloseTab={layout.handleCloseTab}
-              onOpenBrowser={layout.handleOpenBrowser}
-              onOpenFiles={layout.handleOpenFiles}
-              onOpenSubagents={layout.handleOpenSubagents}
-              onOpenTerminal={layout.handleOpenTerminal}
-              onOpenWorkGraph={layout.handleOpenWorkGraph}
-              onOpenWorkspaceFile={handleOpenWorkspaceFileAndFocus}
-              onSelectTab={layout.handleSelectTab}
-              onSidePanelWidthChange={handleWidthChange}
-              onToggleExpand={layout.handleToggleExpand}
-              onUpdateBrowserTab={layout.handleUpdateBrowserTab}
-              onBindTerminalTab={layout.handleBindTerminalTab}
-              roomMembers={roomMembers}
-              sidePanelWidthPercent={effectiveWidthPercent}
-              subagentRequest={layout.subagentRequest}
-              subagentTaskSource={layout.subagentTaskSource}
-              workbench={layout.workbench}
-            />
 
             {!isDm && !layout.isWorkbenchOpen ? (
               <RoomThreadInlinePanel
@@ -244,6 +216,36 @@ export function RoomSurfaceContent({
           </div>
         </WorkspaceSurfaceScaffold>
       </div>
+
+      {/* 工作台是与聊天列并排的整高列：标签栏与会话 Header 同处顶行，不压在会话 Header 下方。 */}
+      <RoomWorkbenchPanel
+        activeWorkspacePath={activeWorkspacePath}
+        composerDraftScopeKey={composerDraftScopeKey}
+        currentAgent={currentAgent}
+        executionResource={executionResource}
+        executionTaskRuns={executionTaskRuns}
+        hasSubagentTasks={hasSubagentTasks !== false}
+        hasWorkGraph={hasWorkGraph}
+        isDm={isDm}
+        onClosePanel={layout.handleCloseWorkbench}
+        onCloseTab={layout.handleCloseTab}
+        onOpenBrowser={layout.handleOpenBrowser}
+        onOpenFiles={layout.handleOpenFiles}
+        onOpenSubagents={layout.handleOpenSubagents}
+        onOpenTerminal={layout.handleOpenTerminal}
+        onOpenWorkGraph={layout.handleOpenWorkGraph}
+        onOpenWorkspaceFile={handleOpenWorkspaceFileAndFocus}
+        onSelectTab={layout.handleSelectTab}
+        onSidePanelWidthChange={handleWidthChange}
+        onToggleExpand={layout.handleToggleExpand}
+        onUpdateBrowserTab={layout.handleUpdateBrowserTab}
+        onBindTerminalTab={layout.handleBindTerminalTab}
+        roomMembers={roomMembers}
+        sidePanelWidthPercent={effectiveWidthPercent}
+        subagentRequest={layout.subagentRequest}
+        subagentTaskSource={layout.subagentTaskSource}
+        workbench={layout.workbench}
+      />
     </section>
   );
 }

@@ -1,6 +1,6 @@
-// INPUT: 工作台打开标签集合、激活项、展开态与标签/折叠命令。
-// OUTPUT: 44px 多标签工作台顶栏（图标+标题+关闭、+ 新标签与展开/还原；收起只由会话 Header 的工作台开关负责）。
-// POS: 右侧工作台顶部导航条；只做受控投影，不持有标签集合或持久化偏好。
+// INPUT: 工作台打开标签集合、激活项、展开态、可打开视图与标签/收起命令。
+// OUTPUT: 与会话 Header 同高同行的工作台顶栏（标签、「+」视图菜单、展开/还原与右上角工作台开关）。
+// POS: 右侧整高工作台的顶部导航条，也是桌面拖窗手势面；只做受控投影，不持有标签集合或持久化偏好。
 
 "use client";
 
@@ -10,27 +10,40 @@ import {
   Globe,
   Maximize2,
   Minimize2,
+  PanelRight,
   Plus,
   Terminal,
   Workflow,
   X,
 } from "lucide-react";
 
+import { useRef, useState } from "react";
+
+import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
+import { UiActionMenu } from "@/shared/ui/menu/action-menu";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import {
-  WORKSPACE_PANEL_HEADER_HEIGHT_CLASS,
+  WORKSPACE_HEADER_HEIGHT_CLASS,
   WORKSPACE_PANEL_HEADER_ICON_CLASS,
 } from "@/shared/ui/workspace/surface/workspace-header-layout";
 import type { WorkbenchTab } from "@/store/workbench";
 
+import {
+  buildWorkbenchLaunchActions,
+  type WorkbenchLaunchActionId,
+} from "./workbench-launch-actions";
+
 interface WorkbenchTabBarProps {
   activeTabId: string | null;
+  hasSubagentTasks: boolean;
+  hasWorkGraph: boolean;
   isExpanded: boolean;
-  onAddTab: () => void;
+  onClosePanel: () => void;
   onCloseTab: (tabId: string) => void;
+  onLaunch: (action: WorkbenchLaunchActionId) => void;
   onSelectTab: (tabId: string) => void;
   onToggleExpand: () => void;
   tabs: WorkbenchTab[];
@@ -81,21 +94,28 @@ function resolveTabTitle(
 
 export function WorkbenchTabBar({
   activeTabId,
+  hasSubagentTasks,
+  hasWorkGraph,
   isExpanded,
-  onAddTab,
+  onClosePanel,
   onCloseTab,
+  onLaunch,
   onSelectTab,
   onToggleExpand,
   tabs,
 }: WorkbenchTabBarProps) {
   const { t } = useI18n();
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const [isLaunchMenuOpen, setIsLaunchMenuOpen] = useState(false);
+  const launchActions = buildWorkbenchLaunchActions(t, { hasSubagentTasks, hasWorkGraph });
 
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center justify-between gap-1.5 border-b divider-subtle px-2",
-        WORKSPACE_PANEL_HEADER_HEIGHT_CLASS,
+        "flex shrink-0 items-center justify-between gap-1.5 border-b divider-subtle pl-2 pr-3",
+        WORKSPACE_HEADER_HEIGHT_CLASS,
       )}
+      data-desktop-window-drag-region
     >
       <div
         aria-label={t("workbench.panel_label")}
@@ -160,34 +180,73 @@ export function WorkbenchTabBar({
         })}
 
         <UiIconButton
+          aria-expanded={isLaunchMenuOpen}
+          aria-haspopup="menu"
           aria-label={t("workbench.new_tab")}
           className="shrink-0"
           focusInset
-          onClick={onAddTab}
+          onClick={() => setIsLaunchMenuOpen((open) => !open)}
+          ref={addButtonRef}
           size="sm"
-          tooltip={t("workbench.new_tab")}
+          tooltip={isLaunchMenuOpen ? null : t("workbench.new_tab")}
           variant="ghost"
         >
           <Plus aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
         </UiIconButton>
+        <UiActionMenu
+          align="start"
+          anchorRef={addButtonRef}
+          ariaLabel={t("workbench.new_tab")}
+          isOpen={isLaunchMenuOpen}
+          items={launchActions.map((action) => {
+            const Icon = action.icon;
+            return {
+              icon: <Icon aria-hidden="true" className="h-4 w-4" />,
+              label: action.label,
+              trailing: action.shortcut,
+              value: action.id,
+            };
+          })}
+          minWidth={220}
+          onClose={() => setIsLaunchMenuOpen(false)}
+          onSelect={(value) => {
+            setIsLaunchMenuOpen(false);
+            onLaunch(value as WorkbenchLaunchActionId);
+          }}
+        />
       </div>
 
-      <UiIconButton
-        aria-label={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
-        aria-pressed={isExpanded}
-        className="shrink-0"
-        focusInset
-        onClick={onToggleExpand}
-        size="sm"
-        tooltip={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
-        variant="ghost"
-      >
-        {isExpanded ? (
-          <Minimize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
-        ) : (
-          <Maximize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
-        )}
-      </UiIconButton>
+      <div className="flex shrink-0 items-center gap-1">
+        <UiIconButton
+          aria-label={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
+          aria-pressed={isExpanded}
+          focusInset
+          onClick={onToggleExpand}
+          size="sm"
+          tooltip={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
+          variant="ghost"
+        >
+          {isExpanded ? (
+            <Minimize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
+          ) : (
+            <Maximize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
+          )}
+        </UiIconButton>
+        {/* 打开时会话 Header 让出开关，由这里在同一右上角位置接管，保证开与关点的是同一处。 */}
+        <UiIconButton
+          aria-label={t("workbench.toggle_close")}
+          aria-pressed
+          className="bg-(--surface-interactive-active-background) text-(--text-strong)"
+          data-tour-anchor={CONVERSATION_TOUR_ANCHORS.tab_workspace}
+          focusInset
+          onClick={onClosePanel}
+          size="sm"
+          tooltip={t("workbench.toggle_close")}
+          variant="ghost"
+        >
+          <PanelRight aria-hidden="true" className="h-4 w-4" />
+        </UiIconButton>
+      </div>
     </div>
   );
 }

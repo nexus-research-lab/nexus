@@ -13,7 +13,6 @@ import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversat
 import { useSidebarStore } from "@/store/sidebar";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
-import { cn } from "@/shared/ui/class-name";
 import { UiRoomAvatar } from "@/shared/ui/display/avatar";
 import { RoomConversationTabs } from "@/features/navigation/conversation-tabs/room-conversation-tabs";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
@@ -143,17 +142,14 @@ export const GroupConversationHeader = memo(function GroupConversationHeader({
           />
         )}
         title={widePanelCollapsed ? headerTitle : undefined}
-        trailing={(
+        // 工作台打开后开关由工作台顶栏右上角接管，会话 Header 不重复渲染。
+        trailing={isWorkbenchOpen ? undefined : (
           <UiIconButton
-            aria-label={t(isWorkbenchOpen ? "workbench.toggle_close" : "workbench.toggle_open")}
-            aria-pressed={isWorkbenchOpen}
-            className={cn(
-              isWorkbenchOpen && "bg-(--surface-interactive-active-background) text-(--text-strong)",
-            )}
+            aria-label={t("workbench.toggle_open")}
             data-tour-anchor={CONVERSATION_TOUR_ANCHORS.tab_workspace}
             onClick={onToggleWorkbench}
             size="sm"
-            tooltip={t(isWorkbenchOpen ? "workbench.toggle_close" : "workbench.toggle_open")}
+            tooltip={t("workbench.toggle_open")}
             variant="ghost"
           >
             <PanelRight aria-hidden="true" className="h-4 w-4" />
