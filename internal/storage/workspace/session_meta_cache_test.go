@@ -73,7 +73,8 @@ func TestListSessionsMetaCacheReusesSnapshotAndInvalidates(t *testing.T) {
 		t.Fatalf("expected cached meta snapshot for %q after ListSessions, got map len=%d", dirName, len(snapshots))
 	}
 
-	// Mutating Options on a returned Session must not leak into subsequent cached reads.
+	// Mutating Options on a returned Session must not leak into subsequent cached reads,
+	// and the second call must reuse the exact cached snapshot rather than re-reading from disk.
 	first[0].Options["k"] = "mutated"
 	second, err := store.ListSessions(workspacePath)
 	if err != nil {
@@ -81,6 +82,10 @@ func TestListSessionsMetaCacheReusesSnapshotAndInvalidates(t *testing.T) {
 	}
 	if len(second) != 1 || second[0].Options["k"] != "v1" {
 		t.Fatalf("cached decode leaked mutated Options map: %+v", second[0].Options)
+	}
+	afterSecond := loadSessionMetaSnapshots(workspacePath)[dirName]
+	if len(afterSecond.payload) == 0 || &afterSecond.payload[0] != &cached.payload[0] || afterSecond.info != cached.info {
+		t.Fatalf("expected second ListSessions to hit cache and reuse snapshot")
 	}
 
 	// Real UpsertSession (atomic write) must invalidate the cache.
@@ -98,11 +103,12 @@ func TestListSessionsMetaCacheReusesSnapshotAndInvalidates(t *testing.T) {
 	}
 
 	// Atomic replacement with the exact same file size and preserved mtime must still invalidate via file identity.
-	metaPath := filepath.Join(workspacePath, ".agents", "sessions", dirName, "meta.json")
-	origInfo, err := os.Stat(metaPath)
-	if err != nil {
-		t.Fatal(err)
+	beforeReplace := loadSessionMetaSnapshots(workspacePath)[dirName]
+	if beforeReplace.info == nil {
+		t.Fatalf("expected cached snapshot before atomic replace")
 	}
+	metaPath := filepath.Join(workspacePath, ".agents", "sessions", dirName, "meta.json")
+	origInfo := beforeReplace.info
 	raw, err := os.ReadFile(metaPath)
 	if err != nil {
 		t.Fatal(err)
@@ -129,6 +135,12 @@ func TestListSessionsMetaCacheReusesSnapshotAndInvalidates(t *testing.T) {
 	}
 	if newInfo.Size() != origInfo.Size() {
 		t.Fatalf("test setup expected equal meta.json size, got %d vs %d", newInfo.Size(), origInfo.Size())
+	}
+	if newInfo.ModTime().UnixNano() != origInfo.ModTime().UnixNano() {
+		t.Fatalf("test setup expected equal meta.json mtime, got %v vs %v", newInfo.ModTime(), origInfo.ModTime())
+	}
+	if os.SameFile(newInfo, origInfo) {
+		t.Fatalf("test setup expected atomic rename to change file identity")
 	}
 
 	fourth, err := store.ListSessions(workspacePath)
