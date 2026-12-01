@@ -1,5 +1,5 @@
 // INPUT: 数据库驱动、连接 URL 与 SQLite 运行/迁移连接语义。
-// OUTPUT: 带连接池约束、immediate transaction、busy timeout 与运行期外键保护的 sql.DB。
+// OUTPUT: 带连接池约束、immediate transaction、busy timeout、WAL/NORMAL 默认策略与运行期外键保护的 sql.DB。
 // POS: storage 包的数据库连接入口；migration 必须显式使用无外键连接。
 package storage
 
@@ -90,38 +90,65 @@ func sqliteConnectionDSN(dsn string, enforceForeignKeys bool) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("parse sqlite DSN query: %w", err)
 	}
-	pragmas := values["_pragma"][:0]
+	userPragmas := make([]string, 0, len(values["_pragma"]))
+	journalMode := sqliteDefaultJournalMode
+	synchronous := sqliteDefaultSynchronous
 	cacheSize := sqliteDefaultCacheSize
 	for _, pragma := range values["_pragma"] {
 		switch sqlitePragmaName(pragma) {
 		case "busy_timeout", "foreign_keys":
 			continue
+		case "journal_mode":
+			journalMode = ""
+		case "synchronous":
+			synchronous = ""
 		case "cache_size":
 			cacheSize = ""
 		}
-		pragmas = append(pragmas, pragma)
-	}
-	if cacheSize != "" {
-		pragmas = append(pragmas, cacheSize)
+		userPragmas = append(userPragmas, pragma)
 	}
 	foreignKeys := "foreign_keys(0)"
 	if enforceForeignKeys {
 		foreignKeys = "foreign_keys(1)"
 	}
+	// busy_timeout 必须排在 journal_mode 之前：多连接同时打开同一库时，
+	// PRAGMA journal_mode(WAL) 可能需要等待锁，先设 busy_timeout 避免立刻返回 SQLITE_BUSY。
+	pragmas := make([]string, 0, 5+len(userPragmas))
+	pragmas = append(pragmas, "busy_timeout(5000)", foreignKeys)
+	if journalMode != "" {
+		pragmas = append(pragmas, journalMode)
+	}
+	if synchronous != "" {
+		pragmas = append(pragmas, synchronous)
+	}
+	if cacheSize != "" {
+		pragmas = append(pragmas, cacheSize)
+	}
+	pragmas = append(pragmas, userPragmas...)
 	// Mutation repositories perform an idempotency read before their first
 	// write. Deferred SQLite transactions can lose that read-to-write upgrade
 	// with SQLITE_BUSY_SNAPSHOT, which intentionally bypasses busy_timeout.
 	// Reserving the single-writer slot at BeginTx keeps that transaction atomic;
 	// busy_timeout then applies while competing writers are still ahead of it.
 	values.Set("_txlock", "immediate")
-	values["_pragma"] = append(pragmas, "busy_timeout(5000)", foreignKeys)
+	values["_pragma"] = pragmas
 	return base + "?" + values.Encode(), nil
 }
 
-// sqliteDefaultCacheSize 把单连接页缓存从 SQLite 默认 2 MiB 提到 64 MiB（按需分配的上限）。
-// 连接池固定单连接，长历史 WorkGraph 读取的工作集远超 2 MiB，默认缓存会在同一次读取内反复换页；
-// DSN 显式给出 cache_size 时尊重配置。
-const sqliteDefaultCacheSize = "cache_size(-65536)"
+const (
+	// sqliteDefaultJournalMode 默认启用 WAL，避免回滚日志模式在每次事务提交时创建/删除日志并强制刷盘
+	// （在 Windows NTFS 上会显著放大写事务与冷启动迁移耗时）；DSN 显式给出 journal_mode 时尊重配置。
+	sqliteDefaultJournalMode = "journal_mode(WAL)"
+
+	// sqliteDefaultSynchronous 配合 WAL 默认使用 NORMAL，保持崩溃一致并避免每事务 fsync，
+	// 与 workspace/conversation_history.go 一致；DSN 显式给出 synchronous 时尊重配置。
+	sqliteDefaultSynchronous = "synchronous(NORMAL)"
+
+	// sqliteDefaultCacheSize 把单连接页缓存从 SQLite 默认 2 MiB 提到 64 MiB（按需分配的上限）。
+	// 连接池固定单连接，长历史 WorkGraph 读取的工作集远超 2 MiB，默认缓存会在同一次读取内反复换页；
+	// DSN 显式给出 cache_size 时尊重配置。
+	sqliteDefaultCacheSize = "cache_size(-65536)"
+)
 
 func sqlitePragmaName(value string) string {
 	value = strings.ToLower(strings.TrimSpace(value))
