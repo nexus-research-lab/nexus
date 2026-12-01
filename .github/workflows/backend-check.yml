@@ -190,4 +190,4 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Test desktop contracts
-        run: go test -count=1 ./internal/infra/confinedfs ./internal/infra/desktopinstance ./internal/runtime ./internal/runtime/clientopts ./internal/handler/auth
+        run: go test -count=1 ./internal/infra/confinedfs ./internal/infra/desktopinstance ./internal/infra/hostmemory ./internal/runtime ./internal/runtime/clientopts ./internal/handler/auth
