@@ -17,7 +17,6 @@ import type {
   RoomEventPayload,
 } from "@/types/agent/agent-conversation";
 import type { ConversationSnapshotPayload } from "@/types/conversation/conversation";
-import type { TodoItem } from "@/types/conversation/todo";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 
 import { RoomChatErrorBoundary } from "./room-chat-error-boundary";
@@ -43,13 +42,11 @@ interface RoomChatSurfaceProps {
   onOpenWorkGraph?: () => void;
   onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
-  onTodosChange: (todos: TodoItem[]) => void;
   roomHostAgentId: string | null;
   roomHostAutoReplyEnabled: boolean;
   roomId: string | null;
   roomMembers: Agent[];
   runtimeKind: AgentRuntimeKind;
-  todos: TodoItem[];
 }
 
 export function RoomChatSurface({
@@ -70,13 +67,11 @@ export function RoomChatSurface({
   onOpenWorkGraph,
   onOpenWorkspaceFile: onOpenWorkspaceFile,
   onRoomEvent: onRoomEvent,
-  onTodosChange: onTodosChange,
   roomHostAgentId: roomHostAgentId,
   roomHostAutoReplyEnabled: roomHostAutoReplyEnabled,
   roomId: roomId,
   roomMembers: roomMembers,
   runtimeKind: runtimeKind,
-  todos,
 }: RoomChatSurfaceProps) {
   const isDm = currentRoomType === "dm";
   const identityKey = getAgentConversationIdentityKey(currentAgentSessionIdentity)
@@ -99,10 +94,8 @@ export function RoomChatSurface({
           onOpenWorkGraph={onOpenWorkGraph}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
           onRoomEvent={onRoomEvent}
-          onTodosChange={onTodosChange}
           sessionIdentity={currentAgentSessionIdentity}
           runtimeKind={runtimeKind}
-          todos={todos}
         />
       ) : (
         <GroupChatPanel
@@ -122,7 +115,6 @@ export function RoomChatSurface({
           onOpenWorkGraph={onOpenWorkGraph}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
           onRoomEvent={onRoomEvent}
-          onTodosChange={onTodosChange}
           roomHostAgentId={roomHostAgentId}
           roomHostAutoReplyEnabled={roomHostAutoReplyEnabled}
           roomId={roomId}

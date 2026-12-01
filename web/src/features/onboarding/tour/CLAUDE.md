@@ -1,6 +1,6 @@
 # onboarding/
 
-L3 | 父级: web/src/shared/ui
+L3 | 父级: web/src/features/onboarding
 
 ## 职责
 
@@ -11,7 +11,7 @@ L3 | 父级: web/src/shared/ui
 - `use-onboarding-tour.ts` 与 `use-page-onboarding-tour.ts` 提供消费和页面注册生命周期。
 - `overlay/` 负责目标观察、几何定位、卡片和目标高亮展示。
 - Overlay 只能提供非阻塞的说明层；用户点击页面时应退出当前导览，并让原始交互继续执行。
-- 产品级引导目录与文案属于 `features/onboarding/guide-center`，Shared 只保留 Tour 基础设施。
+- 产品级引导目录与文案属于相邻 `guide-center/` 与 `tours/`；本目录只保留 Tour 运行时，消费者只能是 onboarding 自身、页面与 App 装配。
 
 契约、Context 与 Provider 单向依赖，消费者不得从 Provider 文件提取协议类型。
 

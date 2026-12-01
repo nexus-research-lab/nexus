@@ -1,5 +1,5 @@
 import { isMainAgent } from "@/config/runtime-options";
-import { buildExternalSessionConversationId } from "@/lib/conversation/external-session";
+import { buildExternalSessionConversationId } from "@/shared/navigation/external-session-conversation-id";
 import type { Agent, AgentSession } from "@/types/agent/agent";
 import type { AgentConversationIdentity } from "@/types/agent/agent-conversation";
 import type { RoomConversationView } from "@/types/conversation/conversation";

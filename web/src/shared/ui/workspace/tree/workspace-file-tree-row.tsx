@@ -12,7 +12,7 @@ import { cn } from "@/shared/ui/class-name";
 import { UiActionMenu } from "@/shared/ui/menu/action-menu";
 import { UiListActionButton } from "@/shared/ui/list/list-action";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import type { WorkspaceFileEntry } from "@/types/agent/agent";
+import type { WorkspaceTreeEntry } from "./workspace-file-tree-model";
 
 import {
   getWorkspaceFileTreeRowPresentation,
@@ -24,9 +24,9 @@ import {
 export interface WorkspaceFileTreeActions {
   onClickDirectory: (path: string) => void;
   onClickFile: (path: string) => void;
-  onContextMenu?: (event: MouseEvent, entry: WorkspaceFileEntry) => void;
-  onDeleteEntry?: (entry: WorkspaceFileEntry) => void;
-  onRenameEntry?: (entry: WorkspaceFileEntry) => void;
+  onContextMenu?: (event: MouseEvent, entry: WorkspaceTreeEntry) => void;
+  onDeleteEntry?: (entry: WorkspaceTreeEntry) => void;
+  onRenameEntry?: (entry: WorkspaceTreeEntry) => void;
 }
 
 interface WorkspaceFileTreeRowProps {
@@ -182,7 +182,7 @@ function WorkspaceTreeEntryIcon({
   isDirectoryTarget,
   isOpen,
 }: {
-  entry: WorkspaceFileEntry;
+  entry: WorkspaceTreeEntry;
   isDirectoryTarget: boolean;
   isOpen: boolean;
 }) {
@@ -209,7 +209,7 @@ function WorkspaceFileTreeRowActions({
   visible,
 }: {
   actions: WorkspaceFileTreeActions;
-  entry: WorkspaceFileEntry;
+  entry: WorkspaceTreeEntry;
   visible: boolean;
 }) {
   const { t } = useI18n();

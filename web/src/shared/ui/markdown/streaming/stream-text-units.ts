@@ -4,7 +4,7 @@
  * POS: 流式 backlog 的追加/前缀边界；基础字符切分复用 lib/text-graphemes。
  */
 
-import { splitTextGraphemes } from "@/lib/text-graphemes";
+import { splitTextGraphemes } from "@/shared/lib/text-graphemes";
 
 export interface AppendStreamingTextUnitsResult {
   appendedCount: number;

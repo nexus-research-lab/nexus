@@ -48,7 +48,7 @@ src/
 - Agent 目录 Store 只保留静态目录与当前选择；运行态事件只在会话/工作区链路中消费，不回写 Agent 目录状态
 - WebSocket 连接策略只由 `lib/websocket/socket-policy.ts` 定义；共享通道使用完整有效配置作为身份，业务消息不得进入离线队列；Room/DM 的 Session bind 由共享通道内部的逻辑租约统一引用计数并在重连后重放，单个组件 cleanup 不得直接解绑仍被其他消费者使用的 Session。已派发的用户消息、编辑重跑、队列输入与 Goal 都由 exact `client_request_id` 请求租约继续持有原物理连接与 Session binding，零 React subscriber、普通切页和新建 Session 都不得取消；raw ACK/error、明确 reset 或有界 hard timeout 才释放。通道恢复必须在 binding replay 后重拉当前 durable Session；Room 再叠加 room_seq replay 与 subscription snapshot，Web 不得自动重发业务命令或工具调用
 - Workspace 会话标签的恢复、选择、创建、关闭、固定和最终替换事务由 `features/navigation/conversation-tabs/` 持有；`shared/ui/workspace/controls/conversation-tabs/` 只保留受控视图、宽度、测量和滚动，不能订阅 Store；`store/room-navigation.ts` 按 Room 持久化完整打开集合、顺序与活动项，并保存标签栏与主侧栏共用且可拖放排序的固定会话集合；首次进入只打开恢复目标，历史会话只在用户显式选择后加入；关闭标签不取消固定，删除会话必须同时清理固定项，活动标签必须属于打开集合，视图不得直接修正集合状态
-- `shared/`、`lib/`、`store/` 与 `types/` 不得依赖 `features/`；应用壳层组合 Feature 时必须归入 `app/` 或专用导航 Feature
+- `shared/`、`lib/`、`store/` 与 `types/` 不得依赖 `features/`；`shared/` 也不得依赖 `lib/`、`config/` 与手写 `types/`，生产模块不得形成 import 环；应用壳层组合 Feature 时必须归入 `app/` 或专用导航 Feature
 - `types/` 只声明跨层协议，不得导入 Config、Lib 或运行时投影；Agent 会话作用域键只由 `lib/conversation/agent-conversation-identity.ts` 计算
 - API 客户端按 endpoint 所有权归入 `lib/api/{agent,account,capability,conversation,settings}/`，通用传输在 `core/` 按请求、响应、错误和鉴权事件拆分；消费者直接导入职责文件，不保留旧路径转发层
 - 共享 UI 基础组件按 `button/`、`form/`、`display/`、`list/` 与 `navigation/` 分组；唯一所有者和关键行为测试清单见 `shared/ui/CLAUDE.md`，消费者直接导入职责文件，不恢复根级聚合出口
@@ -58,20 +58,20 @@ src/
 - Settings 的标题、说明、控件文字与分段选项必须分别复用语义 Typography 和 `UiSegmentedControl`；单行/多行/整行布尔表单分别复用 `UiInput / UiTextarea / UiCheckboxRow`，Settings Feature 不得直接渲染原生 `input / textarea / select`。`settings-panel-ui.tsx` 只组合设置域布局，不得定义第二套字号、字重、圆角或选中阴影。
 - 主侧栏品牌栏只保留链接工作台的 NEXUS 字标与折叠控制；一级导航承载聊天、联系人和能力，能力下方仅在存在用户固定会话时显示分割线与可拖放排序的固定区，每项的 X 只取消固定、不关闭或删除会话；Nexus 主智能体以不可删除的默认 DM 固定在聊天目录顶部；底部统一承载设置、引导与按认证状态显示的退出，展开态将退出和常用入口分居两侧
 - Liquid Glass 由专用 Hook 持有能力启用与 Web Animation 生命周期，Filter 视图只描述 SVG 资源链；组件 render 阶段不得写状态，消费者不得通过目录 barrel 导入
-- 样式类名组合只由 `shared/ui/class-name.ts` 提供；时间、Token 和头像规则分别归 `lib/format/` 与 `lib/avatar.ts`，不得恢复混合 `lib/utils.ts`
+- 样式类名组合只由 `shared/ui/class-name.ts` 提供；时间、Token 和头像规则分别归 `lib/format/` 与 `shared/lib/avatar.ts`，不得恢复混合 `lib/utils.ts`
 - Agent Options 默认值、权限/工具目录、默认 Connector、归一化和可编辑字段投影只由 `lib/agent-options.ts` 定义；Config、Settings、Contacts、Room 与编辑器不得跨 Feature 取规则
 - 翻译文案按 `shared/i18n/catalog/{zh,en}/` 的同名领域分片维护；中文定义键集合，英文必须通过 `MessageSegment` 精确覆盖，不恢复巨型语言文件
 - Room API 按纯模型、查询和命令拆分，目录失效事件归 `lib/conversation/`；API 不得读取 Store，Direct Room 跳转与缺失 Agent 恢复归 `features/navigation/direct-room/`
 - `unknown` 错误到用户消息的基础投影只由 `lib/error-message.ts` 定义；Feature 保留领域默认文案和反馈结构，不复制同义包装函数
 - 用户可见错误收敛为具体标题、一句影响/下一步说明和至多一个主动作；结构化 FailureCore 只提供机器事实，当前界面负责本地化文案，不展示服务端 detail 或内部 ID
-- 外部 Session 通道别名、标签与合成会话 ID 只由 `lib/conversation/external-session.ts` 定义；内部 Conversation 与外部 Session 的 canonical Room 路由只由 `shared/navigation/route-paths.ts` 投影，页面、固定入口和标签视图不得复制解释规则
+- 外部 Session 通道别名与标签只由 `lib/conversation/external-session.ts` 定义，合成会话 ID 编码只由 `shared/navigation/external-session-conversation-id.ts` 定义；内部 Conversation 与外部 Session 的 canonical Room 路由只由 `shared/navigation/route-paths.ts` 投影，页面、固定入口和标签视图不得复制解释规则
 - 权限与问答协议归 `types/conversation/interaction/`；权限和未完成工具调用的共享匹配归 `lib/conversation/`，系统事件展示规则归消息 Feature
 - 会话消息协议按 `types/conversation/message/{attachment,content,entity,event}.ts` 分离；WebSocket 信封和通用事件结构直接使用生成协议，消费者不得通过根 `types` barrel 或 `data: any` 绕过领域解码。`delivery_mode` 明确区分可恢复的 `durable`、随 round 收口的 `ephemeral` 与只留在当前时间线的 `transient`；只有 durable 消息可进入后台缓存和未读
 - SDK 工具输入与保留型配置对象只允许 `unknown` 值；具体工具 Feature 在消费入口校验字段，不得用断言或 `any` 把外部载荷伪装成完整领域对象
 - 定时任务协议按 `types/capability/scheduled-task/{task,run}.ts` 分离任务定义与运行结果；只声明真实消费者需要的契约，不恢复未接入的状态、事件和日报镜像
-- 引导浮层由 `shared/ui/onboarding/overlay/` 分离目标/卡片观察器、定位策略、贴纸模型和步骤视图；Portal 入口不得重新实现这些规则
+- 引导浮层由 `features/onboarding/tour/overlay/` 分离目标/卡片观察器、定位策略、贴纸模型和步骤视图；Portal 入口不得重新实现这些规则
 - Tour 定义、Context 契约、Context 实例和 Provider 分别归 `tour-contract.ts`、`tour-context.ts` 与 `tour-provider.tsx`；消费者不得从 Provider 提取类型形成循环依赖
-- 应用 Tour 目录和引导中心归 `features/onboarding/`；页面只注册当前 Tour 与锚点，跨页面导航、自动启动和目录投影不得下沉到 `shared/ui`
+- 应用 Tour 目录、引导中心与 Tour 运行时（`tour/`）归 `features/onboarding/`；页面只注册当前 Tour 与锚点，跨页面导航、自动启动和目录投影不得下沉到 `shared/`
 - Room 群聊面板只在 `panel/` 组合会话、Goal 与输入区模型；普通和虚拟消息流必须共用 `feed/group-conversation-round.tsx`，不得复制轮次分支
 - DM 与 Room 只通过 `shared/session/use-conversation-session.ts` 串联运行时、滚动、历史和时间线；具体面板只装配业务模型
 - DM/Room 滚动视口、历史提示、可靠性状态和浮动控制统一由 `shared/conversation-panel-layout.tsx` 渲染，不复制表面布局 class；可靠性提示只进入 Composer 状态栈，不进入 Feed 几何、transcript、历史或未读；runtime 的 ephemeral `api_retry` 是执行过程事实，按消息块展示原始错误、次数和倒计时后随 round 收口
@@ -89,7 +89,7 @@ src/
 - Agent Options 的可编辑字段和创建/更新参数只由 `agents/options/` 投影；Contacts 与 Room 不得复制 Options 字段表或 Agent 更新载荷
 - Agent Options 业务弹窗归 `agents/options/dialog/`；`shared/ui/dialog/` 只提供无业务编辑器依赖的弹窗原语
 - Agent 技能页由 `agents/options/components/skills/` 分离可取消列表资源、互斥安装命令、搜索投影和视图；异步结果必须匹配当前 Agent，状态机不得留在卡片组件
-- AskUserQuestion 以按问题索引的原子回答草稿为唯一交互状态；工具作用域、结果恢复和提交互斥由 question controller 管理，item/view 不解析轮次协议；Composer 是唯一外层 task surface，选项只使用行级选择态，不恢复嵌套卡片
+- AskUserQuestion 以按问题索引的原子回答草稿为唯一交互状态；工具作用域、结果恢复和提交互斥由 question controller 管理，item/view 不解析轮次协议；Composer 输入壳上方的确认卡是唯一外层 task surface，选项只使用行级选择态，不恢复嵌套卡片
 - AskUserQuestion 的未知工具输入只由 question model 校验并归一化；camelCase 兼容停留在解析入口，内部契约只保留 `multi_select`
 - 消息文本协议、时间格式和消息项投影分别归属 `message-content-model.ts`、`message-time.ts` 与 `item/message-item-projection.ts`；DOM 测量和活动状态不得进入通用 helper
 - 消息项控制器返回按 User/Assistant 及视觉职责分组的具体状态；视图在消费侧定义窄契约，禁止恢复跨视图的扁平 `MessageItemState`
@@ -122,7 +122,7 @@ src/
 - 技能详情按 route/controller/model/view 分离，详情资源用请求代次拒绝旧响应；更新和删除只复用市场命令的明确结果，不在视图重复调用 API
 - 连接器目录卡片的尾部动作只由 `capability/connectors/catalog/connector-card-model.ts` 投影；已连接项必须提供可访问的断开入口并复用控制器断开事务，详情页保留同一动作；飞书云文档的连接入口统一先选择官方扫码或手工兜底，官方扫码可在飞书选择已有应用或创建新应用，桌面端通过原生宿主、Web 端通过收到 App ID 后的延迟弹窗尝试拉起当前用户授权链接，Web 被浏览器拦截时必须显示明确的主按钮，手工 App ID / Secret 不得成为断开后静默复用的固定状态
 - Room 当前 Session 的 Agent execution 展示锚点只由 `hooks/agent/runtime/model/room-agent-execution-state.ts` 维护：首次批量恢复采用服务端 `display_order` 或 message/slot timestamp + index 建立 canonical 顺序，后续 permission、增量 slot、stream、status、message fallback 证据统一换算到同一时间尺度，只能追加并接管既有节点；只有 Room 订阅恢复的权威 `pending_snapshot` 可以收口其中缺失的非终态 execution，以中性 `done` 保留 shell/顺序并允许迟到 exact cancelled/error 单调修正，普通空 ACK 不得清理其他 slot。acknowledged tombstone 保持原 shell 但不再携带交互。精确停止由 runtime 易失层按 `agent_round_id` 维护 stopping，并由 terminal event / `interrupt_ack` 幂等收口；Timeline、Room Feed 与 Thread 只消费该投影，不得按完成顺序重排
-- MessageItem 的 Assistant 内容模式只由 `features/conversation/shared/message/item/message-item-projection.ts` 的穷尽策略选择 direct/final 正文 surface；DM 与 Room 的人工介入统一由 Composer 原位替换输入壳，消息、Thread 与 ToolBlock 不接收权限响应命令，只保留不可操作的等待证据。DM live/archive 的最终正文必须保持同一 React 子树；`view/content/content-renderer-model.ts` 让 live 空文本先挂载 Markdown 身份以承接首批流式正文，历史空文本不得占位
+- MessageItem 的 Assistant 内容模式只由 `features/conversation/shared/message/item/message-item-projection.ts` 的穷尽策略选择 direct/final 正文 surface；DM 与 Room 的人工介入统一由 Composer 输入壳上方的确认卡承载，输入壳常驻不隐藏，消息、Thread 与 ToolBlock 不接收权限响应命令，只保留不可操作的等待证据。DM live/archive 的最终正文必须保持同一 React 子树；`view/content/content-renderer-model.ts` 让 live 空文本先挂载 Markdown 身份以承接首批流式正文，历史空文本不得占位
 - Composer 由 `features/conversation/shared/composer/controller/` 分离草稿、分阶段消息投递、Goal、Session Connector 与 DM Echo 显式开关、有序键盘守卫，以及输入/运行时/模式/动作视图投影；Echo override 只能由 DM scope 显式开放，Room 即使只有一个成员也不得按 targets 数量猜测。未发送的正文、图片/文件附件、Message/Goal 模式、Room Goal 负责人和 Mention 目标组成单一草稿胶囊，按包含 Session ID 的 Room/DM 内存作用域隔离，切换 Session 恢复各自待发送状态且不同聊天互相隔离；本地协议派发后立即认领并清空原修订草稿，Goal、普通消息、编辑重跑与队列输入都由 durable transport owner 在 Session 切换和新建后继续等待，页面级请求才取消；ACK/拒绝按本地拥有的 `client_request_id` 收口且只在原 Session 投影，发送前失败或后端明确拒绝只在没有新输入时恢复，受理未知绝不回填以免重复发送；Goal 的受理未知另在原 scope 显示确认中，并以提交前 Goal ID/version fence 或原 Session exact `client_message_id` durable 控制记录对账，期间禁止重复提交；textarea 高度只由浏览器真实排版在正文、原生 input/IME 与宽度变化时重测；输入历史仍按不含 Session ID 的逻辑聊天作用域共享；`components/{footer,pending-queue}/` 分别拥有展示和局部交互，面板只装配子域
 - Composer 上方 WorkGraph 的展开宽度由活动 Dock 的本地空间约束，DAG 按自身实测宽度压缩层间距，只有低于最小可读间距时才横向滚动；禁止再用全窗口宽度推断被侧栏和辅助面板挤压后的聊天栏尺寸
 - 会话底部工作区由 `conversation/shared/conversation-panel-layout.tsx` 统一组合为一个以 Composer 为底座的向上工作栈：Goal/告警紧贴 Composer 形成第一层，权威 Execution 存在时由 WorkGraph 胶囊占据工作栈顶边并替代 legacy Task，Task 仅在 `executor_agent_id + agent_round_id` 精确命中 WorkAttempt 时展开于对应节点内部；否则当前会话 Task 继续以“当前步骤/总步数 · 当前摘要”显示，缺失关联键不得猜挂。普通聊天和裸 `@` 不得因参与人数被推断成 Plan。回到底部在同一行相邻显示且进程缺席时单独居中。透明 Dock 与中间包装不接收指针，只有真实按钮拥有局部热区；禁止再用透明 runway 拉开 Goal 与 Composer。只有 Goal 或进程真实可见时才在消息尾部保留避让，隐藏时不制造空白；回到底部控件悬浮在正文之上、自身不占位；控件显隐和展开不得改变阅读 viewport 高度。进程数据沿 Room/DM 面板模型进入共享视图，不在 Room Surface 顶部另设状态条。Composer Footer 只分左侧动作与右侧提交两栏，不显示内核品牌标注，按输入壳容器宽度收敛动作；窄壳 Goal 模式必须重排为两行并保留负责人、取消和提交动作，不以全窗口断点推导壳内密度
@@ -149,7 +149,7 @@ src/
 - 对话滚动只通过 `features/conversation/shared/timeline/scroll/` 协调；FOLLOW、READING、Virtualizer、历史前插、轮次导航和局部展开任一几何提交都必须以具名写入者经 `scroll/scroll-controller.ts` 提交并服从单一 `scrollTop` owner，面板不得复制底部阈值、RAF 动画、历史前插锚点或轮次 DOM 标记；Feed 使用真实内容高度，禁止保留历史最大高度制造空白；Composer 的交互高度保护只允许原子释放，禁止连续高度动画形成 ResizeObserver 反馈
 - 对话历史与轮次导航请求直接返回完整结果：会话第一次被读取时后端在请求内同步回填，前端不轮询、不解释 `indexing`，并以 `message-page-model.ts` 的 `CONVERSATION_HISTORY_REQUEST_TIMEOUT_MS` 覆盖默认 30s 超时；所有首屏/向前/around 请求必须持有可在切换会话或重置分页时 abort 的请求信号
 - 浏览器消息集合按完整 root round 同时受 round 数与估算驻留字节预算约束；淘汰不得拆开 round，只从加载方向的相反端淘汰并保持窗口连续（至多一个通往最新内容的 gap），around 窗口保留目标锚点，实时/乐观消息优先于可重取的历史。超过阈值的历史 Tool result 与内联图片只在消息页保留当前 generation 引用和有界预览，展开 Tool 或挂载图片时才通过带认证、可取消的 detail 请求读取完整内容
-- DM/Room Todo 只从 `features/conversation/shared/todos/` 的单遍轮次投影派生；计划、运行时任务和状态别名不得在面板中重复推导
+- DM/Room Todo 只从 `features/conversation/shared/todos/` 的单遍轮次投影派生，并由拥有消息的面板直接消费，不得经 effect 回传页面状态再逐层下发；只有跨兄弟面板消费的 TaskRun 才按 Session 键上提到 Surface；计划、运行时任务和状态别名不得在面板中重复推导
 - 会话导航由 `shared/session-navigator/` 分离时间线数据投影、刻度视觉模型、纯 DOM 定位和活动轮同步，`session-navigator/jump/` 分离 exact 索引目标、串行加载与落点确认；缺失窗口加载必须绑定会话键和请求代次，落点前导航独占滚动且不得提前切换活动态，DOM 确认可见后立即交还 Virtualizer/READING，失效目标不得产生副作用
 - 消息项由 `features/conversation/shared/message/item/controller/` 统一完成顺序、权限、过程链和最终回复投影，`controller/display/` 分离纯显示状态、结果元数据结算资格与展开生命周期；Assistant 视图按模型、内容、头部、过程和权限适配分工，受信 `metadata.source=echo` 只在头部显示轻量 Echo 标识，不进入正文。不得根据 streaming 自行隐藏或恢复模型与统计，DM live 的连续普通工具由 `item/process/dm-tool-run-segments.ts` 以首个 `tool_use.id` 稳定成段，未解析或新增长段保持展开，已解析段在叙事/final 恢复边界后折叠，Room 与人工交互工具不进入该压缩路径；User 视图按展示模型、头部、正文和编辑器分工，未匹配权限只进入 Composer 队列，不得在消息正文恢复独立操作面
 - `MessageItem` 直接从 `message/item/message-item.tsx` 导入；消息目录不提供只做转发的聚合出口

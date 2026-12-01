@@ -20,7 +20,7 @@ import { UiPanel } from "@/shared/ui/panel";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiListRow } from "@/shared/ui/list/list-row";
 import { useScrollFade } from "@/shared/lib/react/use-scroll-fade";
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 
 export function HumanContactsDirectory({sidebar = false, afterSearch}: {sidebar?: boolean; afterSearch?: ReactNode} = {}) {
   const { status } = useAuth();

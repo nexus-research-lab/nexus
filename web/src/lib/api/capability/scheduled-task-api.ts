@@ -26,12 +26,14 @@ import type {
   ScheduledTaskRunNowResponse,
 } from "@/types/capability/scheduled-task/run";
 import type {
-  ApiAutomationPermissionDecisionResult,
   AutomationPermissionDecisionInput,
-  AutomationPermissionDecisionResult,
   AutomationPermissionResumeInput,
   AutomationPermissionRequest,
 } from "@/types/capability/scheduled-task/permission";
+import type {
+  ApiAutomationPermissionDecisionResult,
+  AutomationPermissionDecisionResult,
+} from "@/types/capability/scheduled-task/permission-decision";
 
 const AGENT_API_BASE_URL = getAgentApiBaseUrl();
 const SCHEDULED_TASKS_API_BASE_URL = `${AGENT_API_BASE_URL}/capability/scheduled/tasks`;

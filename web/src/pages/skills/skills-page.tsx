@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { SkillsDirectory } from "@/features/capability/skills/skills-directory";
 import { buildSkillsTour } from "@/features/onboarding/tours/skills-tour";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { usePageOnboardingTour } from "@/shared/ui/onboarding/use-page-onboarding-tour";
+import { usePageOnboardingTour } from "@/features/onboarding/tour/use-page-onboarding-tour";
 
 /** Skills 页面 — 列表目录 + 路由详情页 */
 export function SkillsPage() {

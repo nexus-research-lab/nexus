@@ -7,7 +7,7 @@
 import type { CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
-import type { AvatarIconFamily } from "@/lib/avatar";
+import type { AvatarIconFamily } from "@/shared/lib/avatar";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { UiChoiceButton } from "@/shared/ui/form/choice";

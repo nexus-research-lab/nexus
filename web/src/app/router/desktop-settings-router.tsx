@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthGuard } from "@/app/router/auth-guard";
 import { DesktopEntryFallback, DesktopEntryLayout } from "@/app/router/desktop-entry-layout";
 import { APP_ROUTE_PATHS } from "@/shared/navigation/route-paths";
-import { OnboardingTourProvider } from "@/shared/ui/onboarding/tour-provider";
+import { OnboardingTourProvider } from "@/features/onboarding/tour/tour-provider";
 
 const LoginPage = lazy(() =>
   import("@/pages/login/login-page").then((m) => ({ default: m.LoginPage })),

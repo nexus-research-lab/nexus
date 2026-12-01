@@ -40,7 +40,6 @@ export function useGroupChatPanelModel({
   onOpenWorkGraph,
   onOpenWorkspaceFile,
   onRoomEvent,
-  onTodosChange,
   roomHostAgentId,
   roomHostAutoReplyEnabled,
   roomId,
@@ -63,7 +62,6 @@ export function useGroupChatPanelModel({
     onConversationSnapshotChange,
     onGoalEvent: goal.refresh,
     onRoomEvent,
-    onTodosChange,
     roomId,
     sessionKey,
   });
