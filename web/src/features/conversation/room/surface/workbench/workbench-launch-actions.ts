@@ -4,7 +4,7 @@
 
 import {
   Bot,
-  FolderTree,
+  Folder,
   Globe,
   Terminal,
   Workflow,
@@ -34,7 +34,7 @@ export function buildWorkbenchLaunchActions(
   const isMac = isMacPlatform();
   const actions: WorkbenchLaunchAction[] = [
     {
-      icon: FolderTree,
+      icon: Folder,
       id: "files",
       label: t("workbench.tab_files"),
       shortcut: isMac ? "⇧⌘F" : "Ctrl+Shift+F",

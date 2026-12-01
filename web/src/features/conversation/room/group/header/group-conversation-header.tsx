@@ -83,7 +83,8 @@ export const GroupConversationHeader = memo(function GroupConversationHeader({
   const widePanelCollapsed = useSidebarStore((state) => state.wide_panel_collapsed);
   const memberManager = useRoomMemberManager(roomId, onOpenMemberManager);
   const headerTitle = currentRoomTitle?.trim() || t("room.untitled_collaboration");
-  const roomTabs = buildRoomHeaderTabs(t, {
+  // 工作台打开后工作图/子智能体已是工作台标签（也可从「+」打开），Header 不再重复这组入口。
+  const roomTabs = isWorkbenchOpen ? [] : buildRoomHeaderTabs(t, {
     activeTab,
     availability: tabAvailability,
     workbenchMode: true,

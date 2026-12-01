@@ -6,12 +6,13 @@
 
 import {
   Bot,
-  FolderTree,
+  Folder,
   Globe,
   Maximize2,
   Minimize2,
   PanelRight,
   Plus,
+  Search,
   Terminal,
   Workflow,
   X,
@@ -24,6 +25,7 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { UiActionMenu } from "@/shared/ui/menu/action-menu";
+import { getWorkspaceFileVisual } from "@/shared/ui/workspace/tree/workspace-file-tree-model";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import {
   WORKSPACE_HEADER_HEIGHT_CLASS,
@@ -52,7 +54,7 @@ interface WorkbenchTabBarProps {
 function getTabIcon(kind: WorkbenchTab["kind"]) {
   switch (kind) {
     case "files":
-      return FolderTree;
+      return Folder;
     case "terminal":
       return Terminal;
     case "browser":
@@ -63,7 +65,7 @@ function getTabIcon(kind: WorkbenchTab["kind"]) {
       return Bot;
     case "launcher":
     default:
-      return Plus;
+      return Search;
   }
 }
 
@@ -149,14 +151,24 @@ export function WorkbenchTabBar({
                 role="tab"
                 type="button"
               >
-                <Icon
-                  aria-hidden="true"
-                  className={cn(
-                    WORKSPACE_PANEL_HEADER_ICON_CLASS,
-                    "shrink-0",
-                    isActive ? "text-(--icon-strong)" : "text-(--icon-muted)",
-                  )}
-                />
+                {/* 文件标签显示当前文件的类型图标，与文件树一致；其余标签用与「+」菜单相同的视图图标。 */}
+                {tab.kind === "files" && tab.activePath ? (
+                  <img
+                    alt=""
+                    aria-hidden="true"
+                    className={cn(WORKSPACE_PANEL_HEADER_ICON_CLASS, "shrink-0")}
+                    src={getWorkspaceFileVisual(title).iconSrc}
+                  />
+                ) : (
+                  <Icon
+                    aria-hidden="true"
+                    className={cn(
+                      WORKSPACE_PANEL_HEADER_ICON_CLASS,
+                      "shrink-0",
+                      isActive ? "text-(--icon-strong)" : "text-(--icon-muted)",
+                    )}
+                  />
+                )}
                 <span className="min-w-0 truncate">{title}</span>
               </button>
               <UiIconButton
