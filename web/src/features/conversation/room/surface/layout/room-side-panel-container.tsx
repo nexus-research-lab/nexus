@@ -58,7 +58,7 @@ export function RoomSidePanelContainer({
           control={resize.control}
           controls={resize.panelId}
           onResizeStart={resize.startDragging}
-          variant="gutter"
+          variant="divider"
         />
       ) : null}
 

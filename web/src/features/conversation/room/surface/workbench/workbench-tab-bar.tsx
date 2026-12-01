@@ -112,7 +112,7 @@ export function WorkbenchTabBar({
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center justify-between gap-1.5 border-b divider-subtle pl-2 pr-3",
+        "flex shrink-0 items-center justify-between gap-1.5 border-b divider-subtle bg-(--surface-shell-header-background) pl-2 pr-3",
         WORKSPACE_HEADER_HEIGHT_CLASS,
       )}
       data-desktop-window-drag-region
