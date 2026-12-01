@@ -4,7 +4,7 @@
  * [INPUT]: 依赖 zustand，依赖 @/types/app/workspace-live
  * [OUTPUT]: 对外提供 useWorkspaceLiveStore、正文 revision 投影与 owner reset；只保留每个 Agent + path 的当前快照
  * [POS]: store 层的 owner-scoped workspace 实时状态，驱动文件树/编辑器动态反馈
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: 变更时更新此头部，然后检查 web/CLAUDE.md（L1）
  */
 
 import { create } from 'zustand';
