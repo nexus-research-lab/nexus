@@ -4,7 +4,7 @@
  * [INPUT]: 无外部依赖
  * [OUTPUT]: 对外提供 WorkspaceLiveEvent / WorkspaceLiveFileState 与可选正文 revision
  * [POS]: types 模块的 workspace 实时事件协议；revision 不是业务身份
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: 变更时更新此头部，然后检查 web/CLAUDE.md（L1）
  */
 
 export interface WorkspaceDiffStats {

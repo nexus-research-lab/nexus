@@ -4,7 +4,7 @@
  * [INPUT]: 无外部依赖
  * [OUTPUT]: 对外提供当前 API 实际消费的 Skill 列表、详情、导入、Agent 启停和更新类型；不保留旧批量安装/更新响应
  * [POS]: types 模块的 Skill Marketplace 核心类型，被 skill-api.ts 和 skills 页面消费
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: 变更时更新此头部，然后检查所属目录 index.ts（L2）
  */
 
 export type SkillSourceType = "system" | "builtin" | "external" | "workspace";

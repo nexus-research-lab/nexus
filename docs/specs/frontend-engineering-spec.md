@@ -329,11 +329,11 @@ Widget 可认识 Agent、Room、Goal 等产品对象，但只组合下层合同�
 
 - 修改输入、输出、所有权或副作用时同步契约。
 - 注释解释为什么、边界和失败语义，不复述函数名或 JSX；导出的复杂类型/函数仅在签名无法表达约束时写 TSDoc。
-- 每个 entity/feature/widget 根目录最多一份职责文档；只有独立状态机或协议边界才加子目录文档。
+- 每个 entity/feature/widget 根目录最多一份职责文档；只有独立状态机或协议边界才加子目录文档。职责文档（L2）写在该目录 `index.ts` 的顶部注释，以 `L2 | 父级: …` 与 `[PROTOCOL]: …` 结尾；目录没有真实公开接口时 `index.ts` 只含注释与 `export {};`，不得因此新增 barrel。`src/` 下不再使用 `CLAUDE.md`/`AGENTS.md` 目录文档。
 - 文档写稳定不变量；进行中的迁移计划标记 `non-normative`。
 - 代码、测试和文档冲突时，不得只改一相就结束。
 
-ESLint `nexus/file-contract` 对 `shared/ui/button`、`dialog / form / list / menu / navigation / overlay / typography / workspace/catalog` 及共享 `lib`、`navigation` 递归强制契约：识别首条代码前的真实注释，拒绝缺项、重复、空内容与占位文本。
+ESLint `nexus/file-contract` 对 `shared/ui/button`、`dialog / form / list / menu / navigation / overlay / typography / workspace/catalog` 及共享 `lib`、`navigation` 递归强制契约：识别首条代码前的真实注释，拒绝缺项、重复、空内容与占位文本；只含 `export {};` 的目录 `index.ts` 改由 `nexus/directory-doc` 检查 L2 头。
 
 其他领域随迁移逐批纳入；未纳入不是省略边界说明的理由，也不写机械模板凑覆盖率。
 

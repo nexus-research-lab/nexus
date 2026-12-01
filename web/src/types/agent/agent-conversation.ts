@@ -4,7 +4,7 @@
  * [INPUT]: 依赖会话消息和权限协议
  * [OUTPUT]: 对外提供实际消费的 UseAgentConversationOptions、带可靠性快照的 UseAgentConversationReturn、独立 set_goal 控制参数、Room execution/handoff/精确停止易失锚点、execution invalidation payload 与历史窗口解析状态；不重复声明会话 Store 快照
  * [POS]: types 模块的对话交互类型
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: 变更时更新此头部，然后检查 web/CLAUDE.md（L1）
  */
 
 import type { MessageAttachment } from '@/types/conversation/message/attachment';
