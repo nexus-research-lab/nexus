@@ -128,10 +128,7 @@ func (r *roundRunner) run(ctx context.Context) {
 		}
 	}
 
-	r.service.LoggerFor(context.Background()).Info("DM round 结束",
-		"session_key", r.sessionKey,
-		"agent_id", r.agent.AgentID,
-		"round_id", r.roundID,
+	logger.Info("DM round 结束",
 		"status", result.TerminalStatus,
 		"result_subtype", result.ResultSubtype,
 		"error_message", strings.TrimSpace(result.ErrorMessage),

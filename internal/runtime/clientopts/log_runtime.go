@@ -21,60 +21,68 @@ func ResolvedRuntimeProvider(provider string, options agentclient.Options) strin
 	return strings.TrimSpace(provider)
 }
 
-// RuntimeStartupLogFields 构造安全的 runtime 启动日志字段。
+// RuntimeStartupLogFields 构造精简且安全的 runtime 启动摘要字段，用于 Info 级生命周期日志与失败诊断。
+// 完整参数、环境变量键集合与细分指纹请使用 RuntimeStartupDebugLogFields（Debug 级）。
 func RuntimeStartupLogFields(options agentclient.Options) []any {
+	nonEmptyEnvCount, emptyEnvCount := countRuntimeEnvEntries(options.Env)
 	if !shouldUseBridgeLaunchSnapshot(options) {
-		return legacyRuntimeStartupLogFields(options)
+		return legacyRuntimeStartupLogFields(options, nonEmptyEnvCount, emptyEnvCount)
 	}
 	snapshot, err := options.RuntimeLaunchSnapshot()
 	if err != nil {
-		return append(legacyRuntimeStartupLogFields(options), "launch_snapshot_error", err.Error())
+		return append(legacyRuntimeStartupLogFields(options, nonEmptyEnvCount, emptyEnvCount), "launch_snapshot_error", err.Error())
 	}
 	return []any{
 		"runtime_kind", string(snapshot.RuntimeKind),
 		"runtime_model", strings.TrimSpace(options.Model),
+		"runtime_provider", strings.TrimSpace(options.Env[NexusRuntimeProviderEnvName]),
+		"api_provider", strings.TrimSpace(options.Env[nexusAPIProviderEnvName]),
 		"permission_mode", string(options.Runtime.PermissionMode),
-		"allow_skip_permissions", options.Runtime.AllowDangerouslySkipPermissions,
-		"cli_path", strings.TrimSpace(options.CLIPath),
-		"executable", strings.TrimSpace(options.Executable),
-		"path_to_executable", strings.TrimSpace(options.PathToExecutable),
 		"runtime_transport", snapshot.Transport,
+		"resume_id_present", strings.TrimSpace(options.Session.ResumeID) != "",
+		"allowed_tools_count", len(options.Tools.Allow),
+		"mcp_servers_count", len(options.MCP.Servers),
+		"runtime_env_count", nonEmptyEnvCount,
+		"runtime_empty_env_count", emptyEnvCount,
+		"options_fingerprint", snapshot.Fingerprint.Full,
+		"diagnostics_enabled", runtimectx.AgentSDKDiagnosticsEnabled(options.Env),
+	}
+}
+
+// RuntimeStartupDebugLogFields 构造详细的 runtime 启动诊断字段（仅用于 Debug 日志）。
+func RuntimeStartupDebugLogFields(options agentclient.Options) []any {
+	nonEmptyEnvKeys, emptyEnvCount := partitionRuntimeEnvKeys(options.Env)
+	fields := RuntimeStartupLogFields(options)
+	if !shouldUseBridgeLaunchSnapshot(options) {
+		return append(fields,
+			"cli_path", strings.TrimSpace(options.CLIPath),
+			"cwd", strings.TrimSpace(options.CWD),
+			"setting_sources", slices.Clone(options.SettingSources),
+			"runtime_env_keys", nonEmptyEnvKeys,
+			"runtime_empty_env_count", emptyEnvCount,
+		)
+	}
+	snapshot, err := options.RuntimeLaunchSnapshot()
+	if err != nil {
+		return fields
+	}
+	return append(fields,
 		"command_path", strings.TrimSpace(snapshot.CommandPath),
+		"cwd", strings.TrimSpace(snapshot.CWD),
 		"runtime_args", redactRuntimeStartupArgs(snapshot.Args),
 		"runtime_arg_fingerprint", snapshot.ArgFingerprint,
-		"cwd", strings.TrimSpace(snapshot.CWD),
-		"resume_id_present", strings.TrimSpace(options.Session.ResumeID) != "",
+		"setting_sources", slices.Clone(options.SettingSources),
 		"max_thinking_tokens", options.Runtime.MaxThinkingTokens,
 		"max_turns", options.Runtime.MaxTurns,
-		"setting_sources", slices.Clone(options.SettingSources),
-		"allowed_tools_count", len(options.Tools.Allow),
-		"denied_tools_count", len(options.Tools.Deny),
-		"mcp_servers_count", len(options.MCP.Servers),
-		"runtime_env_keys", slices.Clone(snapshot.EnvKeys),
-		"runtime_explicit_env_keys", slices.Clone(snapshot.ExplicitEnvKeys),
+		"runtime_env_keys", nonEmptyEnvKeys,
 		"runtime_sdk_env_keys", slices.Clone(snapshot.SDKEnvKeys),
 		"runtime_env_fingerprint", snapshot.EnvFingerprint,
-		"options_fingerprint", snapshot.Fingerprint.Full,
 		"restart_sensitive_fingerprint", snapshot.Fingerprint.RestartSensitive,
 		"process_env_fingerprint", snapshot.Fingerprint.ProcessEnv,
 		"tool_policy_fingerprint", snapshot.Fingerprint.ToolPolicy,
 		"mcp_servers_fingerprint", snapshot.Fingerprint.MCPServers,
 		"runtime_controls_fingerprint", snapshot.Fingerprint.RuntimeControls,
-		"api_provider_env", strings.TrimSpace(options.Env[nexusAPIProviderEnvName]),
-		"openai_protocol_env", strings.TrimSpace(options.Env[nexusOpenAIProtocolEnvName]),
-		"nexus_runtime_provider_env", strings.TrimSpace(options.Env[NexusRuntimeProviderEnvName]),
-		"anthropic_base_url_env", runtimeEnvConfigured(options.Env, anthropicBaseURLEnvName),
-		"anthropic_model_env", runtimeEnvConfigured(options.Env, anthropicModelEnvName),
-		"anthropic_auth_token_env", runtimeEnvConfigured(options.Env, anthropicAuthTokenEnvName),
-		"anthropic_api_key_env", runtimeEnvConfigured(options.Env, anthropicAPIKeyEnvName),
-		"openai_base_url_env", runtimeEnvConfigured(options.Env, "OPENAI_BASE_URL"),
-		"openai_model_env", runtimeEnvConfigured(options.Env, "OPENAI_MODEL"),
-		"openai_api_key_env", runtimeEnvConfigured(options.Env, "OPENAI_API_KEY"),
-		"nxs_command_path_env", runtimeEnvConfigured(options.Env, nexusNXSCommandPathEnvName),
-		"nexusctl_command_path_env", runtimeEnvConfigured(options.Env, nexusctlCommandPathEnvName),
-		"diagnostics_enabled", runtimectx.AgentSDKDiagnosticsEnabled(options.Env),
-		"diagnostics_env", runtimectx.AgentSDKDiagnosticsValue(options.Env),
-	}
+	)
 }
 
 func shouldUseBridgeLaunchSnapshot(options agentclient.Options) bool {
@@ -90,45 +98,52 @@ func shouldUseBridgeLaunchSnapshot(options agentclient.Options) bool {
 		strings.TrimSpace(os.Getenv(nexusNXSCommandPathEnvName)) != ""
 }
 
-func legacyRuntimeStartupLogFields(options agentclient.Options) []any {
+func legacyRuntimeStartupLogFields(options agentclient.Options, nonEmptyEnvCount, emptyEnvCount int) []any {
 	return []any{
 		"runtime_kind", string(options.Runtime.Kind),
 		"runtime_model", strings.TrimSpace(options.Model),
+		"runtime_provider", strings.TrimSpace(options.Env[NexusRuntimeProviderEnvName]),
+		"api_provider", strings.TrimSpace(options.Env[nexusAPIProviderEnvName]),
 		"permission_mode", string(options.Runtime.PermissionMode),
-		"allow_skip_permissions", options.Runtime.AllowDangerouslySkipPermissions,
-		"cli_path", strings.TrimSpace(options.CLIPath),
-		"executable", strings.TrimSpace(options.Executable),
-		"path_to_executable", strings.TrimSpace(options.PathToExecutable),
-		"cwd", strings.TrimSpace(options.CWD),
 		"resume_id_present", strings.TrimSpace(options.Session.ResumeID) != "",
-		"max_thinking_tokens", options.Runtime.MaxThinkingTokens,
-		"max_turns", options.Runtime.MaxTurns,
-		"setting_sources", slices.Clone(options.SettingSources),
 		"allowed_tools_count", len(options.Tools.Allow),
-		"denied_tools_count", len(options.Tools.Deny),
 		"mcp_servers_count", len(options.MCP.Servers),
-		"api_provider_env", strings.TrimSpace(options.Env[nexusAPIProviderEnvName]),
-		"openai_protocol_env", strings.TrimSpace(options.Env[nexusOpenAIProtocolEnvName]),
-		"nexus_runtime_provider_env", strings.TrimSpace(options.Env[NexusRuntimeProviderEnvName]),
-		"anthropic_base_url_env", runtimeEnvConfigured(options.Env, anthropicBaseURLEnvName),
-		"anthropic_model_env", runtimeEnvConfigured(options.Env, anthropicModelEnvName),
-		"anthropic_auth_token_env", runtimeEnvConfigured(options.Env, anthropicAuthTokenEnvName),
-		"anthropic_api_key_env", runtimeEnvConfigured(options.Env, anthropicAPIKeyEnvName),
-		"openai_base_url_env", runtimeEnvConfigured(options.Env, "OPENAI_BASE_URL"),
-		"openai_model_env", runtimeEnvConfigured(options.Env, "OPENAI_MODEL"),
-		"openai_api_key_env", runtimeEnvConfigured(options.Env, "OPENAI_API_KEY"),
-		"nxs_command_path_env", runtimeEnvConfigured(options.Env, nexusNXSCommandPathEnvName),
-		"nexusctl_command_path_env", runtimeEnvConfigured(options.Env, nexusctlCommandPathEnvName),
+		"runtime_env_count", nonEmptyEnvCount,
+		"runtime_empty_env_count", emptyEnvCount,
 		"diagnostics_enabled", runtimectx.AgentSDKDiagnosticsEnabled(options.Env),
-		"diagnostics_env", runtimectx.AgentSDKDiagnosticsValue(options.Env),
 	}
 }
 
-func runtimeEnvConfigured(env map[string]string, key string) bool {
-	if env == nil {
-		return false
+func countRuntimeEnvEntries(env map[string]string) (nonEmpty int, empty int) {
+	for key, value := range env {
+		if strings.TrimSpace(key) == "" {
+			continue
+		}
+		if value == "" {
+			empty++
+			continue
+		}
+		nonEmpty++
 	}
-	return strings.TrimSpace(env[key]) != ""
+	return nonEmpty, empty
+}
+
+func partitionRuntimeEnvKeys(env map[string]string) (nonEmpty []string, emptyCount int) {
+	if len(env) == 0 {
+		return nil, 0
+	}
+	for key, value := range env {
+		if strings.TrimSpace(key) == "" {
+			continue
+		}
+		if value == "" {
+			emptyCount++
+			continue
+		}
+		nonEmpty = append(nonEmpty, key)
+	}
+	slices.Sort(nonEmpty)
+	return nonEmpty, emptyCount
 }
 
 func redactRuntimeStartupArgs(args []string) []string {

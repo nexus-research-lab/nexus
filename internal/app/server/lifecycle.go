@@ -311,7 +311,7 @@ func (s *Server) startOrchestrationRecovery(ctx context.Context) (func(), error)
 			s.api.BaseLogger().Error("Execution durable recovery coordinator 已停止", "err", err)
 		}
 	}()
-	s.api.BaseLogger().Info("启动 Execution durable recovery coordinator")
+	s.api.BaseLogger().Debug("启动 Execution durable recovery coordinator")
 	return func() {
 		cancel()
 		<-done
@@ -344,7 +344,7 @@ func (s *Server) startSubagentReconciliation(ctx context.Context) (func(), error
 			s.api.BaseLogger().Error("Subagent reconciliation coordinator 已停止", "err", err)
 		}
 	}()
-	s.api.BaseLogger().Info("启动 Subagent deadline reconciliation coordinator")
+	s.api.BaseLogger().Debug("启动 Subagent deadline reconciliation coordinator")
 	return func() {
 		cancel()
 		<-done
@@ -387,7 +387,7 @@ func (s *Server) startExecutionDispatches(ctx context.Context) (func(), error) {
 			s.api.BaseLogger().Error("Execution dispatch coordinator 已停止", "err", err)
 		}
 	}()
-	s.api.BaseLogger().Info("启动 Execution deadline dispatch coordinator")
+	s.api.BaseLogger().Debug("启动 Execution deadline dispatch coordinator")
 	return func() {
 		cancel()
 		<-done
@@ -514,7 +514,7 @@ func (s *Server) startRoomPublicHandoffs(ctx context.Context) (func(), error) {
 	if s.services == nil || s.services.RoomRealtime == nil {
 		return nil, nil
 	}
-	s.api.BaseLogger().Info("启动 Room handoff 恢复器")
+	s.api.BaseLogger().Debug("启动 Room handoff 恢复器")
 	stop, err := s.services.RoomRealtime.StartPublicHandoffReconciler(ctx)
 	if err != nil {
 		s.api.BaseLogger().Error("启动 Room handoff 恢复器失败", "err", err)
@@ -527,7 +527,7 @@ func (s *Server) startRoomDirectedWakes(ctx context.Context) (func(), error) {
 	if s.services == nil || s.services.RoomRealtime == nil {
 		return nil, nil
 	}
-	s.api.BaseLogger().Info("启动 Room directed wake 恢复器")
+	s.api.BaseLogger().Debug("启动 Room directed wake 恢复器")
 	stop, err := s.services.RoomRealtime.StartDelayedWakeScheduler(ctx)
 	if err != nil {
 		s.api.BaseLogger().Error("启动 Room directed wake 恢复器失败", "err", err)
@@ -545,7 +545,7 @@ func (s *Server) startChannels(ctx context.Context) (func(), error) {
 			s.api.BaseLogger().Warn("加载 IM 通道配置失败，跳过数据库通道注册", "err", err)
 		}
 	}
-	s.api.BaseLogger().Info("启动通道适配器",
+	s.api.BaseLogger().Debug("启动通道适配器",
 		"discord_enabled", s.config.DiscordEnabled,
 		"discord_configured", strings.TrimSpace(s.config.DiscordBotToken) != "",
 		"telegram_enabled", s.config.TelegramEnabled,
@@ -577,7 +577,7 @@ func (s *Server) startAutomation(ctx context.Context) (func(), error) {
 	if s.services == nil || s.services.Automation == nil {
 		return nil, nil
 	}
-	s.api.BaseLogger().Info("启动自动化调度器")
+	s.api.BaseLogger().Debug("启动自动化调度器")
 	if err := s.services.Automation.Start(ctx); err != nil {
 		s.api.BaseLogger().Error("启动自动化调度器失败", "err", err)
 		return nil, err
@@ -589,7 +589,7 @@ func (s *Server) startMemoryMaintenance(ctx context.Context) (func(), error) {
 	if s.services == nil || s.services.MemoryMaintenance == nil {
 		return nil, nil
 	}
-	s.api.BaseLogger().Info("启动记忆维护协调器")
+	s.api.BaseLogger().Debug("启动记忆维护协调器")
 	if err := s.services.MemoryMaintenance.Start(ctx); err != nil {
 		s.api.BaseLogger().Error("启动记忆维护协调器失败", "err", err)
 		return nil, err
@@ -601,7 +601,7 @@ func (s *Server) startGoalResume(ctx context.Context) (func(), error) {
 	if s.services == nil || s.services.Goal == nil {
 		return nil, nil
 	}
-	s.api.BaseLogger().Info("启动 Goal durable resume")
+	s.api.BaseLogger().Debug("启动 Goal durable resume")
 	if err := s.services.Goal.RepairCurrentGoalPreviews(ctx); err != nil {
 		s.api.BaseLogger().Warn("Goal 会话标题恢复未完全成功", "err", err)
 	}
@@ -627,7 +627,7 @@ func (s *Server) startRuntimeIdleSessionReclaimer(ctx context.Context) func() {
 	}
 
 	runCtx, stop := context.WithCancel(ctx)
-	s.api.BaseLogger().Info("启动 runtime 空闲 session 回收器",
+	s.api.BaseLogger().Debug("启动 runtime 空闲 session 回收器",
 		"idle_ttl_seconds", int64(idleFor.Seconds()),
 		"sweep_interval_seconds", int64(sweepInterval.Seconds()),
 	)
@@ -654,7 +654,7 @@ func (s *Server) runRuntimeIdleSessionReclaimer(ctx context.Context, sweepInterv
 				continue
 			}
 			if closed > 0 {
-				s.api.BaseLogger().Info("runtime 空闲 session 已回收", "closed", closed)
+				s.api.BaseLogger().Debug("runtime 空闲 session 已回收", "closed", closed)
 			}
 		}
 	}

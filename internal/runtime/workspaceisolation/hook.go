@@ -219,12 +219,12 @@ func withRawNexusctlDenyHook(options agentclient.Options) agentclient.Options {
 }
 
 func workspacePolicyCallback(mode Mode, policy Policy) sdkhook.Callback {
-	return func(_ context.Context, input sdkhook.Input, toolUseID string) (sdkhook.Output, error) {
+	return func(ctx context.Context, input sdkhook.Input, toolUseID string) (sdkhook.Output, error) {
 		violation := inspectToolAccess(policy, input)
 		if violation == nil {
 			return allowWorkspacePolicyOutput(), nil
 		}
-		slog.Error("runtime workspace policy 拒绝越界工具调用",
+		attrs := []any{
 			"owner_user_id", policy.OwnerUserID,
 			"runtime_kind", policy.RuntimeKind,
 			"policy_generation", policy.Generation,
@@ -234,10 +234,12 @@ func workspacePolicyCallback(mode Mode, policy Policy) sdkhook.Callback {
 			"path", violation.path,
 			"is_main_agent", policy.IsMainAgent,
 			"mode", string(mode),
-		)
+		}
 		if mode == ModeAudit && !violation.terminal && !violation.denyInAudit {
+			slog.WarnContext(ctx, "runtime workspace policy 审计发现越界工具调用", attrs...)
 			return allowWorkspacePolicyOutput(), nil
 		}
+		slog.ErrorContext(ctx, "runtime workspace policy 拒绝越界工具调用", attrs...)
 		return denyWorkspacePolicyOutput(violation.terminal, violation.publicReason), nil
 	}
 }

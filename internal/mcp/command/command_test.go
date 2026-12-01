@@ -57,7 +57,7 @@ func TestCommandDiagnosticsCoverResultsWithoutLoggingPayloads(t *testing.T) {
 			handler := func(ctx context.Context, request Request) (any, error) {
 				return HandleSemantic(ctx, actor, DomainExecution, "get_execution", operations, request)
 			}
-			tool := NewTool(handler, NewDiagnostics(slog.New(slog.NewJSONHandler(&output, nil)), actor))
+			tool := NewTool(handler, NewDiagnostics(slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug})), actor))
 			action, operation, requestID := tc.action, tc.operation, tc.requestID
 			if action == "" {
 				action = ActionInvoke
