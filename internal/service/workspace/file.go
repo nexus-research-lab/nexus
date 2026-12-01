@@ -55,12 +55,6 @@ func (s *Service) ListFiles(ctx context.Context, agentID string) ([]FileEntry, e
 			return nil
 		}
 		normalizedPath := filepath.ToSlash(path)
-		if shouldHideWorkspaceBrowserEntry(normalizedPath) {
-			if info != nil && info.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
 		if shouldHideWorkspaceEntry(normalizedPath) {
 			if info != nil && info.IsDir() {
 				return filepath.SkipDir

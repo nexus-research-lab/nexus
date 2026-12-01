@@ -28,7 +28,7 @@ func (m *liveManager) EmitAPIWrite(agentID string, relativePath string, content 
 		before = cloneStringPointer(watcherState.Snapshots[normalizedPath])
 		version = watcherState.Versions[normalizedPath] + 1
 		watcherState.Versions[normalizedPath] = version
-		watcherState.Snapshots[normalizedPath] = stringPointer(content)
+		storeBoundedLiveSnapshot(watcherState, normalizedPath, stringPointer(content))
 		watcherState.IgnoredUntil[normalizedPath] = now.Add(liveIgnoreWindow)
 		delete(watcherState.ActiveWrites, normalizedPath)
 	} else {
@@ -133,7 +133,7 @@ func (m *liveManager) flushSettledWrites(agentID string) time.Duration {
 			}
 			continue
 		}
-		state.Snapshots[path] = cloneStringPointer(writeState.Current)
+		storeBoundedLiveSnapshot(state, path, writeState.Current)
 		delete(state.ActiveWrites, path)
 
 		pending = append(pending, settledEvent{
@@ -146,7 +146,7 @@ func (m *liveManager) flushSettledWrites(agentID string) time.Duration {
 				Source:          LiveSourceAgent,
 				ContentSnapshot: cloneStringPointer(writeState.Current),
 				ContentRevision: liveContentRevision(writeState.Current),
-				DiffStats:       buildDiffStats(writeState.BeforeContent, writeState.Current),
+				DiffStats:       settledDiffStats(writeState),
 				Timestamp:       now.Format(time.RFC3339Nano),
 			},
 		})
@@ -164,4 +164,12 @@ func liveContentRevision(content *string) string {
 		return ""
 	}
 	return workspaceFileRevision([]byte(*content))
+}
+
+// settledDiffStats 只在写前基线可信时报告行数变化。
+func settledDiffStats(writeState *activeWriteState) *DiffStats {
+	if !writeState.BaselineKnown {
+		return nil
+	}
+	return buildDiffStats(writeState.BeforeContent, writeState.Current)
 }

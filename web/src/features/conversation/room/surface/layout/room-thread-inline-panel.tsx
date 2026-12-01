@@ -3,7 +3,6 @@
 // POS: Thread 右栏装配；尺寸限制归 Room 布局模型，消息归 Thread owner。
 
 import { ConversationThreadPanel } from "@/features/conversation/shared/thread/conversation-thread-panel";
-import type { RoomSurfaceTabKey } from "@/features/conversation/room/surface/header/room-header-tabs";
 
 import { useGroupThread } from "../../group/thread/group-thread-state";
 import { useRoomThreadPanel } from "../../group/thread/live/use-room-thread-panel";
@@ -11,20 +10,20 @@ import { RoomThreadEmptyState } from "../room-thread-empty-state";
 import { RoomSidePanelContainer } from "./room-side-panel-container";
 
 interface RoomThreadInlinePanelProps {
-  activeSurfaceTab: RoomSurfaceTabKey;
+  isWorkbenchOpen: boolean;
   sidePanelWidthPercent: number;
   onSidePanelWidthChange: (percent: number) => void;
 }
 
 export function RoomThreadInlinePanel({
-  activeSurfaceTab,
+  isWorkbenchOpen,
   sidePanelWidthPercent,
   onSidePanelWidthChange,
 }: RoomThreadInlinePanelProps) {
   const { activeThread, closeThread } = useGroupThread();
   const threadPanelData = useRoomThreadPanel();
 
-  if (activeSurfaceTab !== "chat" || !activeThread || !threadPanelData) {
+  if (isWorkbenchOpen || !activeThread || !threadPanelData) {
     return null;
   }
 

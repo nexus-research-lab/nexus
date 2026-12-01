@@ -1,5 +1,5 @@
 // INPUT: 当前群内属于本机用户的真实执行绑定、Agent 和选中的 Room 栏目。
-// OUTPUT: 复用 Room 共享辅助面板内容层（工作图、子智能体、工作区与简介）的本机执行面板。
+// OUTPUT: 复用 Room 共享辅助面板内容层（工作图、子智能体与工作区）的本机执行面板。
 // POS: 仅适配身份，不把远程成员 ID 当作本机资源，也不上传本机私有文件。
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
@@ -7,9 +7,6 @@ import { useAgentConversation } from "@/hooks/agent/use-agent-conversation";
 import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
 import type { TeamRoomBinding } from "@/lib/api/conversation/team-node-api";
 import type { Agent } from "@/types/agent/agent";
-import { useAgentStore } from "@/store/agent";
-import { useExistingAgentOptionsCommands } from "@/features/agents/options/use-existing-agent-options-commands";
-import { refreshHomeDirectory } from "@/features/home/home-directory-resource";
 import { useExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
 import { projectConversationTaskRuns } from "@/features/conversation/shared/todos/todo-projection-model";
 import { RoomAuxiliaryTabContent } from "@/features/conversation/room/surface/room-auxiliary-tab-content";
@@ -55,8 +52,6 @@ function BoundExecutionSurface({ agent, binding, tab, compact, activeWorkspacePa
   const onRoomEvent = useCallback((type: string) => { if (type === "execution_invalidated") setRevision((value) => value + 1); }, []);
   const conversation = useAgentConversation({identity, on_room_event: onRoomEvent});
   const resource = useExecutionResource({sessionKey, invalidationKey: revision});
-  const updateAgent = useAgentStore((state) => state.update_agent);
-  const options = useExistingAgentOptionsCommands({updateAgent});
   const members = [agent];
   const openFile = (path: string | null, workspaceAgentId?: string | null) => {
     // 不把其他工作区的同名文件误打开成当前执行 Agent 的文件。
@@ -70,16 +65,12 @@ function BoundExecutionSurface({ agent, binding, tab, compact, activeWorkspacePa
         activeWorkspacePath={activeWorkspacePath}
         compact={compact}
         composerDraftScopeKey={null}
-        conversationId={binding.conversation_id}
         currentAgent={agent}
         executionResource={resource}
         executionTaskRuns={projectConversationTaskRuns(conversation.messages, sessionKey)}
         isDm={false}
         onClose={onClose}
         onOpenWorkspaceFile={openFile}
-        onSaveAgentOptions={async (...args) => { await options.saveAgentOptions(...args); refreshHomeDirectory(); }}
-        onValidateAgentName={options.validateAgentName}
-        roomId={binding.room_id}
         roomMembers={members}
         subagentTaskSource={{kind: "room", room_id: binding.room_id, conversation_id: binding.conversation_id}}
       />

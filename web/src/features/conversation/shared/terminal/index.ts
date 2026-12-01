@@ -1,0 +1,14 @@
+/**
+ * Workbench Terminal
+ *
+ * - `workbench-terminal-view.tsx` 懒加载 `@xterm/xterm`，按标签持久化的 `terminalId` 重新挂接仍存活的 PTY，缺失时才新建并立即回写绑定；标签首次可见后才挂接，避免隐藏宿主按默认列宽回放快照而错行。
+ * - WebSocket 意外断开按退避重连，`onopen` 先 reset 再接收服务端环形缓冲快照，重连不叠出重复内容；输出滞后由服务端以 TryAgainLater 断开后走同一重连路径。重启先关闭旧 PTY 再新建。
+ * - xterm 以 Canvas 绘制，字体必须从 `--font-mono` 解析为具体字体栈；宿主内边距区与终端背景同色铺满工具条下方。
+ * - `terminal-theme.ts` 只维护 ANSI 调色板，主题切换热更新而不重建会话。
+ * - 沙箱/上限等后端拒绝以 `failure.code` 映射为本地化说明，视图不展示服务端 detail。
+ *
+ * L2 | 父级: features/conversation/shared/index.ts
+ *
+ * [PROTOCOL]: 变更时更新此头部，然后检查父级 features/conversation/shared/index.ts（L2）
+ */
+export {};

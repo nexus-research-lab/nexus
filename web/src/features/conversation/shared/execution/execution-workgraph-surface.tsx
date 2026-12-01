@@ -1,7 +1,7 @@
 import { ExecutionRetryConfirmation } from "./execution-retry-confirmation";
 /**
  * INPUT: Room/DM 共用 Execution resource、Agent 目录与精确 Agent round Task run。
- * OUTPUT: 以共享标题动作和状态 Badge、唯一历史下拉和明确空态切换已有历史的 WorkGraph 主视图，以及当前有效图共用的恢复动作。
+ * OUTPUT: 无独立顶栏的 WorkGraph 主视图：标题与唯一历史下拉、状态 Badge 和保存动作并入画布控制行（空态复用同一行几何），以及当前有效图共用的恢复动作。
  * POS: 底部节点轨迹之外的完整图入口；只消费同一权威骨架 ExecutionView，节点运行详情经 exact session/Execution 按需读取，不解析 metadata 或另起状态机。
  */
 "use client";
@@ -46,6 +46,7 @@ import {
 import { useSharedExecutionContinuation } from "./execution-continuation-state";
 import { useExecutionRecovery } from "./use-execution-recovery";
 import { ExecutionWorkGraphCanvas } from "./execution-workgraph-canvas";
+import { EXECUTION_WORKGRAPH_TOOLBAR_CLASS } from "./execution-workgraph-controls";
 import type { ExecutionResource } from "./use-execution-resource";
 import { useWorkGraphHistoryResource } from "./use-workgraph-history-resource";
 import { useExecutionViewResource } from "./use-execution-view-resource";
@@ -233,6 +234,124 @@ export function ExecutionWorkGraphSurface({
       });
   };
 
+  // 标题/历史与生命周期动作并入画布控制行，不另起一栏顶栏；空态复用同一行几何。
+  const toolbarLeading = (
+    <div
+      className="flex min-w-0 flex-1 items-center gap-0.5 pl-2"
+      data-execution-header-context
+      data-execution-header-status={header?.status}
+    >
+      <div className={cn("min-w-0 truncate", getUiTypographyClassName({ role: "control", weight: "semibold", tone: "strong" }))}>
+        {header?.summary || t("execution.label")}
+      </div>
+      <UiIconButton
+        ref={historyTriggerRef}
+        aria-expanded={historyMenuOpen}
+        aria-haspopup="menu"
+        aria-label={t("execution.surface_history")}
+        onClick={() => setHistoryMenuOpen((open) => !open)}
+        size="sm"
+        title={t("execution.surface_history")}
+        variant="ghost"
+      >
+        <ChevronDown className={cn(
+          "h-3.5 w-3.5 transition-transform",
+          historyMenuOpen && "rotate-180",
+        )} />
+      </UiIconButton>
+      <UiActionMenu
+        anchorRef={historyTriggerRef}
+        ariaLabel={t("execution.surface_history")}
+        density="compact"
+        isOpen={historyMenuOpen}
+        items={historyMenuItems}
+        minWidth={280}
+        onClose={() => setHistoryMenuOpen(false)}
+        onSelect={(value) => {
+          if (value === "current") {
+            setMode("current");
+          } else if (value.startsWith("history:")) {
+            setSelectedHistoryId(value.slice("history:".length));
+            setMode("history");
+          }
+        }}
+        placement="bottom"
+      />
+    </div>
+  );
+  const toolbarTrailing = (
+    <div
+      className="flex shrink-0 items-center gap-2"
+      data-execution-header-actions
+    >
+      {header && header.status !== "active" ? (
+        <UiBadge
+          data-execution-header-notice-status={header.status}
+          shape="pill"
+          size="md"
+          tone={EXECUTION_HEADER_STATUS_TONE[header.status]}
+        >
+          {t(header.statusLabelKey)}
+        </UiBadge>
+      ) : null}
+      {header?.status === "completed" && execution && sketchSessionKey ? (
+        <UiButton
+          className="shrink-0"
+          data-workgraph-save-sketch
+          disabled={sketchLoading}
+          onClick={handleOpenSketch}
+          size="xs"
+          tone="primary"
+          variant="surface"
+        >
+          {sketchLoading
+            ? <LoaderCircle className={getUiSpinnerClassName({ size: "sm" })} />
+            : <GitBranchPlus className="h-3.5 w-3.5" />}
+          {t(sketchLoading
+            ? "execution.workflow_extracting_sketch"
+            : "execution.workflow_save_as_sketch")}
+        </UiButton>
+      ) : null}
+      {execution?.graph?.history_pending ? (
+        <UiBadge shape="pill" size="xs" tone="warning" title={t("execution.surface_history_pending")}>
+          {t("execution.surface_history_pending")}
+        </UiBadge>
+      ) : null}
+      {runtimeProjectionPartial ? (
+        <UiBadge
+          aria-label={t("execution.surface_partial", {
+            nodes: execution?.graph?.runtime_node_total ?? 0,
+            edges: execution?.graph?.runtime_edge_total ?? 0,
+          })}
+          icon={<CircleAlert aria-hidden="true" className="h-3 w-3" />}
+          shape="pill"
+          size="xs"
+          tone="warning"
+          title={t("execution.surface_partial", {
+            nodes: execution?.graph?.runtime_node_total ?? 0,
+            edges: execution?.graph?.runtime_edge_total ?? 0,
+          })}
+        >
+          <span>{t("execution.surface_partial_short")}</span>
+        </UiBadge>
+      ) : null}
+      {mode === "current" && resource.isStale ? (
+        <UiBadge
+          aria-label={t("execution.surface_stale")}
+          icon={<CircleAlert aria-hidden="true" className="h-3 w-3" />}
+          shape="pill"
+          size="xs"
+          tone="warning"
+          title={lastSuccessfulAt
+            ? t("execution.surface_stale_at", { time: lastSuccessfulAt })
+            : t("execution.surface_stale")}
+        >
+          <span>{t("execution.surface_stale_short")}</span>
+        </UiBadge>
+      ) : null}
+    </div>
+  );
+
   return (
     <section
       aria-label={t("execution.label")}
@@ -243,122 +362,6 @@ export function ExecutionWorkGraphSurface({
       data-execution-last-successful-at={lastSuccessfulAt ?? undefined}
     >
       {sharedContinuation?.resource !== resource ? <ExecutionRetryConfirmation action={localRecovery} /> : null}
-      <header
-        className="flex min-h-11 shrink-0 items-center gap-2 border-b dialog-divider px-3 py-2"
-        data-execution-header-status={header?.status}
-      >
-        <div
-          className="flex min-w-0 flex-1 items-center gap-0.5"
-          data-execution-header-context
-        >
-          <div className={cn("min-w-0 truncate", getUiTypographyClassName({ role: "control", weight: "semibold", tone: "strong" }))}>
-            {header?.summary || t("execution.label")}
-          </div>
-          <UiIconButton
-            ref={historyTriggerRef}
-            aria-expanded={historyMenuOpen}
-            aria-haspopup="menu"
-            aria-label={t("execution.surface_history")}
-            onClick={() => setHistoryMenuOpen((open) => !open)}
-            size="sm"
-            title={t("execution.surface_history")}
-            variant="ghost"
-          >
-            <ChevronDown className={cn(
-              "h-3.5 w-3.5 transition-transform",
-              historyMenuOpen && "rotate-180",
-            )} />
-          </UiIconButton>
-          <UiActionMenu
-            anchorRef={historyTriggerRef}
-            ariaLabel={t("execution.surface_history")}
-            density="compact"
-            isOpen={historyMenuOpen}
-            items={historyMenuItems}
-            minWidth={280}
-            onClose={() => setHistoryMenuOpen(false)}
-            onSelect={(value) => {
-              if (value === "current") {
-                setMode("current");
-              } else if (value.startsWith("history:")) {
-                setSelectedHistoryId(value.slice("history:".length));
-                setMode("history");
-              }
-            }}
-            placement="bottom"
-          />
-        </div>
-        <div
-          className="ml-auto flex shrink-0 items-center gap-2"
-          data-execution-header-actions
-        >
-          {header && header.status !== "active" ? (
-            <UiBadge
-              data-execution-header-notice-status={header.status}
-              shape="pill"
-              size="md"
-              tone={EXECUTION_HEADER_STATUS_TONE[header.status]}
-            >
-              {t(header.statusLabelKey)}
-            </UiBadge>
-          ) : null}
-          {header?.status === "completed" && execution && sketchSessionKey ? (
-            <UiButton
-              className="shrink-0"
-              data-workgraph-save-sketch
-              disabled={sketchLoading}
-              onClick={handleOpenSketch}
-              size="xs"
-              tone="primary"
-              variant="surface"
-            >
-              {sketchLoading
-                ? <LoaderCircle className={getUiSpinnerClassName({ size: "sm" })} />
-                : <GitBranchPlus className="h-3.5 w-3.5" />}
-              {t(sketchLoading
-                ? "execution.workflow_extracting_sketch"
-                : "execution.workflow_save_as_sketch")}
-            </UiButton>
-          ) : null}
-          {execution?.graph?.history_pending ? (
-            <UiBadge shape="pill" size="xs" tone="warning" title={t("execution.surface_history_pending")}>
-              {t("execution.surface_history_pending")}
-            </UiBadge>
-          ) : null}
-          {runtimeProjectionPartial ? (
-            <UiBadge
-              aria-label={t("execution.surface_partial", {
-                nodes: execution?.graph?.runtime_node_total ?? 0,
-                edges: execution?.graph?.runtime_edge_total ?? 0,
-              })}
-              icon={<CircleAlert aria-hidden="true" className="h-3 w-3" />}
-              shape="pill"
-              size="xs"
-              tone="warning"
-              title={t("execution.surface_partial", {
-                nodes: execution?.graph?.runtime_node_total ?? 0,
-                edges: execution?.graph?.runtime_edge_total ?? 0,
-              })}
-            >
-              <span>{t("execution.surface_partial_short")}</span>
-            </UiBadge>
-          ) : null}
-          {mode === "current" && resource.isStale ? (
-            <UiBadge
-              aria-label={t("execution.surface_stale")}
-              icon={<CircleAlert aria-hidden="true" className="h-3 w-3" />}
-              shape="pill"
-              size="xs"
-              tone="warning"
-              title={lastSuccessfulAt
-                ? t("execution.surface_stale_at", { time: lastSuccessfulAt })
-                : t("execution.surface_stale")}
-            >
-              <span>{t("execution.surface_stale_short")}</span>
-            </UiBadge>
-          ) : null}
-        </div>
-      </header>
 
       {sketchError ? (
         <UiResourceState
@@ -414,30 +417,40 @@ export function ExecutionWorkGraphSurface({
           recovery={mode === "current" && !resource.isStale && !resource.error ? recovery : undefined}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
           taskRuns={taskRuns}
+          toolbarLeading={toolbarLeading}
+          toolbarTrailing={toolbarTrailing}
         />
       ) : (
-        <div className="grid min-h-0 flex-1 place-items-center px-6 py-8 text-center">
-          <div className="flex max-w-64 flex-col items-center gap-2 text-(--text-soft)">
-            {(mode === "history" ? historyLoading : resource.isLoading) ? (
-              <LoaderCircle
-                className={getUiSpinnerClassName({ size: "lg", tone: "muted" })}
-              />
-            ) : (mode === "history" ? historyError : resource.error) ? (
-              <CircleAlert className="h-5 w-5 text-(--warning)" />
-            ) : (
-              <Workflow className="h-5 w-5 text-(--icon-muted)" />
-            )}
-            <p className={getUiTypographyClassName({ role: "supporting", tone: "muted" })}>
-              {(mode === "history" ? historyLoading : resource.isLoading)
-                ? t("execution.surface_loading")
-                : (mode === "history" ? historyError : resource.error)
-                ? t("execution.surface_error")
-                : mode === "history"
-                ? t("execution.surface_history_empty")
-                : t("execution.surface_empty")}
-            </p>
+        <>
+          <div className={EXECUTION_WORKGRAPH_TOOLBAR_CLASS}>
+            <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              {toolbarLeading}
+              {toolbarTrailing}
+            </div>
           </div>
-        </div>
+          <div className="grid min-h-0 flex-1 place-items-center px-6 py-8 text-center">
+            <div className="flex max-w-64 flex-col items-center gap-2 text-(--text-soft)">
+              {(mode === "history" ? historyLoading : resource.isLoading) ? (
+                <LoaderCircle
+                  className={getUiSpinnerClassName({ size: "lg", tone: "muted" })}
+                />
+              ) : (mode === "history" ? historyError : resource.error) ? (
+                <CircleAlert className="h-5 w-5 text-(--warning)" />
+              ) : (
+                <Workflow className="h-5 w-5 text-(--icon-muted)" />
+              )}
+              <p className={getUiTypographyClassName({ role: "supporting", tone: "muted" })}>
+                {(mode === "history" ? historyLoading : resource.isLoading)
+                  ? t("execution.surface_loading")
+                  : (mode === "history" ? historyError : resource.error)
+                  ? t("execution.surface_error")
+                  : mode === "history"
+                  ? t("execution.surface_history_empty")
+                  : t("execution.surface_empty")}
+              </p>
+            </div>
+          </div>
+        </>
       )}
       {sketchPreview ? (
         <WorkGraphDistillationDialog

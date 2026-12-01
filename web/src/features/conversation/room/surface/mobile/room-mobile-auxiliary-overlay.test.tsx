@@ -7,23 +7,21 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { RoomWorkspaceView } from "../../workspace/room-workspace-view";
-import type { RoomAgentAboutSurface } from "../room-agent-about-surface";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { RoomMobileAuxiliaryOverlay, type RoomMobileAuxiliaryTab } from "./room-mobile-auxiliary-overlay";
 
 vi.mock("../../workspace/room-workspace-view", () => ({ RoomWorkspaceView: ({ onOpenWorkspaceFile }: ComponentProps<typeof RoomWorkspaceView>) =>
   <button onClick={() => onOpenWorkspaceFile("/report.md")}>Open file</button> }));
-vi.mock("../room-agent-about-surface", () => ({ RoomAgentAboutSurface: ({ agent }: ComponentProps<typeof RoomAgentAboutSurface>) => <button>{agent.name} profile</button> }));
 
 const agent = { agent_id: "agent", name: "Nova", workspace_path: "/workspace", created_at: 1, options: {}, status: "idle" as const };
 type Props = ComponentProps<typeof RoomMobileAuxiliaryOverlay>;
 const base: Omit<Props, "activeTab" | "onClose"> = {
-  activeWorkspacePath: null, composerDraftScopeKey: "draft", conversationId: "conversation", currentAgent: agent,
+  activeWorkspacePath: null, composerDraftScopeKey: "draft", currentAgent: agent,
   executionResource: { dismiss: vi.fn(), error: null, execution: null, isLoading: false, isStale: false, lastSuccessfulAt: null, refresh: vi.fn(), sessionKey: null },
-  executionTaskRuns: [], isDm: false, onOpenWorkspaceFile: vi.fn(), onSaveAgentOptions: vi.fn(async () => undefined), onValidateAgentName: vi.fn(), roomId: "room", roomMembers: [agent],
+  executionTaskRuns: [], isDm: false, onOpenWorkspaceFile: vi.fn(), roomMembers: [agent],
 };
-const titleKey = { about: "room.about", workgraph: "room.workgraph", workspace: "room.workspace" } as const;
+const titleKey = { workgraph: "room.workgraph", workspace: "room.workspace" } as const;
 beforeEach(() => { vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{} as DOMRect] as unknown as DOMRectList); });
 afterEach(() => vi.restoreAllMocks());
 
@@ -35,7 +33,7 @@ function Harness({ tab, locale = "en" }: { tab: RoomMobileAuxiliaryTab; locale?:
   </I18N_CONTEXT.Provider>;
 }
 
-it.each(["about", "workspace", "workgraph"] as const)("keeps the %s page in one named modal and returns to its original trigger", async (tab) => {
+it.each(["workspace", "workgraph"] as const)("keeps the %s page in one named modal and returns to its original trigger", async (tab) => {
   const user = userEvent.setup();
   const previousOverflow = document.body.style.overflow;
   render(<Harness tab={tab} />);
@@ -49,10 +47,10 @@ it.each(["about", "workspace", "workgraph"] as const)("keeps the %s page in one 
   expect(header.hasAttribute("data-desktop-window-drag-region")).toBe(true);
   const back = within(dialog).getByRole("button", { name: "Back" });
   await waitFor(() => expect(document.activeElement).toBe(back));
-  // 辅助面板按首次打开懒加载。
-  if (tab === "workgraph") expect(await within(dialog).findByText(MESSAGES.en["execution.surface_empty"], {}, { timeout: 5000 })).toBeTruthy();
+  // 辅助面板按首次打开懒加载，冷启动 transform 需预留足够时间。
+  if (tab === "workgraph") expect(await within(dialog).findByText(MESSAGES.en["execution.surface_empty"], {}, { timeout: 10000 })).toBeTruthy();
   await user.click(back);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(trigger);
   expect(document.body.style.overflow).toBe(previousOverflow);
-});
+}, 15000);

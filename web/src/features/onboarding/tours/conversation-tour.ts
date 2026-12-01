@@ -8,7 +8,6 @@ export const CONVERSATION_TOUR_ANCHORS = {
   header: "conversation-header",
   member_manage: "conversation-member-manage",
   session_switcher: "conversation-session-switcher",
-  tab_about: "conversation-tab-about",
   tab_chat: "conversation-tab-chat",
   history_menu: "conversation-history-menu",
   tab_workspace: "conversation-tab-workspace",
@@ -50,13 +49,6 @@ export function buildDmConversationTour(
         title: t("room.tour_tab_workspace_title"),
         description: t("room.tour_tab_workspace_description"),
         target: CONVERSATION_TOUR_ANCHORS.tab_workspace,
-        placement: "bottom",
-      },
-      {
-        id: "about-tab",
-        title: t("room.tour_tab_about_title"),
-        description: t("room.tour_tab_about_description"),
-        target: CONVERSATION_TOUR_ANCHORS.tab_about,
         placement: "bottom",
       },
       {
@@ -119,13 +111,6 @@ export function buildRoomConversationTour(
         placement: "bottom",
       },
       {
-        id: "about-tab",
-        title: t("room.tour_tab_about_title"),
-        description: t("room.tour_tab_about_description"),
-        target: CONVERSATION_TOUR_ANCHORS.tab_about,
-        placement: "bottom",
-      },
-      {
         id: "feed",
         title: t("room.tour_group_feed_title"),
         description: t("room.tour_group_feed_description"),
@@ -182,13 +167,6 @@ export function buildRoomEmptyConversationTour(
         title: t("room.tour_tab_workspace_title"),
         description: t("room.tour_tab_workspace_description"),
         target: CONVERSATION_TOUR_ANCHORS.tab_workspace,
-        placement: "bottom",
-      },
-      {
-        id: "about-tab",
-        title: t("room.tour_tab_about_title"),
-        description: t("room.tour_tab_about_description"),
-        target: CONVERSATION_TOUR_ANCHORS.tab_about,
         placement: "bottom",
       },
       {

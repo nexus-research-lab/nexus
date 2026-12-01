@@ -23,6 +23,7 @@ internal sealed class WebViewHost : IDisposable
     private readonly Func<DesktopWebRoute, string, string, Task> recreateWebViewAsync;
     private readonly Func<string> updateStarter;
     private DesktopBridgeHandler? bridgeHandler;
+    private BrowserPaneManager? browserPaneManager;
     private ulong? activeNavigationId;
     private bool disposed;
     private bool resumeCheckInFlight;
@@ -81,12 +82,14 @@ internal sealed class WebViewHost : IDisposable
         await core.AddScriptToExecuteOnDocumentCreatedAsync(DesktopRuntimeScript.Make(runtime));
         await core.AddScriptToExecuteOnDocumentCreatedAsync(DesktopBridgeScript.Make());
 
+        browserPaneManager = new BrowserPaneManager(webView, core);
         bridgeHandler = new DesktopBridgeHandler(
             core,
             runtime,
             startupTimeline,
             OpenRouteAsync,
-            updateStarter);
+            updateStarter,
+            browserPaneManager);
         core.WebMessageReceived += async (_, args) => await HandleWebMessageAsync(args);
         core.NavigationStarting += HandleNavigationStarting;
         core.NavigationCompleted += HandleNavigationCompleted;
@@ -318,6 +321,8 @@ internal sealed class WebViewHost : IDisposable
         }
         SetHostWindowInteractive(interactive: false, "dispose");
         disposed = true;
+        browserPaneManager?.Dispose();
+        browserPaneManager = null;
         try
         {
             webView.CoreWebView2?.Stop();

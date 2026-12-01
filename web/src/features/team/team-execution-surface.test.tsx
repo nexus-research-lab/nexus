@@ -6,17 +6,16 @@ import { expect, it, vi } from "vitest";
 import type { Agent } from "@/types/agent/agent";
 import { TeamExecutionSurface } from "./team-execution-surface";
 
-const model = vi.hoisted(() => ({ conversation: vi.fn(), graph: vi.fn(), subagents: vi.fn(), workspace: vi.fn(), about: vi.fn() }));
+const model = vi.hoisted(() => ({ conversation: vi.fn(), graph: vi.fn(), subagents: vi.fn(), workspace: vi.fn() }));
 vi.mock("@/shared/i18n/i18n-context", () => ({useI18n: () => ({t: (key: string) => key})}));
 vi.mock("@/hooks/agent/use-agent-conversation", () => ({useAgentConversation: model.conversation}));
 vi.mock("@/features/conversation/shared/execution/use-execution-resource", () => ({useExecutionResource: () => ({})}));
 vi.mock("@/features/conversation/shared/execution/execution-workgraph-surface", () => ({ExecutionWorkGraphSurface: (props: {onOpenWorkspaceFile: (path: string) => void}) => { model.graph(props); return <button onClick={() => props.onOpenWorkspaceFile("report.md")}>artifact</button>; }}));
 vi.mock("@/features/conversation/room/surface/room-subagent-task-surface", () => ({RoomSubagentTaskSurface: (props: unknown) => { model.subagents(props); return null; }}));
 vi.mock("@/features/conversation/room/workspace/room-workspace-view", () => ({RoomWorkspaceView: (props: unknown) => { model.workspace(props); return null; }}));
-vi.mock("@/features/conversation/room/surface/room-agent-about-surface", () => ({RoomAgentAboutSurface: (props: unknown) => { model.about(props); return null; }}));
 vi.mock("./team-workspace", () => ({TeamWorkspace: () => <div>shared files</div>}));
 
-it("uses only the bound local session for all four panels and forwards artifact navigation", async () => {
+it("uses only the bound local session for all three panels and forwards artifact navigation", async () => {
   model.conversation.mockReturnValue({messages: []});
   const agent: Agent = {agent_id: "local", name: "My Agent", options: {}, workspace_path: "/local", status: "active", created_at: 0};
   const props = {roomId: "online", agents: [agent], selectedAgentId: "local", compact: false, activeWorkspacePath: null,
@@ -31,8 +30,6 @@ it("uses only the bound local session for all four panels and forwards artifact 
   await waitFor(() => expect(model.subagents.mock.lastCall?.[0].source).toEqual({kind: "room", room_id: "internal-room", conversation_id: "internal-conversation"}));
   view.rerender(<TeamExecutionSurface {...props} tab="workspace" activeWorkspacePath="report.md" />);
   await waitFor(() => expect(model.workspace.mock.lastCall?.[0]).toMatchObject({agentId: "local", activeWorkspacePath: "report.md", composerDraftScopeKey: null}));
-  view.rerender(<TeamExecutionSurface {...props} tab="about" />);
-  await waitFor(() => expect(model.about.mock.lastCall?.[0]).toMatchObject({agent, conversationId: "internal-conversation"}));
   model.conversation.mockClear();
   view.rerender(<TeamExecutionSurface {...props} agents={[]} tab="workgraph" />);
   expect(screen.getByRole("status").textContent).toBe("team.execution_empty");

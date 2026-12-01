@@ -134,9 +134,12 @@ export function useRoomWorkspaceController({
       viewAgentId: agent.viewAgentId,
     },
     browser: {
+      agentId: agent.viewAgentId,
       files: resource.files,
+      loadingDirectories: resource.loadingDirectories,
       focusedDirectoryPath: navigation.focusedDirectoryPath,
       handleClickDirectory: navigation.focusDirectory,
+      handleExpandDirectory: resource.expandDirectory,
       handleClickFile: navigation.openFile,
       handleContextMenu,
       handleRootContextMenu: interaction.openRootContextMenu,

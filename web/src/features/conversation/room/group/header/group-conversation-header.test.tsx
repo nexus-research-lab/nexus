@@ -20,6 +20,7 @@ const base: ComponentProps<typeof GroupConversationHeader> = {
   roomId: "room-a", currentRoomTitle: "Research", activeTab: "chat", conversationId: null,
   availableRoomAgents: [], conversations: [], roomMembers: [], roomSkillNames: [],
   roomHostAutoReplyEnabled: true, roomPrivateMessagesEnabled: true,
+  isWorkbenchOpen: false, onToggleWorkbench: vi.fn(),
   onChangeTab: vi.fn(), onCloseConversation: vi.fn(async () => undefined),
   onCreateConversation: vi.fn(async () => null), onReplaceFinalConversation: vi.fn(async () => undefined),
   onDeleteConversation: vi.fn(async () => null), onManageRoom: vi.fn(async () => undefined),

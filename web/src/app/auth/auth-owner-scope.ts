@@ -18,6 +18,7 @@ import {
 } from "@/hooks/agent/runtime/snapshot/conversation-volatile-storage";
 import { resetAgentOwnerScope, setAgentOwnerScope } from "@/store/agent";
 import { resetSidebarOwnerScope } from "@/store/sidebar";
+import { resetWorkspaceFileContentCacheOwnerScope } from "@/store/workspace-file-content-cache";
 import { resetWorkspaceFilesOwnerScope } from "@/store/workspace-files";
 import { resetWorkspaceLiveOwnerScope } from "@/store/workspace-live";
 import {
@@ -29,6 +30,7 @@ import { resetComposerHistoryOwnerScope } from "@/features/conversation/shared/c
 import { resetHomeDirectoryOwnerScope } from "@/features/home/home-directory-resource";
 import { resetConversationOwnerScope } from "@/store/conversation";
 import { resetRoomNavigationOwnerScope, setRoomNavigationOwnerScope } from "@/store/room-navigation";
+import { resetWorkbenchOwnerScope } from "@/store/workbench";
 
 export const AUTH_OWNER_SCOPE_STORAGE_KEY = "nexus-auth-owner-scope";
 
@@ -88,6 +90,8 @@ function resetOwnerScopedClientState(
   resetConversationOwnerScope();
   resetRoomNavigationOwnerScope();
   resetSidebarOwnerScope();
+  resetWorkbenchOwnerScope();
+  resetWorkspaceFileContentCacheOwnerScope();
   resetWorkspaceFilesOwnerScope();
   resetWorkspaceLiveOwnerScope();
   resetComposerDraftOwnerScope();

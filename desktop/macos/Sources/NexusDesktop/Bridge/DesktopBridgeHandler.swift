@@ -17,6 +17,7 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
   private let globalShortcutAcceleratorUpdater: (String) -> [String: Any]
   private let globalShortcutAcceleratorResetter: () -> [String: Any]
   private let updateStarter: () -> String
+  private let browserPaneManager = BrowserPaneManager()
   private var pendingAttentionCount = 0
   private var permissionWizard: ComputerUsePermissionWizard?
 
@@ -42,13 +43,19 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
 
   func attach(webView: WKWebView) {
     self.webView = webView
+    browserPaneManager.attach(hostWebView: webView)
     for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
                  NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
       NotificationCenter.default.addObserver(self, selector: #selector(updateAttention), name: name, object: nil)
     }
   }
 
+  func destroyBrowserPanes() {
+    browserPaneManager.destroyAll()
+  }
+
   deinit {
+    browserPaneManager.destroyAll()
     NotificationCenter.default.removeObserver(self)
     NSApp.dockTile.badgeLabel = nil
   }
@@ -206,6 +213,49 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
       return globalShortcutAcceleratorUpdater(request.stringPayload("accelerator"))
     case "app.reset_global_shortcut_accelerator":
       return globalShortcutAcceleratorResetter()
+    case "browser.create":
+      try browserPaneManager.createPane(
+        paneID: request.stringPayload("pane_id"),
+        rawURL: request.stringPayload("url"),
+        cssBounds: request.boundsPayload("bounds")
+      )
+      return ["created": true]
+    case "browser.navigate":
+      try browserPaneManager.navigate(
+        paneID: request.stringPayload("pane_id"),
+        rawURL: request.stringPayload("url")
+      )
+      return ["navigated": true]
+    case "browser.set_bounds":
+      browserPaneManager.setBounds(
+        paneID: request.stringPayload("pane_id"),
+        cssBounds: request.boundsPayload("bounds")
+      )
+      return ["updated": true]
+    case "browser.set_visible":
+      browserPaneManager.setVisible(
+        paneID: request.stringPayload("pane_id"),
+        visible: request.boolPayload("visible")
+      )
+      return ["updated": true]
+    case "browser.go_back":
+      browserPaneManager.goBack(paneID: request.stringPayload("pane_id"))
+      return ["updated": true]
+    case "browser.go_forward":
+      browserPaneManager.goForward(paneID: request.stringPayload("pane_id"))
+      return ["updated": true]
+    case "browser.reload":
+      browserPaneManager.reload(paneID: request.stringPayload("pane_id"))
+      return ["updated": true]
+    case "browser.stop":
+      browserPaneManager.stop(paneID: request.stringPayload("pane_id"))
+      return ["updated": true]
+    case "browser.clear_data":
+      browserPaneManager.clearData(paneID: request.stringPayload("pane_id"))
+      return ["cleared": true]
+    case "browser.destroy":
+      browserPaneManager.destroyPane(paneID: request.stringPayload("pane_id"))
+      return ["destroyed": true]
     default:
       throw DesktopBridgeError.unsupportedKind(request.kind)
     }
@@ -498,6 +548,24 @@ private struct DesktopBridgeRequest {
 
   func boolPayload(_ key: String) -> Bool {
     payload[key] as? Bool ?? false
+  }
+
+  func boundsPayload(_ key: String) -> CGRect {
+    guard let dict = payload[key] as? [String: Any] else {
+      return .zero
+    }
+    func number(_ field: String) -> CGFloat {
+      if let value = dict[field] as? NSNumber {
+        return CGFloat(value.doubleValue)
+      }
+      return 0
+    }
+    return CGRect(
+      x: number("x"),
+      y: number("y"),
+      width: max(0, number("width")),
+      height: max(0, number("height"))
+    )
   }
 }
 

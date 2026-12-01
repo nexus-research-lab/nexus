@@ -23,7 +23,7 @@ interface PanelResizeHandleProps {
   /** 由消费者决定何时显示（如与面板同步的断点）；分隔条本身不绑定视口断点。 */
   className?: string;
   onResizeStart: MouseEventHandler<HTMLDivElement>;
-  variant?: "gutter" | "overlay";
+  variant?: "divider" | "overlay";
 }
 
 /** 右侧面板：左移分隔条扩大面板，右移缩小；不把调整动作解释为关闭页面。 */
@@ -51,8 +51,9 @@ export function PanelResizeHandle({
       className={cn(
         "z-20 block h-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ring)]",
         disabled ? "cursor-default" : "cursor-col-resize",
-        variant === "gutter"
-          ? "relative w-2 shrink-0 self-stretch"
+        variant === "divider"
+          // 可见部分只是 1px hairline；伪元素向两侧各扩 4px 作为拖拽命中区。
+          ? "relative w-px shrink-0 self-stretch bg-[color:var(--divider-subtle-color)] before:absolute before:inset-y-0 before:-inset-x-1 before:content-[''] hover:bg-[color:var(--divider-strong-color)]"
           : "absolute left-0 top-0 w-3",
         className,
       )}

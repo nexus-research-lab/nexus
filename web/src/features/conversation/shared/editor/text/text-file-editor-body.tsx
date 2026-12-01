@@ -2,6 +2,8 @@
 // OUTPUT: 保留文件归属的具名可键盘滚动预览或公共源码编辑，透传可选字段身份。
 // POS: 文本编辑器正文装配；所有渲染模式透传同一 Agent scope。
 import {
+  lazy,
+  Suspense,
   useEffect,
   useRef,
   type ComponentType,
@@ -16,9 +18,17 @@ import { TypewriterFileView } from "@/shared/ui/feedback/typewriter-file-view";
 import { UiSourceEditor } from "@/shared/ui/form/source-editor";
 import { UI_PREVIEW_VIEWPORT_CLASS_NAME } from "@/shared/ui/layout/preview-viewport-styles";
 
-import type { WorkspaceFilePreviewKind } from "../workspace-file-preview-kind";
+import {
+  getWorkspaceFileCodeLanguage,
+  type WorkspaceFilePreviewKind,
+} from "../workspace-file-preview-kind";
 import { TextFileContent } from "./text-file-content";
 import type { TextEditorBodyMode } from "./text-file-editor-model";
+
+const LazyCodeMirrorSourceEditor = lazy(async () => {
+  const module = await import("./codemirror-source-editor");
+  return { default: module.CodeMirrorSourceEditor };
+});
 
 interface TextEditorBodyViewProps {
   agentId: string;
@@ -88,13 +98,16 @@ function EditingBody({
   editorId,
   editorLabel,
   exitEditingOnBlur,
+  fileName,
+  fileType,
   isLoading,
   setContent,
   setIsEditing,
   textareaRef,
 }: TextEditorBodyViewProps) {
   const { t } = useI18n();
-  return (
+  const codeLanguage = fileType === "text" ? getWorkspaceFileCodeLanguage(fileName) : null;
+  const fallbackTextarea = (
     <UiSourceEditor
       aria-label={editorLabel ?? t("workspace_file.edit_content")}
       className="h-full"
@@ -106,6 +119,28 @@ function EditingBody({
       value={isLoading ? t("workspace_file.loading") : content}
     />
   );
+
+  // 已识别的源码文件使用 CodeMirror 6（支持行号、高亮、撤销与 Cmd+F 搜索）；
+  // Markdown/纯文本及 AGENTS.md/记忆文件继续共用无边框 UiSourceEditor。
+  if (codeLanguage && !isLoading) {
+    return (
+      <Suspense fallback={fallbackTextarea}>
+        <LazyCodeMirrorSourceEditor
+          ariaLabel={editorLabel ?? t("workspace_file.edit_content")}
+          className="h-full"
+          disabled={isLoading}
+          focusOnMount
+          id={editorId}
+          language={codeLanguage}
+          onBlur={exitEditingOnBlur ? () => setIsEditing(false) : undefined}
+          onChange={(nextValue) => setContent(nextValue)}
+          value={content}
+        />
+      </Suspense>
+    );
+  }
+
+  return fallbackTextarea;
 }
 
 const TEXT_EDITOR_BODIES: Record<
