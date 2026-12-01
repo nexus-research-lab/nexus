@@ -568,14 +568,31 @@ internal sealed class WebViewHost : IDisposable
         }
 
         string code = DesktopLocale.ToCode(parsed);
+        bool persisted = true;
         bool changed = DesktopLocale.ApplyFromWeb(
             code,
-            value => DesktopPersistentStateStore.Set(DesktopLocale.PersistentStateKey, value));
+            value =>
+            {
+                try
+                {
+                    DesktopPersistentStateStore.Set(DesktopLocale.PersistentStateKey, value);
+                }
+                catch (Exception ex)
+                {
+                    persisted = false;
+                    startupTimeline.Mark("web.locale_persist_failed", new Dictionary<string, string>
+                    {
+                        ["locale"] = value,
+                        ["error"] = TrimMetadata(ex.Message),
+                    });
+                }
+            });
         startupTimeline.Mark("web.locale", new Dictionary<string, string>
         {
             ["locale"] = code,
             ["source"] = string.IsNullOrWhiteSpace(source) ? "webview" : TrimMetadata(source),
             ["changed"] = changed.ToString().ToLowerInvariant(),
+            ["persisted"] = persisted.ToString().ToLowerInvariant(),
         });
     }
 
