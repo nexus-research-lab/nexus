@@ -83,6 +83,7 @@ services:
       LOG_PATH: ${NEXUS_DOCKER_LOG_PATH:-/home/agent/.nexus/app/logs/logger.log}
       WORKSPACE_PATH: ${NEXUS_DOCKER_WORKSPACE_PATH:-/home/agent/.nexus/users}
       NEXUS_APP_ROOT: /opt/app
+      # 仅供桌面 App 内置 sidecar 使用（配合 127.0.0.1 监听与 NEXUS_DESKTOP_SESSION_TOKEN）；服务器部署保持为空，不要设为 desktop。
       NEXUS_APP_MODE: ${NEXUS_DOCKER_APP_MODE:-}
       NEXUS_CONTROL_URL: http://control:8020
       NEXUS_CONTROL_SERVICE_TOKEN: ${CONTROL_SERVICE_TOKEN:?CONTROL_SERVICE_TOKEN must be set}

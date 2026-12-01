@@ -1,8 +1,8 @@
 // INPUT: 工作台标签栏、Omnibox 文件/网址解析与多标签保活容器。
-// OUTPUT: Omnibox URL 识别、文件筛选、标签切换保活与关闭行为回归。
+// OUTPUT: Omnibox URL 识别、文件筛选、标签切换保活与关闭行为回归；终端入口只在桌面 App 出现。
 // POS: 右侧工作台 UI 行为测试；重型业务子面板使用边界替身避免网络请求。
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState, type ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -114,11 +114,13 @@ function WorkbenchHarness() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.__NEXUS_DESKTOP_RUNTIME__ = { app_mode: "desktop" };
   resetWorkbenchOwnerScope();
   resetWorkspaceFilesOwnerScope();
 });
 
 afterEach(() => {
+  delete window.__NEXUS_DESKTOP_RUNTIME__;
   resetWorkbenchOwnerScope();
   resetWorkspaceFilesOwnerScope();
 });
@@ -159,4 +161,41 @@ it("searches workspace files via omnibox and preserves mounted tab state when sw
 
   await user.click(screen.getByRole("tab", { name: "AGENTS.md" }));
   expect((screen.getByRole("textbox", { name: "Files note" }) as HTMLInputElement).value).toBe("keep me");
+});
+
+it("offers no terminal on the web: the + menu, the launcher list and Mod+J all leave it out", async () => {
+  delete window.__NEXUS_DESKTOP_RUNTIME__;
+  const user = userEvent.setup();
+  useWorkbenchStore.getState().openPanel("room-1");
+
+  render(<WorkbenchHarness />);
+
+  expect(screen.queryByRole("button", { name: /Terminal/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: MESSAGES.en["workbench.new_tab"] }));
+  expect(await screen.findByRole("menuitem", { name: /Browser/ })).toBeTruthy();
+  expect(screen.queryByRole("menuitem", { name: /Terminal/ })).toBeNull();
+  await user.keyboard("{Escape}");
+
+  fireEvent.keyDown(window, { key: "j", metaKey: true });
+  expect(useWorkbenchStore.getState().byRoom["room-1"]?.tabs.some((tab) => tab.kind === "terminal")).toBe(false);
+  expect(screen.queryByText(/Terminal ready/)).toBeNull();
+});
+
+it("never mounts a terminal view on the web, even if a terminal tab reaches the store", () => {
+  delete window.__NEXUS_DESKTOP_RUNTIME__;
+  // 模拟跨标签页 storage 同步或异常状态绕过 Store 守卫直接写入终端标签。
+  useWorkbenchStore.setState({
+    byRoom: {
+      "room-1": {
+        activeTabId: "terminal-1",
+        isExpanded: false,
+        isOpen: true,
+        tabs: [{ agentId: "agent-1", id: "terminal-1", kind: "terminal", terminalId: "term_abc", title: "Terminal" }],
+      },
+    },
+  });
+
+  render(<WorkbenchHarness />);
+
+  expect(screen.queryByText(/Terminal ready/)).toBeNull();
 });

@@ -9,6 +9,7 @@ import { lazy, Suspense, useCallback, type ReactNode } from "react";
 import { buildExecutionAgentDirectory } from "@/features/conversation/shared/execution/execution-process-model";
 import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
+import { isTerminalDesktopRuntime } from "@/config/desktop-runtime";
 import { closeTerminalApi } from "@/lib/api/agent/terminal-api";
 import { HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT } from "@/shared/ui/layout/home-layout";
 import { useI18n } from "@/shared/i18n/i18n-context";
@@ -201,6 +202,10 @@ export function RoomWorkbenchPanel({
           />,
         );
       case "terminal": {
+        // Store 已拦住网页端创建与恢复；这里再兜底跨标签页 storage 同步或异常状态，网页端绝不挂载终端视图。
+        if (!isTerminalDesktopRuntime()) {
+          return null;
+        }
         const targetAgentId = tab.agentId ?? currentAgent.agent_id;
         return suspend(
           <WorkbenchTerminalView

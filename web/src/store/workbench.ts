@@ -1,9 +1,10 @@
 /**
  * INPUT: Room/DM 工作台作用域键、多标签操作命令与持久化宽度偏好。
- * OUTPUT: useWorkbenchStore（按 Room 维护多标签集合、激活项、展开/折叠保活状态）与 owner reset。
+ * OUTPUT: useWorkbenchStore（按 Room 维护多标签集合、激活项、展开/折叠保活状态；终端标签只在桌面 App 创建与恢复）与 owner reset。
  * POS: 右侧工作台唯一状态源；视图只投影标签与收起态，不在组件内复制标签集合状态。
  */
 
+import { isTerminalDesktopRuntime } from "@/config/desktop-runtime";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -172,6 +173,24 @@ function stripTransientTabFields(tabs: WorkbenchTab[]): WorkbenchTab[] {
   return tabs.filter((tab) => tab.kind !== "subagents" && tab.kind !== "workgraph");
 }
 
+function dropTerminalTabs(
+  byRoom: Record<string, RoomWorkbenchState>,
+): Record<string, RoomWorkbenchState> {
+  const next: Record<string, RoomWorkbenchState> = {};
+  for (const [roomKey, room] of Object.entries(byRoom)) {
+    const tabs = room.tabs.filter((tab) => tab.kind !== "terminal");
+    if (tabs.length === 0) continue;
+    next[roomKey] = {
+      ...room,
+      activeTabId: tabs.some((tab) => tab.id === room.activeTabId)
+        ? room.activeTabId
+        : (tabs[0]?.id ?? null),
+      tabs,
+    };
+  }
+  return next;
+}
+
 export const useWorkbenchStore = create<WorkbenchStoreState>()(
   persist(
     (set, get) => ({
@@ -320,6 +339,9 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()(
 
       openTerminalTab: (roomKey, options) => {
         let targetId = "";
+        if (!isTerminalDesktopRuntime()) {
+          return targetId;
+        }
         set((state) => {
           const room = getRoomState(state.byRoom, roomKey);
           const created: WorkbenchTab = {
@@ -515,6 +537,13 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()(
     {
       name: "nexus-workbench",
       version: 1,
+      // 网页端不恢复以前保存的终端标签：终端只属于桌面 App。
+      merge: (persisted, current) => {
+        const restored = { ...current, ...(persisted as Partial<WorkbenchStoreState> | undefined) };
+        return isTerminalDesktopRuntime()
+          ? restored
+          : { ...restored, byRoom: dropTerminalTabs(restored.byRoom) };
+      },
       partialize: (state) => {
         const persistedRooms: Record<string, RoomWorkbenchState> = {};
         for (const [roomKey, room] of Object.entries(state.byRoom)) {

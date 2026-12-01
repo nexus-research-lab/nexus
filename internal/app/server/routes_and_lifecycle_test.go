@@ -503,3 +503,59 @@ func assertChannelRouteFailure(
 		t.Fatalf("failure = %+v", payload.Data.Failure)
 	}
 }
+
+func TestTerminalRoutesOnlyMountForLocalDesktopHost(t *testing.T) {
+	const token = "desktop-test-token"
+	for _, tc := range []struct {
+		name      string
+		appMode   string
+		host      string
+		token     string
+		wantFound bool
+	}{
+		{name: "web", appMode: "", host: "0.0.0.0", wantFound: false},
+		{name: "desktop without token", appMode: "desktop", host: "127.0.0.1", wantFound: false},
+		{name: "desktop on public interface", appMode: "desktop", host: "0.0.0.0", token: token, wantFound: false},
+		{name: "local desktop host", appMode: "desktop", host: "127.0.0.1", token: token, wantFound: true},
+		{name: "local desktop host via localhost", appMode: "desktop", host: "localhost", token: token, wantFound: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := handlertest.NewConfig(t)
+			cfg.AppMode = tc.appMode
+			cfg.Host = tc.host
+			cfg.DesktopSessionToken = tc.token
+			handlertest.MigrateSQLite(t, cfg.DatabaseURL)
+			server, err := New(cfg)
+			if err != nil {
+				t.Fatalf("create server: %v", err)
+			}
+			handlertest.CloseServer(t, server)
+
+			for _, request := range []*http.Request{
+				httptest.NewRequest(http.MethodGet, cfg.APIPrefix+"/agents/"+cfg.DefaultAgentID+"/terminals", nil),
+				httptest.NewRequest(http.MethodPost, cfg.APIPrefix+"/agents/"+cfg.DefaultAgentID+"/terminals", strings.NewReader("{}")),
+			} {
+				if tc.token != "" {
+					request.Header.Set(handlershared.DesktopSessionTokenHeader, tc.token)
+				}
+				recorder := httptest.NewRecorder()
+				server.Router().ServeHTTP(recorder, request)
+				found := recorder.Code != http.StatusNotFound && recorder.Code != http.StatusMethodNotAllowed
+				if found != tc.wantFound {
+					t.Fatalf("%s %s status = %d, want mounted=%v body=%s", request.Method, request.URL.Path, recorder.Code, tc.wantFound, recorder.Body.String())
+				}
+			}
+			if !tc.wantFound {
+				request := httptest.NewRequest(http.MethodGet, cfg.APIPrefix+"/ws/terminals/missing", nil)
+				if tc.token != "" {
+					request.Header.Set(handlershared.DesktopSessionTokenHeader, tc.token)
+				}
+				recorder := httptest.NewRecorder()
+				server.Router().ServeHTTP(recorder, request)
+				if recorder.Code != http.StatusNotFound {
+					t.Fatalf("terminal websocket status = %d, want 404", recorder.Code)
+				}
+			}
+		})
+	}
+}

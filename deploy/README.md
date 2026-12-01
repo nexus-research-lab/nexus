@@ -43,6 +43,8 @@ docker compose --env-file .env -f deploy/docker-compose.yml up -d
 
 `HOST_DATA_DIR` 为必填项；未传入时 Compose 会直接失败，避免把数据误挂载到 `deploy/data`。
 
+`NEXUS_DOCKER_APP_MODE`（容器内 `NEXUS_APP_MODE`）在服务器部署中必须留空。`NEXUS_APP_MODE=desktop` 只供桌面 App 内置 sidecar 使用：桌面宿主同时设置 `HOST=127.0.0.1` 与每次启动随机生成的 `NEXUS_DESKTOP_SESSION_TOKEN`，并以此打开桌面专属能力，例如工作台交互式终端。公网或容器部署误设该变量时，服务端因监听地址不是 loopback 或缺少桌面会话 token，仍不会挂载终端接口，但会打开其他桌面行为，所以不要设置它。
+
 `make start`、`make start-no-build` 的宿主准备步骤只会初始化尚不存在的
 `.nexus`、可选 Relay SQLite 目录和 `.claude.json`。已有 `.nexus` 内的 UID/GID 与 POSIX ACL 由 runtime
 launcher 管理，部署脚本不会递归 `chown` 或 `chmod`；运维时也不要对该状态树执行
