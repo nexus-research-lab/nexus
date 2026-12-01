@@ -54,7 +54,7 @@ export function RoomMobileConversationSwitcher({
       <button
         aria-label={t("common.close")}
         className={cn(
-          "absolute inset-x-0 bottom-0 bg-(--dialog-backdrop-color) backdrop-blur-[1px] animate-in fade-in-0 duration-(--motion-duration-fast)",
+          "absolute inset-x-0 bottom-0 bg-(--dialog-backdrop-color) animate-in fade-in-0 duration-(--motion-duration-fast)",
           MOBILE_SHELL_HEADER_OFFSET_CLASS_NAME,
           getUiOverlayLayerClassName("dialogUnderlay"),
         )}
@@ -68,7 +68,7 @@ export function RoomMobileConversationSwitcher({
         aria-modal="true"
         data-modal-root="true"
         className={cn(
-          "absolute inset-x-0 flex max-h-[56dvh] flex-col overflow-hidden rounded-b-2xl border-b border-[color:color-mix(in_srgb,var(--divider-subtle-color)_82%,transparent)] bg-[color:color-mix(in_srgb,var(--background)_84%,var(--surface-panel-background)_16%)] shadow-(--surface-popover-shadow) backdrop-blur-[20px] animate-in fade-in-0 slide-in-from-top-2 duration-(--motion-duration-fast)",
+          "absolute inset-x-0 flex max-h-[56dvh] flex-col overflow-hidden rounded-b-2xl border-b border-[color:color-mix(in_srgb,var(--divider-subtle-color)_82%,transparent)] bg-[color:color-mix(in_srgb,var(--background)_84%,var(--surface-panel-background)_16%)] shadow-(--surface-popover-shadow) animate-in fade-in-0 slide-in-from-top-2 duration-(--motion-duration-fast)",
           MOBILE_SHELL_HEADER_OFFSET_CLASS_NAME,
           getUiOverlayLayerClassName("dialog"),
         )}

@@ -87,3 +87,30 @@ it("strokes each rain opacity batch once per frame instead of once per drop", ()
   // 3 层 × 4 个透明度档位；旧实现每滴一次（340 次）。
   expect(strokes).toHaveLength(12);
 });
+
+it("caps rain canvas DPR and releases backing buffer while hidden", () => {
+  let visibility: DocumentVisibilityState = "visible";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+  vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(3);
+  vi.spyOn(window, "innerWidth", "get").mockReturnValue(1000);
+  vi.spyOn(window, "innerHeight", "get").mockReturnValue(600);
+  const context = { clearRect: vi.fn(), setTransform: vi.fn() } as unknown as CanvasRenderingContext2D;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context);
+  vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+  const view = render(<Scene theme="rain" />);
+  const canvas = view.container.querySelector("canvas") as HTMLCanvasElement;
+  expect(canvas.width).toBe(1500);
+  expect(canvas.height).toBe(900);
+
+  visibility = "hidden";
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(canvas.width).toBe(0);
+  expect(canvas.height).toBe(0);
+
+  visibility = "visible";
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(canvas.width).toBe(1500);
+  expect(canvas.height).toBe(900);
+});

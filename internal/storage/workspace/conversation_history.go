@@ -204,8 +204,9 @@ func (h *conversationHistoryStore) database(ctx context.Context) (*sql.DB, error
 
 func openConversationHistoryDatabase(ctx context.Context, path string) (*sql.DB, error) {
 	// auto_vacuum 只在建表前生效，所以放在新库里设置；删除会话后空闲时按页归还空间。
+	// 限定单连接页缓存上限并在空闲后关闭多余连接，避免派生历史库长期占用数十 MiB 内存。
 	dsn := path + fmt.Sprintf(
-		"?_pragma=busy_timeout(%d)&_pragma=auto_vacuum(INCREMENTAL)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_txlock=immediate",
+		"?_pragma=busy_timeout(%d)&_pragma=auto_vacuum(INCREMENTAL)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-8192)&_txlock=immediate",
 		conversationHistoryBusyTimeoutMS,
 	)
 	db, err := sql.Open("sqlite", dsn)
@@ -213,7 +214,8 @@ func openConversationHistoryDatabase(ctx context.Context, path string) (*sql.DB,
 		return nil, err
 	}
 	db.SetMaxOpenConns(4)
-	db.SetMaxIdleConns(2)
+	db.SetMaxIdleConns(1)
+	db.SetConnMaxIdleTime(2 * time.Minute)
 	if err = db.PingContext(ctx); err != nil {
 		_ = db.Close()
 		return nil, err

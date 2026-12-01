@@ -7,8 +7,8 @@ package hostmemory
 
 import "errors"
 
-func memoryAvailable(uint64) (bool, error) {
-	return false, errors.New("host memory admission is unsupported on this platform")
+func memoryAvailable(uint64) (bool, string, error) {
+	return false, "", errors.New("host memory admission is unsupported on this platform")
 }
 
 func totalMemory() (uint64, error) {

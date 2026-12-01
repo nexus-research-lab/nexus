@@ -22,7 +22,7 @@ export function RoomMobileOverlayFrame({ children, label, onClose }: {
     data-modal-root="true"
     tabIndex={-1}
     className={cn(
-      "fixed inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden [background:var(--surface-popover-background)] backdrop-blur-2xl",
+      "fixed inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden [background:var(--surface-popover-background)]",
       getUiOverlayLayerClassName("dialog"),
     )}
   >{children}</div>;

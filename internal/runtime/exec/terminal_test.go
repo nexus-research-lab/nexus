@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
 
 	sdkprotocol "github.com/nexus-research-lab/nexus-agent-sdk-bridge/protocol"
 )
@@ -81,5 +82,14 @@ func TestExecuteRoundRejectsAssistantWithoutResult(t *testing.T) {
 				t.Fatalf("assistant 回复结束不能替代整轮 result: %v", err)
 			}
 		})
+	}
+}
+
+func TestRoundErrorDisplayMessageHidesAdmissionDeadlineDetails(t *testing.T) {
+	for _, sentinel := range []error{runtimectx.ErrRuntimeMemoryPressure, runtimectx.ErrRuntimeResourceBusy} {
+		joined := errors.Join(sentinel, context.DeadlineExceeded, errors.New("reclaim failed"))
+		if got := RoundErrorDisplayMessage(joined); got != sentinel.Error() {
+			t.Fatalf("RoundErrorDisplayMessage(%v) = %q, want %q", joined, got, sentinel.Error())
+		}
 	}
 }

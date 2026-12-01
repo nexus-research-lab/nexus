@@ -80,7 +80,7 @@ export function SettingsDetailExamples({ icon, items, label, name }: SettingsDet
     >
       {items.map((item) => (
         <li
-          className="flex max-w-full items-start gap-2 radius-control-lg border border-(--divider-subtle-color) bg-[color:color-mix(in_srgb,var(--surface-panel-background)_80%,transparent)] px-3 py-1.5 shadow-xs backdrop-blur-md"
+          className="flex max-w-full items-start gap-2 radius-control-lg border border-(--divider-subtle-color) bg-(--surface-panel-background) px-3 py-1.5 shadow-xs"
           key={item}
         >
           <span className="mt-[3px]"><SettingsDetailIcon size="sm">{icon}</SettingsDetailIcon></span>
