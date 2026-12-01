@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Documents;
 using System.Windows.Input;
+using Nexus.Desktop.Theme;
 
 namespace Nexus.Desktop.Dialog;
 
@@ -68,6 +69,20 @@ internal sealed partial class NexusDialogWindow : System.Windows.Window
         cancelActionID = options.Actions.FirstOrDefault(action => action.IsCancel)?.Id;
         SetDetails(options);
         SetActions(options.Actions);
+        ApplyShadow(NexusNativeTheme.Current);
+        NexusNativeTheme.ThemeChanged += ApplyShadow;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        NexusNativeTheme.ThemeChanged -= ApplyShadow;
+        base.OnClosed(e);
+    }
+
+    private void ApplyShadow(NexusNativeThemePalette palette)
+    {
+        DialogShadow.Color = palette.ShadowColor;
+        DialogShadow.Opacity = palette.ShadowOpacity;
     }
 
     internal string? ResultActionID { get; private set; }

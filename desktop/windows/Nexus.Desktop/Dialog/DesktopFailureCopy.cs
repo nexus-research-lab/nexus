@@ -49,6 +49,7 @@ internal static class DesktopFailureCopy
             "数据目录迁移结果待确认。现有数据状态需要在重新打开 Nexus 后核对；不要移动或删除新旧数据目录。",
             "重新打开 Nexus，在设置中确认当前数据目录后，再决定是否重新迁移。"),
         "app.set_persistent_state" or "app.remove_persistent_state"
+            or "app.set_theme"
             or "app.set_global_shortcut_enabled" or "app.set_global_shortcut_accelerator"
             or "app.reset_global_shortcut_accelerator" => string.Join(
                 Environment.NewLine + Environment.NewLine,

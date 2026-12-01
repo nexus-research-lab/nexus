@@ -5,11 +5,13 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using Nexus.Desktop.Bridge;
 using Nexus.Desktop.Dialog;
 using Nexus.Desktop.Diagnostics;
 using Nexus.Desktop.Lifecycle;
 using Nexus.Desktop.Runtime;
 using Nexus.Desktop.Sidecar;
+using Nexus.Desktop.Theme;
 using Nexus.Desktop.Update;
 using Nexus.Desktop.Window;
 
@@ -81,6 +83,7 @@ public partial class App : System.Windows.Application
             return;
         }
         base.OnStartup(e);
+        NexusNativeTheme.Initialize(DesktopPersistentStateStore.Get(NexusNativeTheme.PersistentStateKey));
         startupTimeline.Mark("app.startup");
         singleInstance = new DesktopSingleInstanceCoordinator(startupTimeline);
         string activationMessage = DesktopProtocolRouter.ActivationMessage(e.Args);
