@@ -1,5 +1,5 @@
 /**
- * INPUT: Assistant direct/process/final 投影、活动状态、interaction owner 与请求切片。
+ * INPUT: Assistant direct/process/final 投影、活动状态与待确认请求切片。
  * OUTPUT: DM/Thread 的折叠工具段、Room 主 Feed 的等高单行活动摘要、固定位置的 final 正文、回复尾部生成文件汇总与唯一人工响应面。
  * POS: Assistant 正文、过程、终态与人工介入的纯视图编排层；Room 公区不消费具体工具过程。
  */
@@ -332,8 +332,6 @@ function AssistantDirectContent({
       isStreaming={activity.showCursor && ownsTail && !responseResumed}
       onOpenSubagentTask={environment.onOpenSubagentTask}
       onOpenWorkspaceFile={environment.onOpenWorkspaceFile}
-      onPermissionResponse={environment.onPermissionResponse}
-      pendingInteractionOwner={permissions.owner}
       pendingPermissionsByToolUseId={permissions.matchedByToolUseId}
       permissionReadOnlyReason={environment.permissionReadOnlyReason}
       streamingBlockIndexes={direct.projection.streamingIndexes}
@@ -371,8 +369,6 @@ function AssistantFinalContent({
       isStreaming={final.isStreaming}
       onOpenSubagentTask={environment.onOpenSubagentTask}
       onOpenWorkspaceFile={environment.onOpenWorkspaceFile}
-      onPermissionResponse={environment.onPermissionResponse}
-      pendingInteractionOwner={permissions.owner}
       pendingPermissionsByToolUseId={permissions.matchedByToolUseId}
       permissionReadOnlyReason={environment.permissionReadOnlyReason}
       showTrailingActivity={showTrailingActivity}

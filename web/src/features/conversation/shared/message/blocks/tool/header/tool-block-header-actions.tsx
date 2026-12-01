@@ -1,7 +1,7 @@
 /**
- * INPUT: ToolBlock 展开、复制、权限资格与交互禁用状态。
- * OUTPUT: 复用共享微型 Button/IconButton 的权限与结果动作，以及只读展开指示。
- * POS: ToolBlock Header 的唯一动作组；不拥有整行展开事件或权限状态推导。
+ * INPUT: ToolBlock 展开与结果复制资格。
+ * OUTPUT: 复用共享微型 IconButton 的结果复制动作，以及只读展开指示。
+ * POS: ToolBlock Header 的唯一动作组；权限决策只归 Composer，不拥有整行展开事件。
  */
 import type { MouseEventHandler } from "react";
 import {
@@ -12,19 +12,14 @@ import {
 } from "lucide-react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { UiButton, UiIconButton } from "@/shared/ui/button/button";
+import { UiIconButton } from "@/shared/ui/button/button";
 
 interface ToolBlockHeaderActionsProps {
   canCopyResult: boolean;
   canToggle: boolean;
   copied: boolean;
   expanded: boolean;
-  interactionDisabled: boolean;
-  interactionDisabledReason?: string;
-  onAllow?: () => void;
   onCopyResult: () => void;
-  onDeny?: () => void;
-  showPermissionActions: boolean;
 }
 
 export function ToolBlockHeaderActions({
@@ -32,22 +27,10 @@ export function ToolBlockHeaderActions({
   canToggle,
   copied,
   expanded,
-  interactionDisabled,
-  interactionDisabledReason,
-  onAllow,
   onCopyResult,
-  onDeny,
-  showPermissionActions,
 }: ToolBlockHeaderActionsProps) {
   return (
     <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-      <PermissionActions
-        disabled={interactionDisabled}
-        disabledReason={interactionDisabledReason}
-        onAllow={onAllow}
-        onDeny={onDeny}
-        visible={showPermissionActions}
-      />
       <CopyResultAction
         copied={copied}
         onCopyResult={onCopyResult}
@@ -55,49 +38,6 @@ export function ToolBlockHeaderActions({
       />
       <ExpansionIndicator canToggle={canToggle} expanded={expanded} />
     </div>
-  );
-}
-
-function PermissionActions({
-  disabled,
-  disabledReason,
-  onAllow,
-  onDeny,
-  visible,
-}: {
-  disabled: boolean;
-  disabledReason?: string;
-  onAllow?: () => void;
-  onDeny?: () => void;
-  visible: boolean;
-}) {
-  const { t } = useI18n();
-  if (!visible || !onAllow || !onDeny) {
-    return null;
-  }
-  const title = disabled ? disabledReason : undefined;
-  return (
-    <>
-      <UiButton
-        disabled={disabled}
-        onClick={stopPropagationAndRun(onDeny)}
-        size="2xs"
-        title={title}
-        variant="surface"
-      >
-        {t("room.permission_deny")}
-      </UiButton>
-      <UiButton
-        disabled={disabled}
-        onClick={stopPropagationAndRun(onAllow)}
-        size="2xs"
-        title={title}
-        tone="primary"
-        variant="surface"
-      >
-        {t("room.permission_allow")}
-      </UiButton>
-    </>
   );
 }
 
