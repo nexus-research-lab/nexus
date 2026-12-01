@@ -53,7 +53,7 @@ function ChatFixture(props: ComponentProps<typeof RoomChatSurface>) {
   </div>;
 }
 const emptySource = { agentAvatarMap: {}, messageGroups: new Map(), pendingPermissionGroups: new Map(),
-  pendingSlotGroups: new Map(), roomAgentExecutionStateGroups: new Map(), sendPermissionResponse: vi.fn(() => true) };
+  pendingSlotGroups: new Map(), roomAgentExecutionStateGroups: new Map() };
 function GroupSource({ conversationId, name }: { conversationId: string | null; name: string }) {
   const source = useMemo(() => ({ ...emptySource, agentNameMap: { agent: name }, conversationId }), [conversationId, name]);
   useRoomThreadSource(source);

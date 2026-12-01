@@ -16,6 +16,7 @@ import {
 } from "@/config/conversation-policy";
 
 import type { AgentConversationActionContext } from "./conversation-action-context";
+import { useInputQueueClientMessageIds } from "./use-input-queue-client-message-ids";
 import {
   rewriteLastUserMessage,
   sendSessionMessage,
@@ -134,14 +135,9 @@ export function useAgentConversationActions({
   // 对外命令保持稳定，执行时读取当前会话上下文，避免消息流更新重建整组回调。
   const actionContextRef = useRef(actionContext);
   actionContextRef.current = actionContext;
-  const inputQueueClientMessageIDsRef = useRef<Map<string, string>>(new Map());
-  const inputQueueScopeRef = useRef<string | null>(null);
-  const inputQueueScope = actionContext.sessionKey
-    ?? actionContext.activeSessionKeyRef.current;
-  if (inputQueueScopeRef.current !== inputQueueScope) {
-    inputQueueScopeRef.current = inputQueueScope;
-    inputQueueClientMessageIDsRef.current.clear();
-  }
+  const inputQueueClientMessageIDs = useInputQueueClientMessageIds(
+    actionContext.sessionKey ?? actionContext.activeSessionKeyRef.current,
+  );
 
   const sendWithAck = useCallback(
     async (
@@ -419,7 +415,7 @@ export function useAgentConversationActions({
         fingerprint,
       ].join("\n");
       const clientMessageId = resolveInputQueueClientMessageId(
-        inputQueueClientMessageIDsRef.current,
+        inputQueueClientMessageIDs,
         scopedFingerprint,
       );
       await sendDurableSubmission(
@@ -438,9 +434,9 @@ export function useAgentConversationActions({
         {},
         clientMessageId,
       );
-      inputQueueClientMessageIDsRef.current.delete(scopedFingerprint);
+      inputQueueClientMessageIDs.delete(scopedFingerprint);
     },
-    [sendDurableSubmission, settleRequestAckWaitFailure],
+    [inputQueueClientMessageIDs, sendDurableSubmission, settleRequestAckWaitFailure],
   );
 
   const deleteQueueMessage = useCallback(

@@ -1,4 +1,4 @@
-// INPUT: Exact Room conversation data and source-aware file/permission callbacks.
+// INPUT: Exact Room conversation data and source-aware file callback.
 // OUTPUT: Stable live Thread source preserving file path and workspace identity.
 // POS: Room Thread publication boundary; callback updates do not replace the source.
 
@@ -10,10 +10,7 @@ import type {
   RoomAgentExecutionState,
   RoomPendingAgentSlotState,
 } from "@/types/agent/agent-conversation";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
 import { useGroupThread } from "../group-thread-state";
 import {
@@ -30,7 +27,6 @@ interface UseRoomThreadSourceOptions {
   pendingPermissionGroups: Map<string, PendingPermission[]>;
   pendingSlotGroups: Map<string, RoomPendingAgentSlotState[]>;
   roomAgentExecutionStateGroups: Map<string, RoomAgentExecutionState[]>;
-  sendPermissionResponse: (payload: PermissionDecisionPayload) => boolean;
 }
 
 export function useRoomThreadSource({
@@ -42,33 +38,28 @@ export function useRoomThreadSource({
   pendingPermissionGroups,
   pendingSlotGroups,
   roomAgentExecutionStateGroups,
-  sendPermissionResponse,
 }: UseRoomThreadSourceOptions): void {
   const { closeThread } = useGroupThread();
   const setSource = useRoomThreadLiveStore((state) => state.setSource);
   const clearSource = useRoomThreadLiveStore((state) => state.clearSource);
-  const actions = useStableRoomThreadActions({
-    onOpenWorkspaceFile,
-    sendPermissionResponse,
-  });
+  const openWorkspaceFile = useStableWorkspaceFileOpener(onOpenWorkspaceFile);
   const canOpenWorkspaceFile = Boolean(onOpenWorkspaceFile);
   const source = useMemo<RoomThreadLiveSource>(() => ({
     agentAvatarMap,
     agentNameMap,
     messageGroups,
     onOpenWorkspaceFile: canOpenWorkspaceFile
-      ? actions.openWorkspaceFile
+      ? openWorkspaceFile
       : undefined,
-    onPermissionResponse: actions.respondPermission,
     pendingPermissionGroups,
     pendingSlotGroups,
     roomAgentExecutionStateGroups,
   }), [
-    actions,
     agentAvatarMap,
     agentNameMap,
     canOpenWorkspaceFile,
     messageGroups,
+    openWorkspaceFile,
     pendingPermissionGroups,
     pendingSlotGroups,
     roomAgentExecutionStateGroups,
@@ -83,34 +74,14 @@ export function useRoomThreadSource({
   useEffect(() => () => clearSource(), [clearSource]);
 }
 
-function useStableRoomThreadActions({
-  onOpenWorkspaceFile,
-  sendPermissionResponse,
-}: Pick<
-  UseRoomThreadSourceOptions,
-  "onOpenWorkspaceFile" | "sendPermissionResponse"
->) {
-  const callbacksRef = useRef({
-    onOpenWorkspaceFile,
-    sendPermissionResponse,
-  });
+function useStableWorkspaceFileOpener(
+  onOpenWorkspaceFile: WorkspaceFileOpenHandler | undefined,
+): WorkspaceFileOpenHandler {
+  const callbackRef = useRef(onOpenWorkspaceFile);
   useEffect(() => {
-    callbacksRef.current = {
-      onOpenWorkspaceFile,
-      sendPermissionResponse,
-    };
-  }, [onOpenWorkspaceFile, sendPermissionResponse]);
-
-  const openWorkspaceFile = useCallback<WorkspaceFileOpenHandler>((path, workspaceAgentId) => {
-    callbacksRef.current.onOpenWorkspaceFile?.(path, workspaceAgentId);
+    callbackRef.current = onOpenWorkspaceFile;
+  }, [onOpenWorkspaceFile]);
+  return useCallback<WorkspaceFileOpenHandler>((path, workspaceAgentId) => {
+    callbackRef.current?.(path, workspaceAgentId);
   }, []);
-  const respondPermission = useCallback(
-    (payload: PermissionDecisionPayload) =>
-      callbacksRef.current.sendPermissionResponse(payload),
-    [],
-  );
-  return useMemo(() => ({
-    openWorkspaceFile,
-    respondPermission,
-  }), [openWorkspaceFile, respondPermission]);
 }

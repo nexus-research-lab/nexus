@@ -327,8 +327,6 @@ function ToolProcessSegmentContent({
       isStreaming={streaming}
       onOpenSubagentTask={environment.onOpenSubagentTask}
       onOpenWorkspaceFile={environment.onOpenWorkspaceFile}
-      onPermissionResponse={environment.onPermissionResponse}
-      pendingInteractionOwner={permissions.owner}
       pendingPermissionsByToolUseId={permissions.matchedByToolUseId}
       permissionReadOnlyReason={environment.permissionReadOnlyReason}
       showTrailingActivity={showTrailingActivity}

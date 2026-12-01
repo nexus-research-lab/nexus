@@ -1,5 +1,5 @@
 /**
- * INPUT: Room feed 节点、Agent 目录、权限与交互回调。
+ * INPUT: Room feed 节点、Agent 目录、待确认权限证据与交互回调。
  * OUTPUT: Agent 执行卡、普通 root 轮次，或保持索引估高的未加载测量边界。
  * POS: Group feed 单节点的唯一渲染分派入口。
  */
@@ -62,7 +62,6 @@ export function GroupConversationRound({
           onOpenAgentContact={renderer.onOpenAgentContact}
           onOpenSubagentTask={renderer.onOpenSubagentTask}
           onOpenWorkspaceFile={renderer.onOpenWorkspaceFile}
-          onPermissionResponse={renderer.onPermissionResponse}
           onStopAgentRound={renderer.onStopAgentRound}
           pendingPermissions={pendingPermissions}
           pendingSlots={pendingSlots}
@@ -100,7 +99,6 @@ function StandaloneConversationRound({
       onOpenAgentContact={renderer.onOpenAgentContact}
       onOpenSubagentTask={renderer.onOpenSubagentTask}
       onOpenWorkspaceFile={renderer.onOpenWorkspaceFile}
-      onPermissionResponse={renderer.onPermissionResponse}
       pendingPermissions={state.pendingPermissions}
       roundId={state.rootRoundId}
       workspaceAgentId={agent.id}
