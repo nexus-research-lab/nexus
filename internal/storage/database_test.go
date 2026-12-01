@@ -34,7 +34,7 @@ func TestSQLiteConnectionDSNDefaultsPragmasAndKeepsExplicitValues(t *testing.T) 
 		}
 	}
 
-	explicit, explicitApplyWAL, err := sqliteConnectionDSN("nexus.db?_pragma=journal_mode(DELETE)&_pragma=synchronous(FULL)&_pragma=cache_size(-1000)", true)
+	explicit, explicitApplyWAL, err := sqliteConnectionDSN("nexus.db?_pragma=journal_mode(DELETE)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-1000)", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,13 +47,13 @@ func TestSQLiteConnectionDSNDefaultsPragmasAndKeepsExplicitValues(t *testing.T) 
 			t.Fatalf("default pragma %q must not override explicit value: %v", forbidden, explicitPragmas)
 		}
 	}
-	for _, kept := range []string{"journal_mode(DELETE)", "synchronous(FULL)", "cache_size(-1000)"} {
+	for _, kept := range []string{"journal_mode(DELETE)", "synchronous(NORMAL)", "cache_size(-1000)"} {
 		if !slices.Contains(explicitPragmas, kept) {
 			t.Fatalf("explicit pragma %q missing: %v", kept, explicitPragmas)
 		}
 	}
 
-	qualified, qualifiedApplyWAL, err := sqliteConnectionDSN("nexus.db?_pragma=main.journal_mode(DELETE)&_pragma=main.synchronous(FULL)", true)
+	qualified, qualifiedApplyWAL, err := sqliteConnectionDSN("nexus.db?_pragma=main.journal_mode(DELETE)&_pragma=main.synchronous(NORMAL)", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestSQLiteConnectionDSNDefaultsPragmasAndKeepsExplicitValues(t *testing.T) 
 	}
 }
 
-func TestOpenDBAppliesWALAndSynchronousNormal(t *testing.T) {
+func TestOpenDBAppliesWALAndSynchronousFull(t *testing.T) {
 	cfg := config.Config{
 		DatabaseDriver: "sqlite",
 		DatabaseURL:    filepath.Join(t.TempDir(), "nexus.db"),
@@ -89,8 +89,8 @@ func TestOpenDBAppliesWALAndSynchronousNormal(t *testing.T) {
 		t.Fatal(err)
 	}
 	// SQLite PRAGMA synchronous: 0=OFF, 1=NORMAL, 2=FULL, 3=EXTRA.
-	if synchronous != 1 {
-		t.Fatalf("synchronous = %d, want 1 (NORMAL)", synchronous)
+	if synchronous != 2 {
+		t.Fatalf("synchronous = %d, want 2 (FULL)", synchronous)
 	}
 }
 
@@ -108,8 +108,8 @@ func TestOpenDBSupportsInMemorySQLiteWithWALDefault(t *testing.T) {
 	if err := db.QueryRow("PRAGMA synchronous").Scan(&synchronous); err != nil {
 		t.Fatal(err)
 	}
-	if synchronous != 1 {
-		t.Fatalf("synchronous = %d, want 1 (NORMAL)", synchronous)
+	if synchronous != 2 {
+		t.Fatalf("synchronous = %d, want 2 (FULL)", synchronous)
 	}
 }
 

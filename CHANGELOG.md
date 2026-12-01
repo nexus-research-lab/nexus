@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- SQLite 主库（`nexus.db`）默认启用 `WAL` 日志模式与 `synchronous=NORMAL`，显著降低 Windows 下的写事务、点查与冷启动迁移耗时；`synchronous=NORMAL` 在异常断电或系统崩溃时可能回滚尚未落盘的最近提交（需要每事务 `fsync` 可在 `DATABASE_URL` 中传入 `_pragma=synchronous(FULL)`，恢复原 `DELETE+FULL` 默认行为需同时传入 `_pragma=journal_mode(DELETE)&_pragma=synchronous(FULL)`）。
+- SQLite 主库（`nexus.db`）默认启用 `WAL` 日志模式，并保持 `synchronous=FULL`（每次提交落盘，断电后已提交的数据不会回滚）：Windows 下连续写事务约快 4.5 倍、点查约快 6.5 倍、冷启动迁移约快 1.8 倍。需要更快写入且能接受断电回滚最近提交时，可在 `DATABASE_URL` 中传入 `_pragma=synchronous(NORMAL)`；恢复原 `DELETE` 日志模式需传入 `_pragma=journal_mode(DELETE)`。
 - 前端依赖门禁补齐盲区：共享层不再依赖历史 `lib/`、`config/` 与手写协议类型（存量 19 处清零，纯工具迁入 `shared/`，引导 Tour 迁入 `features/onboarding/tour`），新增生产模块循环依赖检查并拆除现有两处文件环。
 - 工作图前端按职责拆分：2,467 行的布局文件拆为编排入口加 8 个阶段模块（常量、路径原语、归属、主层排序、子图端口、寻路、普通边、控制边），函数体逐字不变；2,080 行的画布拆出白板视口交互 Hook（缩放、平移、键盘/滚轮/捏合手势）、节点/边检查器和共享文案，画布组件从 1,277 行降到约 770 行。界面行为不变，并补充视口缩放与空格拖拽的交互测试。
 - 单聊 Todo 不再先由聊天面板上报到页面状态、再穿过 6 层组件传回同一面板：面板直接使用自己从消息派生的 Todo，切换会话时不再短暂显示上一会话的待办；群聊不再向页面上报无人读取的 Todo；嵌入式工作图编辑器的面板模型改为一次投影，不再在返回后原地改写。

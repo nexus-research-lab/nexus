@@ -1,5 +1,5 @@
 // INPUT: Temporary file-backed SQLite databases opened via storage.OpenDB and storage.OpenMigrationDB.
-// OUTPUT: Reproducible write-transaction, cold-start migration, and point-read latency benchmarks across DELETE+FULL, WAL+FULL, and default WAL+NORMAL.
+// OUTPUT: Reproducible write-transaction, cold-start migration, and point-read latency benchmarks across DELETE+FULL, default WAL+FULL, and WAL+NORMAL.
 // POS: Storage SQLite durability/journal-mode benchmark suite; uses only temporary databases.
 package storage_test
 
@@ -21,8 +21,8 @@ type sqliteBenchmarkMode struct {
 
 var sqliteBenchmarkModes = []sqliteBenchmarkMode{
 	{name: "delete_full", suffix: "?_pragma=journal_mode(DELETE)&_pragma=synchronous(FULL)"},
-	{name: "wal_full", suffix: "?_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)"},
-	{name: "wal_normal", suffix: ""},
+	{name: "wal_full", suffix: ""},
+	{name: "wal_normal", suffix: "?_pragma=synchronous(NORMAL)"},
 }
 
 func BenchmarkSQLiteWriteTransaction(b *testing.B) {

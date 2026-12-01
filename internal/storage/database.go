@@ -1,5 +1,5 @@
 // INPUT: 数据库驱动、连接 URL 与 SQLite 运行/迁移连接语义。
-// OUTPUT: 带连接池约束、immediate transaction、busy timeout、WAL/NORMAL 默认策略与运行期外键保护的 sql.DB。
+// OUTPUT: 带连接池约束、immediate transaction、busy timeout、WAL/FULL 默认策略与运行期外键保护的 sql.DB。
 // POS: storage 包的数据库连接入口；migration 必须显式使用无外键连接。
 package storage
 
@@ -138,9 +138,10 @@ func sqliteConnectionDSN(dsn string, enforceForeignKeys bool) (string, bool, err
 }
 
 const (
-	// sqliteDefaultSynchronous 配合 WAL 默认使用 NORMAL，保持崩溃一致并避免每事务 fsync，
-	// 与 workspace/conversation_history.go 一致；DSN 显式给出 synchronous 时尊重配置。
-	sqliteDefaultSynchronous = "synchronous(NORMAL)"
+	// sqliteDefaultSynchronous 在 WAL 下仍默认 FULL：每次提交都落盘，断电或系统崩溃后已提交的
+	// 回执、revision 与 durable ACK 不会回滚，避免重启后重放已完成的副作用（见 failure-recovery-spec）。
+	// NORMAL 只在 DSN 显式给出 synchronous 时使用。
+	sqliteDefaultSynchronous = "synchronous(FULL)"
 
 	// sqliteDefaultCacheSize 把单连接页缓存从 SQLite 默认 2 MiB 提到 16 MiB（按需分配的上限）。
 	// 既覆盖常见长历史 WorkGraph 读取工作集，也避免桌面端常驻 64 MiB 页缓存迟迟不回落；
