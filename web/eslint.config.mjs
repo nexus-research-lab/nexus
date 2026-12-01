@@ -40,6 +40,7 @@ export default tseslint.config(
     rules: {
       "nexus/dependency-direction": "error",
       "nexus/file-contract": "error",
+      "nexus/directory-doc": "error",
       "nexus/semantic-style-owners": "error",
       ...reactHooks.configs.recommended.rules,
       ...jsxA11y.flatConfigs.recommended.rules,

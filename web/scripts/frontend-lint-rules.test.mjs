@@ -73,3 +73,18 @@ test("file contract lint preserves structural ownership without freezing prose",
   assert.equal(lint('export const value = 1;', file, "file-contract").length, 1);
   assert.equal(lint('// INPUT: value\n// OUTPUT: action\n// POS: owner\nexport const value = 1;', file, "file-contract").length, 0);
 });
+test("directory doc index.ts carries an L2 header instead of a file contract", () => {
+  const l2 = "/**\n * Button primitives.\n *\n * L2 | 父级: shared/ui/index.ts\n *\n * [PROTOCOL]: 变更时更新此头部，然后检查父级 shared/ui/index.ts（L2）\n */\nexport {};\n";
+  assert.equal(lint(l2, "src/shared/ui/button/index.ts", "file-contract").length, 0);
+  assert.equal(lint(l2, "src/shared/ui/button/index.ts", "directory-doc").length, 0);
+  assert.equal(lint("/** Button primitives. */\nexport {};\n", "src/features/example/index.ts", "directory-doc").length, 1);
+  // A facade index.ts with real exports keeps its own contract and is not a directory doc.
+  assert.equal(lint('export { value } from "./value";', "src/features/example/index.ts", "directory-doc").length, 0);
+});
+
+import { execFileSync } from "node:child_process";
+test("module docs live in directory index.ts, not per-directory Markdown under src", () => {
+  const webRoot = new URL("..", import.meta.url);
+  const stray = execFileSync("git", ["ls-files", "src/**CLAUDE.md", "src/**AGENTS.md"], { cwd: webRoot, encoding: "utf8" }).trim();
+  assert.equal(stray, "", `Move these into the directory index.ts L2 header:\n${stray}`);
+});
