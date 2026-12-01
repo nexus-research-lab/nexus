@@ -390,7 +390,8 @@ func (c *dmClientStart) buildOptions() error {
 		toolPolicy = &c.scopedPolicy.ToolPolicy
 	}
 	allowedTools, disallowedTools := resolveDMRuntimeToolPolicy(c.agent.Options, toolPolicy, c.s.RuntimeImagegenDefaultEnabled(c.ctx))
-	c.options, _, err = c.s.BuildAgentRuntimeOptions(c.ctx, runtimehost.AgentRuntimeOptionsInput{
+	var runtimeConfig *clientopts.RuntimeConfig
+	c.options, runtimeConfig, err = c.s.BuildAgentRuntimeOptions(c.ctx, runtimehost.AgentRuntimeOptionsInput{
 		Agent:                 c.agent,
 		Selection:             c.selection,
 		PermissionMode:        c.permissionMode,
@@ -413,7 +414,13 @@ func (c *dmClientStart) buildOptions() error {
 		c.s.LoggerFor(context.Background()).With("session_key", c.sessionKey, "agent_id", c.agent.AgentID),
 		c.withGuidanceHook,
 	)
-	c.runtimeProvider = clientopts.ResolvedRuntimeProvider(c.selection.Provider, c.options)
+	resolvedProvider := c.selection.Provider
+	if runtimeConfig != nil {
+		resolvedProvider = textutil.FirstNonEmpty(runtimeConfig.Provider, resolvedProvider)
+	}
+	c.runtimeProvider = clientopts.ResolvedRuntimeProvider(resolvedProvider, c.options)
+	c.ctx = runtimectx.WithRuntimeOwner(c.ctx, c.agent.OwnerUserID)
+	c.ctx = runtimectx.WithRuntimeProvider(c.ctx, c.runtimeProvider)
 	c.toolSurfaceFingerprint, c.toolSurfaceComplete, err = runtimectx.ModelToolSurfaceFingerprint(c.ctx, c.options)
 	if err != nil {
 		return fmt.Errorf("计算 DM runtime 工具面指纹: %w", err)

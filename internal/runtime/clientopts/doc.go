@@ -5,8 +5,8 @@
 //
 // 成员清单：
 //   - agent_client.go / runtime_env.go：client 选项、nxs/Claude
-//     Skill 动态发现与显式停用投影、主模型配置解析、同 Provider 后台进度模型回退、provider 协议环境、
-//     按 owner 锁定的 workspace/长期记忆与跨平台目录边界、经 bridge Options.UnsetEnv 真正移除宿主秘密/受控键（保持默认继承以保留开发工具链）、
+//     Skill 动态发现与显式停用投影、主模型配置解析、同 Provider 后台进度模型回退、最小 provider 协议环境（nxs 直接用 NEXUS_API_PROVIDER=responses 且经 --model 传模型）、
+//     按当前平台与 runtime 最小化投影 owner 目录边界（其余跨平台目录、可由 HOME/CWD 推导的 XDG_*/WORKSPACE_PATH/NEXUS_MEMORY_DIR 及宿主内部元数据统一经 bridge Options.UnsetEnv 移除，保持默认继承以保留开发工具链；NEXUS_RUNTIME_SCOPE_MODE 仅在主智能体授权 nexusctl 时注入）、
 //     经 initialize.runtime_config（runtime_config_v1）下发 nxs 非敏感行为配置、nexuscfg / Agent-facing nexus
 //     网页检索默认预授权（保留显式范围与 deny）、physical-round capability、Provider 结果与 profile。
 //   - nxs 子智能体定义固定注入，宿主控制路径隐藏原生 Agent schema，不随派生改变工具面。

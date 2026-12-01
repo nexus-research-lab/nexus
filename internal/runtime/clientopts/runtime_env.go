@@ -187,10 +187,13 @@ func runtimeEnvFromConfig(runtimeConfig *RuntimeConfig, runtimeKind string) map[
 	switch apiFormat {
 	case "", apiFormatAnthropicMessages:
 		env = anthropicRuntimeEnvFromConfig(runtimeConfig, runtimeKind)
-	case apiFormatChatCompletions, apiFormatResponses:
+	case apiFormatChatCompletions:
 		if profile.isNXS() {
-			env = openAIRuntimeEnvFromConfig(runtimeConfig)
-			env[nexusOpenAIProtocolEnvName] = apiFormat
+			env = openAIRuntimeEnvFromConfig(runtimeConfig, "openai")
+		}
+	case apiFormatResponses:
+		if profile.isNXS() {
+			env = openAIRuntimeEnvFromConfig(runtimeConfig, "responses")
 		}
 	}
 	// nxs 模型能力与上下文窗口改走 initialize.runtime_config，不再平铺进子进程环境。
@@ -268,13 +271,13 @@ func visionRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig, visionErr error) m
 
 func anthropicRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig, runtimeKind string) map[string]string {
 	isNXS := runtimeProfileForKind(runtimeKind).isNXS()
-	env := map[string]string{
-		nexusAPIProviderEnvName: "anthropic-compatible",
+	env := map[string]string{}
+	if isNXS {
+		env[nexusAPIProviderEnvName] = "anthropic-compatible"
 	}
 	setNonEmptyEnv(env, anthropicBaseURLEnvName, runtimeConfig.BaseURL)
-	setNonEmptyEnv(env, anthropicModelEnvName, runtimeConfig.Model)
-	setNonEmptyEnv(env, NexusRuntimeProviderEnvName, runtimeConfig.Provider)
 	if !isNXS {
+		setNonEmptyEnv(env, anthropicModelEnvName, runtimeConfig.Model)
 		setNonEmptyEnv(env, nexusSubagentModelEnvName, runtimeConfig.Model)
 		setNonEmptyEnv(env, "ANTHROPIC_DEFAULT_OPUS_MODEL", runtimeConfig.Model)
 		setNonEmptyEnv(env, "ANTHROPIC_DEFAULT_SONNET_MODEL", runtimeConfig.Model)
@@ -326,14 +329,12 @@ func isFirstPartyAnthropicBaseURL(baseURL string) bool {
 	return strings.EqualFold(host, firstPartyAnthropicAPIHost)
 }
 
-func openAIRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig) map[string]string {
+func openAIRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig, apiProvider string) map[string]string {
 	env := map[string]string{
-		nexusAPIProviderEnvName: "openai",
+		nexusAPIProviderEnvName: apiProvider,
 	}
 	setNonEmptyEnv(env, "OPENAI_API_KEY", runtimeConfig.AuthToken)
 	setNonEmptyEnv(env, "OPENAI_BASE_URL", runtimeConfig.BaseURL)
-	setNonEmptyEnv(env, "OPENAI_MODEL", runtimeConfig.Model)
-	setNonEmptyEnv(env, NexusRuntimeProviderEnvName, runtimeConfig.Provider)
 	return env
 }
 
@@ -365,19 +366,6 @@ func nxsHostManagedRuntimeEnv(runtimeKind string) map[string]string {
 	}
 	return map[string]string{
 		nexusProviderManagedByHostEnvName: "1",
-	}
-}
-
-func managedMemoryRuntimeEnv(runtimeKind string, workspacePath string) map[string]string {
-	if !runtimeProfileForKind(runtimeKind).isNXS() {
-		return nil
-	}
-	trimmed := strings.TrimSpace(workspacePath)
-	if trimmed == "" {
-		return nil
-	}
-	return map[string]string{
-		nexusMemoryDirEnvName: trimmed,
 	}
 }
 
@@ -609,27 +597,25 @@ func buildScopedRuntimeEnv(
 	ownerUserID string,
 	isMainAgent bool,
 ) map[string]string {
+	if !isMainAgent {
+		return nil
+	}
 	state, hasState := authctx.StateFromContext(ctx)
-	ownerUserID = strings.TrimSpace(ownerUserID)
-	env := map[string]string{}
-	if ownerUserID != "" {
-		if isMainAgent {
-			env[nexusctlUserIDEnvName] = ownerUserID
-		}
-		env[nexusRuntimeUserIDEnvName] = ownerUserID
-		if ownerUserID != authctx.SystemUserID || state.AuthRequired || authctx.PrincipalFromContext(ctx) != nil {
-			env[nexusRuntimeScopeModeEnvName] = "user_scoped"
+	if ownerUserID == "" {
+		if hasState && !state.AuthRequired {
+			ownerUserID = authctx.SystemUserID
 		} else {
-			env[nexusRuntimeScopeModeEnvName] = "single_user"
+			return nil
 		}
-		return env
 	}
-	if hasState && !state.AuthRequired {
-		env[nexusRuntimeScopeModeEnvName] = "single_user"
-		env[nexusRuntimeUserIDEnvName] = authctx.SystemUserID
-		return env
+	scopeMode := "single_user"
+	if ownerUserID != authctx.SystemUserID || state.AuthRequired || authctx.PrincipalFromContext(ctx) != nil {
+		scopeMode = "user_scoped"
 	}
-	return env
+	return map[string]string{
+		nexusctlUserIDEnvName:        ownerUserID,
+		nexusRuntimeScopeModeEnvName: scopeMode,
+	}
 }
 
 // scrubbedInheritedRuntimeEnvKeys 列出不应从宿主进程或任务环境透传进 runtime 子进程的敏感与全局配置键。
@@ -746,7 +732,9 @@ func scrubbedInheritedRuntimeEnvKeys() []string {
 	}
 }
 
-// managedUserUnsetEnvKeys 列出宿主隔离模式下默认必须移除、仅在显式授权时重新注入的环境变量键。
+// managedUserUnsetEnvKeys 列出宿主隔离模式下默认必须移除、仅在当前平台/runtime
+// 显式授权时重新注入的环境变量键。finalizeUnsetEnvKeys 会自动跳过最终 activeEnv 中
+// 实际写入的键，从而确保未使用的跨平台目录键、衍生目录键与宿主内部元数据键全部从子进程移除。
 func managedUserUnsetEnvKeys() []string {
 	return []string{
 		appfs.NexusStateRootEnvName,
@@ -758,8 +746,29 @@ func managedUserUnsetEnvKeys() []string {
 		nexusDesktopSessionTokenEnvName,
 		nexusNXSCommandPathEnvName,
 		nexusClaudeCommandPathEnvName,
+		nexusNXSRuntimeCacheDirEnvName,
+		nexusMemoryDirEnvName,
 		nexusEnableRemoteMemoryEnvName,
 		nexusRemoteMemoryDirEnvName,
+		nexusAPIProviderEnvName,
+		"NEXUS_MODEL_PROVIDER",
+		"NEXUS_MODEL",
+		nexusOpenAIProtocolEnvName,
+		nexusRuntimeUserIDEnvName,
+		NexusRuntimeProviderEnvName,
+		nexusRuntimeScopeModeEnvName,
+		claudeConfigDirEnvName,
+		"HOME",
+		"TMPDIR",
+		"USERPROFILE",
+		"APPDATA",
+		"LOCALAPPDATA",
+		"TEMP",
+		"TMP",
+		"XDG_CONFIG_HOME",
+		"XDG_CACHE_HOME",
+		"XDG_DATA_HOME",
+		"XDG_STATE_HOME",
 		nexusctlUserIDEnvName,
 		nexusctlCommandPathEnvName,
 		nexuscfgCommandPathEnvName,
@@ -770,44 +779,41 @@ func managedUserUnsetEnvKeys() []string {
 	}
 }
 
-// managedUserRuntimeEnv 注入宿主强制的用户 runtime 路径边界。
-//
-// 路径全部落在当前 owner 边界，且在默认继承策略下显式覆盖跨平台配置/临时目录，
-// 防止宿主 shell 值（如 CLAUDE_CONFIG_DIR、XDG_*、TEMP）透传进子进程。
-// 需要阻断的宿主全局配置与凭据键由 managedUserUnsetEnvKeys + Options.UnsetEnv 移除。
+// managedUserRuntimeEnv 注入当前平台与 runtime 必需的最小 owner 目录边界。
+// 其余跨平台目录（如 Unix 上的 USERPROFILE/TEMP、nxs 上的 CLAUDE_CONFIG_DIR）与可由
+// HOME/CWD 推导的目录键（XDG_*、WORKSPACE_PATH、NEXUS_MEMORY_DIR、CACHE_FILE_DIR、LOG_PATH）
+// 统一经 managedUserUnsetEnvKeys + Options.UnsetEnv 移除，防止宿主环境透传。
 func managedUserRuntimeEnv(
 	ownerUserID string,
-	workspacePath string,
 	runtimeKind string,
+) map[string]string {
+	return managedUserRuntimeEnvForPlatform(ownerUserID, runtimeKind, runtime.GOOS)
+}
+
+func managedUserRuntimeEnvForPlatform(
+	ownerUserID string,
+	runtimeKind string,
+	platform string,
 ) map[string]string {
 	runtimeRoot := appfs.UserRuntimeRoot(ownerUserID)
 	homeRoot := filepath.Join(runtimeRoot, "home")
 	tmpRoot := filepath.Join(runtimeRoot, "tmp")
-	workspacePath = strings.TrimSpace(workspacePath)
 	env := map[string]string{
-		nexusConfigDirEnvName:          runtimeRoot,
-		"HOME":                         homeRoot,
-		cacheFileDirEnvName:            filepath.Join(runtimeRoot, "cache"),
-		logPathEnvName:                 filepath.Join(runtimeRoot, "logs", "runtime.log"),
-		nexusNXSRuntimeCacheDirEnvName: filepath.Join(runtimeRoot, "cache"),
-		claudeConfigDirEnvName:         runtimeRoot,
-		"USERPROFILE":                  homeRoot,
-		"APPDATA":                      filepath.Join(homeRoot, "AppData", "Roaming"),
-		"LOCALAPPDATA":                 filepath.Join(homeRoot, "AppData", "Local"),
-		"TEMP":                         tmpRoot,
-		"TMP":                          tmpRoot,
-		"XDG_CONFIG_HOME":              filepath.Join(homeRoot, ".config"),
-		"XDG_CACHE_HOME":               filepath.Join(runtimeRoot, "cache"),
-		"XDG_DATA_HOME":                filepath.Join(homeRoot, ".local", "share"),
-		"XDG_STATE_HOME":               filepath.Join(homeRoot, ".local", "state"),
-		"TMPDIR":                       tmpRoot,
+		nexusConfigDirEnvName: runtimeRoot,
 	}
-	if workspacePath != "" {
-		env[workspacePathEnvName] = workspacePath
-		if runtimeProfileForKind(runtimeKind).isNXS() {
-			env[nexusMemoryDirEnvName] = workspacePath
-		}
+	if !runtimeProfileForKind(runtimeKind).isNXS() {
+		env[claudeConfigDirEnvName] = runtimeRoot
 	}
+	if platform == "windows" {
+		env["USERPROFILE"] = homeRoot
+		env["APPDATA"] = filepath.Join(homeRoot, "AppData", "Roaming")
+		env["LOCALAPPDATA"] = filepath.Join(homeRoot, "AppData", "Local")
+		env["TEMP"] = tmpRoot
+		env["TMP"] = tmpRoot
+		return env
+	}
+	env["HOME"] = homeRoot
+	env["TMPDIR"] = tmpRoot
 	return env
 }
 

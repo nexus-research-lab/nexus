@@ -13,7 +13,7 @@
 //     普通断管分类吞掉，也不释放重连或旧配置启动重试的栅栏；读流提前关闭时先关闭精确子进程再等待退出，避免超大消息阻塞管道收尾。
 //   - client_message_test.go：脚本化进程覆盖完整 CUA 图片消息预算及超限后的有界断流收尾，不使用 Provider 或用户内容。
 //   - session.go / round.go / idle*.go / owner.go / interrupt.go / streaming_input.go / task.go /
-//     goal_accounting.go：Manager 管理 session_key → SDK client、owner、运行中 round、
+//     goal_accounting.go：Manager 管理 session_key → SDK client、owner（经 WithRuntimeOwner/WithRuntimeProvider 上下文在进程内传递，不再向子进程写入 NEXUS_RUNTIME_USER_ID/NEXUS_RUNTIME_PROVIDER，并在 client.go 透传前防御性剥离）、运行中 round、
 //     key 级启动与关闭栅栏、client 换代、lease 条件关闭、round keyed state、
 //     兼容性在 GetOrCreate 前已失败时对既有 warm client 的 owner-fenced 退休、
 //     idle 消息消费者租约，以及不占用全局锁的 owner epoch/reap flight；Goal accounting、
@@ -32,7 +32,7 @@
 //     的归一化与按 Session/Agent 热缓存；跨进程恢复由 Session 服务负责。
 //   - lifecycle.go：session 关闭栅栏、保留失败结果与跨 core/exec 共用的 round 中断宽限。
 //   - shutdown.go：宿主退出时永久关闭 Manager 准入，标记 host_shutdown 后取消 round/后台任务，先等待在途启动和回执写入，再以独立于 idle abort 的关闭预算并行回收全部 Session；重复调用等待同一结果，调用者超时不关闭仍有写入的数据库。
-//   - process_policy.go：进程策略指纹，显式纳入不进入普通 settings JSON 的文件/搜索/本地媒体/远程图片网络/Skill/设置写入能力与资源要求，以及仅在启动或 initialize 生效的 EnvInheritance、UnsetEnv 与非敏感 RuntimeConfig。
+//   - process_policy.go：进程策略指纹，显式纳入不进入普通 settings JSON 的文件/搜索/本地媒体/远程图片网络/Skill/设置写入能力与资源要求，Windows/Unix owner 目录键，以及仅在启动或 initialize 生效的 EnvInheritance、UnsetEnv 与非敏感 RuntimeConfig。
 //   - sandbox_policy.go：桌面托管沙箱跨 Full Access 边界时要求退休旧进程，不通过权限热更新伪装生效。
 //   - sandbox_admission.go：以单一需求表核对受限桌面 nxs 合同并在 Connect 后确认 Bridge 能力；macOS 完全访问保留严格 MCP 配置和生命周期标记但不要求沙箱能力；不持久化，也不替代 OS 隔离证据。
 //

@@ -95,7 +95,7 @@ func (r *runtimeDreamRunner) tryAutoDream(ctx context.Context, agentValue protoc
 			Reason: autoDreamProviderUnavailableReason,
 		}, nil
 	}
-	options, err := clientopts.BuildAgentClientOptions(ownerContext, r.providers, clientopts.AgentClientOptionsInput{
+	options, runtimeConfig, err := clientopts.BuildAgentClientOptionsWithConfig(ownerContext, r.providers, clientopts.AgentClientOptionsInput{
 		AppMode:               r.config.AppMode,
 		DesktopSandboxEnabled: r.config.DesktopSandboxEnabled && selection.DesktopSandboxEnabled,
 		WorkspacePath:         agentValue.WorkspacePath,
@@ -120,7 +120,17 @@ func (r *runtimeDreamRunner) tryAutoDream(ctx context.Context, agentValue protoc
 	if err != nil {
 		return agentclient.AutoDreamResult{}, err
 	}
-	return r.runtime.TryAutoDream(ownerContext, "memory-maintenance:"+strings.TrimSpace(agentValue.AgentID), options)
+	ownerUserID := strings.TrimSpace(agentValue.OwnerUserID)
+	if ownerUserID == "" {
+		ownerUserID = authctx.OwnerUserID(ownerContext)
+	}
+	resolvedProvider := provider
+	if runtimeConfig != nil && strings.TrimSpace(runtimeConfig.Provider) != "" {
+		resolvedProvider = runtimeConfig.Provider
+	}
+	runContext := runtimectx.WithRuntimeOwner(ownerContext, ownerUserID)
+	runContext = runtimectx.WithRuntimeProvider(runContext, resolvedProvider)
+	return r.runtime.TryAutoDream(runContext, "memory-maintenance:"+strings.TrimSpace(agentValue.AgentID), options)
 }
 
 func (r *runtimeDreamRunner) backgroundSelection(

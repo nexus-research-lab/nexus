@@ -61,8 +61,8 @@ github.com/modelcontextprotocol/go-sdk v1.6.1 h1:0zOSupjKUxPKSocPT1Wtago+mUHU2/u
 github.com/modelcontextprotocol/go-sdk v1.6.1/go.mod h1:kzm3kzFL1/+AziGOE0nUs3gvPoNxMCvkxokMkuFapXQ=
 github.com/ncruces/go-strftime v1.0.0 h1:HMFp8mLCTPp341M/ZnA4qaf7ZlsbTc+miZjCLOFAw7w=
 github.com/ncruces/go-strftime v1.0.0/go.mod h1:Fwc5htZGVVkseilnfgOVb9mKy6w1naJmn9CehxcKcls=
-github.com/nexus-research-lab/nexus-agent-sdk-bridge v0.3.1-0.20261201122242-9ddef6af8a11 h1:v5HiwegqsrqGrefJ4SExCJqamhpnufsmgu/ZqvfKhOA=
-github.com/nexus-research-lab/nexus-agent-sdk-bridge v0.3.1-0.20261201122242-9ddef6af8a11/go.mod h1:pmdout3vU786wrLWOck8IxMLoaX76Rh/nvTfHhcIrdc=
+github.com/nexus-research-lab/nexus-agent-sdk-bridge v0.3.1-0.20261201144254-9bff069e5963 h1:lVF3h+0TIP4aymhzZRgLHE6tGIF647E9e6eM4KaqNEc=
+github.com/nexus-research-lab/nexus-agent-sdk-bridge v0.3.1-0.20261201144254-9bff069e5963/go.mod h1:pmdout3vU786wrLWOck8IxMLoaX76Rh/nvTfHhcIrdc=
 github.com/nexus-research-lab/nexus-cua/sdk/go v0.2.0 h1:cKsIfA0O4U61lTwvoOm44nIgshF8pW3IhE03TIloRdE=
 github.com/nexus-research-lab/nexus-cua/sdk/go v0.2.0/go.mod h1:kpyjRR4TNNCih9QtOEh7Af29FykKJxZkAIYnLdoHawI=
 github.com/open-dingtalk/dingtalk-stream-sdk-go v0.9.2-beta.1 h1:5WwR5TV6A12taXMH7SggT8yCMMJMF9jWE7Wj+4AuHck=

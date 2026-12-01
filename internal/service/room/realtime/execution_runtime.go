@@ -221,13 +221,17 @@ func (e *slotExecution) prepareRuntime() (preparedSlotRuntime, error) {
 	if err != nil {
 		return preparedSlotRuntime{}, err
 	}
+	resolvedProvider := selection.Provider
 	if runtimeConfig != nil {
 		e.slot.setContextWindow(runtimeConfig.ContextWindow)
+		resolvedProvider = textutil.FirstNonEmpty(runtimeConfig.Provider, resolvedProvider)
 	}
 
 	e.slot.setRuntimeKind(string(options.Runtime.Kind))
 	options = e.applyRuntimeHooks(options)
-	runtimeProvider := clientopts.ResolvedRuntimeProvider(selection.Provider, options)
+	runtimeProvider := clientopts.ResolvedRuntimeProvider(resolvedProvider, options)
+	e.ctx = runtimectx.WithRuntimeOwner(e.ctx, e.round.OwnerUserID)
+	e.ctx = runtimectx.WithRuntimeProvider(e.ctx, runtimeProvider)
 	toolSurfaceFingerprint, toolSurfaceComplete, err := runtimectx.ModelToolSurfaceFingerprint(e.ctx, options)
 	if err != nil {
 		return preparedSlotRuntime{}, fmt.Errorf("计算 Room runtime 工具面指纹: %w", err)

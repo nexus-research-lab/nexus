@@ -4,6 +4,8 @@ package clientopts
 import (
 	"context"
 	"errors"
+	"maps"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -305,5 +307,111 @@ func TestVisionAdmissionRetainsValidRouteAndMainFailures(t *testing.T) {
 	resolver.auxiliaryErr = ctx.Err()
 	if _, err = BuildAgentClientOptions(ctx, resolver, input); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation swallowed: %v", err)
+	}
+}
+
+func TestBuildAgentClientOptionsMinimalNXSEnvSet(t *testing.T) {
+	ws := t.TempDir()
+	anthropicOpts, err := BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{
+		config: &RuntimeConfig{
+			Provider:  "anthropic-gw",
+			AuthToken: "secret-token",
+			BaseURL:   "https://gateway.example.com/anthropic",
+			Model:     "claude-sonnet-4-5",
+			APIFormat: apiFormatAnthropicMessages,
+		},
+	}, AgentClientOptionsInput{
+		RuntimeKind:   runtimeKindNXS,
+		WorkspacePath: ws,
+		OwnerUserID:   "owner-1",
+		IsMainAgent:   false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotKeys := slices.Sorted(maps.Keys(anthropicOpts.Env))
+	wantKeys := []string{
+		"ANTHROPIC_API_KEY",
+		"ANTHROPIC_BASE_URL",
+		"HOME",
+		"NEXUS_API_PROVIDER",
+		"NEXUS_CONFIG_DIR",
+		"NEXUS_PROVIDER_MANAGED_BY_HOST",
+		"TMPDIR",
+	}
+	if runtime.GOOS == "windows" {
+		wantKeys = []string{
+			"ANTHROPIC_API_KEY",
+			"ANTHROPIC_BASE_URL",
+			"APPDATA",
+			"LOCALAPPDATA",
+			"NEXUS_API_PROVIDER",
+			"NEXUS_CONFIG_DIR",
+			"NEXUS_PROVIDER_MANAGED_BY_HOST",
+			"TEMP",
+			"TMP",
+			"USERPROFILE",
+		}
+	}
+	if !slices.Equal(gotKeys, wantKeys) {
+		t.Fatalf("typical nxs non-main Env keys = %v, want exact minimal set %v", gotKeys, wantKeys)
+	}
+	for _, mustUnset := range []string{
+		nexusRuntimeUserIDEnvName, NexusRuntimeProviderEnvName, nexusRuntimeScopeModeEnvName,
+		nexusctlUserIDEnvName, nexusMemoryDirEnvName, workspacePathEnvName,
+		cacheFileDirEnvName, logPathEnvName, nexusNXSRuntimeCacheDirEnvName,
+		claudeConfigDirEnvName, anthropicModelEnvName, "OPENAI_MODEL", nexusOpenAIProtocolEnvName,
+		"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+	} {
+		if !slices.Contains(anthropicOpts.UnsetEnv, mustUnset) {
+			t.Fatalf("options.UnsetEnv missing %q", mustUnset)
+		}
+	}
+
+	// OpenAI Responses 协议直接走 NEXUS_API_PROVIDER=responses，不再下发 NEXUS_OPENAI_PROTOCOL 或 OPENAI_MODEL。
+	responsesOpts, err := BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{
+		config: &RuntimeConfig{
+			Provider:  "openai-gw",
+			AuthToken: "openai-secret",
+			BaseURL:   "https://api.openai.com/v1",
+			Model:     "gpt-5",
+			APIFormat: apiFormatResponses,
+		},
+	}, AgentClientOptionsInput{
+		RuntimeKind:   runtimeKindNXS,
+		WorkspacePath: ws,
+		OwnerUserID:   "owner-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if responsesOpts.Env[nexusAPIProviderEnvName] != "responses" || responsesOpts.Model != "gpt-5" {
+		t.Fatalf("responses route = provider:%q model:%q, want responses / gpt-5", responsesOpts.Env[nexusAPIProviderEnvName], responsesOpts.Model)
+	}
+	if _, exists := responsesOpts.Env[nexusOpenAIProtocolEnvName]; exists {
+		t.Fatalf("NEXUS_OPENAI_PROTOCOL should not be injected when NEXUS_API_PROVIDER=responses")
+	}
+	if _, exists := responsesOpts.Env["OPENAI_MODEL"]; exists {
+		t.Fatalf("OPENAI_MODEL should not be injected for nxs when --model is set")
+	}
+	if !slices.Contains(responsesOpts.UnsetEnv, nexusOpenAIProtocolEnvName) || !slices.Contains(responsesOpts.UnsetEnv, "OPENAI_MODEL") {
+		t.Fatalf("UnsetEnv should contain NEXUS_OPENAI_PROTOCOL and OPENAI_MODEL: %v", responsesOpts.UnsetEnv)
+	}
+
+	// 主智能体仅在授权 nexusctl 时注入 NEXUSCTL_USER_ID 与 NEXUS_RUNTIME_SCOPE_MODE，仍不注入 NEXUS_RUNTIME_USER_ID。
+	mainOpts, err := BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{}, AgentClientOptionsInput{
+		RuntimeKind:   runtimeKindNXS,
+		WorkspacePath: ws,
+		OwnerUserID:   "owner-1",
+		IsMainAgent:   true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mainOpts.Env[nexusctlUserIDEnvName] != "owner-1" || mainOpts.Env[nexusRuntimeScopeModeEnvName] != "user_scoped" {
+		t.Fatalf("main agent scope env = user:%q mode:%q, want owner-1 / user_scoped", mainOpts.Env[nexusctlUserIDEnvName], mainOpts.Env[nexusRuntimeScopeModeEnvName])
+	}
+	if _, exists := mainOpts.Env[nexusRuntimeUserIDEnvName]; exists {
+		t.Fatalf("NEXUS_RUNTIME_USER_ID should never be injected into child env")
 	}
 }

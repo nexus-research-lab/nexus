@@ -61,39 +61,71 @@ func TestAnthropicRuntimeEnvScopesClaudeOnlyAliases(t *testing.T) {
 
 	nxsEnv := anthropicRuntimeEnvFromConfig(cfg, runtimeKindNXS)
 	for _, claudeOnly := range []string{
+		anthropicModelEnvName,
+		NexusRuntimeProviderEnvName,
 		"ANTHROPIC_DEFAULT_OPUS_MODEL",
 		"ANTHROPIC_DEFAULT_SONNET_MODEL",
 		"ANTHROPIC_DEFAULT_HAIKU_MODEL",
 		"ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES",
 	} {
 		if _, exists := nxsEnv[claudeOnly]; exists {
-			t.Fatalf("nxs anthropic env should not include Claude-only key %q", claudeOnly)
+			t.Fatalf("nxs anthropic env should not include %q", claudeOnly)
 		}
+	}
+	if nxsEnv[nexusAPIProviderEnvName] != "anthropic-compatible" {
+		t.Fatalf("nxs anthropic env NEXUS_API_PROVIDER = %q, want anthropic-compatible", nxsEnv[nexusAPIProviderEnvName])
 	}
 
 	claudeEnv := anthropicRuntimeEnvFromConfig(cfg, runtimeKindClaude)
-	if claudeEnv["ANTHROPIC_DEFAULT_SONNET_MODEL"] != "claude-sonnet" ||
+	if claudeEnv[anthropicModelEnvName] != "claude-sonnet" ||
+		claudeEnv["ANTHROPIC_DEFAULT_SONNET_MODEL"] != "claude-sonnet" ||
 		claudeEnv["ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES"] != thinkingCapabilityName {
 		t.Fatalf("claude anthropic env missing model aliases/capabilities: %+v", claudeEnv)
+	}
+	for _, excluded := range []string{nexusAPIProviderEnvName, NexusRuntimeProviderEnvName} {
+		if _, exists := claudeEnv[excluded]; exists {
+			t.Fatalf("claude anthropic env should not include %q", excluded)
+		}
 	}
 }
 
 func TestManagedUserRuntimeEnvScopesPlatformAndRuntimeKeys(t *testing.T) {
-	env := managedUserRuntimeEnv("owner-a", "/tmp/ws", runtimeKindNXS)
-	if _, exists := env["NEXUS_AGENT_RUNTIME_KIND"]; exists {
-		t.Fatal("dead NEXUS_AGENT_RUNTIME_KIND should not be injected")
+	unixNXS := managedUserRuntimeEnvForPlatform("owner-a", runtimeKindNXS, "darwin")
+	if len(unixNXS) != 3 || unixNXS["HOME"] == "" || unixNXS["TMPDIR"] == "" || unixNXS[nexusConfigDirEnvName] == "" {
+		t.Fatalf("unix nxs managedUserRuntimeEnv = %+v, want only HOME/TMPDIR/NEXUS_CONFIG_DIR", unixNXS)
 	}
-	if _, exists := env["NEXUS_AGENT_RUNTIME"]; exists {
-		t.Fatal("dead NEXUS_AGENT_RUNTIME should not be injected")
-	}
-	// 默认继承策略下，路径类变量必须在所有平台和 runtime 上显式覆盖，防止宿主值透传。
-	for _, key := range []string{
+	for _, excluded := range []string{
 		claudeConfigDirEnvName, "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
-		"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "TMPDIR",
+		"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+		workspacePathEnvName, nexusMemoryDirEnvName, cacheFileDirEnvName, logPathEnvName,
+		nexusNXSRuntimeCacheDirEnvName, "NEXUS_AGENT_RUNTIME_KIND", "NEXUS_AGENT_RUNTIME",
 	} {
-		if env[key] == "" {
-			t.Fatalf("managedUserRuntimeEnv missing owner-scoped %s: %+v", key, env)
+		if _, exists := unixNXS[excluded]; exists {
+			t.Fatalf("unix nxs managedUserRuntimeEnv should not inject %q: %+v", excluded, unixNXS)
 		}
+	}
+
+	unixClaude := managedUserRuntimeEnvForPlatform("owner-a", runtimeKindClaude, "darwin")
+	if len(unixClaude) != 4 || unixClaude[claudeConfigDirEnvName] == "" || unixClaude[nexusConfigDirEnvName] == "" {
+		t.Fatalf("unix claude managedUserRuntimeEnv = %+v, want HOME/TMPDIR/NEXUS_CONFIG_DIR/CLAUDE_CONFIG_DIR", unixClaude)
+	}
+
+	winNXS := managedUserRuntimeEnvForPlatform("owner-a", runtimeKindNXS, "windows")
+	if len(winNXS) != 6 || winNXS["USERPROFILE"] == "" || winNXS["APPDATA"] == "" ||
+		winNXS["LOCALAPPDATA"] == "" || winNXS["TEMP"] == "" || winNXS["TMP"] == "" ||
+		winNXS[nexusConfigDirEnvName] == "" {
+		t.Fatalf("windows nxs managedUserRuntimeEnv = %+v, want 6 Windows dir keys", winNXS)
+	}
+	if _, exists := winNXS["HOME"]; exists {
+		t.Fatalf("windows nxs managedUserRuntimeEnv should not inject HOME: %+v", winNXS)
+	}
+	if _, exists := winNXS[claudeConfigDirEnvName]; exists {
+		t.Fatalf("windows nxs managedUserRuntimeEnv should not inject CLAUDE_CONFIG_DIR: %+v", winNXS)
+	}
+
+	winClaude := managedUserRuntimeEnvForPlatform("owner-a", runtimeKindClaude, "windows")
+	if len(winClaude) != 7 || winClaude[claudeConfigDirEnvName] == "" {
+		t.Fatalf("windows claude managedUserRuntimeEnv = %+v, want 7 keys including CLAUDE_CONFIG_DIR", winClaude)
 	}
 }
 

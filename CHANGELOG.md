@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 进一步精简 runtime 子进程环境变量并升级 `nexus-agent-sdk-bridge`（含 `SetEffort` 与连接生命周期/参数加固）：将 `NEXUS_RUNTIME_USER_ID` 与 `NEXUS_RUNTIME_PROVIDER` 改为宿主进程内上下文传递（透传前防御性剥离）；`NEXUS_RUNTIME_SCOPE_MODE` 仅在主智能体授权 `nexusctl` 时下发；按当前操作系统与 runtime 类型仅投影必需目录变量（Unix `nxs` 仅保留 `HOME` / `TMPDIR` / `NEXUS_CONFIG_DIR`，Windows 保留 `USERPROFILE` / `APPDATA` / `LOCALAPPDATA` / `TEMP` / `TMP` / `NEXUS_CONFIG_DIR`，`CLAUDE_CONFIG_DIR` 仅下发给 Claude），可由 `HOME`/`CWD` 推导的 `XDG_*`、`WORKSPACE_PATH`、`NEXUS_MEMORY_DIR`、旧版 `CACHE_FILE_DIR`/`LOG_PATH`/`NEXUS_NXS_RUNTIME_CACHE_DIR` 以及冗余的 `ANTHROPIC_MODEL`/`OPENAI_MODEL`/`NEXUS_OPENAI_PROTOCOL`（改为 `NEXUS_API_PROVIDER=responses`）全部交由 `Options.UnsetEnv` 清理；典型 Unix `nxs` 会话 `Options.Env` 收敛至 7 项（Windows 10 项）。
 - 输入框里的 Slash 指令（如 `/browser`）和 @ 提及不再包一层底色描边框，改为随正文排版的主色文字，指令前导 `/` 稍淡；消息里的指令和 @ 智能体也同样去掉底框，只保留头像、主色名称和原位状态。
 - 升级 `nexus-agent-sdk-bridge` 并收口 runtime 启动环境变量：保持默认继承策略（对齐 Claude Agent SDK，保留用户开发工具链如 `JAVA_HOME`、`GOPATH`、`NVM_DIR`、`DISPLAY` 等），将原 ~86 项宿主凭据与内部隔离空值占位（`KEY=""`）以及未配置的视觉/WebSearch/CLI 键全部改为经 `Options.UnsetEnv` 真正移除并拦截 `ExtraEnv` 覆写；将 `nxs` 非敏感行为参数（模型能力与上下文窗口、后台/子智能体模型、自动压缩阈值、提示词缓存、自动记忆/AutoDream 开关与唤醒模式、工作区指令文件、ToolSearch、宿主子智能体控制、非敏感 WebSearch 配置与单会话诊断）统一迁移至 `initialize.runtime_config`（`runtime_config_v1`），同时将其与 `UnsetEnv`/`EnvInheritance` 纳入进程策略指纹确保热复用时准确替换。
 - 智能体提问卡改版并收紧：问题本身作为卡片标题，和智能体头像放在同一行；多题改为右上角「← 2/4 →」翻页，并新增收起和跳过（×）按钮，收起后只留一行；底部只剩「或者直接输入回答」和「下一题/继续协作」。选项行距和字母标记缩小，卡片可用高度放宽，常见的四个带说明的选项不用滚动。
