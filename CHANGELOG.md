@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Provider 初始化向导的界面状态改由单一状态机管理：原先 27 个分散状态合并为一个可单测的状态转移表（打开重置、目录读取与恢复记录接续、编辑、失败和完成），并新增 11 条状态机测试；界面行为与恢复规则不变。
 - 定时任务的 8 个写命令（运行、启停、权限决策与续跑、删除与确认停止、释放运行占用、重新投递）改走同一个命令模板：同任务互斥、切换账号后丢弃迟到结果、结果未知时禁止盲目重复提交等保护只维护一份，并新增覆盖这些行为的测试；界面行为不变。
 - SQLite 主库（`nexus.db`）默认启用 `WAL` 日志模式，并保持 `synchronous=FULL`（每次提交落盘，断电后已提交的数据不会回滚）：Windows 下连续写事务约快 4.5 倍、点查约快 6.5 倍、冷启动迁移约快 1.8 倍。需要更快写入且能接受断电回滚最近提交时，可在 `DATABASE_URL` 中传入 `_pragma=synchronous(NORMAL)`；恢复原 `DELETE` 日志模式需传入 `_pragma=journal_mode(DELETE)`。
 - 前端依赖门禁补齐盲区：共享层不再依赖历史 `lib/`、`config/` 与手写协议类型（存量 19 处清零，纯工具迁入 `shared/`，引导 Tour 迁入 `features/onboarding/tour`），新增生产模块循环依赖检查并拆除现有两处文件环。
