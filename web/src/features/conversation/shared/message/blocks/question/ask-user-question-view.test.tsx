@@ -1,5 +1,5 @@
 // INPUT: 结构化问题、回答草稿、交互状态与提交/拒绝命令。
-// OUTPUT: 证明问答视图复用共享动作/排版，同时保持选项、自定义回答和终态行为。
+// OUTPUT: 证明问答视图复用共享动作/排版，同时保持选项、自定义回答、顶行翻页/折叠/跳过和终态行为。
 // POS: AskUserQuestion 纯视图 DOM 合同；草稿原子更新与异步提交事务由 model/controller 测试负责。
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -68,7 +68,7 @@ describe("AskUserQuestionView", () => {
     const parentClick = vi.fn();
     document.body.addEventListener("click", parentClick);
 
-    const deny = screen.getByRole("button", { name: "composer.permission_deny" });
+    const deny = screen.getByRole("button", { name: "composer.question_dismiss" });
     const submit = screen.getByRole("button", { name: "composer.question_submit" });
 
     expect(deny.getAttribute("type")).toBe("button");
@@ -143,10 +143,32 @@ describe("AskUserQuestionView", () => {
       expect(props.onToggleOption).toHaveBeenLastCalledWith(1, "简洁直接 (Recommended)");
       expect(screen.getByRole("button", { name: "composer.question_submit" })).toBeTruthy();
 
-      fireEvent.click(screen.getByRole("button", { name: "composer.question_previous" }));
+      expect(screen.getByText("2/2")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "composer.question_page_previous" }));
       expect(screen.getByText(QUESTION.question)).toBeTruthy();
+      expect(screen.getByText("1/2")).toBeTruthy();
+      expect((screen.getByRole("button", { name: "composer.question_page_previous" }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "composer.question_page_next" }));
+      expect(screen.getByText(second.question)).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("names the options by the visible question and collapses to the title row", async () => {
+    const user = userEvent.setup();
+    renderView();
+    expect(screen.getByRole("group", { name: QUESTION.question })).toBeTruthy();
+    // 单题不显示翻页。
+    expect(screen.queryByRole("navigation")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "composer.question_collapse" }));
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: "composer.question_submit" })).toBeNull();
+    expect(screen.getByText(QUESTION.question)).toBeTruthy();
+    expect(document.querySelector('[data-composer-interaction-collapsed="true"]')).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "composer.question_expand" }));
+    expect(screen.getByRole("radio")).toBeTruthy();
   });
 });

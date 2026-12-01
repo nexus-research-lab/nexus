@@ -4,7 +4,7 @@
  * ## 职责
  *
  * - `composer-interaction-model.ts`：按 request 首次出现顺序收敛 DM/Room pending 队列，并区分权限、计划确认和结构化问答。
- * - `composer-interaction-surface.tsx`：pending 期间作为输入壳上方的确认卡内容，一次只处理一个请求，并为结构化问答补充当前 Agent 身份。
+ * - `composer-interaction-surface.tsx`：pending 期间作为输入壳上方的确认卡内容，一次只处理一个请求，并为结构化问答在顶行最左侧补充当前 Agent 头像（名字放在悬停提示与读屏）和请求队列序号。
  * - `composer-permission-model.ts`：把 runtime 权限建议翻译为 Nexus 规则动作、匹配内容与生效范围提示，不推断或扩张权限规则。
  * - `composer-permission-surface.tsx`：以 Agent、工具、人话摘要、必要参数和单一决策行展示权限/计划；普通拒绝动作复用 `UiButton`，必要密钥与“直接说明做法”输入框复用 `UiInput`（写了做法即按拒绝提交 `feedback` 原话，宿主据此拒绝并让本轮继续），runtime 提供的持久权限建议只通过共享 `UiSplitButton` 进入“允许本次”旁的次级菜单。
  *

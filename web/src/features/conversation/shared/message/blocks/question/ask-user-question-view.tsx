@@ -1,21 +1,25 @@
 /**
  * INPUT: 结构化问题草稿、交互状态与提交/拒绝动作。
- * OUTPUT: 与 Composer 权限确认同层级的紧凑问答视图：顶行左侧请求方、右侧步骤条；多题一次只显示一题；底行左侧自定义回答入口、右侧决定动作。
- * POS: AskUserQuestion 的纯视图编排入口；当前题号是纯展示状态，提交冻结答案，决定动作显式消费领域命中区配方。
+ * OUTPUT: 紧凑问答卡：顶行是请求方头像与当前问题，右侧「← n/N →」翻页、折叠与跳过；多题一次只显示一题；底行左侧自定义回答入口、右侧下一题/提交。
+ * POS: AskUserQuestion 的纯视图编排入口；当前题号与折叠是纯展示状态，提交冻结答案，决定动作显式消费领域命中区配方。
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   AlertCircle,
-  Check,
+  ArrowLeft,
+  ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Loader2,
   MessageSquare,
+  X,
   type LucideIcon,
 } from "lucide-react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { CONVERSATION_DECISION_ACTION_CLASS_NAME } from "../../../conversation-panel-styles";
-import { UiButton } from "@/shared/ui/button/button";
+import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
@@ -35,7 +39,7 @@ interface AskUserQuestionViewProps {
   draft: QuestionDraft;
   draftComplete: boolean;
   expanded: boolean;
-  /** 顶行左侧的请求方身份。 */
+  /** 顶行最左侧的请求方身份（头像）。 */
   header?: ReactNode;
   isSubmitting: boolean;
   onDeny?: () => void;
@@ -65,17 +69,19 @@ export function AskUserQuestionView({
   submitEnabled,
 }: AskUserQuestionViewProps) {
   const pager = useQuestionPager(questions.length);
+  const titleId = useId();
+  const [collapsed, setCollapsed] = useState(false);
   // 自定义回答入口按题记住是否点开过；换题回来仍保持展开。
   const [openedCustomAnswers, setOpenedCustomAnswers] = useState<ReadonlySet<number>>(() => new Set());
   const answerReadOnly = readOnly || isSubmitting;
   const currentIndex = pager.index;
+  const currentQuestion = questions[currentIndex];
   const currentAnswer = draft[currentIndex];
   const currentAnswered = isQuestionAnswered(currentAnswer);
   const customAnswerOpened = openedCustomAnswers.has(currentIndex);
   const showCustomAnswerTrigger = !answerReadOnly
     && !customAnswerOpened
     && !currentAnswer?.customAnswer.trim();
-  const showStepper = questions.length > 1;
 
   const toggleOption = (questionIndex: number, optionLabel: string) => {
     onToggleOption(questionIndex, optionLabel);
@@ -85,43 +91,51 @@ export function AskUserQuestionView({
     }
   };
 
+  if (!expanded) {
+    return (
+      <div aria-busy={isSubmitting} className="ask-user-question min-w-0">
+        <QuestionResolution answerSummary={answerSummary} status={status} />
+      </div>
+    );
+  }
+
   return (
     <div
       aria-busy={isSubmitting}
       className="ask-user-question min-w-0"
+      // 折叠时 Composer 的高度保护按这个标记释放高水位，让卡片真正收成一行。
+      data-composer-interaction-collapsed={collapsed}
     >
-      {expanded ? (
+      <QuestionTitleRow
+        collapsed={collapsed}
+        currentIndex={currentIndex}
+        header={header}
+        isSubmitting={isSubmitting}
+        onDeny={onDeny}
+        onGoTo={pager.goTo}
+        onToggleCollapsed={() => setCollapsed((current) => !current)}
+        question={currentQuestion}
+        readOnly={readOnly}
+        titleId={titleId}
+        total={questions.length}
+      />
+      {collapsed ? null : (
         <>
-          {header || showStepper ? (
-            <div className="mb-2 flex min-w-0 items-center justify-between gap-3">
-              <div className="min-w-0">{header}</div>
-              {showStepper ? (
-                <QuestionStepper
-                  currentIndex={currentIndex}
-                  draft={draft}
-                  onSelect={pager.goTo}
-                  questions={questions}
-                />
-              ) : null}
-            </div>
-          ) : null}
           <QuestionPage
             customAnswerOpened={customAnswerOpened}
             draft={draft}
             index={currentIndex}
+            labelledBy={titleId}
             onToggleOption={toggleOption}
             onUpdateCustomAnswer={onUpdateCustomAnswer}
             questions={questions}
             readOnly={answerReadOnly}
           />
           <QuestionDecisionRow
-            canGoBack={currentIndex > 0}
             currentAnswered={currentAnswered}
             draftComplete={draftComplete}
             isLastQuestion={currentIndex >= questions.length - 1}
             isSubmitting={isSubmitting}
-            onBack={() => pager.goTo(currentIndex - 1)}
-            onDeny={onDeny}
             onNext={() => pager.goTo(currentIndex + 1)}
             onOpenCustomAnswer={showCustomAnswerTrigger
               ? () => setOpenedCustomAnswers((current) => new Set(current).add(currentIndex))
@@ -131,12 +145,136 @@ export function AskUserQuestionView({
             submitEnabled={submitEnabled}
           />
         </>
-      ) : (
-        <QuestionResolution
-          answerSummary={answerSummary}
-          status={status}
-        />
       )}
+    </div>
+  );
+}
+
+/**
+ * 顶行：请求方头像 + 当前问题（折叠时单行截断）；右侧多题翻页「← n/N →」、折叠和跳过。
+ * 问题文字同时是选项组的可访问名称，不再在选项上方重复一行 legend。
+ */
+function QuestionTitleRow({
+  collapsed,
+  currentIndex,
+  header,
+  isSubmitting,
+  onDeny,
+  onGoTo,
+  onToggleCollapsed,
+  question,
+  readOnly,
+  titleId,
+  total,
+}: {
+  collapsed: boolean;
+  currentIndex: number;
+  header?: ReactNode;
+  isSubmitting: boolean;
+  onDeny?: () => void;
+  onGoTo: (index: number) => void;
+  onToggleCollapsed: () => void;
+  question?: UserQuestion;
+  readOnly: boolean;
+  titleId: string;
+  total: number;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      {header ? <div className="flex h-7 shrink-0 items-center">{header}</div> : null}
+      <div
+        className={cn(
+          "min-w-0 flex-1 py-1",
+          collapsed && "truncate",
+          getUiTypographyClassName({ role: "body", tone: "strong", weight: "medium" }),
+        )}
+        id={titleId}
+      >
+        {question?.question}
+        {question?.multi_select ? (
+          <span
+            className={cn(
+              "ml-1.5",
+              getUiTypographyClassName({ role: "metadata", tone: "soft", weight: "regular" }),
+            )}
+          >
+            {t("composer.question_multi_select")}
+          </span>
+        ) : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
+        {total > 1 ? (
+          <nav
+            aria-label={t("composer.question_steps_label")}
+            className="ask-user-question-pager mr-1 flex items-center"
+          >
+            <UiIconButton
+              aria-label={t("composer.question_page_previous")}
+              disabled={isSubmitting || currentIndex <= 0}
+              onClick={(event) => {
+                event.stopPropagation();
+                onGoTo(currentIndex - 1);
+              }}
+              size="sm"
+              tooltip={null}
+              variant="ghost"
+            >
+              <ArrowLeft aria-hidden className="h-4 w-4" />
+            </UiIconButton>
+            <span
+              aria-current="step"
+              className={cn(
+                "min-w-8 text-center tabular-nums",
+                getUiTypographyClassName({ role: "control", tone: "strong", weight: "medium" }),
+              )}
+            >
+              {currentIndex + 1}/{total}
+            </span>
+            <UiIconButton
+              aria-label={t("composer.question_page_next")}
+              disabled={isSubmitting || currentIndex >= total - 1}
+              onClick={(event) => {
+                event.stopPropagation();
+                onGoTo(currentIndex + 1);
+              }}
+              size="sm"
+              tooltip={null}
+              variant="ghost"
+            >
+              <ArrowRight aria-hidden className="h-4 w-4" />
+            </UiIconButton>
+          </nav>
+        ) : null}
+        <UiIconButton
+          aria-label={t(collapsed ? "composer.question_expand" : "composer.question_collapse")}
+          disabled={isSubmitting}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleCollapsed();
+          }}
+          size="sm"
+          variant="ghost"
+        >
+          {collapsed
+            ? <ChevronUp aria-hidden className="h-4 w-4" />
+            : <ChevronDown aria-hidden className="h-4 w-4" />}
+        </UiIconButton>
+        {onDeny ? (
+          <UiIconButton
+            aria-label={t("composer.question_dismiss")}
+            disabled={readOnly || isSubmitting}
+            onClick={(event) => {
+              event.stopPropagation();
+              onDeny();
+            }}
+            size="sm"
+            variant="ghost"
+          >
+            <X aria-hidden className="h-4 w-4" />
+          </UiIconButton>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -178,58 +316,6 @@ function useQuestionPager(questionCount: number) {
   return { advanceAfterPick, goTo, index };
 }
 
-function QuestionStepper({
-  currentIndex,
-  draft,
-  onSelect,
-  questions,
-}: {
-  currentIndex: number;
-  draft: QuestionDraft;
-  onSelect: (index: number) => void;
-  questions: UserQuestion[];
-}) {
-  const { t } = useI18n();
-  return (
-    <nav
-      aria-label={t("composer.question_steps_label")}
-      className="ask-user-question-stepper flex min-w-0 shrink items-center justify-end gap-0.5 overflow-hidden"
-    >
-      {questions.map((question, index) => {
-        const isCurrent = index === currentIndex;
-        const answered = isQuestionAnswered(draft[index]);
-        return (
-          <button
-            aria-current={isCurrent ? "step" : undefined}
-            className={cn(
-              "ask-user-question-step radius-control-xs flex min-w-0 max-w-40 items-center gap-1.5 px-2 py-0.5",
-              getUiTypographyClassName({
-                role: "metadata",
-                tone: isCurrent ? "strong" : "muted",
-                weight: "medium",
-              }),
-            )}
-            data-answered={answered}
-            data-current={isCurrent}
-            key={index}
-            onClick={() => onSelect(index)}
-            type="button"
-          >
-            {answered && !isCurrent ? (
-              <Check aria-hidden className="h-3.5 w-3.5 shrink-0" />
-            ) : (
-              <span aria-hidden className="tabular-nums">{index + 1}</span>
-            )}
-            <span className="truncate">
-              {question.header || t("composer.question_step_fallback", { index: String(index + 1) })}
-            </span>
-          </button>
-        );
-      })}
-    </nav>
-  );
-}
-
 const EMPTY_SELECTION = new Set<string>();
 const EMPTY_ANSWER = {
   customAnswer: "",
@@ -240,6 +326,7 @@ function QuestionPage({
   customAnswerOpened,
   draft,
   index,
+  labelledBy,
   onToggleOption,
   onUpdateCustomAnswer,
   questions,
@@ -248,6 +335,7 @@ function QuestionPage({
   customAnswerOpened: boolean;
   draft: QuestionDraft;
   index: number;
+  labelledBy: string;
   onToggleOption: (questionIndex: number, optionLabel: string) => void;
   onUpdateCustomAnswer: (questionIndex: number, customAnswer: string) => void;
   questions: UserQuestion[];
@@ -264,6 +352,7 @@ function QuestionPage({
       customAnswerOpened={customAnswerOpened}
       // 换题时重建，让「其他…」入口按新题的草稿重新决定是否展开。
       key={index}
+      labelledBy={labelledBy}
       onCustomAnswerChange={(customAnswer) =>
         onUpdateCustomAnswer(index, customAnswer)}
       onToggleOption={(optionLabel) => onToggleOption(index, optionLabel)}
@@ -276,13 +365,10 @@ function QuestionPage({
 }
 
 interface QuestionDecisionRowProps {
-  canGoBack: boolean;
   currentAnswered: boolean;
   draftComplete: boolean;
   isLastQuestion: boolean;
   isSubmitting: boolean;
-  onBack: () => void;
-  onDeny?: () => void;
   onNext: () => void;
   onOpenCustomAnswer?: () => void;
   onSubmit: () => void;
@@ -290,14 +376,12 @@ interface QuestionDecisionRowProps {
   submitEnabled: boolean;
 }
 
+/** 底行只留自定义回答入口与一个前进动作；上一题与跳过已在顶行。 */
 function QuestionDecisionRow({
-  canGoBack,
   currentAnswered,
   draftComplete,
   isLastQuestion,
   isSubmitting,
-  onBack,
-  onDeny,
   onNext,
   onOpenCustomAnswer,
   onSubmit,
@@ -307,7 +391,7 @@ function QuestionDecisionRow({
   const { t } = useI18n();
 
   return (
-    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0 flex-1">
         {onOpenCustomAnswer ? (
           <UiButton
@@ -323,72 +407,42 @@ function QuestionDecisionRow({
           </UiButton>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {onDeny ? (
-          <UiButton
-            className={CONVERSATION_DECISION_ACTION_CLASS_NAME}
-            disabled={readOnly || isSubmitting}
-            onClick={(event) => {
-              event.stopPropagation();
-              onDeny();
-            }}
-            size="sm"
-            variant="surface"
-          >
-            {t("composer.permission_deny")}
-          </UiButton>
-        ) : null}
-        {canGoBack ? (
-          <UiButton
-            className={CONVERSATION_DECISION_ACTION_CLASS_NAME}
-            disabled={isSubmitting}
-            onClick={(event) => {
-              event.stopPropagation();
-              onBack();
-            }}
-            size="sm"
-            variant="ghost"
-          >
-            {t("composer.question_previous")}
-          </UiButton>
-        ) : null}
-        {/* 最后一题，或回到前面改答案时已经全部答完，都直接给提交。 */}
-        {isLastQuestion || draftComplete ? (
-          <UiButton
-            className={CONVERSATION_DECISION_ACTION_CLASS_NAME}
-            disabled={!submitEnabled}
-            onClick={(event) => {
-              event.stopPropagation();
-              onSubmit();
-            }}
-            size="sm"
-            tone="primary"
-            variant="solid"
-          >
-            {isSubmitting ? (
-              <Loader2
-                aria-hidden
-                className={getUiSpinnerClassName({ size: "md" })}
-              />
-            ) : null}
-            {t("composer.question_submit")}
-          </UiButton>
-        ) : (
-          <UiButton
-            className={CONVERSATION_DECISION_ACTION_CLASS_NAME}
-            disabled={readOnly || isSubmitting || !currentAnswered}
-            onClick={(event) => {
-              event.stopPropagation();
-              onNext();
-            }}
-            size="sm"
-            tone="primary"
-            variant="solid"
-          >
-            {t("composer.question_next")}
-          </UiButton>
-        )}
-      </div>
+      {/* 最后一题，或回到前面改答案时已经全部答完，都直接给提交。 */}
+      {isLastQuestion || draftComplete ? (
+        <UiButton
+          className={CONVERSATION_DECISION_ACTION_CLASS_NAME}
+          disabled={!submitEnabled}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSubmit();
+          }}
+          size="sm"
+          tone="primary"
+          variant="solid"
+        >
+          {isSubmitting ? (
+            <Loader2
+              aria-hidden
+              className={getUiSpinnerClassName({ size: "md" })}
+            />
+          ) : null}
+          {t("composer.question_submit")}
+        </UiButton>
+      ) : (
+        <UiButton
+          className={CONVERSATION_DECISION_ACTION_CLASS_NAME}
+          disabled={readOnly || isSubmitting || !currentAnswered}
+          onClick={(event) => {
+            event.stopPropagation();
+            onNext();
+          }}
+          size="sm"
+          tone="primary"
+          variant="solid"
+        >
+          {t("composer.question_next")}
+        </UiButton>
+      )}
     </div>
   );
 }

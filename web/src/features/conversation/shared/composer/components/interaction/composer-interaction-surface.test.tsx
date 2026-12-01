@@ -22,7 +22,7 @@ describe("Composer interaction request identity", () => {
     const second = question("B");
     const onResponse = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
     const { rerender } = render(wrap([first, second], onResponse));
-    expect(screen.getByText("Agent A")).toBeTruthy();
+    expect(screen.getByTitle("Agent A")).toBeTruthy();
     expect(screen.queryByText("Question B")).toBeNull();
     await user.click(screen.getByRole("radio", { name: /Yes/ }));
     await user.click(screen.getByRole("button", { name: "composer.question_custom_answer_open" }));
@@ -36,10 +36,10 @@ describe("Composer interaction request identity", () => {
     await user.click(screen.getByRole("button", { name: "composer.question_submit" }));
     expect(onResponse).toHaveBeenCalledTimes(2);
     rerender(wrap([second], onResponse));
-    expect(screen.getByText("Agent B")).toBeTruthy();
+    expect(screen.getByTitle("Agent B")).toBeTruthy();
     // 新请求的空草稿把自定义回答收回成入口，不带上一请求的输入。
     expect(screen.queryByRole("textbox")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "composer.permission_deny" }));
+    await user.click(screen.getByRole("button", { name: "composer.question_dismiss" }));
     expect(onResponse).toHaveBeenLastCalledWith({ decision: "deny", request_id: "B" });
   });
 
