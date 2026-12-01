@@ -12,6 +12,7 @@ using System.Windows;
 using Nexus.Desktop.Bridge;
 using Nexus.Desktop.Dialog;
 using Nexus.Desktop.Diagnostics;
+using Nexus.Desktop.Localization;
 using Nexus.Desktop.Runtime;
 using Nexus.Desktop.Sidecar;
 
@@ -29,37 +30,34 @@ internal sealed class DesktopUpdateChecker
     {
         WriteIndented = true,
     };
-    private static readonly IReadOnlyDictionary<bool, IReadOnlyList<NexusDialogAction>>
-        UpdatePromptActions = new Dictionary<bool, IReadOnlyList<NexusDialogAction>>
-        {
-            [true] =
-            [
+
+    private static IReadOnlyList<NexusDialogAction> BuildUpdatePromptActions(bool canDownloadInstaller) =>
+        canDownloadInstaller
+            ? [
                 new NexusDialogAction(
                     UpdatePromptAction.Later.ToString(),
-                    "稍后",
+                    DesktopStrings.UpdateLater(),
                     IsCancel: true),
                 new NexusDialogAction(
                     UpdatePromptAction.OpenReleasePage.ToString(),
-                    "打开下载页"),
+                    DesktopStrings.OpenDownloadPage()),
                 new NexusDialogAction(
                     UpdatePromptAction.DownloadAndInstall.ToString(),
-                    "下载并更新",
+                    DesktopStrings.DownloadAndUpdate(),
                     NexusDialogActionTone.Primary,
                     IsDefault: true),
-            ],
-            [false] =
-            [
+            ]
+            : [
                 new NexusDialogAction(
                     UpdatePromptAction.Later.ToString(),
-                    "稍后",
+                    DesktopStrings.UpdateLater(),
                     IsCancel: true),
                 new NexusDialogAction(
                     UpdatePromptAction.OpenReleasePage.ToString(),
-                    "打开下载页",
+                    DesktopStrings.OpenDownloadPage(),
                     NexusDialogActionTone.Primary,
                     IsDefault: true),
-            ],
-        };
+            ];
 
     private readonly DesktopStartupTimeline startupTimeline;
     private readonly HttpClient httpClient;
@@ -445,11 +443,11 @@ internal sealed class DesktopUpdateChecker
 
         await owner.Dispatcher.InvokeAsync(() => NexusDialogWindow.ShowMessage(
             owner,
-            "Nexus 已是最新版本",
+            DesktopStrings.UpdateUpToDateTitle(),
             string.Join(
                 Environment.NewLine,
-                $"当前版本：{currentVersion.DisplayText}",
-                $"最新版本：{latest.DisplayText}")));
+                DesktopStrings.CurrentVersionLine(currentVersion.DisplayText),
+                DesktopStrings.LatestVersionLine(latest.DisplayText))));
     }
 
     private async Task ShowCheckFailedAsync(System.Windows.Window owner)
@@ -476,10 +474,10 @@ internal sealed class DesktopUpdateChecker
 
         string? releaseNotes = FormatReleaseNotes(latest.ReleaseNotes);
         string? actionID = NexusDialogWindow.Show(owner, new NexusDialogOptions(
-            "发现 Nexus 新版本",
+            DesktopStrings.UpdateAvailableTitle(),
             UpdateAvailableMessage(latest, releaseNotes),
-            UpdatePromptActions[latest.CanDownloadInstaller],
-            DetailsTitle: releaseNotes is null ? null : "更新内容",
+            BuildUpdatePromptActions(latest.CanDownloadInstaller),
+            DetailsTitle: releaseNotes is null ? null : DesktopStrings.ReleaseNotesTitle(),
             Details: releaseNotes is null ? null : DesktopReleaseNotesRenderer.Render(releaseNotes),
             ContentWidth: 640,
             BodyMaxHeight: 500));
@@ -681,10 +679,10 @@ internal sealed class DesktopUpdateChecker
 
             return NexusDialogWindow.Confirm(
                 owner,
-                $"Nexus {latest.Version} 更新已就绪",
-                "更新已完成安全校验。继续后应用会退出，由安装程序完成更新。",
-                "立即更新",
-                "稍后");
+                DesktopStrings.UpdateReadyTitle(latest.Version),
+                DesktopStrings.UpdateReadyMessage(),
+                DesktopStrings.UpdateNow(),
+                DesktopStrings.UpdateLater());
         });
 
         if (!shouldInstall)
@@ -723,7 +721,7 @@ internal sealed class DesktopUpdateChecker
             owner,
             DesktopFailureCopy.AutomaticUpdateUnavailableTitle,
             DesktopFailureCopy.AutomaticUpdateUnavailableMessage,
-            "打开下载页"));
+            DesktopStrings.OpenDownloadPage()));
         if (shouldOpenRelease)
         {
             OpenReleasePage(latest, "download_unavailable");
@@ -743,7 +741,7 @@ internal sealed class DesktopUpdateChecker
             owner,
             DesktopFailureCopy.UpdateIncompleteTitle,
             DesktopFailureCopy.UpdateIncompleteMessage,
-            "打开下载页"));
+            DesktopStrings.OpenDownloadPage()));
         if (shouldOpenRelease)
         {
             OpenReleasePage(latest, "download_failed");
@@ -768,31 +766,31 @@ internal sealed class DesktopUpdateChecker
     {
         var lines = new List<string>
         {
-            $"当前版本：{currentVersion.DisplayText}",
-            $"最新版本：{latest.DisplayText}",
+            DesktopStrings.CurrentVersionLine(currentVersion.DisplayText),
+            DesktopStrings.LatestVersionLine(latest.DisplayText),
         };
         if (!string.IsNullOrWhiteSpace(latest.PublishedAt))
         {
-            lines.Add($"发布时间：{latest.PublishedAt}");
+            lines.Add(DesktopStrings.PublishedAtLine(latest.PublishedAt));
         }
         if (latest.IsPrerelease)
         {
-            lines.Add("这是一个预发布版本。");
+            lines.Add(DesktopStrings.PrereleaseNote());
         }
         if (!string.IsNullOrWhiteSpace(releaseNotes))
         {
-            lines.Add("更新内容显示在下方，完整内容可打开官方下载页查看。");
+            lines.Add(DesktopStrings.ReleaseNotesBelowNote());
         }
 
         lines.Add(string.Empty);
         if (latest.CanDownloadInstaller)
         {
-            lines.Add("选择“下载并更新”后，Nexus 会先验证更新包安全性，再询问是否退出并安装。");
-            lines.Add("也可以打开官方下载页手动安装，或稍后再处理。");
+            lines.Add(DesktopStrings.DownloadVerifyPromptNote());
+            lines.Add(DesktopStrings.ManualDownloadAlternativeNote());
         }
         else
         {
-            lines.Add("这个版本暂时不能通过应用内更新。可以打开官方下载页手动安装。");
+            lines.Add(DesktopStrings.ManualDownloadOnlyNote());
         }
         return string.Join(Environment.NewLine, lines);
     }

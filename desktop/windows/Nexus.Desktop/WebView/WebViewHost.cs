@@ -7,6 +7,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using Nexus.Desktop.Bridge;
 using Nexus.Desktop.Diagnostics;
+using Nexus.Desktop.Localization;
 using Nexus.Desktop.Runtime;
 using Nexus.Desktop.Sidecar;
 
@@ -570,6 +571,9 @@ internal sealed class WebViewHost : IDisposable
             case "web.diagnostic":
                 startupTimeline.Mark("web.diagnostic", LifecycleMetadata(payload));
                 break;
+            case "web.locale":
+                HandleWebLocaleMessage(payload);
+                break;
             default:
                 startupTimeline.Mark("web.lifecycle_ignored", new Dictionary<string, string>
                 {
@@ -578,6 +582,44 @@ internal sealed class WebViewHost : IDisposable
                 });
                 break;
         }
+    }
+
+    private void HandleWebLocaleMessage(JsonElement payload)
+    {
+        string rawLocale = JsonOptionalString(payload, "locale");
+        string source = JsonOptionalString(payload, "source");
+        if (DesktopLocale.Parse(rawLocale) is not DesktopLanguage parsed)
+        {
+            return;
+        }
+
+        string code = DesktopLocale.ToCode(parsed);
+        bool persisted = true;
+        bool changed = DesktopLocale.ApplyFromWeb(
+            code,
+            value =>
+            {
+                try
+                {
+                    DesktopPersistentStateStore.Set(DesktopLocale.PersistentStateKey, value);
+                }
+                catch (Exception ex)
+                {
+                    persisted = false;
+                    startupTimeline.Mark("web.locale_persist_failed", new Dictionary<string, string>
+                    {
+                        ["locale"] = value,
+                        ["error"] = TrimMetadata(ex.Message),
+                    });
+                }
+            });
+        startupTimeline.Mark("web.locale", new Dictionary<string, string>
+        {
+            ["locale"] = code,
+            ["source"] = string.IsNullOrWhiteSpace(source) ? "webview" : TrimMetadata(source),
+            ["changed"] = changed.ToString().ToLowerInvariant(),
+            ["persisted"] = persisted.ToString().ToLowerInvariant(),
+        });
     }
 
     private void HandleWebReadyMessage(JsonElement payload)

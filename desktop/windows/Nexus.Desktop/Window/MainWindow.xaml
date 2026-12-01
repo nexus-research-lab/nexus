@@ -264,6 +264,7 @@
         </Grid.ColumnDefinitions>
 
         <Button
+          x:Name="WindowMenuButton"
           Grid.Column="0"
           AutomationProperties.Name="窗口菜单"
           Click="ShowWindowMenu"
@@ -329,26 +330,30 @@
               BasedOn="{StaticResource TitleBarMenuSeparatorStyle}"
               TargetType="{x:Type Separator}" />
           </Menu.Resources>
-          <MenuItem AutomationProperties.Name="文件" Header="_文件">
+          <MenuItem x:Name="FileMenuItem" AutomationProperties.Name="文件" Header="_文件">
             <MenuItem
+              x:Name="CloseWindowMenuItem"
               AutomationProperties.Name="关闭窗口"
               Click="CloseWindow"
               Header="关闭窗口"
               InputGestureText="Alt+F4" />
             <Separator Style="{StaticResource TitleBarMenuSeparatorStyle}" />
             <MenuItem
+              x:Name="ExitApplicationMenuItem"
               AutomationProperties.Name="退出 Nexus"
               Click="ExitApplication"
               Header="退出 Nexus" />
           </MenuItem>
-          <MenuItem AutomationProperties.Name="编辑" Header="_编辑">
+          <MenuItem x:Name="EditMenuItem" AutomationProperties.Name="编辑" Header="_编辑">
             <MenuItem
+              x:Name="UndoMenuItem"
               AutomationProperties.Name="撤销"
               Click="ExecuteWebEditCommand"
               Header="撤销"
               InputGestureText="Ctrl+Z"
               Tag="undo" />
             <MenuItem
+              x:Name="RedoMenuItem"
               AutomationProperties.Name="重做"
               Click="ExecuteWebEditCommand"
               Header="重做"
@@ -356,18 +361,21 @@
               Tag="redo" />
             <Separator Style="{StaticResource TitleBarMenuSeparatorStyle}" />
             <MenuItem
+              x:Name="CutMenuItem"
               AutomationProperties.Name="剪切"
               Click="ExecuteWebEditCommand"
               Header="剪切"
               InputGestureText="Ctrl+X"
               Tag="cut" />
             <MenuItem
+              x:Name="CopyMenuItem"
               AutomationProperties.Name="复制"
               Click="ExecuteWebEditCommand"
               Header="复制"
               InputGestureText="Ctrl+C"
               Tag="copy" />
             <MenuItem
+              x:Name="PasteMenuItem"
               AutomationProperties.Name="粘贴"
               Click="ExecuteWebEditCommand"
               Header="粘贴"
@@ -375,13 +383,14 @@
               Tag="paste" />
             <Separator Style="{StaticResource TitleBarMenuSeparatorStyle}" />
             <MenuItem
+              x:Name="SelectAllMenuItem"
               AutomationProperties.Name="全选"
               Click="ExecuteWebEditCommand"
               Header="全选"
               InputGestureText="Ctrl+A"
               Tag="selectAll" />
           </MenuItem>
-          <MenuItem AutomationProperties.Name="视图" Header="_视图">
+          <MenuItem x:Name="ViewMenuItem" AutomationProperties.Name="视图" Header="_视图">
             <MenuItem
               x:Name="BackNavigationMenuItem"
               AutomationProperties.Name="后退"
@@ -396,22 +405,26 @@
               IsEnabled="False" />
             <Separator Style="{StaticResource TitleBarMenuSeparatorStyle}" />
             <MenuItem
+              x:Name="ReloadMenuItem"
               AutomationProperties.Name="重新加载"
               Click="ReloadFromTitleBar"
               Header="重新加载"
               InputGestureText="Ctrl+R" />
             <MenuItem
+              x:Name="ClearCacheMenuItem"
               AutomationProperties.Name="清除缓存并重新加载"
               Click="ClearWebCacheFromTitleBar"
               Header="清除缓存并重新加载" />
           </MenuItem>
-          <MenuItem AutomationProperties.Name="帮助" Header="_帮助">
+          <MenuItem x:Name="HelpMenuItem" AutomationProperties.Name="帮助" Header="_帮助">
             <MenuItem
+              x:Name="CheckForUpdatesMenuItem"
               AutomationProperties.Name="检查更新"
               Click="CheckForUpdatesFromTitleBar"
               Header="检查更新" />
             <Separator Style="{StaticResource TitleBarMenuSeparatorStyle}" />
             <MenuItem
+              x:Name="AboutNexusMenuItem"
               AutomationProperties.Name="关于 Nexus"
               Click="ShowAbout"
               Header="关于 Nexus" />
@@ -429,6 +442,7 @@
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
           <Button
+            x:Name="MinimizeWindowButton"
             Grid.Column="0"
             AutomationProperties.Name="最小化"
             Click="MinimizeWindow"
@@ -443,7 +457,7 @@
             Grid.Column="1"
             Width="46"
             Height="34">
-            <Button Click="MaximizeWindow" ToolTip="最大化">
+            <Button x:Name="MaximizeWindowButton" Click="MaximizeWindow" ToolTip="最大化">
               <Button.Style>
                 <Style
                   BasedOn="{StaticResource CaptionButtonStyle}"
@@ -463,7 +477,7 @@
                 FontSize="10"
                 Text="&#xE922;" />
             </Button>
-            <Button Click="RestoreWindow" ToolTip="还原">
+            <Button x:Name="RestoreWindowButton" Click="RestoreWindow" ToolTip="还原">
               <Button.Style>
                 <Style
                   BasedOn="{StaticResource CaptionButtonStyle}"
@@ -486,6 +500,7 @@
             </Button>
           </Grid>
           <Button
+            x:Name="CloseWindowButton"
             Grid.Column="2"
             AutomationProperties.Name="关闭"
             Click="CloseWindow"
