@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
@@ -485,16 +486,18 @@ func (c *dmClientStart) connect() (dmClientPreparation, error) {
 			"retired_warm_client", retired,
 		)
 	}
-	c.s.LoggerFor(c.ctx).Info("准备启动 DM runtime",
-		append(clientopts.RuntimeStartupLogFields(c.options),
-			"session_key", c.sessionKey,
-			"agent_id", c.agent.AgentID,
-			"requested_runtime_kind", c.selection.RuntimeKind,
-			"requested_provider", strings.TrimSpace(c.selection.Provider),
-			"requested_model", strings.TrimSpace(c.selection.Model),
-			"runtime_provider", c.runtimeProvider,
-		)...,
-	)
+	if c.s.LoggerFor(c.ctx).Enabled(c.ctx, slog.LevelDebug) {
+		c.s.LoggerFor(c.ctx).Debug("准备启动 DM runtime",
+			append(clientopts.RuntimeStartupDebugLogFields(c.options),
+				"session_key", c.sessionKey,
+				"agent_id", c.agent.AgentID,
+				"requested_runtime_kind", c.selection.RuntimeKind,
+				"requested_provider", strings.TrimSpace(c.selection.Provider),
+				"requested_model", strings.TrimSpace(c.selection.Model),
+				"runtime_provider", c.runtimeProvider,
+			)...,
+		)
+	}
 	clearResume := func() error {
 		if _, err := c.s.clearReusableSDKSessionID(c.ctx, c.agent.WorkspacePath, c.session); err != nil {
 			return err

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 后端日志与 runtime 启动环境长期治理：`nexus-server` 启动后注册 `slog.SetDefault` 统一收口全局日志到 `logx`；`logx` 为默认复合值增加 1024 rune 截断护栏并在 `internal/infra/logx/doc.go` 固化长期日志规范；精简 DM/Room runtime `INFO` 启动摘要（不再每次重复展开 90+ `runtime_env_keys`，详表移入 `Debug`，热连接复用降为 `Debug`）；移除 8 处 `INFO` 日志中的用户输入明文 `content_preview`；修复 Room 单字母日志键与 DM round 结束丢失 `request_id` 的问题；将 WebSocket 收发、只读 `nexus.command`、Browser 命令阶段、在线团队分片确认与后台协调器启动/空闲回收等高频噪声降为 `Debug`；workspace 策略审计模式告警由 `Error` 降为 `Warn`。同步清理 Claude 侧 `NEXUS_VISION_*` 泄漏、nxs 不再注入 Claude 专用的 `ANTHROPIC_DEFAULT_*`，并移除无效的 `NEXUS_AGENT_RUNTIME*` / `NEXUS_ROOM_ID` / `NEXUS_ROOM_AGENT_ID` 环境变量。
 - Provider 初始化向导的界面状态改由单一状态机管理：原先 27 个分散状态合并为一个可单测的状态转移表（打开重置、目录读取与恢复记录接续、编辑、失败和完成），并新增 11 条状态机测试；界面行为与恢复规则不变。
 - 定时任务的 8 个写命令（运行、启停、权限决策与续跑、删除与确认停止、释放运行占用、重新投递）改走同一个命令模板：同任务互斥、切换账号后丢弃迟到结果、结果未知时禁止盲目重复提交等保护只维护一份，并新增覆盖这些行为的测试；界面行为不变。
 - SQLite 主库（`nexus.db`）默认启用 `WAL` 日志模式，并保持 `synchronous=FULL`（每次提交落盘，断电后已提交的数据不会回滚）：Windows 下连续写事务约快 4.5 倍、点查约快 6.5 倍、冷启动迁移约快 1.8 倍。需要更快写入且能接受断电回滚最近提交时，可在 `DATABASE_URL` 中传入 `_pragma=synchronous(NORMAL)`；恢复原 `DELETE` 日志模式需传入 `_pragma=journal_mode(DELETE)`。
@@ -38,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Windows 桌面端在网页界面切换为英文后，原生标题栏菜单、托盘菜单与原生弹窗不再保持硬编码中文；现根据网页语言实时切换并持久化，首次启动未记录偏好时跟随系统界面语言。
 - macOS 桌面端应用图标（`AppIcon.icns`）在 Dock 和 Finder 里不再比系统原生图标大一圈：导出脚本与生成的 `.icns` 现按 Apple macOS HIG 规范将主体居中内缩至 824×824/1024 安全区并附带柔和底阴影，同时保持母版 `AppIconSource.png` 满幅供 Windows `.ico` 与官网复用。
 - Windows 桌面端切换到深色或雨天主题时，原生标题栏、应用菜单弹窗、`NexusDialogWindow` 对话框（如「关于」）与托盘右键菜单不再停留在浅色白底，而是跟随当前 Web 视觉主题同步更新并在启动时恢复。
 - Windows 桌面正常使用期间不再频繁误报「系统内存紧张，请等待内存释放后重试」与内部 `context deadline exceeded`：内存准入改为直接遵守保留配置（默认 512 MiB，去掉隐藏的 15%/2 GiB 下限），Windows 单独按较小提交底线（上限 256 MiB）判断系统自动扩展分页文件余量，复用已连接的常驻会话续聊不再被内存准入阻塞，展示给用户的提示也收口掉内部超时细节。

@@ -19,7 +19,6 @@ import (
 
 	roomdomain "github.com/nexus-research-lab/nexus/internal/chat/room"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
-	"github.com/nexus-research-lab/nexus/internal/infra/logx"
 	"github.com/nexus-research-lab/nexus/internal/message"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	conversationsvc "github.com/nexus-research-lab/nexus/internal/service/conversation"
@@ -467,7 +466,6 @@ func (s *Service) logPreparedRoomChat(
 		"target_agents", slices.Clone(targetAgentIDs),
 		"target_resolution", targetResolution,
 		"content_chars", utf8.RuneCountInString(strings.TrimSpace(request.Content)),
-		"content_preview", logx.PreviewText(request.Content, 240),
 		"attachment_count", len(attachments),
 	)
 }
@@ -1371,7 +1369,6 @@ func (s *Service) enqueueForActiveAgentSlotsWithTrust(
 			"active_round_id", slot.AgentRoundID,
 			"msg_id", slot.MsgID,
 			"content_chars", utf8.RuneCountInString(strings.TrimSpace(content)),
-			"content_preview", logx.PreviewText(content, 240),
 		)
 	}
 	return queuedAgentIDs, nil
@@ -1628,7 +1625,6 @@ func (s *Service) guideActiveAgentSlots(
 			"active_round_id", slot.AgentRoundID,
 			"msg_id", slot.MsgID,
 			"content_chars", utf8.RuneCountInString(strings.TrimSpace(sourceItem.Content)),
-			"content_preview", logx.PreviewText(sourceItem.Content, 240),
 		)
 	}
 	return guidedAgentIDs, nil

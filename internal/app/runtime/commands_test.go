@@ -23,10 +23,10 @@ import (
 func TestCommandDiagnosticsUseBaseLoggerAcrossRequestAndBackgroundRounds(t *testing.T) {
 	for _, requestLogger := range []bool{false, true} {
 		var baseOutput, requestOutput bytes.Buffer
-		base := slog.New(slog.NewJSONHandler(&baseOutput, nil))
+		base := slog.New(slog.NewJSONHandler(&baseOutput, &slog.HandlerOptions{Level: slog.LevelDebug}))
 		ctx := context.Background()
 		if requestLogger {
-			ctx = logx.WithLogger(ctx, slog.New(slog.NewJSONHandler(&requestOutput, nil)).With("request_id", "sensitive-request-context"))
+			ctx = logx.WithLogger(ctx, slog.New(slog.NewJSONHandler(&requestOutput, &slog.HandlerOptions{Level: slog.LevelDebug})).With("request_id", "sensitive-request-context"))
 		}
 		ctx = runtimectx.WithRuntimeRoundLease(ctx, "sensitive-session", "sensitive-round")
 		agent := &protocol.Agent{AgentID: "sensitive-agent", OwnerUserID: "sensitive-owner"}

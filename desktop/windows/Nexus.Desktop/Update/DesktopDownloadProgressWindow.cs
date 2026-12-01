@@ -4,18 +4,23 @@
 
 using System.Windows;
 using System.Windows.Controls;
+using Nexus.Desktop.Localization;
 using WpfProgressBar = System.Windows.Controls.ProgressBar;
 
 namespace Nexus.Desktop.Update;
 
 internal sealed class DesktopDownloadProgressWindow : System.Windows.Window
 {
+    private readonly string releaseVersion;
     private readonly WpfProgressBar progressBar;
+    private readonly TextBlock titleText;
     private readonly TextBlock progressText;
+    private bool hasProgress;
 
     internal DesktopDownloadProgressWindow(System.Windows.Window owner, DesktopReleaseInfo release)
     {
-        Title = "下载更新";
+        releaseVersion = release.Version;
+        Title = DesktopStrings.DownloadUpdateWindowTitle();
         Owner = owner;
         Width = 420;
         Height = 150;
@@ -34,7 +39,7 @@ internal sealed class DesktopDownloadProgressWindow : System.Windows.Window
         };
         progressText = new TextBlock
         {
-            Text = "准备中…",
+            Text = DesktopStrings.DownloadPreparing(),
             FontSize = 12,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
             VerticalAlignment = System.Windows.VerticalAlignment.Center,
@@ -47,9 +52,9 @@ internal sealed class DesktopDownloadProgressWindow : System.Windows.Window
         header.ColumnDefinitions.Add(new ColumnDefinition());
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var title = new TextBlock
+        titleText = new TextBlock
         {
-            Text = $"正在下载 Nexus {release.Version}",
+            Text = DesktopStrings.DownloadingVersionHeader(releaseVersion),
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -57,7 +62,7 @@ internal sealed class DesktopDownloadProgressWindow : System.Windows.Window
         };
         progressText.Margin = new Thickness(16, 0, 0, 0);
         Grid.SetColumn(progressText, 1);
-        header.Children.Add(title);
+        header.Children.Add(titleText);
         header.Children.Add(progressText);
 
         Content = new StackPanel
@@ -69,12 +74,15 @@ internal sealed class DesktopDownloadProgressWindow : System.Windows.Window
                 progressBar,
             },
         };
+
+        DesktopLocale.Changed += HandleLocaleChanged;
     }
 
     internal void Report(long receivedBytes, long? totalBytes)
     {
         Dispatcher.Invoke(() =>
         {
+            hasProgress = true;
             progressText.Text = totalBytes is > 0
                 ? $"{FormatBytes(receivedBytes)} / {FormatBytes(totalBytes.Value)}"
                 : FormatBytes(receivedBytes);
@@ -84,6 +92,38 @@ internal sealed class DesktopDownloadProgressWindow : System.Windows.Window
                 progressBar.Value = Math.Min(1, (double)receivedBytes / totalBytes.Value);
             }
         });
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        DesktopLocale.Changed -= HandleLocaleChanged;
+        base.OnClosed(e);
+    }
+
+    private void HandleLocaleChanged(DesktopLanguage language)
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        if (Dispatcher.CheckAccess())
+        {
+            ApplyLocalization(language);
+            return;
+        }
+
+        _ = Dispatcher.BeginInvoke(() => ApplyLocalization(language));
+    }
+
+    private void ApplyLocalization(DesktopLanguage language)
+    {
+        Title = DesktopStrings.DownloadUpdateWindowTitle(language);
+        titleText.Text = DesktopStrings.DownloadingVersionHeader(releaseVersion, language);
+        if (!hasProgress)
+        {
+            progressText.Text = DesktopStrings.DownloadPreparing(language);
+        }
     }
 
     private static string FormatBytes(long bytes) =>

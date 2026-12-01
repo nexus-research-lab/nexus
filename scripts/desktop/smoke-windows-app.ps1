@@ -448,27 +448,81 @@ function Find-NexusDialog([int]$ProcessId) {
     "Nexus dialog"
 }
 
-function Test-FileMenuPopup([IntPtr]$Hwnd, [int]$ProcessId) {
-  $fileMenu = Find-MenuItem $Hwnd "文件"
+function Get-ExpectedChromeLabels([string]$StateRootPath) {
+  $locale = $null
+  $statePath = Join-Path $StateRootPath 'app/config/desktop-state.json'
+  if (Test-Path $statePath) {
+    try {
+      $state = Get-Content -Path $statePath -Raw | ConvertFrom-Json
+      if ($state.'desktop.ui.locale') {
+        $locale = [string]$state.'desktop.ui.locale'
+      }
+    } catch {
+    }
+  }
+  if ([string]::IsNullOrWhiteSpace($locale)) {
+    $uiCulture = [System.Globalization.CultureInfo]::CurrentUICulture.Name
+    $locale = if ($uiCulture.StartsWith("zh", [System.StringComparison]::OrdinalIgnoreCase)) { "zh" } else { "en" }
+  }
+  if ($locale.StartsWith("zh", [System.StringComparison]::OrdinalIgnoreCase)) {
+    return @{
+      Minimize = [regex]::Unescape("\u6700\u5c0f\u5316")
+      Maximize = [regex]::Unescape("\u6700\u5927\u5316")
+      Restore = [regex]::Unescape("\u8fd8\u539f")
+      Close = [regex]::Unescape("\u5173\u95ed")
+      Back = [regex]::Unescape("\u540e\u9000")
+      Forward = [regex]::Unescape("\u524d\u8fdb")
+      File = [regex]::Unescape("\u6587\u4ef6")
+      Edit = [regex]::Unescape("\u7f16\u8f91")
+      View = [regex]::Unescape("\u89c6\u56fe")
+      Help = [regex]::Unescape("\u5e2e\u52a9")
+      CloseWindow = [regex]::Unescape("\u5173\u95ed\u7a97\u53e3")
+      ExitNexus = [regex]::Unescape("\u9000\u51fa Nexus")
+      AboutNexus = [regex]::Unescape("\u5173\u4e8e Nexus")
+      Ok = [regex]::Unescape("\u77e5\u9053\u4e86")
+      MinimizeToTray = [regex]::Unescape("\u6700\u5c0f\u5316\u5230\u6258\u76d8")
+    }
+  }
+  return @{
+    Minimize = "Minimize"
+    Maximize = "Maximize"
+    Restore = "Restore"
+    Close = "Close"
+    Back = "Back"
+    Forward = "Forward"
+    File = "File"
+    Edit = "Edit"
+    View = "View"
+    Help = "Help"
+    CloseWindow = "Close Window"
+    ExitNexus = "Exit Nexus"
+    AboutNexus = "About Nexus"
+    Ok = "OK"
+    MinimizeToTray = "Minimize to Tray"
+  }
+}
+
+function Test-FileMenuPopup([IntPtr]$Hwnd, [int]$ProcessId, [hashtable]$Labels) {
+  $fileMenu = Find-MenuItem $Hwnd $Labels.File
   $expand = $fileMenu.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
   $expand.Expand()
   try {
     Start-Sleep -Milliseconds 350
-    [void](Find-ApplicationMenuItem $ProcessId "关闭窗口")
-    [void](Find-ApplicationMenuItem $ProcessId "退出 Nexus")
+    [void](Find-ApplicationMenuItem $ProcessId $Labels.CloseWindow)
+    [void](Find-ApplicationMenuItem $ProcessId $Labels.ExitNexus)
   } finally {
     $expand.Collapse()
     Start-Sleep -Milliseconds 250
   }
 }
 
-function Test-AboutDialog([IntPtr]$Hwnd, [int]$ProcessId) {
-  $helpMenu = Find-MenuItem $Hwnd "帮助"
+function Test-AboutDialog([IntPtr]$Hwnd, [int]$ProcessId, [hashtable]$Labels) {
+  $helpMenu = Find-MenuItem $Hwnd $Labels.Help
   $expand = $helpMenu.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
   $expand.Expand()
   try {
     Start-Sleep -Milliseconds 350
-    $aboutItem = Find-ApplicationMenuItem $ProcessId "关于 Nexus"
+    $aboutItem = Find-ApplicationMenuItem $ProcessId $Labels.AboutNexus
     $aboutItem.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Until {
       try {
@@ -481,9 +535,9 @@ function Test-AboutDialog([IntPtr]$Hwnd, [int]$ProcessId) {
     $dialog = Find-NexusDialog $ProcessId
     $closeButton = Find-VisibleControl `
       $dialog `
-      (New-AutomationNameCondition "知道了") `
+      (New-AutomationNameCondition $Labels.Ok) `
       ([System.Windows.Automation.ControlType]::Button) `
-      "Nexus dialog action: 知道了"
+      "Nexus dialog action: $($Labels.Ok)"
     $closeButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
   } finally {
     $expand.Collapse()
@@ -629,26 +683,27 @@ try {
   if (-not [string]::IsNullOrEmpty($chromeError)) {
     throw "Invalid window chrome: $chromeError"
   }
-  [void](Find-CaptionButton $mainWindowHandle "最小化")
-  [void](Find-CaptionButton $mainWindowHandle "关闭")
-  [void](Find-CaptionButton $mainWindowHandle "后退")
-  [void](Find-CaptionButton $mainWindowHandle "前进")
-  foreach ($menuName in @("文件", "编辑", "视图", "帮助")) {
+  $labels = Get-ExpectedChromeLabels $StateRoot
+  [void](Find-CaptionButton $mainWindowHandle $labels.Minimize)
+  [void](Find-CaptionButton $mainWindowHandle $labels.Close)
+  [void](Find-CaptionButton $mainWindowHandle $labels.Back)
+  [void](Find-CaptionButton $mainWindowHandle $labels.Forward)
+  foreach ($menuName in @($labels.File, $labels.Edit, $labels.View, $labels.Help)) {
     [void](Find-MenuItem $mainWindowHandle $menuName)
   }
-  Invoke-CaptionButton $mainWindowHandle "最大化"
+  Invoke-CaptionButton $mainWindowHandle $labels.Maximize
   Wait-Until {
     return [NexusWindowChromeProbe]::IsZoomed($mainWindowHandle)
   } 10 "window maximize"
-  Invoke-CaptionButton $mainWindowHandle "还原"
+  Invoke-CaptionButton $mainWindowHandle $labels.Restore
   Wait-Until {
     return -not [NexusWindowChromeProbe]::IsZoomed($mainWindowHandle)
   } 10 "window restore"
-  Test-FileMenuPopup $mainWindowHandle $process.Id
-  Test-AboutDialog $mainWindowHandle $process.Id
+  Test-FileMenuPopup $mainWindowHandle $process.Id $labels
+  Test-AboutDialog $mainWindowHandle $process.Id $labels
 
   Write-Host "==> Validating minimized WebView input"
-  Invoke-CaptionButton $mainWindowHandle "最小化"
+  Invoke-CaptionButton $mainWindowHandle $labels.Minimize
   Wait-Until {
     return [NexusWindowChromeProbe]::IsIconic($mainWindowHandle)
   } 10 "window minimize"
@@ -670,7 +725,7 @@ try {
       $current.Contains("reason=window_restored state=interactive")
   } 10 "window restore input activation"
   Write-Host "==> Closing app to tray"
-  Invoke-WindowCloseAction $process "最小化到托盘"
+  Invoke-WindowCloseAction $process $labels.MinimizeToTray
   Wait-Until {
     $log = Read-Log $logPath
     $markerIndex = $log.LastIndexOf("[$marker] smoke_start", [System.StringComparison]::Ordinal)
@@ -723,7 +778,7 @@ try {
   } $TimeoutSeconds "reopened app web.ready"
   Write-Host "==> Choosing exit from the window close dialog"
   $exitTimer = [System.Diagnostics.Stopwatch]::StartNew()
-  Invoke-WindowCloseAction $process "退出 Nexus"
+  Invoke-WindowCloseAction $process $labels.ExitNexus
   Wait-Until { $process.Refresh(); return $process.HasExited } 20 "window close exit"
   Wait-Until { return @(Find-SidecarProcess $process.Id $AppDir).Count -eq 0 } 15 "reopened sidecar cleanup"
   Write-Host "==> Window close exit and sidecar cleanup: $($exitTimer.ElapsedMilliseconds)ms"

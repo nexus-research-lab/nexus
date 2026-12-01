@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Documents;
 using System.Windows.Input;
+using Nexus.Desktop.Localization;
 using Nexus.Desktop.Theme;
 
 namespace Nexus.Desktop.Dialog;
@@ -53,6 +54,7 @@ internal sealed partial class NexusDialogWindow : System.Windows.Window
         InitializeComponent();
         Title = options.Title;
         AutomationProperties.SetName(this, options.Title);
+        AutomationProperties.SetName(CloseButton, DesktopStrings.Close());
         Rect workArea = SystemParameters.WorkArea;
         Width = Math.Min(
             options.ContentWidth + (ShadowInset * 2),
@@ -106,7 +108,7 @@ internal sealed partial class NexusDialogWindow : System.Windows.Window
         System.Windows.Window? owner,
         string title,
         string message,
-        string actionLabel = "知道了")
+        string? actionLabel = null)
     {
         Show(owner, new NexusDialogOptions(
             title,
@@ -114,7 +116,7 @@ internal sealed partial class NexusDialogWindow : System.Windows.Window
             [
                 new NexusDialogAction(
                     CloseActionID,
-                    actionLabel,
+                    actionLabel ?? DesktopStrings.Ok(),
                     NexusDialogActionTone.Primary,
                     IsDefault: true),
             ]));
@@ -125,13 +127,13 @@ internal sealed partial class NexusDialogWindow : System.Windows.Window
         string title,
         string message,
         string confirmLabel,
-        string cancelLabel = "取消")
+        string? cancelLabel = null)
     {
         string? actionID = Show(owner, new NexusDialogOptions(
             title,
             message,
             [
-                new NexusDialogAction("cancel", cancelLabel, IsCancel: true),
+                new NexusDialogAction("cancel", cancelLabel ?? DesktopStrings.Cancel(), IsCancel: true),
                 new NexusDialogAction(
                     ConfirmActionID,
                     confirmLabel,
@@ -165,7 +167,7 @@ internal sealed partial class NexusDialogWindow : System.Windows.Window
             return;
         }
 
-        DetailsTitleText.Text = options.DetailsTitle ?? "详情";
+        DetailsTitleText.Text = options.DetailsTitle ?? DesktopStrings.Details();
         DetailsView.Document = options.Details;
         DetailsPanel.Visibility = Visibility.Visible;
     }

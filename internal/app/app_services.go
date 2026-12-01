@@ -247,7 +247,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		MaxSessions:  maxSessions,
 		MaxSubagents: cfg.RuntimeMaxSubagents,
 		MemoryAvailable: hostmemory.NewAdmissionProbe(cfg.RuntimeMemoryReserveMB, func(err error) {
-			memoryLogger.Warn("host memory probe unavailable; admitting runtime work without memory check", "error", err)
+			memoryLogger.Warn("host memory probe unavailable; admitting runtime work without memory check", "err", err)
 		}, func(detail string) {
 			memoryLogger.Warn("host memory pressure active; deferring new runtime work", "snapshot", detail)
 		}),

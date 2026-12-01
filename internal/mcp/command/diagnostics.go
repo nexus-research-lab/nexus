@@ -145,7 +145,11 @@ func (c *diagnosticCall) emit(ctx context.Context, phase, status, outcome, reaso
 	if durationMS != nil {
 		attrs = append(attrs, slog.Float64("host_duration_ms", *durationMS))
 	}
-	c.collector.logger.LogAttrs(ctx, slog.LevelInfo, "nexus.command.call", attrs...)
+	level := slog.LevelInfo
+	if phase == "start" || (status == "ok" && (c.action == string(ActionContract) || c.action == string(ActionInspect))) {
+		level = slog.LevelDebug
+	}
+	c.collector.logger.LogAttrs(ctx, level, "nexus.command.call", attrs...)
 }
 
 func diagnosticHash(parts ...string) string {
