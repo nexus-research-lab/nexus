@@ -1,4 +1,5 @@
 // Package terminal 提供绑定 Agent workspace 与 owner 作用域的交互式 PTY 终端会话管理。
+// 终端只属于桌面 App：HTTP/WS 入口仅在 desktop 模式挂载，网页部署不提供在服务器上开 Shell 的能力。
 //
 // L2 | 父级: internal/service（L1 见 AGENTS.md）
 //

@@ -503,3 +503,43 @@ func assertChannelRouteFailure(
 		t.Fatalf("failure = %+v", payload.Data.Failure)
 	}
 }
+
+func TestTerminalRoutesOnlyMountInDesktopMode(t *testing.T) {
+	for _, tc := range []struct {
+		appMode   string
+		wantFound bool
+	}{
+		{appMode: "", wantFound: false},
+		{appMode: "desktop", wantFound: true},
+	} {
+		t.Run("mode="+tc.appMode, func(t *testing.T) {
+			cfg := handlertest.NewConfig(t)
+			cfg.AppMode = tc.appMode
+			handlertest.MigrateSQLite(t, cfg.DatabaseURL)
+			server, err := New(cfg)
+			if err != nil {
+				t.Fatalf("create server: %v", err)
+			}
+			handlertest.CloseServer(t, server)
+
+			for _, request := range []*http.Request{
+				httptest.NewRequest(http.MethodGet, cfg.APIPrefix+"/agents/"+cfg.DefaultAgentID+"/terminals", nil),
+				httptest.NewRequest(http.MethodPost, cfg.APIPrefix+"/agents/"+cfg.DefaultAgentID+"/terminals", strings.NewReader("{}")),
+			} {
+				recorder := httptest.NewRecorder()
+				server.Router().ServeHTTP(recorder, request)
+				found := recorder.Code != http.StatusNotFound && recorder.Code != http.StatusMethodNotAllowed
+				if found != tc.wantFound {
+					t.Fatalf("%s %s status = %d, want mounted=%v body=%s", request.Method, request.URL.Path, recorder.Code, tc.wantFound, recorder.Body.String())
+				}
+			}
+			if !tc.wantFound {
+				recorder := httptest.NewRecorder()
+				server.Router().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, cfg.APIPrefix+"/ws/terminals/missing", nil))
+				if recorder.Code != http.StatusNotFound {
+					t.Fatalf("web mode terminal websocket status = %d, want 404", recorder.Code)
+				}
+			}
+		})
+	}
+}

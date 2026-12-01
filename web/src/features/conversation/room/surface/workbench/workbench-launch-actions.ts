@@ -1,4 +1,4 @@
-// INPUT: 当前 i18n、平台与工作图/子智能体可用性。
+// INPUT: 当前 i18n、平台、是否桌面 App（终端）与工作图/子智能体可用性。
 // OUTPUT: 工作台可打开视图的有序定义（图标、名称、快捷键）。
 // POS: 启动页列表与标签栏「+」菜单共用的唯一视图目录；不持有打开命令。
 
@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { isTerminalDesktopRuntime } from "@/config/desktop-runtime";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 
 export type WorkbenchLaunchActionId = "files" | "terminal" | "browser" | "workgraph" | "subagents";
@@ -40,18 +41,21 @@ export function buildWorkbenchLaunchActions(
       shortcut: isMac ? "⇧⌘F" : "Ctrl+Shift+F",
     },
     {
-      icon: Terminal,
-      id: "terminal",
-      label: t("workbench.tab_terminal"),
-      shortcut: isMac ? "⌘J" : "Ctrl+J",
-    },
-    {
       icon: Globe,
       id: "browser",
       label: t("workbench.tab_browser"),
       shortcut: isMac ? "⇧⌘B" : "Ctrl+Shift+B",
     },
   ];
+  // 终端只在桌面 App 提供，排在文件之后。
+  if (isTerminalDesktopRuntime()) {
+    actions.splice(1, 0, {
+      icon: Terminal,
+      id: "terminal",
+      label: t("workbench.tab_terminal"),
+      shortcut: isMac ? "⌘J" : "Ctrl+J",
+    });
+  }
   if (options.hasWorkGraph) {
     actions.push({ icon: Workflow, id: "workgraph", label: t("workbench.tab_workgraph") });
   }

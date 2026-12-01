@@ -86,6 +86,11 @@ export function getDesktopPlatform(): string | null {
   return platform ? platform.toLowerCase() : null;
 }
 
+/** 交互式终端只在桌面 App 提供：网页端在别人的服务器上开 Shell 既不安全，体验也不如本机。 */
+export function isTerminalDesktopRuntime(): boolean {
+  return isDesktopRuntime();
+}
+
 /** Computer Use settings require an identified macOS or Windows desktop host. */
 export function isComputerUseDesktopRuntime(): boolean {
   return isDesktopRuntime() && ["macos", "windows"].includes(getDesktopPlatform() ?? "");

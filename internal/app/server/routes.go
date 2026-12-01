@@ -290,10 +290,13 @@ func (s *Server) mountAgentRoutes() {
 	s.router.Post(s.prefixPath("/agents/{agent_id}/workspace/entry"), s.handlers.workspace.HandleCreateWorkspaceEntry)
 	s.router.Patch(s.prefixPath("/agents/{agent_id}/workspace/entry"), s.handlers.workspace.HandleRenameWorkspaceEntry)
 	s.router.Delete(s.prefixPath("/agents/{agent_id}/workspace/entry"), s.handlers.workspace.HandleDeleteWorkspaceEntry)
-	s.router.Post(s.prefixPath("/agents/{agent_id}/terminals"), s.handlers.terminal.HandleCreateTerminal)
-	s.router.Get(s.prefixPath("/agents/{agent_id}/terminals"), s.handlers.terminal.HandleListTerminals)
-	s.router.Delete(s.prefixPath("/agents/{agent_id}/terminals/{terminal_id}"), s.handlers.terminal.HandleCloseTerminal)
-	s.router.Get(s.prefixPath("/ws/terminals/{terminal_id}"), s.handlers.terminal.HandleTerminalWebSocket)
+	// 交互式终端只属于桌面 App：网页部署不挂载这些路由，浏览器无法在服务器上开 Shell。
+	if strings.EqualFold(strings.TrimSpace(s.config.AppMode), "desktop") {
+		s.router.Post(s.prefixPath("/agents/{agent_id}/terminals"), s.handlers.terminal.HandleCreateTerminal)
+		s.router.Get(s.prefixPath("/agents/{agent_id}/terminals"), s.handlers.terminal.HandleListTerminals)
+		s.router.Delete(s.prefixPath("/agents/{agent_id}/terminals/{terminal_id}"), s.handlers.terminal.HandleCloseTerminal)
+		s.router.Get(s.prefixPath("/ws/terminals/{terminal_id}"), s.handlers.terminal.HandleTerminalWebSocket)
+	}
 	s.router.Get(s.prefixPath("/agents/{agent_id}/skills"), s.handlers.skill.HandleAgentSkills)
 	s.router.Post(s.prefixPath("/agents/{agent_id}/skills"), s.handlers.skill.HandleInstallAgentSkill)
 	s.router.Patch(s.prefixPath("/agents/{agent_id}/skills/{skill_name}"), s.handlers.skill.HandleSetAgentSkillEnabled)

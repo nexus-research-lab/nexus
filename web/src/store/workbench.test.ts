@@ -1,8 +1,8 @@
 // INPUT: 工作台多标签、折叠保活、展开宽度与 owner 重置命令。
-// OUTPUT: 多标签不变量、launcher 原位替换、最后标签关闭面板与跨 owner 隔离回归。
+// OUTPUT: 多标签不变量、launcher 原位替换、最后标签关闭面板、跨 owner 隔离与「终端只在桌面 App」回归。
 // POS: store/workbench.ts 行为单元测试。
 
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 
 import {
   EMPTY_ROOM_WORKBENCH_STATE,
@@ -11,7 +11,12 @@ import {
 } from "./workbench";
 
 beforeEach(() => {
+  window.__NEXUS_DESKTOP_RUNTIME__ = { app_mode: "desktop" };
   resetWorkbenchOwnerScope();
+});
+
+afterEach(() => {
+  delete window.__NEXUS_DESKTOP_RUNTIME__;
 });
 
 it("seeds a launcher tab on first open, replaces launcher in-place, and keeps tabs alive across collapse", () => {
@@ -82,4 +87,20 @@ it("persists the bound terminal id so a reload reattaches the same PTY", () => {
   const tabs = persisted.state?.byRoom?.["room-3"]?.tabs ?? [];
   expect(tabs.map((tab) => tab.kind)).toEqual(["terminal"]);
   expect(tabs[0]?.terminalId).toBe("term_abc");
+});
+
+it("never creates or restores terminal tabs on the web", async () => {
+  const store = useWorkbenchStore.getState();
+  const filesId = store.openFilesTab("room-4", { path: "README.md", agentId: "agent-1" });
+  const terminalTabId = store.openTerminalTab("room-4", { agentId: "agent-1" });
+  store.setActiveTab("room-4", terminalTabId);
+
+  delete window.__NEXUS_DESKTOP_RUNTIME__;
+  expect(useWorkbenchStore.getState().openTerminalTab("room-4", { agentId: "agent-1" })).toBe("");
+
+  // 网页端刷新后，之前保存的终端标签被丢弃，激活项回到仍存在的标签。
+  await useWorkbenchStore.persist.rehydrate();
+  const room = useWorkbenchStore.getState().byRoom["room-4"]!;
+  expect(room.tabs.map((tab) => tab.kind)).toEqual(["files"]);
+  expect(room.activeTabId).toBe(filesId);
 });

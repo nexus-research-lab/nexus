@@ -23,6 +23,8 @@ import (
 
 func TestTerminalHTTPAndWebSocketRoundTrip(t *testing.T) {
 	cfg := handlertest.NewConfig(t)
+	// 终端路由只在桌面 App 模式挂载。
+	cfg.AppMode = "desktop"
 	handlertest.MigrateSQLite(t, cfg.DatabaseURL)
 	server, err := serverapp.New(cfg)
 	if err != nil {
