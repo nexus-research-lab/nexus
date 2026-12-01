@@ -1,15 +1,15 @@
 /**
  * INPUT: Owner 作用域、Provider 精确 key/version、连接测试与默认偏好命令。
  * OUTPUT: 可恢复的保存、模型选择、测试、默认选择四阶段单栏连接向导及精简失败提示。
- * POS: 首次 Provider 配置编排边界，场景视图归 provider-setup-scenes、纯流程与 journal 辅助归 provider-setup-flow；owner 标识只消费无副作用共享投影，写前 journal 不保存密钥、Base URL、请求正文或 HTTP 身份。
+ * POS: 首次 Provider 配置编排边界，向导状态与合法转移归 provider-setup-state 的 reducer，场景视图归 provider-setup-scenes、纯流程与 journal 辅助归 provider-setup-flow；本组件只派发事件并执行四阶段副作用；owner 标识只消费无副作用共享投影，写前 journal 不保存密钥、Base URL、请求正文或 HTTP 身份。
  */
 "use client";
 
 import {
+  useCallback,
   useEffect,
-  useMemo,
+  useReducer,
   useRef,
-  useState,
 } from "react";
 
 import { isDesktopRuntime } from "@/config/desktop-runtime";
@@ -46,15 +46,12 @@ import {
 } from "@/shared/ui/dialog/dialog";
 import type {
   CCSwitchSyncResult,
-  ProviderApiFormat,
   ProviderConfigRecord,
 } from "@/types/capability/provider";
 
 import {
-  findManageablePresetProvider,
   listCustomProviderSetupFormats,
   listProviderSetupPresets,
-  selectInitialProviderSetupPreset,
   type ProviderSetupPreset,
 } from "./provider-setup-model";
 import { ProviderSetupModelScene } from "./provider-setup-model-scene";
@@ -68,21 +65,13 @@ import {
   type ProviderSetupJournal,
 } from "./provider-setup-recovery";
 import {
-  FEATURED_PROVIDER_COUNT,
   type ProviderConnectionDraft,
   type SetupFailureKind,
-  type SetupResult,
-  type SetupScene,
-  abandonProviderSetupJournal,
   createCustomProviderKey,
   createProviderSetupJournal,
-  defaultModelID,
-  failureKindForUnknownStage,
   failureMessageKeyForUnknownStage,
   persistDefaultModelSelections,
   providerSetupPayload,
-  restoreProviderSetupJournal,
-  selectInitialCustomAPIFormat,
   storeJournalBeforeEffect,
   updateDefaultModelSelections,
   validConfigurationVersion,
@@ -96,6 +85,12 @@ import {
   ReadyScene,
   VerifyScene,
 } from "./provider-setup-scenes";
+import {
+  createProviderSetupState,
+  providerSetupReducer,
+  selectProviderSetup,
+  type ProviderSetupFailureScene,
+} from "./provider-setup-state";
 
 interface ProviderSetupDialogProps {
   isOpen: boolean;
@@ -115,35 +110,56 @@ export function ProviderSetupDialog({
   const ownerScope = authStatus ? resolveAuthOwnerScope(authStatus) : null;
   const runtimeKind = getDefaultAgentRuntimeKind();
   const canImportFromCCSwitch = isDesktopRuntime();
-  const [scene, setScene] = useState<SetupScene>("provider");
-  const [ccSwitchOpen, setCCSwitchOpen] = useState(false);
-  const [presets, setPresets] = useState<ProviderSetupPreset[]>([]);
-  const [customSetups, setCustomSetups] = useState<ProviderSetupPreset[]>([]);
-  const [providers, setProviders] = useState<ProviderConfigRecord[]>([]);
-  const [selectedPresetKey, setSelectedPresetKey] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [modelId, setModelId] = useState("");
-  const [customProviderKey, setCustomProviderKey] = useState("");
-  const [customProviderName, setCustomProviderName] = useState("");
-  const [customApiFormat, setCustomApiFormat] = useState<ProviderApiFormat | "">("");
-  const [customApiKey, setCustomApiKey] = useState("");
-  const [customBaseUrl, setCustomBaseUrl] = useState("");
-  const [customModelId, setCustomModelId] = useState("");
-  const [showAllProviders, setShowAllProviders] = useState(false);
-  const [verifyPhase, setVerifyPhase] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [state, dispatch] = useReducer(
+    providerSetupReducer,
+    undefined,
+    createProviderSetupState,
+  );
+  const {
+    busy,
+    ccSwitchOpen,
+    credentials,
+    custom,
+    customSetups,
+    failure,
+    journal,
+    loading,
+    modelChoices,
+    modelListFailed,
+    presets,
+    providers,
+    result,
+    scene,
+    selectedPresetKey,
+    selectionModel,
+    showAllProviders,
+    verifyPhase,
+  } = state;
+  const {
+    apiKeyRequired,
+    customExistingProvider,
+    customSetup,
+    existingProvider,
+    modelSelectionLocked,
+    persistenceLocked,
+    selected,
+    submitLabelKey,
+    usesBuiltinEndpoint,
+  } = selectProviderSetup(state);
+  const error = failure?.message ?? null;
+  const errorKind: SetupFailureKind = failure?.kind ?? "read";
   const busyRef = useRef(false);
   const translationRef = useRef(t);
   translationRef.current = t;
-  const [error, setError] = useState<string | null>(null);
-  const [errorKind, setErrorKind] = useState<SetupFailureKind>("read");
-  const [result, setResult] = useState<SetupResult | null>(null);
-  const [selectionModel, setSelectionModel] = useState("");
-  const [modelChoices, setModelChoices] = useState<ProviderConfigRecord["models"]>([]);
-  const [modelListFailed, setModelListFailed] = useState(false);
-  const [journal, setJournal] = useState<ProviderSetupJournal | null>(null);
+  const setJournal = useCallback((next: ProviderSetupJournal | null) => {
+    dispatch({ journal: next, type: "journalChanged" });
+  }, []);
+  /** 只清除持久恢复记录；内存中的 journal 由对应 reducer 转移一并清空。 */
+  const forgetJournal = () => {
+    if (ownerScope) {
+      removeProviderSetupJournal(ownerScope);
+    }
+  };
 
   useEffect(() => {
     if (!ownerScope) {
@@ -153,34 +169,7 @@ export function ProviderSetupDialog({
       removeProviderSetupJournal(ownerScope);
       setJournal(null);
     });
-  }, [ownerScope]);
-
-  const selected = useMemo(
-    () => presets.find((item) => item.preset.preset_key === selectedPresetKey) ?? null,
-    [presets, selectedPresetKey],
-  );
-  const existingProvider = useMemo(
-    () => selected
-      ? findManageablePresetProvider(providers, selected.preset.preset_key)
-      : null,
-    [providers, selected],
-  );
-  const customSetup = useMemo(
-    () => customSetups.find(
-      (item) => item.format.api_format === customApiFormat,
-    ) ?? null,
-    [customApiFormat, customSetups],
-  );
-  const customExistingProvider = useMemo(
-    () => providers.find((provider) => (
-      provider.can_manage
-      && provider.provider === customProviderKey
-      && provider.preset_key === "custom"
-    )) ?? null,
-    [customProviderKey, providers],
-  );
-  const apiKeyRequired = !existingProvider?.auth_token_masked?.trim();
-  const usesBuiltinEndpoint = selected?.preset.endpoint_mode === "fixed";
+  }, [ownerScope, setJournal]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -192,27 +181,12 @@ export function ProviderSetupDialog({
       ? readProviderSetupJournal(ownerScope)
       : { journal: null, status: "unavailable" as const };
     const recoveredJournal = journalRead.journal;
-    setScene("provider");
-    setLoading(true);
     busyRef.current = false;
-    setBusy(false);
-    setCCSwitchOpen(false);
-    setError(null);
-    setResult(null);
-    setModelChoices([]);
-    setSelectionModel(recoveredJournal?.model ?? "");
-    setModelListFailed(false);
-    setJournal(recoveredJournal);
-    setApiKey("");
-    setBaseUrl("");
-    setModelId("");
-    setCustomProviderKey(recoveredJournal?.providerKey ?? createCustomProviderKey());
-    setCustomProviderName("");
-    setCustomApiFormat("");
-    setCustomApiKey("");
-    setCustomBaseUrl("");
-    setCustomModelId("");
-    setShowAllProviders(false);
+    dispatch({
+      customProviderKey: createCustomProviderKey(),
+      journal: recoveredJournal,
+      type: "opened",
+    });
     void Promise.all([
       listProviderPresetsApi(),
       listProviderConfigsApi(),
@@ -220,77 +194,27 @@ export function ProviderSetupDialog({
       if (cancelled || !isAuthOwnerScopeGenerationCurrent(ownerGeneration)) {
         return;
       }
-      const setupPresets = listProviderSetupPresets(
-        nextPresets,
-        runtimeKind,
-        nextProviders,
-      );
-      const nextCustomSetups = listCustomProviderSetupFormats(
-        nextPresets,
-        runtimeKind,
-      );
-      setPresets(setupPresets);
-      setCustomSetups(nextCustomSetups);
-      setProviders(nextProviders);
-      setCustomApiFormat(
-        recoveredJournal?.apiFormat
-        ?? selectInitialCustomAPIFormat(nextCustomSetups),
-      );
-      if (recoveredJournal && recoveredJournal.stage !== "persist") {
-        setModelChoices(nextProviders.find((item) => item.can_manage && item.provider === recoveredJournal.providerKey)?.models ?? []);
-        setScene("models");
-        return;
-      }
-      if (recoveredJournal) {
-        restoreProviderSetupJournal({
-          journal: recoveredJournal,
-          providers: nextProviders,
-          setBaseUrl,
-          setCustomBaseUrl,
-          setCustomModelId,
-          setCustomProviderName,
-          setModelId,
-          setScene,
-          setSelectedPresetKey,
-        });
-        if (recoveredJournal.outcome === "unknown") {
-          setErrorKind(failureKindForUnknownStage(recoveredJournal.stage));
-          setError(translationRef.current(failureMessageKeyForUnknownStage(recoveredJournal.stage)));
-        }
-        return;
-      }
-      // 优先接续用户已经开始配置的供应商，避免每次都退回目录第一项。
-      const first = selectInitialProviderSetupPreset(
-        setupPresets,
-        nextProviders,
-      );
-      if (first) {
-        const firstIndex = setupPresets.findIndex(
-          (item) => item.preset.preset_key === first.preset.preset_key,
-        );
-        setSelectedPresetKey(first.preset.preset_key);
-        setShowAllProviders(firstIndex >= FEATURED_PROVIDER_COUNT);
-        setBaseUrl(first.format.base_url);
-        const configured = findManageablePresetProvider(
-          nextProviders,
-          first.preset.preset_key,
-        );
-        setModelId(defaultModelID(configured));
-        if (configured?.base_url && first.preset.endpoint_mode !== "fixed") {
-          setBaseUrl(configured.base_url);
-        }
-      } else {
-        setSelectedPresetKey("");
-      }
+      dispatch({
+        customSetups: listCustomProviderSetupFormats(nextPresets, runtimeKind),
+        journal: recoveredJournal,
+        presets: listProviderSetupPresets(nextPresets, runtimeKind, nextProviders),
+        providers: nextProviders,
+        type: "catalogLoaded",
+        unknownStageMessage: recoveredJournal
+          ? translationRef.current(failureMessageKeyForUnknownStage(recoveredJournal.stage))
+          : "",
+      });
     }).catch((loadError: unknown) => {
       if (!cancelled && isAuthOwnerScopeGenerationCurrent(ownerGeneration)) {
         void loadError;
-        setErrorKind("read");
-        setError(translationRef.current("onboarding.provider_setup_load_failed"));
+        dispatch({
+          message: translationRef.current("onboarding.provider_setup_load_failed"),
+          type: "catalogFailed",
+        });
       }
     }).finally(() => {
       if (!cancelled && isAuthOwnerScopeGenerationCurrent(ownerGeneration)) {
-        setLoading(false);
+        dispatch({ type: "catalogSettled" });
       }
     });
     return () => {
@@ -303,53 +227,37 @@ export function ProviderSetupDialog({
   }
 
   const selectPreset = (preset: ProviderSetupPreset) => {
-    abandonProviderSetupJournal(ownerScope, setJournal);
-    setSelectedPresetKey(preset.preset.preset_key);
-    setError(null);
-    setResult(null);
-    setApiKey("");
-    const configured = findManageablePresetProvider(
-      providers,
-      preset.preset.preset_key,
-    );
-    setBaseUrl(
-      configured?.base_url && preset.preset.endpoint_mode !== "fixed"
-        ? configured.base_url
-        : preset.format.base_url,
-    );
-    setModelId(defaultModelID(configured));
+    forgetJournal();
+    dispatch({ preset, type: "presetSelected" });
   };
 
   const handleBack = () => {
-    if (journal?.stage === "persist" && journal.outcome === "unknown") {
+    if (persistenceLocked) {
       return;
     }
-    abandonProviderSetupJournal(ownerScope, setJournal);
-    setError(null);
-    setScene("provider");
+    forgetJournal();
+    dispatch({ type: "returnedToProviders" });
   };
 
   const markConfigurationEdited = () => {
-    if (journal?.stage === "persist" && journal.outcome === "unknown") {
+    if (persistenceLocked) {
       return;
     }
-    abandonProviderSetupJournal(ownerScope, setJournal);
-    setError(null);
+    forgetJournal();
+    dispatch({ type: "configurationEdited" });
   };
 
   const startNewIntent = () => {
     if (!window.confirm(t("onboarding.provider_setup_new_intent_confirm"))) {
       return;
     }
-    abandonProviderSetupJournal(ownerScope, setJournal);
-    setCustomProviderKey(createCustomProviderKey());
-    setError(null);
-    setScene("provider");
+    forgetJournal();
+    dispatch({ customProviderKey: createCustomProviderKey(), type: "newIntentStarted" });
   };
 
   const submitConnection = (
     draft: ProviderConnectionDraft,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
   ) => {
     if (busyRef.current) {
       return;
@@ -361,16 +269,13 @@ export function ProviderSetupDialog({
     const resumesWithoutDraft = journal?.providerKey === draft.providerKey
       && (journal.stage !== "persist" || journal.outcome === "unknown");
     if (!resumesWithoutDraft && requiresAPIKey && !normalizedApiKey) {
-      setErrorKind("validation");
-      setError(t("onboarding.provider_setup_api_key_required"));
+      dispatch({ message: t("onboarding.provider_setup_api_key_required"), type: "validationFailed" });
       return;
     }
     if (!resumesWithoutDraft && !normalizedBaseURL) {
-      setErrorKind("validation");
-      setError(t("onboarding.provider_setup_base_url_required"));
+      dispatch({ message: t("onboarding.provider_setup_base_url_required"), type: "validationFailed" });
       return;
     }
-
 
     const normalizedDraft: ProviderConnectionDraft = {
       ...draft,
@@ -380,10 +285,7 @@ export function ProviderSetupDialog({
       modelID: normalizedModelID,
     };
     busyRef.current = true;
-    setBusy(true);
-    setScene("verify");
-    setError(null);
-    setResult(null);
+    dispatch({ type: "connectionStarted" });
     const ownerGeneration = captureAuthOwnerScopeGeneration();
     void runProviderSetup(normalizedDraft, failureScene, ownerGeneration)
       .catch((setupError: unknown) => {
@@ -398,14 +300,14 @@ export function ProviderSetupDialog({
       .finally(() => {
         if (isAuthOwnerScopeGenerationCurrent(ownerGeneration)) {
           busyRef.current = false;
-          setBusy(false);
+          dispatch({ type: "busySettled" });
         }
       });
   };
 
   const runProviderSetup = async (
     draft: ProviderConnectionDraft,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
     ownerGeneration: number,
   ) => {
     assertAuthOwnerScopeGenerationCurrent(ownerGeneration);
@@ -444,7 +346,7 @@ export function ProviderSetupDialog({
     }
 
     if (activeJournal.stage === "persist") {
-      setVerifyPhase(0);
+      dispatch({ phase: 0, type: "verifyPhaseChanged" });
       const persisted = await ensureProviderPersisted(
         activeJournal,
         draft,
@@ -462,7 +364,7 @@ export function ProviderSetupDialog({
       return;
     }
     if (activeJournal.stage === "test") {
-      setVerifyPhase(1);
+      dispatch({ phase: 1, type: "verifyPhaseChanged" });
       const tested = await ensureProviderTested(
         activeJournal,
         failureScene,
@@ -475,7 +377,7 @@ export function ProviderSetupDialog({
       activeJournal = tested;
     }
     if (activeJournal.stage === "default") {
-      setVerifyPhase(2);
+      dispatch({ phase: 2, type: "verifyPhaseChanged" });
       await ensureDefaultSelection(activeJournal, failureScene, ownerGeneration);
     }
   };
@@ -483,7 +385,7 @@ export function ProviderSetupDialog({
   const ensureProviderPersisted = async (
     activeJournal: ProviderSetupJournal,
     draft: ProviderConnectionDraft,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
     ownerGeneration: number,
   ): Promise<ProviderSetupJournal | null> => {
     if (activeJournal.outcome === "unknown") {
@@ -547,14 +449,14 @@ export function ProviderSetupDialog({
 
   const reconcilePersistStage = async (
     activeJournal: ProviderSetupJournal,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
     ownerGeneration: number,
     commitConfirmed = false,
   ): Promise<ProviderSetupJournal | null> => {
     try {
       const latestProviders = await listProviderConfigsApi();
       assertAuthOwnerScopeGenerationCurrent(ownerGeneration);
-      setProviders(latestProviders);
+      dispatch({ providers: latestProviders, type: "providersRefreshed" });
       const outcome = await reconcileProviderPersist(
         activeJournal,
         latestProviders,
@@ -582,7 +484,7 @@ export function ProviderSetupDialog({
   const advanceJournalAfterPersist = (
     activeJournal: ProviderSetupJournal,
     record: ProviderConfigRecord,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
   ): ProviderSetupJournal | null => {
     if (!validConfigurationVersion(record.configuration_version)) {
       setSetupFailure(
@@ -631,27 +533,29 @@ export function ProviderSetupDialog({
       }
     }
     assertAuthOwnerScopeGenerationCurrent(ownerGeneration);
+    let choices: ProviderConfigRecord["models"] = [];
     try {
       const latest = await listProviderConfigsApi();
       assertAuthOwnerScopeGenerationCurrent(ownerGeneration);
-      setProviders(latest);
+      dispatch({ providers: latest, type: "providersRefreshed" });
       const record = latest.find((item) => item.can_manage && item.provider === activeJournal.providerKey);
-      setModelChoices(record?.models ?? []);
+      choices = record?.models ?? [];
     } catch (error) {
       if (isAuthOwnerScopeSupersededError(error)) throw error;
       failed = true;
-      setModelChoices([]);
     }
-    setSelectionModel(activeJournal.model);
-    setModelListFailed(failed);
-    setScene("models");
+    dispatch({
+      choices,
+      failed,
+      selectionModel: activeJournal.model,
+      type: "modelsLoaded",
+    });
   };
 
   const submitSelectedModel = async () => {
     if (busyRef.current || !journal || !selectionModel.trim()) return;
     busyRef.current = true;
-    setBusy(true);
-    setError(null);
+    dispatch({ type: "selectionStarted" });
     const generation = captureAuthOwnerScopeGeneration();
     try {
       if (journal.stage === "default" || journal.stage === "test" && journal.outcome === "unknown") {
@@ -665,39 +569,41 @@ export function ProviderSetupDialog({
       assertAuthOwnerScopeGenerationCurrent(generation);
       const record = latest.find((item) => item.can_manage && item.provider === journal.providerKey);
       if (!record || !validConfigurationVersion(record.configuration_version)) throw new Error("Provider unavailable");
-      setProviders(latest);
+      dispatch({ providers: latest, type: "providersRefreshed" });
       const next: ProviderSetupJournal = {
         ...journal, stage: "test", outcome: "ready", model: selectionModel.trim(),
         configurationVersion: record.configuration_version,
         testBaselineAt: record.last_test_at?.trim() || null,
       };
       if (!storeJournalBeforeEffect(next, setJournal)) throw new Error("Journal unavailable");
-      setScene("verify");
-      setVerifyPhase(1);
+      dispatch({ phase: 1, type: "verifyStarted" });
       const failureScene = "models";
       const tested = await ensureProviderTested(next, failureScene, generation);
       assertAuthOwnerScopeGenerationCurrent(generation);
       if (tested) {
-        setVerifyPhase(2);
+        dispatch({ phase: 2, type: "verifyPhaseChanged" });
         await ensureDefaultSelection(tested, failureScene, generation);
       }
     } catch (error) {
       if (!isAuthOwnerScopeSupersededError(error)) {
-        setErrorKind("read");
-        setError(t("onboarding.provider_setup_load_failed"));
-        setScene("models");
+        dispatch({
+          kind: "read",
+          message: t("onboarding.provider_setup_load_failed"),
+          scene: "models",
+          type: "failed",
+        });
       }
     } finally {
       if (isAuthOwnerScopeGenerationCurrent(generation)) {
         busyRef.current = false;
-        setBusy(false);
+        dispatch({ type: "busySettled" });
       }
     }
   };
 
   const ensureProviderTested = async (
     activeJournal: ProviderSetupJournal,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
     ownerGeneration: number,
   ): Promise<ProviderSetupJournal | null> => {
     if (activeJournal.outcome === "unknown") {
@@ -766,13 +672,13 @@ export function ProviderSetupDialog({
 
   const reconcileTestStage = async (
     activeJournal: ProviderSetupJournal,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
     ownerGeneration: number,
   ): Promise<ProviderSetupJournal | null> => {
     try {
       const latestProviders = await listProviderConfigsApi();
       assertAuthOwnerScopeGenerationCurrent(ownerGeneration);
-      setProviders(latestProviders);
+      dispatch({ providers: latestProviders, type: "providersRefreshed" });
       const outcome = reconcileProviderTest(activeJournal, latestProviders);
       if (outcome.kind === "passed") {
         return advanceJournalAfterTest({
@@ -814,7 +720,7 @@ export function ProviderSetupDialog({
 
   const advanceJournalAfterTest = (
     activeJournal: ProviderSetupJournal,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
   ): ProviderSetupJournal | null => {
     if (!activeJournal.model || !validConfigurationVersion(activeJournal.configurationVersion)) {
       setSetupFailure(
@@ -842,7 +748,7 @@ export function ProviderSetupDialog({
 
   const ensureDefaultSelection = async (
     activeJournal: ProviderSetupJournal,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
     ownerGeneration: number,
   ) => {
     if (activeJournal.outcome === "unknown") {
@@ -919,7 +825,7 @@ export function ProviderSetupDialog({
 
   const reconcileDefaultStage = async (
     activeJournal: ProviderSetupJournal,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
     ownerGeneration: number,
   ) => {
     try {
@@ -956,20 +862,20 @@ export function ProviderSetupDialog({
     const complete = { ...activeJournal, outcome: "ready" as const, stage: "complete" as const };
     writeProviderSetupJournal(complete);
     removeProviderSetupJournal(activeJournal.ownerScope);
-    setJournal(null);
-    setError(null);
-    setResult({
-      model: activeJournal.model,
-      provider: activeJournal.providerDisplayName,
+    dispatch({
+      result: {
+        model: activeJournal.model,
+        provider: activeJournal.providerDisplayName,
+      },
+      type: "completed",
     });
-    setScene("ready");
   };
 
   const refreshProvidersWithoutReplacingFailure = async (ownerGeneration: number) => {
     try {
       const latest = await listProviderConfigsApi();
       assertAuthOwnerScopeGenerationCurrent(ownerGeneration);
-      setProviders(latest);
+      dispatch({ providers: latest, type: "providersRefreshed" });
       return latest;
     } catch (setupError) {
       if (isAuthOwnerScopeSupersededError(setupError)) {
@@ -982,11 +888,9 @@ export function ProviderSetupDialog({
   const setSetupFailure = (
     kind: SetupFailureKind,
     message: string,
-    failureScene: "credentials" | "custom" | "models",
+    failureScene: ProviderSetupFailureScene,
   ) => {
-    setErrorKind(kind);
-    setError(message);
-    setScene(failureScene);
+    dispatch({ kind, message, scene: failureScene, type: "failed" });
   };
 
   const handleSubmit = () => {
@@ -995,11 +899,11 @@ export function ProviderSetupDialog({
     }
     submitConnection({
       apiFormat: selected.format.api_format,
-      apiKey,
-      baseURL: usesBuiltinEndpoint ? selected.format.base_url : baseUrl,
+      apiKey: credentials.apiKey,
+      baseURL: usesBuiltinEndpoint ? selected.format.base_url : credentials.baseUrl,
       displayName: selected.preset.display_name,
       existingProvider,
-      modelID: modelId,
+      modelID: credentials.modelId,
       modelsPath: selected.format.models_path,
       presetKey: selected.preset.preset_key,
       providerKey: existingProvider?.provider ?? selected.preset.preset_key,
@@ -1007,27 +911,25 @@ export function ProviderSetupDialog({
   };
 
   const handleCustomSubmit = () => {
-    const displayName = customProviderName.trim();
+    const displayName = custom.providerName.trim();
     if (!displayName) {
-      setErrorKind("validation");
-      setError(t("onboarding.provider_setup_custom_name_required"));
+      dispatch({ message: t("onboarding.provider_setup_custom_name_required"), type: "validationFailed" });
       return;
     }
-    if (!customSetup || !customApiFormat) {
-      setErrorKind("validation");
-      setError(t("onboarding.provider_setup_custom_format_required"));
+    if (!customSetup || !custom.apiFormat) {
+      dispatch({ message: t("onboarding.provider_setup_custom_format_required"), type: "validationFailed" });
       return;
     }
     submitConnection({
-      apiFormat: customApiFormat,
-      apiKey: customApiKey,
-      baseURL: customBaseUrl,
+      apiFormat: custom.apiFormat,
+      apiKey: custom.apiKey,
+      baseURL: custom.baseUrl,
       displayName,
       existingProvider: customExistingProvider,
-      modelID: customModelId,
+      modelID: custom.modelId,
       modelsPath: customSetup.format.models_path,
       presetKey: "custom",
-      providerKey: customExistingProvider?.provider ?? customProviderKey,
+      providerKey: customExistingProvider?.provider ?? custom.providerKey,
     }, "custom");
   };
 
@@ -1040,11 +942,13 @@ export function ProviderSetupDialog({
       model: selection.model,
       provider: selection.provider,
     });
-    setResult({
-      model: selection.model_display_name || selection.model,
-      provider: selection.provider_display_name || selection.provider,
+    dispatch({
+      result: {
+        model: selection.model_display_name || selection.model,
+        provider: selection.provider_display_name || selection.provider,
+      },
+      type: "ccSwitchSynced",
     });
-    setScene("ready");
   };
 
   const close = () => {
@@ -1061,15 +965,7 @@ export function ProviderSetupDialog({
     onStart?.();
   };
 
-  const persistenceLocked = journal?.stage === "persist"
-    && journal.outcome === "unknown";
-  const submitLabel = journal?.stage === "default"
-    ? t("onboarding.provider_setup_retry_default")
-    : journal?.stage === "test"
-      ? t("onboarding.provider_setup_retry_test")
-      : persistenceLocked
-        ? t("onboarding.provider_setup_reconcile_action")
-        : t("onboarding.provider_setup_provider_continue");
+  const submitLabel = t(submitLabelKey);
 
   return (
     <>
@@ -1108,19 +1004,16 @@ export function ProviderSetupDialog({
                         loading={loading}
                         onContinue={() => {
                           if (selected) {
-                            setError(null);
-                            setScene("credentials");
+                            dispatch({ type: "credentialsOpened" });
                           }
                         }}
                         onCustom={() => {
-                          abandonProviderSetupJournal(ownerScope, setJournal);
-                          setCustomProviderKey(createCustomProviderKey());
-                          setError(null);
-                          setScene("custom");
+                          forgetJournal();
+                          dispatch({ customProviderKey: createCustomProviderKey(), type: "customStarted" });
                         }}
-                        onImportCCSwitch={() => setCCSwitchOpen(true)}
+                        onImportCCSwitch={() => dispatch({ open: true, type: "ccSwitchOpenChanged" })}
                         onSelect={selectPreset}
-                        onShowAllChange={setShowAllProviders}
+                        onShowAllChange={(showAll) => dispatch({ showAll, type: "showAllProvidersChanged" })}
                         presets={presets}
                         providers={providers}
                         selectedPresetKey={selectedPresetKey}
@@ -1131,20 +1024,20 @@ export function ProviderSetupDialog({
                   ) : null}
                   {scene === "credentials" && selected ? (
                     <CredentialsScene
-                        apiKey={apiKey}
+                        apiKey={credentials.apiKey}
                         apiKeyRequired={apiKeyRequired}
-                        baseUrl={baseUrl}
+                        baseUrl={credentials.baseUrl}
                         error={error}
                         errorKind={errorKind}
                         existingProvider={existingProvider}
                         locked={persistenceLocked}
                         onApiKeyChange={(value) => {
-                          setApiKey(value);
+                          dispatch({ field: "apiKey", type: "credentialsEdited", value });
                           markConfigurationEdited();
                         }}
                         onBack={handleBack}
                         onBaseUrlChange={(value) => {
-                          setBaseUrl(value);
+                          dispatch({ field: "baseUrl", type: "credentialsEdited", value });
                           markConfigurationEdited();
                         }}
                         onStartNewIntent={startNewIntent}
@@ -1155,9 +1048,9 @@ export function ProviderSetupDialog({
                   ) : null}
                   {scene === "custom" ? (
                     <CustomProviderScene
-                        apiFormat={customApiFormat}
-                        apiKey={customApiKey}
-                        baseUrl={customBaseUrl}
+                        apiFormat={custom.apiFormat}
+                        apiKey={custom.apiKey}
+                        baseUrl={custom.baseUrl}
                         error={error}
                         errorKind={errorKind}
                         existingProvider={customExistingProvider}
@@ -1168,34 +1061,35 @@ export function ProviderSetupDialog({
                             (item) => item.format.api_format === value,
                           );
                           if (nextSetup) {
-                            setCustomApiFormat(nextSetup.format.api_format);
+                            dispatch({ field: "apiFormat", type: "customEdited", value: nextSetup.format.api_format });
                             markConfigurationEdited();
                           }
                         }}
                         onApiKeyChange={(value) => {
-                          setCustomApiKey(value);
+                          dispatch({ field: "apiKey", type: "customEdited", value });
                           markConfigurationEdited();
                         }}
                         onBack={handleBack}
                         onBaseUrlChange={(value) => {
-                          setCustomBaseUrl(value);
+                          dispatch({ field: "baseUrl", type: "customEdited", value });
                           markConfigurationEdited();
                         }}
                         onNameChange={(value) => {
-                          setCustomProviderName(value);
+                          dispatch({ field: "providerName", type: "customEdited", value });
                           markConfigurationEdited();
                         }}
                         onStartNewIntent={startNewIntent}
                         onSubmit={handleCustomSubmit}
-                        providerName={customProviderName}
+                        providerName={custom.providerName}
                         submitLabel={submitLabel}
                     />
                   ) : null}
                   {scene === "models" ? (
                     <ProviderSetupModelScene
-                      models={modelChoices} value={selectionModel} onChange={setSelectionModel}
+                      models={modelChoices} value={selectionModel}
+                      onChange={(model) => dispatch({ model, type: "selectionModelChanged" })}
                       busy={busy} failed={modelListFailed}
-                      locked={journal?.stage === "default" || journal?.stage === "test" && journal.outcome === "unknown"}
+                      locked={modelSelectionLocked}
                       onSubmit={() => { void submitSelectedModel(); }}
                     >
                       {error ? <ProviderSetupFailure kind={errorKind} /> : null}
@@ -1217,7 +1111,7 @@ export function ProviderSetupDialog({
       {canImportFromCCSwitch ? (
         <ProviderCCSwitchDialog
           isOpen={ccSwitchOpen}
-          onClose={() => setCCSwitchOpen(false)}
+          onClose={() => dispatch({ open: false, type: "ccSwitchOpenChanged" })}
           onSynced={handleCCSwitchSynced}
           requireDefault
         />
