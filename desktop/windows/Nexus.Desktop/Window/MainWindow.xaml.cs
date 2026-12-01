@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using Microsoft.Web.WebView2.Wpf;
@@ -12,6 +13,7 @@ using Microsoft.Win32;
 using Nexus.Desktop.Dialog;
 using Nexus.Desktop.Diagnostics;
 using Nexus.Desktop.Lifecycle;
+using Nexus.Desktop.Localization;
 using Nexus.Desktop.Runtime;
 using Nexus.Desktop.Sidecar;
 using Nexus.Desktop.Update;
@@ -69,6 +71,8 @@ public partial class MainWindow : System.Windows.Window
             ClearWebCacheFromTray,
             CheckForUpdatesFromTray,
             ExitFromTray);
+        ApplyLocalization(DesktopLocale.Current);
+        DesktopLocale.Changed += HandleLocaleChanged;
         SystemEvents.DisplaySettingsChanged += HandleDisplaySettingsChanged;
         SystemEvents.SessionSwitch += HandleSessionSwitch;
     }
@@ -99,12 +103,12 @@ public partial class MainWindow : System.Windows.Window
         string? action = NexusDialogWindow.Show(
             this,
             new NexusDialogOptions(
-                "关闭 Nexus",
-                "请选择关闭窗口后的操作。退出会停止本地服务并释放端口；最小化到托盘会继续在后台运行。",
+                DesktopStrings.CloseNexusTitle(),
+                DesktopStrings.CloseNexusMessage(),
                 [
-                    new NexusDialogAction("cancel", "取消", IsCancel: true),
-                    new NexusDialogAction("tray", "最小化到托盘"),
-                    new NexusDialogAction("exit", "退出 Nexus", NexusDialogActionTone.Primary, IsDefault: true),
+                    new NexusDialogAction("cancel", DesktopStrings.Cancel(), IsCancel: true),
+                    new NexusDialogAction("tray", DesktopStrings.MinimizeToTray()),
+                    new NexusDialogAction("exit", DesktopStrings.ExitNexus(), NexusDialogActionTone.Primary, IsDefault: true),
                 ]));
         closePromptShown = false;
 
@@ -123,6 +127,7 @@ public partial class MainWindow : System.Windows.Window
         closed = true;
         startupTimeline.Mark("main_window.closed");
         // SystemEvents 是静态事件，不解绑会让已关闭窗口继续收到回调。
+        DesktopLocale.Changed -= HandleLocaleChanged;
         SystemEvents.DisplaySettingsChanged -= HandleDisplaySettingsChanged;
         SystemEvents.SessionSwitch -= HandleSessionSwitch;
         trayController.Dispose();
@@ -645,8 +650,77 @@ public partial class MainWindow : System.Windows.Window
     {
         NexusDialogWindow.ShowMessage(
             this,
-            "关于 Nexus",
-            $"Nexus {AppVersionInfo.Version}\n构建 {AppVersionInfo.BuildNumber}");
+            DesktopStrings.AboutNexus(),
+            DesktopStrings.AboutMessage(AppVersionInfo.Version, AppVersionInfo.BuildNumber));
+    }
+
+    private void HandleLocaleChanged(DesktopLanguage language)
+    {
+        if (closed || Dispatcher.HasShutdownStarted)
+        {
+            return;
+        }
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (!closed)
+                {
+                    ApplyLocalization(language);
+                }
+            });
+            return;
+        }
+        ApplyLocalization(language);
+    }
+
+    private void ApplyLocalization(DesktopLanguage language)
+    {
+        SetButtonLabel(WindowMenuButton, DesktopStrings.WindowMenu(language));
+        SetButtonLabel(BackNavigationButton, DesktopStrings.Back(language));
+        SetButtonLabel(ForwardNavigationButton, DesktopStrings.Forward(language));
+        AutomationProperties.SetName(NativeMenu, DesktopStrings.ApplicationMenu(language));
+
+        SetMenuLabel(FileMenuItem, DesktopStrings.FileMenuHeader(language), DesktopStrings.FileMenuName(language));
+        SetMenuLabel(CloseWindowMenuItem, DesktopStrings.CloseWindow(language));
+        SetMenuLabel(ExitApplicationMenuItem, DesktopStrings.ExitNexus(language));
+
+        SetMenuLabel(EditMenuItem, DesktopStrings.EditMenuHeader(language), DesktopStrings.EditMenuName(language));
+        SetMenuLabel(UndoMenuItem, DesktopStrings.Undo(language));
+        SetMenuLabel(RedoMenuItem, DesktopStrings.Redo(language));
+        SetMenuLabel(CutMenuItem, DesktopStrings.Cut(language));
+        SetMenuLabel(CopyMenuItem, DesktopStrings.Copy(language));
+        SetMenuLabel(PasteMenuItem, DesktopStrings.Paste(language));
+        SetMenuLabel(SelectAllMenuItem, DesktopStrings.SelectAll(language));
+
+        SetMenuLabel(ViewMenuItem, DesktopStrings.ViewMenuHeader(language), DesktopStrings.ViewMenuName(language));
+        SetMenuLabel(BackNavigationMenuItem, DesktopStrings.Back(language));
+        SetMenuLabel(ForwardNavigationMenuItem, DesktopStrings.Forward(language));
+        SetMenuLabel(ReloadMenuItem, DesktopStrings.Reload(language));
+        SetMenuLabel(ClearCacheMenuItem, DesktopStrings.ClearCacheAndReload(language));
+
+        SetMenuLabel(HelpMenuItem, DesktopStrings.HelpMenuHeader(language), DesktopStrings.HelpMenuName(language));
+        SetMenuLabel(CheckForUpdatesMenuItem, DesktopStrings.CheckForUpdates(language));
+        SetMenuLabel(AboutNexusMenuItem, DesktopStrings.AboutNexus(language));
+
+        SetButtonLabel(MinimizeWindowButton, DesktopStrings.Minimize(language));
+        SetButtonLabel(MaximizeWindowButton, DesktopStrings.Maximize(language));
+        SetButtonLabel(RestoreWindowButton, DesktopStrings.Restore(language));
+        SetButtonLabel(CloseWindowButton, DesktopStrings.Close(language));
+
+        trayController.ApplyLocalization(language);
+    }
+
+    private static void SetButtonLabel(System.Windows.Controls.Button button, string label)
+    {
+        button.ToolTip = label;
+        AutomationProperties.SetName(button, label);
+    }
+
+    private static void SetMenuLabel(MenuItem item, string header, string? automationName = null)
+    {
+        item.Header = header;
+        AutomationProperties.SetName(item, automationName ?? header);
     }
 
     private void ExitApplication(object sender, RoutedEventArgs e) => ExitFromTray();

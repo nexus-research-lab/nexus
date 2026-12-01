@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using Forms = System.Windows.Forms;
 using Nexus.Desktop.Diagnostics;
+using Nexus.Desktop.Localization;
 
 namespace Nexus.Desktop.Lifecycle;
 
@@ -14,6 +15,11 @@ internal sealed class DesktopTrayController : IDisposable
     private readonly Action checkForUpdates;
     private readonly Action exitApplication;
     private readonly Forms.ContextMenuStrip contextMenu;
+    private readonly Forms.ToolStripMenuItem openItem;
+    private readonly Forms.ToolStripMenuItem reloadItem;
+    private readonly Forms.ToolStripMenuItem clearCacheItem;
+    private readonly Forms.ToolStripMenuItem updateItem;
+    private readonly Forms.ToolStripMenuItem exitItem;
     private readonly Icon icon;
     private readonly Forms.NotifyIcon notifyIcon;
     // 托盘气泡同一时刻只有一条，点击只执行最近一次通知的动作。
@@ -50,15 +56,15 @@ internal sealed class DesktopTrayController : IDisposable
             ForeColor = Color.FromArgb(25, 35, 58),
             Padding = new Forms.Padding(8, 4, 8, 6),
         };
-        Forms.ToolStripMenuItem openItem = MenuItem("打开 Nexus");
+        openItem = MenuItem(DesktopStrings.TrayOpenNexus());
         openItem.Click += (_, _) => RestoreWindow();
-        Forms.ToolStripMenuItem reloadItem = MenuItem("重新载入界面");
+        reloadItem = MenuItem(DesktopStrings.TrayReloadWindow());
         reloadItem.Click += (_, _) => ReloadWindow();
-        Forms.ToolStripMenuItem clearCacheItem = MenuItem("清空 Web 缓存");
+        clearCacheItem = MenuItem(DesktopStrings.TrayClearWebCache());
         clearCacheItem.Click += (_, _) => ClearWebCache();
-        Forms.ToolStripMenuItem updateItem = MenuItem("检查更新");
+        updateItem = MenuItem(DesktopStrings.CheckForUpdates());
         updateItem.Click += (_, _) => CheckForUpdates();
-        Forms.ToolStripMenuItem exitItem = MenuItem("退出 Nexus");
+        exitItem = MenuItem(DesktopStrings.ExitNexus());
         exitItem.Click += (_, _) => ExitApplication();
 
         contextMenu.Items.Add(titleItem);
@@ -75,12 +81,27 @@ internal sealed class DesktopTrayController : IDisposable
         {
             ContextMenuStrip = contextMenu,
             Icon = icon,
-            Text = "Nexus 正在后台运行",
+            Text = DesktopStrings.TrayRunningTooltip(),
             Visible = true,
         };
         notifyIcon.MouseClick += HandleMouseClick;
         notifyIcon.BalloonTipClicked += HandleBalloonTipClicked;
         notifyIcon.BalloonTipClosed += HandleBalloonTipClosed;
+    }
+
+    public void ApplyLocalization(DesktopLanguage language)
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        openItem.Text = DesktopStrings.TrayOpenNexus(language);
+        reloadItem.Text = DesktopStrings.TrayReloadWindow(language);
+        clearCacheItem.Text = DesktopStrings.TrayClearWebCache(language);
+        updateItem.Text = DesktopStrings.CheckForUpdates(language);
+        exitItem.Text = DesktopStrings.ExitNexus(language);
+        notifyIcon.Text = DesktopStrings.TrayRunningTooltip(language);
     }
 
     /// <summary>以托盘气泡发出系统通知（Windows 10/11 显示为系统 toast）；点击时执行 onClick。</summary>

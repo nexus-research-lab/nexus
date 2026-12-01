@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Nexus.Desktop/Localization/DesktopLocale.cs" Link="DesktopLocale.cs" />
+    <Compile Include="../Nexus.Desktop/Localization/DesktopStrings.cs" Link="DesktopStrings.cs" />
     <Compile Include="../Nexus.Desktop/Sidecar/ComputerUseForegroundBroker.cs" Link="ComputerUseForegroundBroker.cs" />
     <Compile Include="../Nexus.Desktop/Sidecar/SidecarProcessLifetime.cs" Link="SidecarProcessLifetime.cs" />
     <Compile Include="../Nexus.Desktop/Sidecar/SidecarProcessRecord.cs" Link="SidecarProcessRecord.cs" />

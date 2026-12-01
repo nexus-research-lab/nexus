@@ -5,9 +5,11 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using Nexus.Desktop.Bridge;
 using Nexus.Desktop.Dialog;
 using Nexus.Desktop.Diagnostics;
 using Nexus.Desktop.Lifecycle;
+using Nexus.Desktop.Localization;
 using Nexus.Desktop.Runtime;
 using Nexus.Desktop.Sidecar;
 using Nexus.Desktop.Update;
@@ -81,6 +83,7 @@ public partial class App : System.Windows.Application
             return;
         }
         base.OnStartup(e);
+        DesktopLocale.Initialize(DesktopPersistentStateStore.Get(DesktopLocale.PersistentStateKey));
         startupTimeline.Mark("app.startup");
         singleInstance = new DesktopSingleInstanceCoordinator(startupTimeline);
         string activationMessage = DesktopProtocolRouter.ActivationMessage(e.Args);
@@ -171,7 +174,7 @@ public partial class App : System.Windows.Application
             null,
             DesktopFailureCopy.StartupTitle,
             DesktopFailureCopy.StartupMessage(diagnosticsPath is not null),
-            "退出");
+            DesktopStrings.Exit());
         RequestApplicationExit(1);
     }
 

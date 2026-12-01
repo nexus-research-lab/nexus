@@ -4,6 +4,7 @@
 
 using System.Windows;
 using System.Windows.Controls;
+using Nexus.Desktop.Localization;
 using WpfProgressBar = System.Windows.Controls.ProgressBar;
 
 namespace Nexus.Desktop.Update;
@@ -15,7 +16,7 @@ internal sealed class DesktopDownloadProgressWindow : System.Windows.Window
 
     internal DesktopDownloadProgressWindow(System.Windows.Window owner, DesktopReleaseInfo release)
     {
-        Title = "下载更新";
+        Title = DesktopStrings.DownloadUpdateWindowTitle();
         Owner = owner;
         Width = 420;
         Height = 150;
@@ -34,7 +35,7 @@ internal sealed class DesktopDownloadProgressWindow : System.Windows.Window
         };
         progressText = new TextBlock
         {
-            Text = "准备中…",
+            Text = DesktopStrings.DownloadPreparing(),
             FontSize = 12,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
             VerticalAlignment = System.Windows.VerticalAlignment.Center,
@@ -49,7 +50,7 @@ internal sealed class DesktopDownloadProgressWindow : System.Windows.Window
 
         var title = new TextBlock
         {
-            Text = $"正在下载 Nexus {release.Version}",
+            Text = DesktopStrings.DownloadingVersionHeader(release.Version),
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,

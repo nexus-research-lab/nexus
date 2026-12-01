@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Nexus.Desktop.Localization;
 using Nexus.Desktop.Runtime;
 
 namespace Nexus.Desktop.Update;
@@ -64,7 +65,7 @@ internal sealed record DesktopAppVersion(string Version, string BuildNumber)
 {
     public static DesktopAppVersion Current() => new(AppVersionInfo.Version, AppVersionInfo.BuildNumber);
 
-    public string DisplayText => $"版本 {Version}，构建 {BuildNumber}";
+    public string DisplayText => DesktopStrings.VersionDisplay(Version, BuildNumber);
 }
 
 internal sealed record DesktopReleaseInfo(
@@ -86,9 +87,7 @@ internal sealed record DesktopReleaseInfo(
         InstallerDownloadUrl is not null &&
         InstallerSha256Url is not null;
 
-    public string DisplayText => string.IsNullOrWhiteSpace(BuildNumber)
-        ? $"版本 {Version}"
-        : $"版本 {Version}，构建 {BuildNumber}";
+    public string DisplayText => DesktopStrings.VersionDisplay(Version, BuildNumber);
 
     public bool IsNewerThan(DesktopAppVersion current)
     {
