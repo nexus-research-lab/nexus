@@ -171,6 +171,7 @@ func runServer() error {
 			Compress:    cfg.LogCompress,
 		},
 	})
+	slog.SetDefault(logger)
 	if err := authsvc.ValidateControlConfig(cfg); err != nil {
 		logger.Error("Control 配置无效", "err", err)
 		return err

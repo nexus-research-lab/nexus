@@ -287,18 +287,21 @@ func visionRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig) map[string]string 
 }
 
 func anthropicRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig, runtimeKind string) map[string]string {
+	isNXS := runtimeProfileForKind(runtimeKind).isNXS()
 	env := map[string]string{
-		anthropicBaseURLEnvName:          runtimeConfig.BaseURL,
-		anthropicModelEnvName:            runtimeConfig.Model,
-		"ANTHROPIC_DEFAULT_OPUS_MODEL":   runtimeConfig.Model,
-		"ANTHROPIC_DEFAULT_SONNET_MODEL": runtimeConfig.Model,
-		"ANTHROPIC_DEFAULT_HAIKU_MODEL":  runtimeConfig.Model,
-		"NEXUS_SUBAGENT_MODEL":           runtimeConfig.Model,
-		NexusRuntimeProviderEnvName:      runtimeConfig.Provider,
-		nexusAPIProviderEnvName:          "anthropic-compatible",
+		anthropicBaseURLEnvName:     runtimeConfig.BaseURL,
+		anthropicModelEnvName:       runtimeConfig.Model,
+		"NEXUS_SUBAGENT_MODEL":      runtimeConfig.Model,
+		NexusRuntimeProviderEnvName: runtimeConfig.Provider,
+		nexusAPIProviderEnvName:     "anthropic-compatible",
+	}
+	if !isNXS {
+		env["ANTHROPIC_DEFAULT_OPUS_MODEL"] = runtimeConfig.Model
+		env["ANTHROPIC_DEFAULT_SONNET_MODEL"] = runtimeConfig.Model
+		env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = runtimeConfig.Model
 	}
 	applyAnthropicCredentialsEnv(env, runtimeConfig, runtimeKind)
-	if runtimeConfig.Reasoning {
+	if !isNXS && runtimeConfig.Reasoning {
 		applyDefaultModelCapabilitiesEnv(env, thinkingCapabilityName)
 	}
 	return env
@@ -643,23 +646,13 @@ func managedUserRuntimeEnv(
 ) map[string]string {
 	runtimeRoot := appfs.UserRuntimeRoot(ownerUserID)
 	homeRoot := filepath.Join(runtimeRoot, "home")
+	tmpRoot := filepath.Join(runtimeRoot, "tmp")
 	workspacePath = strings.TrimSpace(workspacePath)
 	env := map[string]string{
 		appfs.NexusStateRootEnvName:                "",
 		nexusAppRootEnvName:                        "",
 		nexusConfigDirEnvName:                      runtimeRoot,
-		claudeConfigDirEnvName:                     runtimeRoot,
 		"HOME":                                     homeRoot,
-		"USERPROFILE":                              homeRoot,
-		"APPDATA":                                  filepath.Join(homeRoot, "AppData", "Roaming"),
-		"LOCALAPPDATA":                             filepath.Join(homeRoot, "AppData", "Local"),
-		"XDG_CONFIG_HOME":                          filepath.Join(homeRoot, ".config"),
-		"XDG_CACHE_HOME":                           filepath.Join(runtimeRoot, "cache"),
-		"XDG_DATA_HOME":                            filepath.Join(homeRoot, ".local", "share"),
-		"XDG_STATE_HOME":                           filepath.Join(homeRoot, ".local", "state"),
-		"TMPDIR":                                   filepath.Join(runtimeRoot, "tmp"),
-		"TEMP":                                     filepath.Join(runtimeRoot, "tmp"),
-		"TMP":                                      filepath.Join(runtimeRoot, "tmp"),
 		cacheFileDirEnvName:                        filepath.Join(runtimeRoot, "cache"),
 		logPathEnvName:                             filepath.Join(runtimeRoot, "logs", "runtime.log"),
 		databaseDriverEnvName:                      "",
@@ -668,8 +661,6 @@ func managedUserRuntimeEnv(
 		connectorCredentialsKeyFileEnvName:         "",
 		nexusDesktopSessionTokenEnvName:            "",
 		nexusNXSRuntimeCacheDirEnvName:             filepath.Join(runtimeRoot, "cache"),
-		nexusAgentRuntimeKindEnvName:               strings.TrimSpace(runtimeKind),
-		nexusAgentRuntimeEnvName:                   strings.TrimSpace(runtimeKind),
 		nexusNXSCommandPathEnvName:                 "",
 		nexusClaudeCommandPathEnvName:              "",
 		nexusMemoryDirEnvName:                      workspacePath,
@@ -681,6 +672,23 @@ func managedUserRuntimeEnv(
 		protocol.NexusConfigCapabilityTokenEnvName: "",
 		legacyNexusCommandPathEnvName:              "",
 		nexusctlWorkspacePathEnvName:               "",
+	}
+	if !runtimeProfileForKind(runtimeKind).isNXS() {
+		env[claudeConfigDirEnvName] = runtimeRoot
+	}
+	if runtime.GOOS == "windows" {
+		// Windows PSEC 依赖这些合成用户目录与临时目录变量。
+		env["USERPROFILE"] = homeRoot
+		env["APPDATA"] = filepath.Join(homeRoot, "AppData", "Roaming")
+		env["LOCALAPPDATA"] = filepath.Join(homeRoot, "AppData", "Local")
+		env["TEMP"] = tmpRoot
+		env["TMP"] = tmpRoot
+	} else {
+		env["XDG_CONFIG_HOME"] = filepath.Join(homeRoot, ".config")
+		env["XDG_CACHE_HOME"] = filepath.Join(runtimeRoot, "cache")
+		env["XDG_DATA_HOME"] = filepath.Join(homeRoot, ".local", "share")
+		env["XDG_STATE_HOME"] = filepath.Join(homeRoot, ".local", "state")
+		env["TMPDIR"] = tmpRoot
 	}
 	env[workspacePathEnvName] = workspacePath
 	return env

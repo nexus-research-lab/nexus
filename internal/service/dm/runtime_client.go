@@ -270,7 +270,7 @@ func (s *Service) resolveReusableSDKSessionID(
 			toolSurfaceFingerprint,
 			forkLegacyToolSurface,
 		) {
-			s.LoggerFor(ctx).Info("SDK session 工具面与当前选择不兼容，准备 fork",
+			s.LoggerFor(ctx).Debug("SDK session 工具面与当前选择不兼容，准备 fork",
 				"session_key", sessionItem.SessionKey,
 				"sdk_session_id", resumeID,
 				"stored_tool_surface_present", actualToolSurface != "",
@@ -401,19 +401,32 @@ func (s *Service) acquireRuntimeClient(
 	startup *runtimectx.ClientStartup,
 	options agentclient.Options,
 ) (runtimectx.Client, error) {
+	sessionKey := startup.SessionKey()
+	previousClient := s.Runtime.SessionClient(sessionKey)
+	hadWarmSession := s.Runtime.HasSession(sessionKey)
 	client, err := startup.GetOrCreateWithFactory(ctx, options, nil)
 	if err != nil {
-		s.logRuntimeStartupFailure(ctx, startup.SessionKey(), "get_or_create", options, err)
+		s.logRuntimeStartupFailure(ctx, sessionKey, "get_or_create", options, err)
 		return client, err
 	}
 	if err := startup.Connect(ctx); err != nil {
-		s.logRuntimeStartupFailure(ctx, startup.SessionKey(), "connect", options, err)
+		s.logRuntimeStartupFailure(ctx, sessionKey, "connect", options, err)
 		return client, err
 	}
-	s.LoggerFor(ctx).Info("runtime client connected",
-		"session_key", startup.SessionKey(),
-		"sdk_session_id", strings.TrimSpace(client.SessionID()),
-	)
+	reusedWarmSession := hadWarmSession && previousClient == client
+	if reusedWarmSession {
+		s.LoggerFor(ctx).Debug("DM runtime 复用现有连接",
+			"session_key", sessionKey,
+			"sdk_session_id", strings.TrimSpace(client.SessionID()),
+		)
+	} else {
+		s.LoggerFor(ctx).Info("DM runtime 启动成功",
+			append(clientopts.RuntimeStartupLogFields(options),
+				"session_key", sessionKey,
+				"sdk_session_id", strings.TrimSpace(client.SessionID()),
+			)...,
+		)
+	}
 	return client, nil
 }
 

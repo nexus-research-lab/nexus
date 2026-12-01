@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 后端日志与 runtime 启动环境长期治理：`nexus-server` 启动后注册 `slog.SetDefault` 统一收口全局日志到 `logx`；`logx` 为默认复合值增加 1024 rune 截断护栏并在 `internal/infra/logx/doc.go` 固化长期日志规范；精简 DM/Room runtime `INFO` 启动摘要（不再每次重复展开 90+ `runtime_env_keys`，详表移入 `Debug`，热连接复用降为 `Debug`）；移除 8 处 `INFO` 日志中的用户输入明文 `content_preview`；修复 Room 单字母日志键与 DM round 结束丢失 `request_id` 的问题；将 WebSocket 收发、只读 `nexus.command`、Browser 命令阶段、在线团队分片确认与后台协调器启动/空闲回收等高频噪声降为 `Debug`；workspace 策略审计模式告警由 `Error` 降为 `Warn`。同步清理 Claude 侧 `NEXUS_VISION_*` 泄漏、按 runtime 与操作系统裁剪 `ANTHROPIC_DEFAULT_*`、Windows/Unix 路径变量及无效的 `NEXUS_AGENT_RUNTIME*` / `NEXUS_ROOM_ID` / `NEXUS_ROOM_AGENT_ID` 环境变量。
 - SQLite 主库（`nexus.db`）默认启用 `WAL` 日志模式，并保持 `synchronous=FULL`（每次提交落盘，断电后已提交的数据不会回滚）：Windows 下连续写事务约快 4.5 倍、点查约快 6.5 倍、冷启动迁移约快 1.8 倍。需要更快写入且能接受断电回滚最近提交时，可在 `DATABASE_URL` 中传入 `_pragma=synchronous(NORMAL)`；恢复原 `DELETE` 日志模式需传入 `_pragma=journal_mode(DELETE)`。
 - 前端依赖门禁补齐盲区：共享层不再依赖历史 `lib/`、`config/` 与手写协议类型（存量 19 处清零，纯工具迁入 `shared/`，引导 Tour 迁入 `features/onboarding/tour`），新增生产模块循环依赖检查并拆除现有两处文件环。
 - 工作图前端按职责拆分：2,467 行的布局文件拆为编排入口加 8 个阶段模块（常量、路径原语、归属、主层排序、子图端口、寻路、普通边、控制边），函数体逐字不变；2,080 行的画布拆出白板视口交互 Hook（缩放、平移、键盘/滚轮/捏合手势）、节点/边检查器和共享文案，画布组件从 1,277 行降到约 770 行。界面行为不变，并补充视口缩放与空格拖拽的交互测试。

@@ -251,7 +251,7 @@ func (s *Service) Resolve(clientID uint64, requestID string, data map[string]any
 		response.err = errors.New(message)
 	}
 	waiter <- response
-	s.logger.Info("Browser command", "request_id", requestID, "client_id", clientID, "stage", "result_received", "failed", response.err != nil)
+	s.logger.Debug("Browser command", "request_id", requestID, "client_id", clientID, "stage", "result_received", "failed", response.err != nil)
 	return true
 }
 
@@ -488,7 +488,7 @@ func (s *Service) sendCommand(
 		"params":    params,
 		"budget_ms": time.Until(deadlineOf(callCtx)).Milliseconds(),
 	}
-	s.logger.Info("Browser command", "request_id", requestID, "client_id", clientID, "action", action, "stage", "send_start")
+	s.logger.Debug("Browser command", "request_id", requestID, "client_id", clientID, "action", action, "stage", "send_start")
 	if err := sender(callCtx, message); err != nil {
 		s.removePending(requestID)
 		cancelCtx, cancelSend := context.WithTimeout(context.Background(), time.Second)
@@ -497,7 +497,7 @@ func (s *Service) sendCommand(
 		return commandResult{}, fmt.Errorf("发送 Browser 命令失败，结果未知，请先核对页面: %w", err)
 	}
 
-	s.logger.Info("Browser command", "request_id", requestID, "client_id", clientID, "action", action, "stage", "send_end")
+	s.logger.Debug("Browser command", "request_id", requestID, "client_id", clientID, "action", action, "stage", "send_end")
 	select {
 	case response := <-waiter:
 		if response.err != nil {
@@ -548,8 +548,10 @@ func (s *Service) ObserveProgress(clientID uint64, requestID string, data map[st
 	s.client.lastSeen = time.Now()
 	if stage == "unknown" {
 		s.client.executionState = "recovery_required"
+		s.logger.Warn("Browser command", "request_id", requestID, "client_id", clientID, "stage", stage, "method", method, "elapsed_ms", elapsed)
+		return true
 	}
-	s.logger.Info("Browser command", "request_id", requestID, "client_id", clientID, "stage", stage, "method", method, "elapsed_ms", elapsed)
+	s.logger.Debug("Browser command", "request_id", requestID, "client_id", clientID, "stage", stage, "method", method, "elapsed_ms", elapsed)
 	return true
 }
 

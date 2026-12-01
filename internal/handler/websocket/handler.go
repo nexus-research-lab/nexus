@@ -239,11 +239,21 @@ func (h *Handler) HandleWebSocket(writer http.ResponseWriter, request *http.Requ
 		readErr := readCtx.Err()
 		cancel()
 		if err != nil {
-			logx.Resolve(ctx, h.api.BaseLogger()).Info("WebSocket 连接读取结束",
-				"close_status", websocket.CloseStatus(err),
+			closeStatus := websocket.CloseStatus(err)
+			attrs := []any{
+				"close_status", closeStatus,
 				"duration_ms", time.Since(connectedAt).Milliseconds(),
 				"read_context_err", readErr, "context_err", ctx.Err(), "err", err,
-			)
+			}
+			logger := logx.Resolve(ctx, h.api.BaseLogger())
+			if ctx.Err() != nil ||
+				closeStatus == websocket.StatusNormalClosure ||
+				closeStatus == websocket.StatusGoingAway ||
+				closeStatus == websocket.StatusNoStatusRcvd {
+				logger.Debug("WebSocket 连接读取结束", attrs...)
+			} else {
+				logger.Info("WebSocket 连接异常断开", attrs...)
+			}
 			return
 		}
 		h.dispatchWebSocketMessageWithControlDispatcher(

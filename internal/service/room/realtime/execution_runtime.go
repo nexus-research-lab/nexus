@@ -31,9 +31,7 @@ import (
 )
 
 const (
-	nexusRoomIDEnvName             = "NEXUS_ROOM_ID"
 	nexusRoomConversationIDEnvName = "NEXUS_ROOM_CONVERSATION_ID"
-	nexusRoomAgentIDEnvName        = "NEXUS_ROOM_AGENT_ID"
 )
 
 type preparedSlotRuntime struct {
@@ -121,15 +119,24 @@ func (e *slotExecution) prepareRuntimeClient() (runtimectx.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	client, err := e.connectRuntime(&runtimeValue)
+	client, reusedWarmSession, err := e.connectRuntime(&runtimeValue)
 	if err != nil {
 		return nil, err
 	}
-	e.logger.Info("Room runtime 启动成功",
-		append(roomRuntimeStartupLogFields(runtimeValue.options, runtimeValue.selection, runtimeValue.provider, e.slot),
+	if reusedWarmSession {
+		e.logger.Debug("Room runtime 复用现有连接",
+			"agent_id", e.slot.AgentID,
+			"agent_round_id", e.slot.AgentRoundID,
+			"runtime_session_key", e.slot.RuntimeSessionKey,
 			"sdk_session_id", strings.TrimSpace(client.SessionID()),
-		)...,
-	)
+		)
+	} else {
+		e.logger.Info("Room runtime 启动成功",
+			append(roomRuntimeStartupLogFields(runtimeValue.options, runtimeValue.selection, runtimeValue.provider, e.slot),
+				"sdk_session_id", strings.TrimSpace(client.SessionID()),
+			)...,
+		)
+	}
 	if sessionID := strings.TrimSpace(client.SessionID()); sessionID != "" {
 		e.slot.ensureSDKSessionIdentityState().Set(sessionID)
 	} else if e.forkSourceSessionID != "" {
@@ -529,15 +536,15 @@ func (e *slotExecution) applyRuntimeHooks(options agentclient.Options) agentclie
 	)
 }
 
-func (e *slotExecution) connectRuntime(runtimeValue *preparedSlotRuntime) (runtimectx.Client, error) {
+func (e *slotExecution) connectRuntime(runtimeValue *preparedSlotRuntime) (runtimectx.Client, bool, error) {
 	startup, err := e.service.Runtime.BeginClientStartup(e.ctx, e.slot.RuntimeSessionKey, e.round.OwnerUserID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer startup.Close()
 	currentResumeID, storedToolSurface, err := e.reloadSlotRuntimeIdentity()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	resumeID, err := e.service.resolveReusableRoomSDKSessionID(
 		e.ctx,
@@ -547,7 +554,7 @@ func (e *slotExecution) connectRuntime(runtimeValue *preparedSlotRuntime) (runti
 		currentResumeID,
 	)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	toolSurfaceFork := resumeID != "" && sessionresumesvc.RequiresToolSurfaceFork(
 		storedToolSurface,
@@ -555,7 +562,7 @@ func (e *slotExecution) connectRuntime(runtimeValue *preparedSlotRuntime) (runti
 		runtimeValue.forkLegacyToolSurface,
 	)
 	if toolSurfaceFork && !runtimeValue.toolSurfaceComplete {
-		return nil, errors.New("Room runtime 工具面检查不完整，无法安全 fork 旧 SDK session")
+		return nil, false, errors.New("Room runtime 工具面检查不完整，无法安全 fork 旧 SDK session")
 	}
 	runtimeValue.options.Session.ResumeID = resumeID
 	runtimeValue.options.Session.Fork = toolSurfaceFork
@@ -567,7 +574,7 @@ func (e *slotExecution) connectRuntime(runtimeValue *preparedSlotRuntime) (runti
 	if toolSurfaceFork {
 		retired, retireErr := runtimehost.RetireExistingRuntimeClient(e.ctx, startup)
 		if retireErr != nil && !runtimectx.IsRuntimeTransportClosedError(retireErr) {
-			return nil, fmt.Errorf("换代 Room runtime 工具面: %w", retireErr)
+			return nil, false, fmt.Errorf("换代 Room runtime 工具面: %w", retireErr)
 		}
 		e.forkSourceSessionID = resumeID
 		e.logger.Info("Room Session 工具面变化，从旧 transcript fork 新 SDK session",
@@ -577,11 +584,20 @@ func (e *slotExecution) connectRuntime(runtimeValue *preparedSlotRuntime) (runti
 		)
 	}
 
+	var reusedWarmSession bool
 	client, err := runtimehost.RuntimeConnect{
 		Startup: startup,
 		Options: &runtimeValue.options,
-		Logger:  e.logger.With(roomRuntimeStartupLogFields(runtimeValue.options, runtimeValue.selection, runtimeValue.provider, e.slot)...),
-		Attempt: e.connectRuntimeOnce,
+		Logger: e.logger.With(
+			"agent_id", e.slot.AgentID,
+			"agent_round_id", e.slot.AgentRoundID,
+			"runtime_session_key", e.slot.RuntimeSessionKey,
+		),
+		Attempt: func(s *runtimectx.ClientStartup, opts agentclient.Options) (runtimectx.Client, error) {
+			connected, reused, attemptErr := e.connectRuntimeOnce(s, opts)
+			reusedWarmSession = reused
+			return connected, attemptErr
+		},
 		ClearResume: func() error {
 			if err := e.service.clearSlotSDKSessionID(e.ctx, e.slot); err != nil {
 				return err
@@ -593,9 +609,9 @@ func (e *slotExecution) connectRuntime(runtimeValue *preparedSlotRuntime) (runti
 	}.Run(e.ctx)
 	if err != nil {
 		e.logger.Error("Room runtime 启动失败", roomRuntimeConnectFailureLogFields(runtimeValue.options, runtimeValue.selection, runtimeValue.provider, e.slot, err)...)
-		return nil, err
+		return nil, false, err
 	}
-	return client, nil
+	return client, reusedWarmSession, nil
 }
 
 func (e *slotExecution) reloadSlotRuntimeIdentity() (string, string, error) {
@@ -630,22 +646,24 @@ func (e *slotExecution) reloadSlotRuntimeIdentity() (string, string, error) {
 func (e *slotExecution) connectRuntimeOnce(
 	startup *runtimectx.ClientStartup,
 	options agentclient.Options,
-) (runtimectx.Client, error) {
-	e.logger.Info("准备启动 Room runtime", clientopts.RuntimeStartupLogFields(options)...)
+) (runtimectx.Client, bool, error) {
+	if e.logger.Enabled(e.ctx, slog.LevelDebug) {
+		e.logger.Debug("准备启动 Room runtime", clientopts.RuntimeStartupDebugLogFields(options)...)
+	}
 	previousClient := e.service.Runtime.SessionClient(e.slot.RuntimeSessionKey)
 	hadWarmSession := e.service.Runtime.HasSession(e.slot.RuntimeSessionKey)
 	client, err := startup.GetOrCreateWithFactory(e.ctx, options, e.service.factory)
 	if err != nil {
-		return client, err
+		return client, false, err
 	}
 	e.slot.setRuntimeKind(string(e.service.Runtime.RuntimeKind(e.slot.RuntimeSessionKey)))
 	e.slot.setClient(client)
 	if err = startup.Connect(e.ctx); err != nil {
-		return client, err
+		return client, false, err
 	}
 	reusedWarmSession := hadWarmSession && previousClient == client
 	e.slot.setContextColdStart(roomContextColdStart(options.Session.ResumeID, reusedWarmSession))
-	return client, nil
+	return client, reusedWarmSession, nil
 }
 
 // roomContextColdStart 只把首次创建且没有可用 resume 的 slot 视为冷启动。
@@ -658,12 +676,9 @@ func (s *Service) roomRuntimeEnv(roundValue *activeRoomRound, slot *activeRoomSl
 	if roundValue == nil || slot == nil {
 		return nil
 	}
-	env := map[string]string{
-		nexusRoomIDEnvName:             strings.TrimSpace(roundValue.RoomID),
+	return map[string]string{
 		nexusRoomConversationIDEnvName: strings.TrimSpace(roundValue.ConversationID),
-		nexusRoomAgentIDEnvName:        strings.TrimSpace(slot.AgentID),
 	}
-	return env
 }
 
 func roomAgentSessionOptions(

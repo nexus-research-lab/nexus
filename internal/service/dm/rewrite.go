@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
-	"github.com/nexus-research-lab/nexus/internal/infra/logx"
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
@@ -63,7 +62,6 @@ func (s *Service) HandleRewriteLastUserMessage(ctx context.Context, request Rewr
 	logger = logger.With("agent_id", agentID)
 	logger.Info("受理 DM rewrite 请求",
 		"content_chars", utf8.RuneCountInString(request.Content),
-		"content_preview", logx.PreviewText(request.Content, 240),
 		"attachment_count", len(request.Attachments),
 	)
 	agentValue, err := s.Agents.GetAgent(ctx, agentID)

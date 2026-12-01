@@ -250,7 +250,9 @@ func BuildAgentClientOptionsWithConfig(
 	// secret. This is input ownership only; it does not claim OS process or
 	// handle isolation from arbitrary descendants.
 	runtimeEnv = mergeRuntimeEnv(runtimeEnv, runtimeEnvFromConfig(runtimeConfig, effectiveRuntimeKind))
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, visionEnv)
+	if runtimeProfileForKind(effectiveRuntimeKind).isNXS() {
+		runtimeEnv = mergeRuntimeEnv(runtimeEnv, visionEnv)
+	}
 	runtimeEnv = mergeRuntimeEnv(runtimeEnv, BuildWebSearchRuntimeEnv(effectiveRuntimeKind, input.WebSearch))
 	// Long-term memory is an nxs host-owned workspace boundary. Configuration
 	// capabilities may add their own broker keys, but cannot redirect memory or

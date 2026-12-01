@@ -166,11 +166,18 @@ func (m *controlMessage) logControlStage(stage string, startedAt time.Time) {
 		return
 	}
 	clientRequestID, clientMessageID := m.clientIDs()
-	logx.Resolve(m.ctx, m.handler.api.BaseLogger()).Info("WebSocket 控制请求诊断",
+	attrs := []any{
 		"stage", stage, "type", m.msgType, "session_key", m.sessionKey,
 		"client_request_id", clientRequestID, "client_message_id", clientMessageID,
 		"duration_ms", time.Since(startedAt).Milliseconds(), "context_err", m.ctx.Err(),
-	)
+	}
+	logger := logx.Resolve(m.ctx, m.handler.api.BaseLogger())
+	switch stage {
+	case "complete", "discard":
+		logger.Warn("WebSocket 控制请求诊断", attrs...)
+	default:
+		logger.Debug("WebSocket 控制请求诊断", attrs...)
+	}
 }
 
 func (m *controlMessage) handleChat() {

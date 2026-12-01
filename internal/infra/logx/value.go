@@ -74,6 +74,8 @@ func appendAttr(target []field, attr slog.Attr, groups []string) []field {
 	return append(target, field{key: key, value: value})
 }
 
+const maxDefaultLogValueRunes = 1024
+
 func stringifyValue(value slog.Value) string {
 	switch value.Kind() {
 	case slog.KindString:
@@ -91,8 +93,22 @@ func stringifyValue(value slog.Value) string {
 	case slog.KindTime:
 		return value.Time().Format(time.RFC3339Nano)
 	default:
-		return fmt.Sprint(value.Any())
+		return truncateLogValue(fmt.Sprint(value.Any()), maxDefaultLogValueRunes)
 	}
+}
+
+func truncateLogValue(raw string, limit int) string {
+	if limit <= 0 || len(raw) <= limit {
+		return raw
+	}
+	count := 0
+	for idx := range raw {
+		if count == limit {
+			return raw[:idx] + "...(truncated)"
+		}
+		count++
+	}
+	return raw
 }
 
 func quoteIfNeeded(value string) string {
