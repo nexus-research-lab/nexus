@@ -20,7 +20,6 @@ import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
 
 import { RoomSidePanelContainer } from "../layout/room-side-panel-container";
 import { WorkbenchLauncher } from "./workbench-launcher";
-import { WorkbenchBrowserPlaceholder } from "./workbench-placeholders";
 import { WorkbenchTabBar } from "./workbench-tab-bar";
 
 const ExecutionWorkGraphSurface = lazy(() => import(
@@ -30,6 +29,9 @@ const RoomWorkspaceView = lazy(() => import("../../workspace/room-workspace-view
   .then((module) => ({ default: module.RoomWorkspaceView })));
 const RoomSubagentTaskSurface = lazy(() => import("../room-subagent-task-surface")
   .then((module) => ({ default: module.RoomSubagentTaskSurface })));
+const WorkbenchBrowserView = lazy(() => import(
+  "@/features/conversation/shared/browser/workbench-browser-view"
+).then((module) => ({ default: module.WorkbenchBrowserView })));
 const WorkbenchTerminalView = lazy(() => import(
   "@/features/conversation/shared/terminal/workbench-terminal-view"
 ).then((module) => ({ default: module.WorkbenchTerminalView })));
@@ -55,6 +57,7 @@ interface RoomWorkbenchPanelProps {
   onSelectTab: (tabId: string) => void;
   onSidePanelWidthChange: (percent: number) => void;
   onToggleExpand: () => void;
+  onUpdateBrowserTab?: (tabId: string, patch: { title?: string; url?: string }) => void;
   roomMembers: Agent[];
   sidePanelWidthPercent: number;
   subagentRequest: {
@@ -87,6 +90,7 @@ export function RoomWorkbenchPanel({
   onSelectTab,
   onSidePanelWidthChange,
   onToggleExpand,
+  onUpdateBrowserTab,
   roomMembers,
   sidePanelWidthPercent,
   subagentRequest,
@@ -195,7 +199,14 @@ export function RoomWorkbenchPanel({
         );
       }
       case "browser":
-        return <WorkbenchBrowserPlaceholder url={tab.url} />;
+        return suspend(
+          <WorkbenchBrowserView
+            initialUrl={tab.url}
+            isVisible={workbench.isOpen && isActive}
+            onTabMetaChange={(patch) => onUpdateBrowserTab?.(tab.id, patch)}
+            paneId={tab.id}
+          />,
+        );
     }
   };
 

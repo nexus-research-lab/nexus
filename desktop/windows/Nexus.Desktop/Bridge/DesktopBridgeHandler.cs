@@ -19,6 +19,7 @@ using Nexus.Desktop.Lifecycle;
 using Nexus.Desktop.Runtime;
 using Nexus.Desktop.Sidecar;
 using Nexus.Desktop.Theme;
+using Nexus.Desktop.WebView;
 
 namespace Nexus.Desktop.Bridge;
 
@@ -29,19 +30,22 @@ internal sealed class DesktopBridgeHandler
     private readonly DesktopStartupTimeline startupTimeline;
     private readonly Func<string, Task> openRoute;
     private readonly Func<string> updateStarter;
+    private readonly BrowserPaneManager browserPaneManager;
 
     public DesktopBridgeHandler(
         CoreWebView2 webView,
         SidecarRuntimeConfig runtime,
         DesktopStartupTimeline startupTimeline,
         Func<string, Task> openRoute,
-        Func<string> updateStarter)
+        Func<string> updateStarter,
+        BrowserPaneManager browserPaneManager)
     {
         this.webView = webView;
         this.runtime = runtime;
         this.startupTimeline = startupTimeline;
         this.openRoute = openRoute;
         this.updateStarter = updateStarter;
+        this.browserPaneManager = browserPaneManager;
     }
 
     public async Task HandleAsync(JsonElement payload)
@@ -119,6 +123,16 @@ internal sealed class DesktopBridgeHandler
                     default_accelerator = "",
                     is_default = false,
                 },
+                "browser.create" => await CreateBrowserPaneAsync(payload),
+                "browser.navigate" => NavigateBrowserPane(payload),
+                "browser.set_bounds" => SetBrowserPaneBounds(payload),
+                "browser.set_visible" => SetBrowserPaneVisible(payload),
+                "browser.go_back" => GoBackBrowserPane(payload),
+                "browser.go_forward" => GoForwardBrowserPane(payload),
+                "browser.reload" => ReloadBrowserPane(payload),
+                "browser.stop" => StopBrowserPane(payload),
+                "browser.clear_data" => await ClearBrowserPaneDataAsync(payload),
+                "browser.destroy" => DestroyBrowserPane(payload),
                 _ => throw new NotSupportedException($"不支持的桌面桥接请求：{kind}"),
             };
             await ResolveAsync(requestID, result);
@@ -605,12 +619,113 @@ internal sealed class DesktopBridgeHandler
         return new { updated = true, theme = NexusNativeTheme.SerializeTheme(theme) };
     }
 
+    private async Task<object> CreateBrowserPaneAsync(JsonElement payload)
+    {
+        await browserPaneManager.CreatePaneAsync(
+            StringPayload(payload, "pane_id"),
+            StringPayload(payload, "url"),
+            BoundsPayload(payload, "bounds"));
+        return new { created = true };
+    }
+
+    private object NavigateBrowserPane(JsonElement payload)
+    {
+        browserPaneManager.Navigate(
+            StringPayload(payload, "pane_id"),
+            StringPayload(payload, "url"));
+        return new { navigated = true };
+    }
+
+    private object SetBrowserPaneBounds(JsonElement payload)
+    {
+        browserPaneManager.SetBounds(
+            StringPayload(payload, "pane_id"),
+            BoundsPayload(payload, "bounds"));
+        return new { updated = true };
+    }
+
+    private object SetBrowserPaneVisible(JsonElement payload)
+    {
+        browserPaneManager.SetVisible(
+            StringPayload(payload, "pane_id"),
+            BoolPayload(payload, "visible"));
+        return new { updated = true };
+    }
+
+    private object GoBackBrowserPane(JsonElement payload)
+    {
+        browserPaneManager.GoBack(StringPayload(payload, "pane_id"));
+        return new { updated = true };
+    }
+
+    private object GoForwardBrowserPane(JsonElement payload)
+    {
+        browserPaneManager.GoForward(StringPayload(payload, "pane_id"));
+        return new { updated = true };
+    }
+
+    private object ReloadBrowserPane(JsonElement payload)
+    {
+        browserPaneManager.Reload(StringPayload(payload, "pane_id"));
+        return new { updated = true };
+    }
+
+    private object StopBrowserPane(JsonElement payload)
+    {
+        browserPaneManager.Stop(StringPayload(payload, "pane_id"));
+        return new { updated = true };
+    }
+
+    private async Task<object> ClearBrowserPaneDataAsync(JsonElement payload)
+    {
+        await browserPaneManager.ClearDataAsync(StringPayload(payload, "pane_id"));
+        return new { cleared = true };
+    }
+
+    private object DestroyBrowserPane(JsonElement payload)
+    {
+        browserPaneManager.DestroyPane(StringPayload(payload, "pane_id"));
+        return new { destroyed = true };
+    }
+
     private static string StringPayload(JsonElement payload, string name)
     {
         return payload.TryGetProperty("payload", out JsonElement payloadElement)
             && payloadElement.TryGetProperty(name, out JsonElement valueElement)
             ? valueElement.GetString() ?? string.Empty
             : string.Empty;
+    }
+
+    private static bool BoolPayload(JsonElement payload, string name)
+    {
+        return payload.TryGetProperty("payload", out JsonElement payloadElement)
+            && payloadElement.TryGetProperty(name, out JsonElement valueElement)
+            && valueElement.ValueKind == JsonValueKind.True;
+    }
+
+    private static BrowserPaneManager.BrowserPaneBounds BoundsPayload(JsonElement payload, string name)
+    {
+        if (!payload.TryGetProperty("payload", out JsonElement payloadElement)
+            || !payloadElement.TryGetProperty(name, out JsonElement boundsElement)
+            || boundsElement.ValueKind != JsonValueKind.Object)
+        {
+            return new BrowserPaneManager.BrowserPaneBounds(0, 0, 0, 0);
+        }
+
+        static double ReadDouble(JsonElement element, string field)
+        {
+            return element.TryGetProperty(field, out JsonElement prop)
+                && prop.ValueKind == JsonValueKind.Number
+                && prop.TryGetDouble(out double value)
+                ? value
+                : 0;
+        }
+
+        return new BrowserPaneManager.BrowserPaneBounds(
+            ReadDouble(boundsElement, "x"),
+            ReadDouble(boundsElement, "y"),
+            Math.Max(0, ReadDouble(boundsElement, "width")),
+            Math.Max(0, ReadDouble(boundsElement, "height")));
     }
 
     private static void AddDirectoryToArchive(ZipArchive archive, string directory, string prefix)

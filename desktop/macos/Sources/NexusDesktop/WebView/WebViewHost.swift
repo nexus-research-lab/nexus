@@ -118,6 +118,7 @@ final class WebViewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
   }
 
   func reload() {
+    bridgeHandler.destroyBrowserPanes()
     navigationRequestID += 1
     navigationInFlight = true
     let requestID = navigationRequestID
@@ -322,6 +323,7 @@ final class WebViewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    bridgeHandler.destroyBrowserPanes()
     let targetURL = webView.url ?? lastRequestedURL
     var metadata = webMetadata(url: targetURL)
     if let diagnosticsURL = DesktopDiagnosticsReport.writeRuntimeIssue(
