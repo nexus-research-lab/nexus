@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- macOS 桌面端应用图标（`AppIcon.icns`）在 Dock 和 Finder 里不再比系统原生图标大一圈：导出脚本与生成的 `.icns` 现按 Apple macOS HIG 规范将主体居中内缩至 824×824/1024 安全区并附带柔和底阴影，同时保持母版 `AppIconSource.png` 满幅供 Windows `.ico` 与官网复用。
 - Windows 桌面端切换到深色或雨天主题时，原生标题栏、应用菜单弹窗、`NexusDialogWindow` 对话框（如「关于」）与托盘右键菜单不再停留在浅色白底，而是跟随当前 Web 视觉主题同步更新并在启动时恢复。
 - Windows 桌面正常使用期间不再频繁误报「系统内存紧张，请等待内存释放后重试」与内部 `context deadline exceeded`：内存准入改为直接遵守保留配置（默认 512 MiB，去掉隐藏的 15%/2 GiB 下限），Windows 单独按较小提交底线（上限 256 MiB）判断系统自动扩展分页文件余量，复用已连接的常驻会话续聊不再被内存准入阻塞，展示给用户的提示也收口掉内部超时细节。
 - 收敛 Windows 桌面端与本地 sidecar 的常驻内存占用：Windows 窗口隐藏/最小化时切换 `CoreWebView2.MemoryUsageTargetLevel` 为 `Low` 并恢复系统遮挡回收能力；雨天主题装饰画布限制 DPR 上限（1.5）并在隐藏时释放离屏显存，并移除全屏弹窗遮罩、高不透明浮层/提示条与入场动画上非必要的 `backdrop-filter` / `filter: blur` 模糊层；桌面端 `nexus-server` 默认设置 128 MiB Go 内存软上限（尊重显式 `GOMEMLIMIT`），同时下调 SQLite 默认页缓存（主库 64 MiB → 16 MiB，历史库上限 8 MiB 并启用空闲连接回收）。
