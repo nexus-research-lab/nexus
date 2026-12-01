@@ -1,11 +1,11 @@
 /**
- * INPUT: WorkGraph 本地 viewport、折叠与搜索状态，以及可选的大图打开/关闭动作。
- * OUTPUT: 复用共享 Button、IconButton、SearchInput 与 Typography 的独立控制行：导航在左，缩放在右，搜索与窄屏换行不遮挡画布。
+ * INPUT: WorkGraph 本地 viewport、折叠与搜索状态，可选的大图打开/关闭动作，以及宿主 Surface 注入的上下文（标题/历史）与动作槽位。
+ * OUTPUT: 复用共享 Button、IconButton、SearchInput 与 Typography 的唯一控制行：无上下文时导航在左、缩放在右；有上下文时上下文在左，宿主动作、导航与缩放依次靠右；搜索与窄屏换行不遮挡画布。
  * POS: WorkGraph 主画布的可访问导航层；只影响当前用户视图，不私有化标准控件状态。
  */
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -27,10 +27,16 @@ import { cn } from "@/shared/ui/class-name";
 import { UiSearchInput } from "@/shared/ui/form/form-control";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
+/** 控制行外框；工作图 Surface 在没有画布的空态下复用同一行几何，保证切换时标题不跳动。 */
+export const EXECUTION_WORKGRAPH_TOOLBAR_CLASS =
+  "flex shrink-0 flex-col gap-1 border-b border-(--divider-subtle-color) bg-(--surface-panel-background) px-2 py-1.5";
+
 interface ExecutionWorkGraphControlsProps {
   collapsibleCount: number;
   collapsedCount: number;
   currentResultIndex: number;
+  /** 宿主 Surface 的上下文组（标题与历史），占据控制行左侧。 */
+  leading?: ReactNode;
   onCloseExpanded?: () => void;
   onCollapseAll: () => void;
   onExpandAll: () => void;
@@ -45,6 +51,8 @@ interface ExecutionWorkGraphControlsProps {
   onZoomOut: () => void;
   query: string;
   resultCount: number;
+  /** 宿主 Surface 的生命周期徽标与动作，排在画布导航之前。 */
+  trailing?: ReactNode;
   zoom: number;
 }
 
@@ -52,6 +60,7 @@ export function ExecutionWorkGraphControls({
   collapsibleCount,
   collapsedCount,
   currentResultIndex,
+  leading,
   onCloseExpanded,
   onCollapseAll,
   onExpandAll,
@@ -66,6 +75,7 @@ export function ExecutionWorkGraphControls({
   onZoomOut,
   query,
   resultCount,
+  trailing,
   zoom,
 }: ExecutionWorkGraphControlsProps) {
   const { t } = useI18n();
@@ -92,108 +102,112 @@ export function ExecutionWorkGraphControls({
   };
   return (
     <div
-      className="flex shrink-0 flex-col gap-1 border-b border-(--divider-subtle-color) bg-(--surface-panel-background) px-2 py-1.5"
+      className={EXECUTION_WORKGRAPH_TOOLBAR_CLASS}
       data-execution-workgraph-controls
     >
-      <div aria-label={t("execution.graph_controls")} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1" role="group">
-        <div className="flex shrink-0 items-center gap-0.5">
-          <UiIconButton
-            ref={searchTriggerRef}
-            aria-label={t("execution.search_graph")}
-            aria-pressed={searchOpen}
-            onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}
-            size="sm"
-            tooltip={searchOpen ? null : t("execution.search_graph")}
-            variant="ghost"
-          >
-            <Search className="h-3.5 w-3.5" />
-          </UiIconButton>
-          <UiIconButton
-            aria-label={t("execution.locate_current")}
-            onClick={onLocateCurrent}
-            size="sm"
-            tooltip={t("execution.locate_current")}
-            variant="ghost"
-          >
-            <LocateFixed className="h-3.5 w-3.5" />
-          </UiIconButton>
-          {collapsibleCount > 0 ? (
-            <>
-              <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-(--divider-subtle-color)" />
-              {collapsedCount > 0 ? (
-                <UiIconButton
-                  aria-label={t("execution.expand_all")}
-                  onClick={onExpandAll}
-                  size="sm"
-                  tooltip={t("execution.expand_all")}
-                  variant="ghost"
-                >
-                  <ChevronsUpDown className="h-3.5 w-3.5" />
-                </UiIconButton>
-              ) : (
-                <UiIconButton
-                  aria-label={t("execution.collapse_all")}
-                  onClick={onCollapseAll}
-                  size="sm"
-                  tooltip={t("execution.collapse_all")}
-                  variant="ghost"
-                >
-                  <ChevronsDownUp className="h-3.5 w-3.5" />
-                </UiIconButton>
-              )}
-            </>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <UiIconButton
-            aria-label={t("execution.zoom_out")}
-            onClick={onZoomOut}
-            size="sm"
-            tooltip={t("execution.zoom_out")}
-            variant="ghost"
-          >
-            <Minus className="h-3.5 w-3.5" />
-          </UiIconButton>
-          <UiButton
-            aria-label={t("execution.reset_zoom")}
-            className="min-w-11 tabular-nums"
-            data-execution-graph-zoom
-            onClick={onResetZoom}
-            size="xs"
-            variant="text"
-          >
-            {Math.round(zoom * 100)}%
-          </UiButton>
-          <UiIconButton
-            aria-label={t("execution.zoom_in")}
-            onClick={onZoomIn}
-            size="sm"
-            tooltip={t("execution.zoom_in")}
-            variant="ghost"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </UiIconButton>
-          <UiIconButton
-            aria-label={t("execution.fit_graph")}
-            onClick={onFit}
-            size="sm"
-            tooltip={t("execution.fit_graph")}
-            variant="ghost"
-          >
-            <Scan className="h-3.5 w-3.5" />
-          </UiIconButton>
-          {onOpenExpanded ? (
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        {leading}
+        <div aria-label={t("execution.graph_controls")} className={cn("flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1", leading ? "ml-auto" : "flex-1 justify-between")} role="group">
+          {trailing}
+          <div className="flex shrink-0 items-center gap-0.5">
             <UiIconButton
-              aria-label={t("execution.open_workgraph")}
-              onClick={onOpenExpanded}
+              ref={searchTriggerRef}
+              aria-label={t("execution.search_graph")}
+              aria-pressed={searchOpen}
+              onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}
               size="sm"
-              tooltip={t("execution.open_workgraph")}
+              tooltip={searchOpen ? null : t("execution.search_graph")}
               variant="ghost"
             >
-              <Maximize2 className="h-3.5 w-3.5" />
+              <Search className="h-3.5 w-3.5" />
             </UiIconButton>
-          ) : null}
-          {onCloseExpanded ? <UiDialogCloseButton onClose={onCloseExpanded} /> : null}
+            <UiIconButton
+              aria-label={t("execution.locate_current")}
+              onClick={onLocateCurrent}
+              size="sm"
+              tooltip={t("execution.locate_current")}
+              variant="ghost"
+            >
+              <LocateFixed className="h-3.5 w-3.5" />
+            </UiIconButton>
+            {collapsibleCount > 0 ? (
+              <>
+                <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-(--divider-subtle-color)" />
+                {collapsedCount > 0 ? (
+                  <UiIconButton
+                    aria-label={t("execution.expand_all")}
+                    onClick={onExpandAll}
+                    size="sm"
+                    tooltip={t("execution.expand_all")}
+                    variant="ghost"
+                  >
+                    <ChevronsUpDown className="h-3.5 w-3.5" />
+                  </UiIconButton>
+                ) : (
+                  <UiIconButton
+                    aria-label={t("execution.collapse_all")}
+                    onClick={onCollapseAll}
+                    size="sm"
+                    tooltip={t("execution.collapse_all")}
+                    variant="ghost"
+                  >
+                    <ChevronsDownUp className="h-3.5 w-3.5" />
+                  </UiIconButton>
+                )}
+              </>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <UiIconButton
+              aria-label={t("execution.zoom_out")}
+              onClick={onZoomOut}
+              size="sm"
+              tooltip={t("execution.zoom_out")}
+              variant="ghost"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </UiIconButton>
+            <UiButton
+              aria-label={t("execution.reset_zoom")}
+              className="min-w-11 tabular-nums"
+              data-execution-graph-zoom
+              onClick={onResetZoom}
+              size="xs"
+              variant="text"
+            >
+              {Math.round(zoom * 100)}%
+            </UiButton>
+            <UiIconButton
+              aria-label={t("execution.zoom_in")}
+              onClick={onZoomIn}
+              size="sm"
+              tooltip={t("execution.zoom_in")}
+              variant="ghost"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </UiIconButton>
+            <UiIconButton
+              aria-label={t("execution.fit_graph")}
+              onClick={onFit}
+              size="sm"
+              tooltip={t("execution.fit_graph")}
+              variant="ghost"
+            >
+              <Scan className="h-3.5 w-3.5" />
+            </UiIconButton>
+            {onOpenExpanded ? (
+              <UiIconButton
+                aria-label={t("execution.open_workgraph")}
+                onClick={onOpenExpanded}
+                size="sm"
+                tooltip={t("execution.open_workgraph")}
+                variant="ghost"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </UiIconButton>
+            ) : null}
+            {onCloseExpanded ? <UiDialogCloseButton onClose={onCloseExpanded} /> : null}
+          </div>
         </div>
       </div>
 

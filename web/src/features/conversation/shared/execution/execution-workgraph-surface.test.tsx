@@ -2,6 +2,7 @@
 // OUTPUT: Same-frame clicks cannot duplicate extraction or resurrect a departed scope.
 // POS: WorkGraph surface async boundary regression.
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 import { I18nProvider } from "@/shared/i18n/i18n-provider";
 import type { ExecutionView } from "@/types/conversation/execution";
@@ -10,7 +11,7 @@ import { ExecutionWorkGraphSurface } from "./execution-workgraph-surface";
 const preview = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/conversation/execution-api", () => ({ previewWorkGraphWorkflowApi: preview }));
 vi.mock("./use-workgraph-history-resource", () => ({ useWorkGraphHistoryResource: () => ({ history: [], error: null, isLoading: false, isStale: false, refresh: vi.fn() }) }));
-vi.mock("./execution-workgraph-canvas", () => ({ ExecutionWorkGraphCanvas: () => <div>canvas</div> }));
+vi.mock("./execution-workgraph-canvas", () => ({ ExecutionWorkGraphCanvas: ({ toolbarLeading, toolbarTrailing }: { toolbarLeading?: ReactNode; toolbarTrailing?: ReactNode }) => <div>{toolbarLeading}{toolbarTrailing}canvas</div> }));
 vi.mock("./workgraph-distillation-dialog", () => ({ WorkGraphDistillationDialog: () => <div>draft dialog</div> }));
 it("fences duplicate extraction and late completion after returning to the original session", async () => {
   let finish!: (value: WorkGraphWorkflowPreview) => void;
