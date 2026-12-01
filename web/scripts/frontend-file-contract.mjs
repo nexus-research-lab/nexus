@@ -7,12 +7,29 @@ export const GOVERNED_ROOTS = [
   "src/shared/navigation",
 ];
 const CONTRACT_FIELDS = ["INPUT", "OUTPUT", "POS"];
+const DIRECTORY_DOC_FIELDS = [/^\s*L2 \| 父级[:：]\s*\S/m, /^\s*\[PROTOCOL\][:：]\s*\S/m];
 
 export function isProductionTypeScriptFile(fileName) {
   return /\.tsx?$/.test(fileName) && !/(?:\.(?:test|spec)\.tsx?|\.d\.ts)$/.test(fileName);
 }
 
-export function getFileContractErrors(source) {
+/** A directory doc module is an `index.ts` whose only code is `export {};`. */
+export function isDirectoryDocModule(fileName, source) {
+  return /(?:^|\/)index\.ts$/.test(fileName) && stripComments(source).trim() === "export {};";
+}
+
+export function getDirectoryDocErrors(source) {
+  const header = leadingComments(source).join("\n");
+  return DIRECTORY_DOC_FIELDS.every((pattern) => pattern.test(header.replace(/^\s*\*\s?/gm, "")))
+    ? []
+    : ["Directory doc index.ts must open with an L2 header: responsibilities, `L2 | 父级: ...` and `[PROTOCOL]: ...`"];
+}
+
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+}
+
+function leadingComments(source) {
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, source);
   const comments = [];
   for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
@@ -22,6 +39,11 @@ export function getFileContractErrors(source) {
       break;
     }
   }
+  return comments;
+}
+
+export function getFileContractErrors(source) {
+  const comments = leadingComments(source);
   const fields = comments.flatMap((comment) => comment
     .replace(/^\/\*+|\*\/$/g, "")
     .split(/\r?\n/)

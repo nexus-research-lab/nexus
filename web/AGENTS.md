@@ -8,7 +8,8 @@ Read the existing owner before changing code. Follow these canonical sources:
   dependencies, public APIs, file contracts, tests and migration procedure.
 - [Design system](../design.md): visual and interaction decisions; token and
   recipe implementation remains in the files it names.
-- [Current code map](CLAUDE.md), then the affected module's `CLAUDE.md`: existing
+- [Current code map](CLAUDE.md), then the L2 header at the top of the affected
+  directory's `index.ts` (the TypeScript counterpart of a Go `doc.go`): existing
   owners, consumers and business boundaries. These maps do not define a second
   engineering or design standard.
 

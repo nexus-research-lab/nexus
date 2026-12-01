@@ -6,6 +6,7 @@
 - 新代码遵循 `entries -> app -> pages -> widgets -> features -> entities -> shared` 的单向依赖；迁移前的旧目录不是继续增加反向依赖的先例。
 - 公共 UI 按 `token -> recipe -> primitive -> pattern -> domain widget` 分层。业务组件不得复制 raw color、任意阴影、任意高 z-index、公共圆角、产品断点或 dialog/overlay 视口公式。
 - 修改业务入口、状态机、协议 mapper、复杂 Hook 或跨文件基础组件时，同步维护顶部 `INPUT / OUTPUT / POS` 契约；注释解释所有权和失败边界，不复述 JSX。
+- 目录级（L2）文档写在该目录 `index.ts` 顶部注释，与 Go 包的 `doc.go` 同构：职责与约束、`L2 | 父级: …` 和 `[PROTOCOL]: …`；没有真实导出的目录 `index.ts` 只含该注释和 `export {};`，不得借机变成聚合出口。改动目录内代码前先读它，目录职责变化时同步更新。`src/` 下不再放 `CLAUDE.md`/`AGENTS.md`，ESLint `nexus/directory-doc` 与合同测试负责门禁。
 - 公共视觉修改必须检查全部消费者，并覆盖窄屏、三主题、键盘焦点和叠层关系；源码正则只能作为架构门禁，不能替代真实交互测试。
 - Frontend behavior tests live beside their owners and run in Vitest (TS/TSX/MJS). Node scripts cover static tools and native fixtures only. Gallery registration is voluntary.
 - 开发专用 `ui-gallery.html` 用于快速查看共享组件外观，不是验收门禁；它直接消费 `shared/ui`，用 `theme` 与 `locale` 查询参数固定检查条件，不得加入生产构建入口或演变成第二套组件实现。
@@ -51,7 +52,7 @@ src/
 - `shared/`、`lib/`、`store/` 与 `types/` 不得依赖 `features/`；`shared/` 也不得依赖 `lib/`、`config/` 与手写 `types/`，生产模块不得形成 import 环；应用壳层组合 Feature 时必须归入 `app/` 或专用导航 Feature
 - `types/` 只声明跨层协议，不得导入 Config、Lib 或运行时投影；Agent 会话作用域键只由 `lib/conversation/agent-conversation-identity.ts` 计算
 - API 客户端按 endpoint 所有权归入 `lib/api/{agent,account,capability,conversation,settings}/`，通用传输在 `core/` 按请求、响应、错误和鉴权事件拆分；消费者直接导入职责文件，不保留旧路径转发层
-- 共享 UI 基础组件按 `button/`、`form/`、`display/`、`list/` 与 `navigation/` 分组；唯一所有者和关键行为测试清单见 `shared/ui/CLAUDE.md`，消费者直接导入职责文件，不恢复根级聚合出口
+- 共享 UI 基础组件按 `button/`、`form/`、`display/`、`list/` 与 `navigation/` 分组；唯一所有者和关键行为测试清单见 `shared/ui/index.ts`，消费者直接导入职责文件，不恢复根级聚合出口
 - Surface 搜索入口统一由 `UiSearchInput` 提供中性灰白底、hairline 边界及交互态；客户端字段匹配统一调用 `shared/ui/form/search-query.ts`。消费者只调整尺寸和布局，并显式选择字段、匹配方式与本地/远端/跨域范围，不得局部覆写背景、边框或阴影；能力侧栏只有固定入口，不提供搜索
 - Light/Sunny 壳层以 `#f9f9f7` 为页面真相源，导航、目录、主画布依靠相邻中性灰阶分区；展开的主侧栏外缘只绘制一根从物理窗口顶端贯穿到底部的不透明 hairline，折叠时侧栏与分界完全退出画布，恢复动作进入原生窗口控制安全区，Surface Header 只让出恢复触点与内容之间的实际间距，不保留独立空栏，内部 Dock 不再叠加竖线或外投影。Nexus 品牌蓝只用于发送、保存、创建、连接等主行动，以及焦点、运行态和明确选中模式；普通导航与次级工具保持黑白灰；全局只有这一种强调色，`--accent` 也指向品牌蓝，需要你回复等待态同样用品牌蓝，红绿黄只表达危险、成功和警告
 - App Typography 由 `app/styles/theme-tokens.css` 的字号阶梯、`app/styles/theme-recipes.css` 的 `.ui-type-*` 配方和 `shared/ui/typography/typography-styles.ts` 的 typed role 统一定义：系统 UI 字体栈保持原生，字号只有 12/13/14/16/20 五档（13px 用于侧栏/列表标题与辅助说明）、字重只有 400/600 两档，普通控件使用 14px，页面标题使用 16px，20px 只承担对象主标题、品牌或特定空态；业务组件选择 role、tone 和有限 weight，只自行负责语义标签与布局。根节点不得用界面 token 覆盖继承字号，对话、文件和其他阅读正文继续由所属 Surface 显式声明。业务组件不得用 15/17/22px 等近似任意值恢复旧界面尺度；字体收紧不得同步削减输入框、按钮或移动端触控热区。完整合同见 `docs/specs/web-surface-density-spec.md`

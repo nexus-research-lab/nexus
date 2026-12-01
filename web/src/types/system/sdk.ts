@@ -4,7 +4,7 @@
  * [INPUT]: 无
  * [OUTPUT]: 对外提供 SessionId, ToolInput
  * [POS]: types 模块的 SDK 基础类型
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: 变更时更新此头部，然后检查 web/CLAUDE.md（L1）
  */
 
 /** SDK Session ID — Agent SDK 生成的 session 标识 */

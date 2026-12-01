@@ -4,7 +4,7 @@
  * [INPUT]: 依赖 zustand，依赖 @/types/agent/agent
  * [OUTPUT]: 对外提供 useWorkspaceFilesStore（含按 Agent 单飞的缺失预载）与 owner reset
  * [POS]: store 层共享 owner-scoped workspace 文件列表，用于跨组件判断文件是否存在
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: 变更时更新此头部，然后检查 web/CLAUDE.md（L1）
  */
 
 import { create } from 'zustand';

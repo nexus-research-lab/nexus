@@ -4,7 +4,7 @@
  * [INPUT]: 依赖 @/types、Session API 与当前 owner scope revision
  * [OUTPUT]: 对外提供 conversation 元数据同步 actions，迟到的旧 owner 读取不得提交
  * [POS]: store/conversation 模块的操作函数
- * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ * [PROTOCOL]: 变更时更新此头部，然后检查 web/CLAUDE.md（L1）
  */
 
 import { Conversation, ConversationStoreState } from '@/types/conversation/conversation';
