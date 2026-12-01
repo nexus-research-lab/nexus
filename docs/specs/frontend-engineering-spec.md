@@ -142,7 +142,7 @@ design token -> visual recipe -> primitive -> pattern -> domain widget
 - 宿主或组件局部注入的可选变量必须有有效 fallback。
 - 静态声明不能证明 DOM 继承或属性类型正确；运行时拼接、生成式文档和外部 CSS 仍按实际 Surface 验证。
 
-Windows `NexusNativeTheme` 是 Web token 的平台投影，不能独立调色：当前只投影浅色主题；`native-theme-contract.test.mjs` 校验每个语义 Brush 与阴影颜色的来源，并显式保留“顶层窗口背景不透明”的宿主差异。改 Web token 须同步该投影；源码检查不代替 WPF 渲染或原生多主题验收。
+Windows `NexusNativeTheme` 是 Web token 的平台投影，不能独立调色：覆盖 `light` / `dark` / `rain` 三套视觉主题并随 Web `app.set_theme` 实时切换；`native-theme-contract.test.mjs` 校验三套调色板每个语义 Brush 与阴影颜色的来源，并显式保留“顶层窗口背景不透明”的宿主差异。改 Web token 须同步该投影；源码检查不代替 WPF 渲染或原生实机验收。
 
 ### 4.2 Visual recipe
 

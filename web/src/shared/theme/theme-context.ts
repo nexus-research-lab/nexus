@@ -5,6 +5,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import { setDesktopTheme } from "@/lib/desktop-bridge";
 import { readThemePreference } from "./theme-storage";
 import { applyThemeBackgroundPattern } from "./theme-background-pattern";
 
@@ -58,6 +59,7 @@ export function applyTheme(theme: Theme) {
   applyThemeBackgroundPattern(theme, document.documentElement);
   document.documentElement.style.colorScheme =
     visualTheme === "dark" || visualTheme === "rain" ? "dark" : "light";
+  setDesktopTheme(visualTheme);
 }
 
 export const THEME_CONTEXT = createContext<ThemeContextValue | null>(null);
