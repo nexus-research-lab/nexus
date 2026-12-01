@@ -143,7 +143,6 @@ test("show_widget 工具块渲染为仅允许脚本的 iframe", async () => {
           block: toolUse,
           context: {
             canRespondToPermissions: false,
-            pendingInteractionOwner: "composer",
             projection: {
               consumedBlockIndexes: new Set([1]),
               resolvedToolUseIds: new Set([toolUse.id]),

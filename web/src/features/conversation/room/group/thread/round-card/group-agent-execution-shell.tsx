@@ -19,10 +19,7 @@ import type {
   AssistantMessage,
   ResultSummary,
 } from "@/types/conversation/message/entity";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
 import type { AgentRoundStatus } from "../../round/round-agent-model";
 import { isAgentRoundActive } from "../../round/round-agent-model";
@@ -53,7 +50,6 @@ export interface RoomAgentResultCardProps {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onPermissionResponse?: (payload: PermissionDecisionPayload) => boolean;
   pendingPermissions?: PendingPermission[];
   replyTarget?: { name: string; avatar?: string | null; message?: string };
   roundId: string;
@@ -78,7 +74,6 @@ export function RoomAgentResultCard({
   onOpenAgentContact,
   onOpenSubagentTask,
   onOpenWorkspaceFile,
-  onPermissionResponse,
   pendingPermissions,
   replyTarget,
   roundId,
@@ -109,7 +104,6 @@ export function RoomAgentResultCard({
       onOpenAgentContact={onOpenAgentContact}
       onOpenSubagentTask={onOpenSubagentTask}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
-      onPermissionResponse={onPermissionResponse}
       pendingPermissions={pendingPermissions}
       roundId={roundId}
       unresolvedToolStatus={unresolvedToolStatus}
@@ -134,7 +128,6 @@ interface GroupAgentExecutionShellProps {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onPermissionResponse: (payload: PermissionDecisionPayload) => boolean;
   onStopAgentRound?: () => void;
   pendingPermissions: PendingPermission[];
   resultSummary?: ResultSummary;
@@ -157,7 +150,6 @@ function GroupAgentExecutionShellInner({
   onOpenAgentContact,
   onOpenSubagentTask,
   onOpenWorkspaceFile,
-  onPermissionResponse,
   onStopAgentRound,
   pendingPermissions,
   resultSummary,
@@ -261,7 +253,6 @@ function GroupAgentExecutionShellInner({
         onOpenAgentContact={onOpenAgentContact}
         onOpenSubagentTask={onOpenSubagentTask}
         onOpenWorkspaceFile={onOpenWorkspaceFile}
-        onPermissionResponse={onPermissionResponse}
         pendingPermissions={pendingPermissions}
         roundId={roundId}
         unresolvedToolStatus={status === "cancelled"
