@@ -28,10 +28,8 @@ export function useDmChatPanelModel({
   onOpenWorkGraph,
   onOpenWorkspaceFile,
   onRoomEvent,
-  onTodosChange,
   runtimeKind,
   sessionIdentity,
-  todos,
 }: DmChatPanelProps): DmChatPanelViewModel {
   const { t } = useI18n();
   const environment = useConversationPanelEnvironment(layout);
@@ -46,7 +44,6 @@ export function useDmChatPanelModel({
     onConversationSnapshotChange,
     onGoalEvent: goal.refresh,
     onRoomEvent,
-    onTodosChange,
     visibleAfterUnixMilli: embeddedEditor?.visibleAfterUnixMilli,
   });
   useEffect(() => {
@@ -80,8 +77,14 @@ export function useDmChatPanelModel({
   );
   const model = buildDmChatPanelViewModel({
     composer,
+    conversationId: sessionIdentity?.conversation_id ?? null,
     currentAgentAvatar: currentAgent.avatar ?? null,
     currentAgentName: currentAgent.name,
+    embeddedIntroduction: embeddedEditor ? {
+      ...embeddedEditor.introduction,
+      agentAvatar: currentAgent.avatar ?? null,
+      agentName: currentAgent.name,
+    } : null,
     environment,
     execution: executionResource,
     goal,
@@ -95,20 +98,8 @@ export function useDmChatPanelModel({
     onOpenWorkGraph,
     onOpenWorkspaceFile,
     session,
-    todos,
     workspaceAgentId: sessionIdentity?.agent_id ?? null,
   });
-  model.conversationId = sessionIdentity?.conversation_id ?? null;
-  model.embedded = Boolean(embeddedEditor);
-  model.embeddedIntroduction = embeddedEditor ? {
-    ...embeddedEditor.introduction,
-    agentAvatar: currentAgent.avatar ?? null,
-    agentName: currentAgent.name,
-  } : null;
-  if (embeddedEditor) {
-    model.executionPanel = null;
-    model.todos = [];
-  }
   useReportConversationContent(
     embeddedEditor ? null : model.conversationId,
     projectDmConversationContent(model).hasContent,
