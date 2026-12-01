@@ -6,7 +6,6 @@
 import {
   Bot,
   FolderTree,
-  Info,
   Plus,
   UsersRound,
   Workflow,
@@ -56,11 +55,6 @@ export function buildRoomMobileActionItems({
       icon: <FolderTree className="h-4 w-4 text-(--icon-muted)" />,
       label: t("room.workspace"),
       value: "workspace",
-    },
-    {
-      icon: <Info className="h-4 w-4 text-(--icon-muted)" />,
-      label: t("room.about"),
-      value: "about",
     },
   ];
 }

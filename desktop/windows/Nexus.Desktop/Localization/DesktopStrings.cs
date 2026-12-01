@@ -356,6 +356,12 @@ internal static class DesktopStrings
                     Environment.NewLine + Environment.NewLine,
                     "The update request did not return in time and its status needs confirmation. The current version, sessions, and files were not changed.",
                     "Wait for the native update window; if it does not appear, check for updates from the application menu."),
+                "browser.create" or "browser.navigate" or "browser.set_bounds" or "browser.set_visible"
+                    or "browser.go_back" or "browser.go_forward" or "browser.reload" or "browser.stop"
+                    or "browser.clear_data" or "browser.destroy" => string.Join(
+                        Environment.NewLine + Environment.NewLine,
+                        "The built-in browser pane could not complete this action. Your conversations, tasks, and workspace files are unaffected.",
+                        "Reload or reopen the browser tab, or open the link in your system browser."),
                 _ => string.Join(
                     Environment.NewLine + Environment.NewLine,
                     "The desktop operation result needs confirmation. Check the relevant page to verify the current state.",
@@ -396,6 +402,12 @@ internal static class DesktopStrings
                 Environment.NewLine + Environment.NewLine,
                 "更新请求没有及时返回，更新状态待核对。当前版本、已有会话和文件没有因此改变。",
                 "先等待原生更新窗口；没有出现时再从应用菜单检查更新。"),
+            "browser.create" or "browser.navigate" or "browser.set_bounds" or "browser.set_visible"
+                or "browser.go_back" or "browser.go_forward" or "browser.reload" or "browser.stop"
+                or "browser.clear_data" or "browser.destroy" => string.Join(
+                    Environment.NewLine + Environment.NewLine,
+                    "内置浏览器窗格操作未能完成。你的对话、任务和工作区文件未受影响。",
+                    "可以刷新或重新打开浏览器标签，或直接在系统浏览器中打开该链接。"),
             _ => string.Join(
                 Environment.NewLine + Environment.NewLine,
                 "桌面操作结果待确认。相关设置或内容需要到对应页面核对。",

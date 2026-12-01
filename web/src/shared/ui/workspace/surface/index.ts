@@ -19,7 +19,7 @@
  * - DM/Room 生产装配必须传入精确 `scopeKey`。会话变化、任务清空或关闭时重置临时展开；来源和目录结构变化只清空单项详情，允许在已打开列表内换成员。没有持久任务 ID 时只为唯一名称保留 DOM 连续性，同名任务变化保守关闭；状态/进展刷新不重置正常阅读，被移除控件丢失的焦点回到明细根。
  * - `WorkspaceTaskSource.label` 可承载领域提供的去歧义名称，`name` 继续给头像缩写；摘要和展开头部使用相同身份，图片由公共 Avatar 处理，Task Strip 不读取 Room 目录。Room 的来源切换由业务适配层注入已有成员选择器，不把选择规则下沉到共享 UI。
  * - `workspace-header-layout.ts` 保存侧边栏与主内容区共用的桌面高度基线：浏览器回退 60px，macOS 消费原生红灯中心推导值；布局双方不得复制数值，会话标签和动作随基线同步变化，不能只给外层追加空白。
- * - 桌面右侧辅助面板的简介、工作区、子智能体与 Thread 共用 `workspace-header-layout.ts` 的 44px 头部、12px 横向内边距、28px 图标点击区和 14px 线性图标基线；移动端统一消费平台感知的窄窗 Header 高度和 gutter，macOS 跟随原生窗口控件中心，Windows/浏览器保持 52px。业务视图不得复制这些几何值，面板 Agent 筛选器统一使用固定 112×28px 的 Panel 变体。
+ * - 桌面右侧工作台、在线 Room 辅助面板（工作区、子智能体）与 Thread 共用 `workspace-header-layout.ts` 的 44px 头部、12px 横向内边距、28px 图标点击区和 14px 线性图标基线；移动端统一消费平台感知的窄窗 Header 高度和 gutter，macOS 跟随原生窗口控件中心，Windows/浏览器保持 52px。业务视图不得复制这些几何值，面板 Agent 筛选器统一使用固定 112×28px 的 Panel 变体。
  * - `workspace-surface-scaffold.tsx` 只提供 Header 与主画布骨架；业务滚动、状态和命令留在调用方。
  * - `workspace-surface-view.tsx` 只保留 `mobile` 与缺省无障碍标题两种产品使用模式；`mobile` 统一投影平台感知的标题栏、拖窗热区和语义排版，默认正文复用管理工作面的响应式水平 gutter。调用方可以显式取消留白，但不得复制断点数值；不得重新引入控制标题组合的布尔参数。
  * - 标题、标签和中部导航的可选组合在各自私有组件内收口，根 Header 不维护布尔状态矩阵。

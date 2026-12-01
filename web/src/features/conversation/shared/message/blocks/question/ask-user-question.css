@@ -1,33 +1,8 @@
 /**
- * INPUT: AskUserQuestion 步骤条、行式选择器与 Composer 交互令牌。
+ * INPUT: AskUserQuestion 行式选择器与 Composer 交互令牌。
  * OUTPUT: 行间分隔线、字母标记、单层中性选中态、清晰焦点和克制的状态过渡。
  * POS: 共享问答交互面的视觉契约，不承载业务状态判断。
  */
-
-.ask-user-question-step {
-  color: inherit;
-  background: transparent;
-  transition:
-    background-color var(--motion-duration-fast) var(--motion-ease-standard),
-    color var(--motion-duration-fast) var(--motion-ease-standard);
-}
-
-.ask-user-question-step:hover {
-  background: var(--interaction-hover-background);
-}
-
-.ask-user-question-step[data-current="true"] {
-  background: var(--interaction-active-background);
-}
-
-.ask-user-question-step[data-answered="true"]:not([data-current="true"]) svg {
-  color: var(--success);
-}
-
-.ask-user-question-step:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--ring);
-}
 
 /* 行间留 2px 缝：连续选中的多选项各自一块底色，不会糊成一整片。 */
 .ask-user-question-options {

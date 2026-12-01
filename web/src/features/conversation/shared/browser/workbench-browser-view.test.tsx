@@ -1,0 +1,242 @@
+// INPUT: 浏览器 URL 校验模型、安全 iframe 预览模式与桌面原生浏览器桥接模拟。
+// OUTPUT: 协议安全过滤、历史栈前进后退、桌面原生窗格生命周期/弹窗遮挡/旧宿主平滑降级回归。
+// POS: 工作台内置浏览器行为测试；桌面宿主原生调用通过 window.__NEXUS_DESKTOP_BRIDGE__ 替身验证。
+
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { DESKTOP_BROWSER_STATE_EVENT } from "@/lib/desktop-bridge";
+import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
+import { MESSAGES } from "@/shared/i18n/messages.test-support";
+
+import {
+  deriveBrowserTabTitle,
+  isLoopbackUrl,
+  normalizeBrowserUrl,
+} from "./browser-url-model";
+import { WorkbenchBrowserView } from "./workbench-browser-view";
+
+function renderBrowser(props: {
+  initialUrl?: string;
+  isVisible?: boolean;
+  onTabMetaChange?: (patch: { title?: string; url?: string }) => void;
+  paneId?: string;
+} = {}) {
+  return render(
+    <I18N_CONTEXT.Provider value={{
+      locale: "en",
+      setLocale: vi.fn(),
+      t: (key, params) => Object.entries(params ?? {}).reduce(
+        (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+        MESSAGES.en[key],
+      ),
+    }}>
+      <WorkbenchBrowserView
+        initialUrl={props.initialUrl ?? ""}
+        isVisible={props.isVisible ?? true}
+        onTabMetaChange={props.onTabMetaChange}
+        paneId={props.paneId ?? "wb-browser-1"}
+      />
+    </I18N_CONTEXT.Provider>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  delete window.__NEXUS_DESKTOP_BRIDGE__;
+  delete (window as { __NEXUS_DESKTOP_RUNTIME__?: unknown }).__NEXUS_DESKTOP_RUNTIME__;
+});
+
+afterEach(() => {
+  delete window.__NEXUS_DESKTOP_BRIDGE__;
+  delete (window as { __NEXUS_DESKTOP_RUNTIME__?: unknown }).__NEXUS_DESKTOP_RUNTIME__;
+  document.querySelectorAll('[role="dialog"]').forEach((node) => node.remove());
+  vi.restoreAllMocks();
+});
+
+describe("browser-url-model", () => {
+  it("normalizes http/https/localhost URLs and rejects unsafe schemes", () => {
+    expect(normalizeBrowserUrl(":3000")).toBe("http://localhost:3000/");
+    expect(normalizeBrowserUrl("localhost:5173/app")).toBe("http://localhost:5173/app");
+    expect(normalizeBrowserUrl("127.0.0.1:8010")).toBe("http://127.0.0.1:8010/");
+    expect(normalizeBrowserUrl("example.com/docs")).toBe("https://example.com/docs");
+    expect(normalizeBrowserUrl("https://github.com/nexus-research-lab")).toBe("https://github.com/nexus-research-lab");
+
+    expect(normalizeBrowserUrl("javascript:alert(1)")).toBeNull();
+    expect(normalizeBrowserUrl("file:///etc/passwd")).toBeNull();
+    expect(normalizeBrowserUrl("data:text/html,<h1>x</h1>")).toBeNull();
+    expect(normalizeBrowserUrl("not a url")).toBeNull();
+    expect(normalizeBrowserUrl("")).toBeNull();
+  });
+
+  it("detects loopback URLs and derives tab titles", () => {
+    expect(isLoopbackUrl("http://localhost:3000/")).toBe(true);
+    expect(isLoopbackUrl("http://127.0.0.1:8010/")).toBe(true);
+    expect(isLoopbackUrl("https://example.com/")).toBe(false);
+
+    expect(deriveBrowserTabTitle("http://localhost:3000/app")).toBe("localhost:3000");
+    expect(deriveBrowserTabTitle("https://example.com/docs", "Example Docs")).toBe("Example Docs");
+  });
+});
+
+describe("WorkbenchBrowserView (iframe mode)", () => {
+  it("opens quick localhost targets, navigates back/forward, and rejects unsafe schemes", async () => {
+    const user = userEvent.setup();
+    const onTabMetaChange = vi.fn();
+
+    renderBrowser({ onTabMetaChange });
+
+    // 空态展示快捷本地目标。
+    await user.click(screen.getByRole("button", { name: "localhost:3000" }));
+    const frame = document.querySelector("iframe");
+    expect(frame).not.toBeNull();
+    expect(frame?.getAttribute("src")).toBe("http://localhost:3000/");
+    expect(frame?.getAttribute("sandbox")).toContain("allow-scripts");
+    expect(onTabMetaChange).toHaveBeenLastCalledWith({
+      title: "localhost:3000",
+      url: "http://localhost:3000/",
+    });
+
+    // 地址栏输入外部站点 -> 显示安全内嵌提示并支持前进/后退。
+    const addressInput = screen.getByRole("textbox", { name: MESSAGES.en["workbench.browser_url_label"] });
+    await user.clear(addressInput);
+    await user.type(addressInput, "example.com/guide{enter}");
+    expect(document.querySelector("iframe")?.getAttribute("src")).toBe("https://example.com/guide");
+    expect(screen.getByText(MESSAGES.en["workbench.browser_iframe_embed_hint"])).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: MESSAGES.en["workbench.browser_back"] }));
+    expect(document.querySelector("iframe")?.getAttribute("src")).toBe("http://localhost:3000/");
+
+    await user.click(screen.getByRole("button", { name: MESSAGES.en["workbench.browser_forward"] }));
+    expect(document.querySelector("iframe")?.getAttribute("src")).toBe("https://example.com/guide");
+
+    // 拒绝危险协议并提示用户，不替换当前 iframe 地址。
+    await user.clear(addressInput);
+    await user.type(addressInput, "javascript:alert(1){enter}");
+    expect(screen.getByRole("alert").textContent).toContain(MESSAGES.en["workbench.browser_invalid_url"]);
+    expect(document.querySelector("iframe")?.getAttribute("src")).toBe("https://example.com/guide");
+  });
+
+  it("opens current URL in system browser", async () => {
+    const user = userEvent.setup();
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+
+    renderBrowser({ initialUrl: "http://localhost:5173" });
+    await user.click(screen.getByRole("button", { name: MESSAGES.en["workbench.browser_open_external"] }));
+
+    expect(openSpy).toHaveBeenCalledWith(
+      "http://localhost:5173/",
+      "_blank",
+      "noopener,noreferrer",
+    );
+  });
+});
+
+describe("WorkbenchBrowserView (native desktop bridge mode)", () => {
+  it("creates, hides during modal occlusion, receives native state events, and destroys pane on unmount", async () => {
+    const invoke = vi.fn(async () => ({ created: true, updated: true, destroyed: true }));
+    window.__NEXUS_DESKTOP_RUNTIME__ = {
+      app_mode: "desktop",
+      platform: "macos",
+    };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+
+    const onTabMetaChange = vi.fn();
+    const { unmount } = renderBrowser({
+      initialUrl: "https://example.com",
+      isVisible: true,
+      onTabMetaChange,
+      paneId: "wb-browser-native",
+    });
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.create",
+        payload: expect.objectContaining({
+          pane_id: "wb-browser-native",
+          url: "https://example.com/",
+        }),
+      }));
+    });
+
+    // 原生窗格推送标题与历史状态变更。
+    act(() => {
+      window.dispatchEvent(new CustomEvent(DESKTOP_BROWSER_STATE_EVENT, {
+        detail: {
+          can_go_back: true,
+          can_go_forward: false,
+          is_loading: false,
+          pane_id: "wb-browser-native",
+          title: "Example Domain",
+          url: "https://example.com/about",
+        },
+      }));
+    });
+
+    expect(onTabMetaChange).toHaveBeenLastCalledWith({
+      title: "Example Domain",
+      url: "https://example.com/about",
+    });
+    expect(
+      (screen.getByRole("button", { name: MESSAGES.en["workbench.browser_back"] }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+
+    // 打开 React 模态框时自动隐藏原生子窗格，避免覆盖前端对话框。
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    act(() => {
+      document.body.appendChild(dialog);
+    });
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-native", visible: false },
+      }));
+    });
+
+    // 关闭对话框后恢复可见。
+    act(() => {
+      dialog.remove();
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-native", visible: true },
+      }));
+    });
+
+    // 卸载销毁原生窗格。
+    unmount();
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "browser.destroy",
+      payload: { pane_id: "wb-browser-native" },
+    }));
+  });
+
+  it("falls back smoothly to iframe preview when desktop host does not support browser.create", async () => {
+    const invoke = vi.fn(async () => {
+      throw new Error("Unsupported bridge kind: browser.create");
+    });
+    window.__NEXUS_DESKTOP_RUNTIME__ = {
+      app_mode: "desktop",
+      platform: "macos",
+    };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+
+    renderBrowser({ initialUrl: "http://localhost:3000", paneId: "wb-browser-fallback" });
+
+    await waitFor(() => {
+      const iframe = document.querySelector("iframe");
+      expect(iframe).not.toBeNull();
+      expect(iframe?.getAttribute("src")).toBe("http://localhost:3000/");
+    });
+
+    const iframe = document.querySelector("iframe");
+    if (iframe) {
+      fireEvent.load(iframe);
+    }
+  });
+});

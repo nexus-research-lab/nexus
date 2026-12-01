@@ -18,6 +18,8 @@
  * - `provider-unavailable-banner.tsx`：只负责 Provider 配置入口和弹窗生命周期；可见提示同样复用 `UiInlineNotice`，不得把配置恢复重新做成独立告警卡。
  * - `editor/text/` 与 `editor/workspace-file-preview-panel.tsx`：文本草稿、加载/保存响应和编辑入口按 exact Agent + path 隔离；文件切换立即重建预览，未成功读取不得显示或保存上一文件内容。
  * - `slash-command-presentation.ts` 与 `slash-command-token.tsx`：识别消息开头的通用 `/<command>`，为 Composer 镜像和用户消息提供同一轻量命令标签，不改写草稿或持久化正文。
+ * - `terminal/`：工作台交互式 PTY 终端视图，按持久化绑定重新挂接并断线重连。
+ * - `browser/`：工作台双引擎内置浏览器（桌面原生隔离窗格 + Web 安全 iframe）。
  * - `execution/`：读取后端安全的 managed `ExecutionView`，以同一 WorkGraph 在 DM/Room 投影目标、Plan revision、Work Item、依赖、Assignment、Attempt、Submission 与 Acceptance；planless/runtime-only Graph 不属于这个公共资源，也不得填充固定工作图入口的 Surface 或触发 Agent Dock。
  *
  * ## 约束

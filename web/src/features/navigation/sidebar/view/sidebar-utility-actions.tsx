@@ -8,8 +8,7 @@ import {
   Download,
   LogIn,
   LogOut,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PanelLeft,
   Settings,
   type LucideIcon,
 } from "lucide-react";
@@ -62,7 +61,8 @@ export function SidebarPanelToggleAction(
   }
   return (
     <UtilityButton
-      icon={props.variant === "rail" ? PanelLeftOpen : PanelLeftClose}
+      // 展开与收起共用无箭头的 PanelLeft，与右侧工作台的 PanelRight 开关对称。
+      icon={PanelLeft}
       label={
         props.variant === "rail" ? props.labels.expand : props.labels.collapse
       }

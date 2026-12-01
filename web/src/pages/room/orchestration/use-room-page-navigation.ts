@@ -270,6 +270,14 @@ export function useRoomPageNavigation({
     navigate(AppRouteBuilders.home());
   }, [navigate, setWidePanelCollapsed]);
 
+  const openAgentContact = useCallback((agentId: string) => {
+    const normalizedAgentId = agentId.trim();
+    if (!normalizedAgentId) {
+      return;
+    }
+    navigate(AppRouteBuilders.contactAgent(normalizedAgentId));
+  }, [navigate]);
+
   useEffect(() => {
     const shouldSelectCurrentConversation = (
       isHydrated
@@ -302,6 +310,7 @@ export function useRoomPageNavigation({
     initialDraft,
     consumeInitialDraft: () => setInitialDraft(null),
     backToChatDirectory,
+    openAgentContact,
     selectConversation,
     createConversation: handleCreateConversation,
     replaceFinalConversation,

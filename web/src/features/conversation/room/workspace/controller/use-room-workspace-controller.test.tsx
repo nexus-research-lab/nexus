@@ -7,11 +7,11 @@ import userEvent from "@testing-library/user-event";
 import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { getWorkspaceFilesApi } from "@/lib/api/agent/agent-api";
+import { getWorkspaceTreeApi } from "@/lib/api/agent/agent-api";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { FeedbackBannerViewport } from "@/shared/ui/feedback/feedback-banner-viewport";
 import { resetWorkspaceFilesOwnerScope, useWorkspaceFilesStore } from "@/store/workspace-files";
-import type { WorkspaceFileEntry } from "@/types/agent/agent";
+import type { WorkspaceDirectoryListing, WorkspaceFileEntry } from "@/types/agent/agent";
 
 import { WorkspaceFileBrowser } from "../view/workspace-file-browser";
 import { RoomWorkspaceView } from "../room-workspace-view";
@@ -19,7 +19,7 @@ import { useRoomWorkspaceController } from "./use-room-workspace-controller";
 
 vi.mock("@/lib/api/agent/agent-api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/api/agent/agent-api")>(),
-  getWorkspaceFilesApi: vi.fn(),
+  getWorkspaceTreeApi: vi.fn(),
 }));
 vi.mock("@/features/conversation/shared/editor/workspace-file-preview-panel", () => ({
   WorkspaceFilePreviewPanel: ({ onTogglePreviewFocus }: { onTogglePreviewFocus: () => void }) => (
@@ -29,10 +29,10 @@ vi.mock("@/features/conversation/shared/editor/workspace-file-preview-panel", ()
 
 const openFile = vi.fn();
 const cachedFile: WorkspaceFileEntry = { name: "notes.md", path: "notes.md", depth: 0, is_dir: false, modified_at: "" };
-function pendingFiles() {
-  let resolve!: (files: WorkspaceFileEntry[]) => void;
+function pendingListing() {
+  let resolve!: (listing: WorkspaceDirectoryListing) => void;
   let reject!: (error: Error) => void;
-  const promise = new Promise<WorkspaceFileEntry[]>((yes, no) => { resolve = yes; reject = no; });
+  const promise = new Promise<WorkspaceDirectoryListing>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
 function Workspace({ agentId }: { agentId: string }) {
@@ -61,9 +61,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 it("shows one retry surface after an initial failure and only reports empty after a successful read", async () => {
-  const initial = pendingFiles();
-  const retry = pendingFiles();
-  vi.mocked(getWorkspaceFilesApi).mockReturnValueOnce(initial.promise).mockReturnValueOnce(retry.promise);
+  const initial = pendingListing();
+  const retry = pendingListing();
+  vi.mocked(getWorkspaceTreeApi).mockReturnValueOnce(initial.promise).mockReturnValueOnce(retry.promise);
   const user = userEvent.setup();
   renderWorkspace();
   expect(screen.getByRole("status").textContent).toBe("common.loading");
@@ -74,10 +74,10 @@ it("shows one retry surface after an initial failure and only reports empty afte
   expect(screen.queryByText("internal diagnostic text")).toBeNull();
   expect(document.querySelector("[data-feedback-viewport]")).toBeNull();
   await user.click(screen.getByRole("button", { name: "room.workspace_refresh_action" }));
-  expect(getWorkspaceFilesApi).toHaveBeenCalledTimes(2);
+  expect(getWorkspaceTreeApi).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("status").textContent).toBe("common.loading");
   expect(screen.queryByText("room.workspace_list_failed_title")).toBeNull();
-  await act(async () => retry.resolve([]));
+  await act(async () => retry.resolve({ dir: "", entries: [], truncated: false }));
   expect(screen.getByText("room.no_files")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "room.workspace_refresh_action" })).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
@@ -85,7 +85,7 @@ it("shows one retry surface after an initial failure and only reports empty afte
 
 it("keeps cached files and does not turn dismissed read failure into a confirmed empty directory", async () => {
   useWorkspaceFilesStore.getState().set_files("a", [cachedFile]);
-  vi.mocked(getWorkspaceFilesApi).mockRejectedValueOnce(new Error("offline"));
+  vi.mocked(getWorkspaceTreeApi).mockRejectedValueOnce(new Error("offline"));
   const user = userEvent.setup();
   renderWorkspace();
   await screen.findByText("room.workspace_list_failed_title");
@@ -106,7 +106,7 @@ it("preserves directory expansion across preview focus and resets it for another
     { name: "nested", path: "docs/nested", is_dir: true, depth: 1, modified_at: "" },
     { name: "readme.md", path: "docs/nested/readme.md", is_dir: false, depth: 2, modified_at: "" },
   ];
-  vi.mocked(getWorkspaceFilesApi).mockResolvedValue(files);
+  vi.mocked(getWorkspaceTreeApi).mockResolvedValue({ dir: "", entries: files, truncated: false });
   const user = userEvent.setup();
   function FullWorkspace({ agentId }: Pick<ComponentProps<typeof RoomWorkspaceView>, "agentId">) {
     const [path, setPath] = useState<string | null>("docs/nested/readme.md");
@@ -124,6 +124,6 @@ it("preserves directory expansion across preview focus and resets it for another
   const nested = await screen.findByRole("button", { name: "nested" });
   expect(nested.getAttribute("aria-expanded")).toBe("false");
   expect(screen.queryByRole("button", { name: "readme.md" })).toBeNull();
-  expect(getWorkspaceFilesApi).toHaveBeenCalledWith("b");
+  expect(getWorkspaceTreeApi).toHaveBeenCalledWith("b", "");
   expect(fetch).not.toHaveBeenCalled();
 });

@@ -27,6 +27,7 @@ import (
 	skillhandler "github.com/nexus-research-lab/nexus/internal/handler/skill"
 	subscriptionhandler "github.com/nexus-research-lab/nexus/internal/handler/subscription"
 	teamhandler "github.com/nexus-research-lab/nexus/internal/handler/team"
+	terminalhandler "github.com/nexus-research-lab/nexus/internal/handler/terminal"
 	handlerwebsocket "github.com/nexus-research-lab/nexus/internal/handler/websocket"
 	workspacehandler "github.com/nexus-research-lab/nexus/internal/handler/workspace"
 	authsvc "github.com/nexus-research-lab/nexus/internal/service/auth"
@@ -50,6 +51,7 @@ type handlerSet struct {
 	echo         *echohandler.Handlers
 	launcher     *launcherhandler.Handlers
 	workspace    *workspacehandler.Handlers
+	terminal     *terminalhandler.Handlers
 	project      *projectpermissionhandler.Handlers
 	team         *teamhandler.Handlers
 	websocket    *handlerwebsocket.Handler
@@ -60,6 +62,7 @@ func newHandlerSet(
 	api *handlershared.API,
 	services *app.AppServices,
 	websocketHandler *handlerwebsocket.Handler,
+	allowedWebSocketOrigins []string,
 ) handlerSet {
 	core := corehandler.New(
 		api,
@@ -117,6 +120,7 @@ func newHandlerSet(
 		echo:         echohandler.New(api, services.Echo),
 		launcher:     launcherhandler.New(api, services.Launcher),
 		workspace:    workspacehandler.New(api, services.Workspace),
+		terminal:     terminalhandler.New(api, services.Terminal, allowedWebSocketOrigins),
 		project:      projectpermissionhandler.New(api, services.ProjectPermission),
 		team:         newTeamHandler(api, services),
 		websocket:    websocketHandler,

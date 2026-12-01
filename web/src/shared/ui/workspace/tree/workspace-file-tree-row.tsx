@@ -1,24 +1,22 @@
-// INPUT: 文件节点、真实深度、受控展开/选中投影与稳定动作。
-// OUTPUT: 整行选中和悬停的嵌套目录，具名展开、完整路径提示和独立更多菜单。
-// POS: 文件树递归布局；展开状态与透明主命中区归 Tree，菜单/行次动作归共享 owner。
+// INPUT: 扁平化后的单行文件节点、原始布尔状态 props 与稳定动作回调。
+// OUTPUT: 无递归、无行级 Portal、严格按原始值 memo 的 28px 虚拟友好文件树行。
+// POS: 文件树单行视图；更多菜单与展开状态统一上提至 WorkspaceFileTree 持有。
 
 "use client";
 
-import { UiTooltip } from "@/shared/ui/overlay/tooltip";
-import { memo, useCallback, useId, useRef, useState, type MouseEvent } from "react";
-import { ChevronRight, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { memo, useCallback, type CSSProperties, type MouseEvent } from "react";
+import { ChevronRight, LoaderCircle, MoreHorizontal } from "lucide-react";
 
-import { cn } from "@/shared/ui/class-name";
-import { UiActionMenu } from "@/shared/ui/menu/action-menu";
-import { UiListActionButton } from "@/shared/ui/list/list-action";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import { cn } from "@/shared/ui/class-name";
+import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
+import { UiListActionButton } from "@/shared/ui/list/list-action";
 import type { WorkspaceTreeEntry } from "./workspace-file-tree-model";
 
 import {
-  getWorkspaceFileTreeRowPresentation,
   getWorkspaceDirectoryIcon,
+  getWorkspaceFileTreeRowPresentation,
   getWorkspaceFileVisual,
-  type WorkspaceFileTreeNode,
 } from "./workspace-file-tree-model";
 
 export interface WorkspaceFileTreeActions {
@@ -29,69 +27,87 @@ export interface WorkspaceFileTreeActions {
   onRenameEntry?: (entry: WorkspaceTreeEntry) => void;
 }
 
+export interface WorkspaceFileTreeRowCallbacks {
+  onClickDirectory: (path: string) => void;
+  onClickFile: (path: string) => void;
+  onContextMenu?: (event: MouseEvent, entry: WorkspaceTreeEntry) => void;
+  onOpenRowMenu?: (entry: WorkspaceTreeEntry, anchorElement: HTMLButtonElement) => void;
+}
+
 interface WorkspaceFileTreeRowProps {
-  actions: WorkspaceFileTreeActions;
-  activePath: string | null;
+  callbacks: WorkspaceFileTreeRowCallbacks;
+  canMutate: boolean;
   depth: number;
-  expandedDirectories: ReadonlyMap<string, boolean>;
-  focusedDirectoryPath: string | null;
-  node: WorkspaceFileTreeNode;
+  entry: WorkspaceTreeEntry;
+  isDirectoryTarget: boolean;
+  isLoading: boolean;
+  isMenuOpen: boolean;
+  isOpen: boolean;
+  isSelected: boolean;
+  style?: CSSProperties;
 }
 
 export const WorkspaceFileTreeRow = memo(function WorkspaceFileTreeRow({
-  actions,
-  activePath,
+  callbacks,
+  canMutate,
   depth,
-  expandedDirectories,
-  focusedDirectoryPath,
-  node,
+  entry,
+  isDirectoryTarget,
+  isLoading,
+  isMenuOpen,
+  isOpen,
+  isSelected,
+  style,
 }: WorkspaceFileTreeRowProps) {
-  const { entry, children } = node;
-  const isOpen = expandedDirectories.get(entry.path) ?? depth === 0;
-  const entryId = useId();
-  const childrenId = useId();
+  const { t } = useI18n();
   const presentation = getWorkspaceFileTreeRowPresentation({
-    activePath,
     depth,
-    entry,
-    focusedDirectoryPath,
+    isDir: entry.is_dir,
+    isDirectoryTarget,
     isOpen,
+    isSelected,
   });
 
   const handleClick = useCallback(() => {
     if (entry.is_dir) {
-      actions.onClickDirectory(entry.path);
+      callbacks.onClickDirectory(entry.path);
       return;
     }
-    actions.onClickFile(entry.path);
-  }, [actions, entry]);
+    callbacks.onClickFile(entry.path);
+  }, [callbacks, entry]);
+
   const handleContextMenu = useCallback((event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    actions.onContextMenu?.(event, entry);
-  }, [actions, entry]);
+    callbacks.onContextMenu?.(event, entry);
+  }, [callbacks, entry]);
+
+  const handleMenuButtonClick = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+    callbacks.onOpenRowMenu?.(entry, event.currentTarget);
+  }, [callbacks, entry]);
+
+  const menuLabel = `${t("common.more_actions")} ${entry.path}`;
 
   return (
-    <li className="min-w-0">
+    <li className="min-w-0" style={style}>
       <div
         className={presentation.rowClassName}
         onContextMenu={handleContextMenu}
       >
-        <UiTooltip label={entry.path}><button
-          aria-controls={presentation.showChildren ? childrenId : undefined}
+        <button
           aria-current={presentation.isSelected ? "true" : undefined}
           aria-expanded={entry.is_dir ? isOpen : undefined}
           aria-label={entry.name}
-          className="inline-flex min-h-7 min-w-0 flex-1 items-center justify-start gap-1.25 rounded-[inherit] border-0 bg-transparent py-1 pr-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ring)]"
-          id={entryId}
+          className="inline-flex h-7 min-w-0 flex-1 items-center justify-start gap-1.25 rounded-[inherit] border-0 bg-transparent py-1 pr-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ring)]"
           onClick={handleClick}
           style={{ paddingLeft: `min(${presentation.paddingLeft}px, 35%)` }}
-
+          title={entry.path}
           type="button"
         >
           <WorkspaceTreeExpandIndicator
             className={presentation.chevronClassName}
             isDirectory={entry.is_dir}
+            isLoading={isLoading}
           />
           <WorkspaceTreeEntryIcon
             entry={entry}
@@ -101,24 +117,24 @@ export const WorkspaceFileTreeRow = memo(function WorkspaceFileTreeRow({
           <span className={presentation.nameClassName}>
             {entry.name}
           </span>
-        </button></UiTooltip>
-        {actions.onDeleteEntry && actions.onRenameEntry ? <WorkspaceFileTreeRowActions
-          actions={actions}
-          entry={entry}
-          visible={presentation.actionsVisible}
-        /> : null}
+        </button>
+        {canMutate ? (
+          <div className="ml-auto flex shrink-0 items-center pl-1">
+            <UiListActionButton
+              aria-expanded={isMenuOpen}
+              aria-haspopup="menu"
+              aria-label={menuLabel}
+              onClick={handleMenuButtonClick}
+              size="xs"
+              stopPropagation
+              title={t("common.more_actions")}
+              visibility={presentation.actionsVisible || isMenuOpen ? "visible" : "hover"}
+            >
+              <MoreHorizontal aria-hidden className="h-3 w-3" />
+            </UiListActionButton>
+          </div>
+        ) : null}
       </div>
-      <WorkspaceFileTreeChildren
-        actions={actions}
-        activePath={activePath}
-        children={children}
-        depth={depth}
-        expandedDirectories={expandedDirectories}
-        id={childrenId}
-        labelledBy={entryId}
-        focusedDirectoryPath={focusedDirectoryPath}
-        visible={presentation.showChildren}
-      />
     </li>
   );
 });
@@ -126,55 +142,19 @@ export const WorkspaceFileTreeRow = memo(function WorkspaceFileTreeRow({
 function WorkspaceTreeExpandIndicator({
   className,
   isDirectory,
+  isLoading,
 }: {
   className: string;
   isDirectory: boolean;
+  isLoading: boolean;
 }) {
-  return isDirectory
-    ? <ChevronRight aria-hidden className={className} />
-    : <span className="w-3 shrink-0" />;
-}
-
-function WorkspaceFileTreeChildren({
-  actions,
-  activePath,
-  children,
-  depth,
-  expandedDirectories,
-  focusedDirectoryPath,
-  visible,
-  id,
-  labelledBy,
-}: {
-  actions: WorkspaceFileTreeActions;
-  activePath: string | null;
-  children: WorkspaceFileTreeNode[];
-  depth: number;
-  expandedDirectories: ReadonlyMap<string, boolean>;
-  focusedDirectoryPath: string | null;
-  visible: boolean;
-  id: string;
-  labelledBy: string;
-}) {
-  if (!visible) {
-    return null;
+  if (!isDirectory) {
+    return <span className="w-3 shrink-0" />;
   }
-  return (
-    // eslint-disable-next-line jsx-a11y/no-redundant-roles -- WebKit needs an explicit role for unmarked lists: https://bugs.webkit.org/show_bug.cgi?id=170179#c1
-    <ul aria-labelledby={labelledBy} className="m-0 min-w-0 list-none p-0" id={id} role="list">
-      {children.map((child) => (
-        <WorkspaceFileTreeRow
-          actions={actions}
-          activePath={activePath}
-          depth={depth + 1}
-          expandedDirectories={expandedDirectories}
-          focusedDirectoryPath={focusedDirectoryPath}
-          key={child.entry.path}
-          node={child}
-        />
-      ))}
-    </ul>
-  );
+  if (isLoading) {
+    return <LoaderCircle aria-hidden className={cn("h-3 w-3 shrink-0", getUiSpinnerClassName({ size: "sm" }))} />;
+  }
+  return <ChevronRight aria-hidden className={className} />;
 }
 
 function WorkspaceTreeEntryIcon({
@@ -200,56 +180,5 @@ function WorkspaceTreeEntryIcon({
       draggable={false}
       src={iconSrc}
     />
-  );
-}
-
-function WorkspaceFileTreeRowActions({
-  actions,
-  entry,
-  visible,
-}: {
-  actions: WorkspaceFileTreeActions;
-  entry: WorkspaceTreeEntry;
-  visible: boolean;
-}) {
-  const { t } = useI18n();
-  const anchorRef = useRef<HTMLButtonElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
-  const closeMenu = useCallback(() => setIsOpen(false), []);
-  const menuLabel = `${t("common.more_actions")} ${entry.path}`;
-
-  return (
-    <div className="ml-auto flex shrink-0 items-center pl-1">
-      <UiListActionButton
-        aria-expanded={isOpen}
-        aria-haspopup="menu"
-        aria-label={menuLabel}
-        onClick={() => setIsOpen((open) => !open)}
-        ref={anchorRef}
-        size="xs"
-        stopPropagation
-        title={t("common.more_actions")}
-        visibility={visible || isOpen ? "visible" : "hover"}
-      >
-        <MoreHorizontal aria-hidden className="h-3 w-3" />
-      </UiListActionButton>
-      <UiActionMenu
-        align="end"
-        anchorRef={anchorRef}
-        ariaLabel={menuLabel}
-        density="compact"
-        isOpen={isOpen}
-        items={[
-          { value: "rename", label: t("home.rename"), icon: <Pencil className="h-3.5 w-3.5" /> },
-          { value: "delete", label: t("common.delete"), icon: <Trash2 className="h-3.5 w-3.5" />, tone: "danger" },
-        ]}
-        minWidth={160}
-        onClose={closeMenu}
-        onSelect={(value) => {
-          if (value === "rename") actions.onRenameEntry?.(entry);
-          else if (value === "delete") actions.onDeleteEntry?.(entry);
-        }}
-      />
-    </div>
   );
 }

@@ -2,7 +2,6 @@
 // Room 页面入口聚合多个 Hook，热更新时重挂页面可避免 Hook 签名迁移打断当前对话。
 "use client";
 
-import { useExistingAgentOptionsCommands } from "@/features/agents/options/use-existing-agent-options-commands";
 import { useHomeWorkspaceController } from "@/hooks/home/use-home-workspace-controller";
 import { useAgentStore } from "@/store/agent";
 import { useConversationStore } from "@/store/conversation";
@@ -21,7 +20,6 @@ export function useRoomPageController({
 }: RoomPageControllerOptions) {
   // 页面只订阅实际消费的 Store 字段，避免无关 Agent 状态使 Room 整页重渲染。
   const agents = useAgentStore((state) => state.agents);
-  const updateAgent = useAgentStore((state) => state.update_agent);
   const loadAgentsFromServer = useAgentStore(
     (state) => state.load_agents_from_server,
   );
@@ -37,12 +35,10 @@ export function useRoomPageController({
     roomId,
     sessionKey,
   });
-  const agentOptions = useExistingAgentOptionsCommands({ updateAgent });
   const commands = useRoomPageCommands({
     roomId,
     roomMembers: model.room.members,
     refreshRoomContexts: data.refreshRoomContexts,
-    saveExistingAgentOptions: agentOptions.saveAgentOptions,
   });
   const handleConversationSnapshotChange = useRoomConversationSnapshot({
     activeRoomSessionId: model.conversation.activeSession?.id ?? null,
@@ -66,9 +62,7 @@ export function useRoomPageController({
       manageRoom: commands.handleManageRoom,
       prepareAgentCatalog: loadAgentsFromServer,
       refreshRoomState: commands.handleRefreshRoomState,
-      saveAgentOptions: commands.handleSaveExistingRoomMemberOptions,
       updateConversationTitle: commands.handleUpdateConversationTitle,
-      validateAgentName: agentOptions.validateAgentName,
     },
     agent: model.agent,
     conversation: {

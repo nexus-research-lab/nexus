@@ -61,7 +61,7 @@ func NewWithLogger(cfg config.Config, logger *slog.Logger) (*Server, error) {
 		api:      api,
 		router:   newPathParamRouter(),
 		services: appServices,
-		handlers: newHandlerSet(api, appServices, websocketHandler),
+		handlers: newHandlerSet(api, appServices, websocketHandler, cfg.AllowedWebSocketOrigins),
 	}
 
 	server.mountMiddleware(logger)

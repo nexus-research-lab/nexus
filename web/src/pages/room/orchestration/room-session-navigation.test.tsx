@@ -67,6 +67,7 @@ function context(id: string, roomType: string, day: number, draft = false): Room
 
 function HeaderPage() {
   const [activeSurfaceTab, setActiveSurfaceTab] = useState<RoomSurfaceTabKey>("chat");
+  const [isWorkbenchOpen, setIsWorkbenchOpen] = useState(false);
   const params = useParams();
   const data = useRoomPageData({ roomId: params.roomId });
   const conversations = buildRoomConversationViews(data.roomContexts);
@@ -75,7 +76,6 @@ function HeaderPage() {
     tabs ? [tabs.active_conversation_id, ...tabs.open_conversation_ids] : []);
   const commands = useRoomPageCommands({
     roomId: params.roomId, roomMembers: [], refreshRoomContexts: data.refreshRoomContexts,
-    saveExistingAgentOptions: async () => undefined,
   });
   const navigation = useRoomPageNavigation({
     roomId: params.roomId, routeConversationId: params.conversationId,
@@ -85,8 +85,10 @@ function HeaderPage() {
     createConversation: commands.handleCreateConversation, deleteConversation: commands.handleDeleteConversation,
   });
   if (data.isRoomLoading) return null;
-  return <RoomSurfaceHeader
+  // 工作台打开后由其顶栏接管收起开关；这里只模拟该开关，不挂载工作台本身。
+  return <><RoomSurfaceHeader
     activeSurfaceTab={activeSurfaceTab} conversations={conversations} conversationId={selectedId}
+    isWorkbenchOpen={isWorkbenchOpen} onToggleWorkbench={() => setIsWorkbenchOpen((open) => !open)}
     onChangeSurfaceTab={setActiveSurfaceTab} onCloseAuxiliaryPanel={() => setActiveSurfaceTab("chat")}
     onSelectConversation={navigation.selectConversation} onCreateConversation={navigation.createConversation}
     onCloseConversation={commands.handleCloseConversation} onReplaceFinalConversation={navigation.replaceFinalConversation}
@@ -94,7 +96,8 @@ function HeaderPage() {
     currentAgent={{ agent_id: "agent", name: "Nova", workspace_path: "/workspace", options: {}, status: "idle", created_at: 1 }}
     isDm={data.roomContexts[0]?.room.room_type === "dm"} roomId="room" currentRoomTitle="Research"
     roomMembers={[]} availableRoomAgents={[]} roomHostAgentId={null} roomHostAutoReplyEnabled roomPrivateMessagesEnabled
-    roomSkillNames={[]} onManageRoom={async () => undefined} onOpenMemberManager={async () => undefined} />;
+    roomSkillNames={[]} onManageRoom={async () => undefined} onOpenMemberManager={async () => undefined} />
+  {isWorkbenchOpen ? <button onClick={() => setIsWorkbenchOpen(false)} type="button">workbench.toggle_close</button> : null}</>;
 }
 
 function page(initialRoute: string) {
@@ -125,12 +128,12 @@ describe("session header navigation through page commands", () => {
     expect(nav.queryByRole("button", { name: "History" })).toBeNull();
 
     const first = nav.getByRole("button", { name: "room.pin_conversation" });
-    const workspace = screen.getByRole("button", { name: "room.workspace" });
-    await user.click(workspace);
-    expect(workspace.getAttribute("aria-pressed")).toBe("true");
+    // 打开后开关移交工作台顶栏右上角，Header 不再重复渲染；收起后回到 Header。
+    await user.click(screen.getByRole("button", { name: "workbench.toggle_open" }));
+    expect(screen.queryByRole("button", { name: "workbench.toggle_open" })).toBeNull();
     expect(nav.getByRole("button", { name: "room.pin_conversation" })).toBe(first);
-    await user.click(workspace);
-    expect(workspace.getAttribute("aria-pressed")).toBe("false");
+    await user.click(screen.getByRole("button", { name: "workbench.toggle_close" }));
+    expect(await screen.findByRole("button", { name: "workbench.toggle_open" })).toBeTruthy();
     expect(first.isConnected).toBe(true);
     expect(createRoomConversation).not.toHaveBeenCalled();
     expect(closeRoomConversationRuntime).not.toHaveBeenCalled();

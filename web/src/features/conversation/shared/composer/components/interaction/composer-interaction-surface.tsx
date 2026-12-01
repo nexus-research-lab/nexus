@@ -109,9 +109,9 @@ function ComposerInteractionRequest({
     >
       <div
         className={cn(
-          "soft-scrollbar max-h-[min(40vh,28rem)] supports-[height:100dvh]:max-h-[min(40dvh,28rem)] overflow-y-auto overscroll-contain",
+          "soft-scrollbar max-h-[min(56vh,34rem)] supports-[height:100dvh]:max-h-[min(56dvh,34rem)] overflow-y-auto overscroll-contain",
           kind === "question"
-            ? "p-3 sm:p-4"
+            ? "px-3 py-2.5"
             : "p-4 sm:p-5",
         )}
       >
@@ -188,7 +188,9 @@ function InteractionBody({
   );
 }
 
-/** 问答顶行左侧只放请求 Agent 身份与排队序号；步骤条由问答视图排在同一行右侧。 */
+/**
+ * 问答顶行最左侧只放请求 Agent 的头像（名字留给悬停提示与读屏）和请求队列序号；问题本身是这一行的标题。
+ */
 function QuestionRequester({
   requester,
   total,
@@ -200,28 +202,25 @@ function QuestionRequester({
     return null;
   }
   return (
-    <div className={`flex min-w-0 items-center gap-2 ${getUiTypographyClassName({ role: "control", tone: "muted" })}`}>
+    <span className="flex shrink-0 items-center gap-1.5">
       {requester.name ? (
-        <>
+        <span className="flex" title={requester.name}>
           <UiAgentAvatar
             avatar={requester.avatar}
             data-composer-interaction-requester
             name={requester.name}
             size="xs"
           />
-          <span className={`min-w-0 truncate ${getUiTypographyClassName({ role: "control", tone: "strong", weight: "medium" })}`}>
-            {requester.name}
-          </span>
-        </>
+        </span>
       ) : null}
       {total > 1 ? (
         <span
-          className={`shrink-0 tabular-nums ${getUiTypographyClassName({ role: "caption", tone: "muted" })}`}
+          className={`tabular-nums ${getUiTypographyClassName({ role: "caption", tone: "muted" })}`}
           data-composer-interaction-queue
         >
           1 / {total}
         </span>
       ) : null}
-    </div>
+    </span>
   );
 }
