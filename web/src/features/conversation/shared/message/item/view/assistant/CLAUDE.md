@@ -20,7 +20,7 @@ Room result 的普通工具活动由共享折叠工具行承载；没有工具�
 DM 的 final 正文节点从 live 首字到 terminal backlog 排空必须保持同一组件位置；direct 过程与归档过程可以切换，但不得借此迁移或重挂正文。
 `show_widget` 是答案本体，必须从首次流式输入到终态固定在 final surface，不得降级成工具过程卡。
 DM/Room live 工具段只能以首个 `tool_use.id` 作为 React 身份；流式 patch、结果与后续连续工具只能更新同一段，未返回结果的 AskUserQuestion、当前人工交互工具和 `show_widget` 必须留在独立内容段。
-权限只能由单一 owner 渲染：DM 与 Room 的完整响应面都由 Composer 原位替换输入壳；消息与 Thread 中的匹配工具只能显示等待状态，unmatched 请求不得再挂载正文控件。
+权限只能由单一 owner 渲染：DM 与 Room 的完整响应面都由 Composer 输入壳上方的确认卡承载；消息与 Thread 中的匹配工具只能显示等待状态，unmatched 请求不得再挂载正文控件。
 Room execution 的 cancelled/error 终态必须同时投影到主 Feed 与 Thread 的未完成工具块；已有真实 `tool_result` 始终优先，只有缺失结果的工具才使用消息级终态覆盖。
 `relevant_memories` 只在 Assistant 底部显示常驻引用入口，弹层仅展示脱敏摘要；不得恢复独立 system 消息或暴露记忆正文和绝对路径。
 

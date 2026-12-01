@@ -21,7 +21,7 @@ const ASSISTANT: MessageAssistantSectionProps["assistant"] = {
   footer: { copied: false, goalCompletionReceipt: null, memories: [], stats: null, visible: false },
   header: { agentId: "author", automationTaskName: null, echo: false, canStop: false, handoffReply: null, stop: () => undefined, timestamp: USER.timestamp },
   hidden: false,
-  permissions: { all: [], matchedByToolUseId: new Map(), owner: "composer", unmatched: [] },
+  permissions: { all: [], matchedByToolUseId: new Map(), unmatched: [] },
   process: { anchorRef: { current: null }, expanded: false, projection: { content: [], streamingIndexes: new Set() },
     summary: { errorCount: 0, kind: "details", latestDetail: null }, toggle: () => undefined, visible: false },
   showMaxTokensWarning: false,

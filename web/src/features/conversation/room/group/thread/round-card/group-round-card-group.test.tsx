@@ -28,7 +28,7 @@ describe("Room card display identity", () => {
           <GroupRoundCardGroup
             agentAvatarMap={{}} agentNameMap={names} messages={[]}
             pendingPermissions={[]} pendingSlots={slots} roomAgentExecutionStates={[]}
-            onPermissionResponse={() => true} onStopAgentRound={onStop}
+            onStopAgentRound={onStop}
             roundId="root" stoppingAgentRoundIds={[]}
           />
         </ThreadControlContext.Provider>
