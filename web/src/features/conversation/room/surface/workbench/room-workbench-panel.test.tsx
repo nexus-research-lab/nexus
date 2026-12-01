@@ -51,7 +51,6 @@ function WorkbenchHarness() {
   const roomKey = "room-1";
   const workbench = useWorkbenchStore((state) => state.byRoom[roomKey]);
   const addLauncherTab = useWorkbenchStore((state) => state.addLauncherTab);
-  const closePanel = useWorkbenchStore((state) => state.closePanel);
   const closeTab = useWorkbenchStore((state) => state.closeTab);
   const openBrowserTab = useWorkbenchStore((state) => state.openBrowserTab);
   const openFilesTab = useWorkbenchStore((state) => state.openFilesTab);
@@ -82,7 +81,6 @@ function WorkbenchHarness() {
     hasWorkGraph: false,
     isDm: true,
     onAddLauncherTab: () => addLauncherTab(roomKey),
-    onClosePanel: () => closePanel(roomKey),
     onCloseTab: (tabId) => closeTab(roomKey, tabId),
     onOpenBrowser: (url) => openBrowserTab(roomKey, { url }),
     onOpenFiles: (path) => openFilesTab(roomKey, { path: path ?? null, agentId: agent.agent_id }),

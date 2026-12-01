@@ -215,7 +215,6 @@ export function RoomSurfaceContent({
               hasWorkGraph={hasWorkGraph}
               isDm={isDm}
               onAddLauncherTab={layout.handleAddLauncherTab}
-              onClosePanel={layout.handleCloseWorkbench}
               onCloseTab={layout.handleCloseTab}
               onOpenBrowser={layout.handleOpenBrowser}
               onOpenFiles={layout.handleOpenFiles}
@@ -227,6 +226,7 @@ export function RoomSurfaceContent({
               onSidePanelWidthChange={handleWidthChange}
               onToggleExpand={layout.handleToggleExpand}
               onUpdateBrowserTab={layout.handleUpdateBrowserTab}
+              onBindTerminalTab={layout.handleBindTerminalTab}
               roomMembers={roomMembers}
               sidePanelWidthPercent={effectiveWidthPercent}
               subagentRequest={layout.subagentRequest}

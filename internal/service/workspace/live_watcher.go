@@ -31,6 +31,8 @@ type resolvedLiveFSEvent struct {
 	relativePath string
 	kind         liveFSEventKind
 	content      *string
+	// created 表示 fsnotify 报告了 Create：写入前文件不存在，写前基线可确定为空。
+	created bool
 }
 
 func (m *liveManager) startWatcherLocked(
@@ -139,7 +141,7 @@ func (m *liveManager) attachSubdirWatchersAsync(
 				fullRelPath = relativeRoot + "/" + normalizedPath
 			}
 		}
-		if fullRelPath != "." && shouldHideWorkspaceEntry(fullRelPath) {
+		if fullRelPath != "." && shouldSkipWorkspaceTraversal(fullRelPath) {
 			if entry.IsDir() {
 				return fs.SkipDir
 			}
@@ -287,6 +289,7 @@ func (m *liveManager) resolveFSEvent(agentID string, event fsnotify.Event) (reso
 		resolved.kind = liveFSEventIgnored
 	default:
 		resolved.kind = liveFSEventWritten
+		resolved.created = event.Has(fsnotify.Create)
 		resolved.content = readWorkspaceSnapshot(state.RootFS, relativePath, info.Size())
 	}
 	return resolved, true
@@ -320,7 +323,7 @@ func (m *liveManager) applyFSEventLocked(agentID string, event resolvedLiveFSEve
 	case liveFSEventDeleted:
 		return []LiveEvent{deleteLiveFileLocked(agentID, event.state, event.relativePath)}, ""
 	case liveFSEventWritten:
-		return writeLiveFileLocked(agentID, event.state, event.relativePath, event.content), ""
+		return writeLiveFileLocked(agentID, event.state, event.relativePath, event.content, event.created), ""
 	default:
 		return nil, ""
 	}
@@ -364,7 +367,14 @@ func deleteLiveFileLocked(agentID string, state *agentWatcher, relativePath stri
 	state.Versions[relativePath] = version
 	delete(state.Snapshots, relativePath)
 	delete(state.ActiveWrites, relativePath)
+	// 目录被删除时其子目录监听一并失效，否则计数持续占用 liveMaxWatchedDirs 上限。
 	delete(state.WatchedDirs, relativePath)
+	prefix := relativePath + "/"
+	for watched := range state.WatchedDirs {
+		if strings.HasPrefix(watched, prefix) {
+			delete(state.WatchedDirs, watched)
+		}
+	}
 	return LiveEvent{
 		Type:      LiveEventFileDeleted,
 		AgentID:   agentID,
@@ -380,6 +390,7 @@ func writeLiveFileLocked(
 	state *agentWatcher,
 	relativePath string,
 	content *string,
+	created bool,
 ) []LiveEvent {
 	now := time.Now().UTC()
 	writeState := state.ActiveWrites[relativePath]
@@ -395,8 +406,16 @@ func writeLiveFileLocked(
 	}
 	version := state.Versions[relativePath] + 1
 	state.Versions[relativePath] = version
+	// 监听器不再预读全仓正文，写前基线只有两种可信来源：本会话内已缓存的快照，或本次写入新建了文件。
+	// 两者都没有时基线未知，写入结束不报告行数统计，避免把整份既有文件误报为新增。
+	before, baselineKnown := state.Snapshots[relativePath]
+	if !baselineKnown && created {
+		empty := ""
+		before, baselineKnown = &empty, true
+	}
 	state.ActiveWrites[relativePath] = &activeWriteState{
-		BeforeContent: cloneStringPointer(state.Snapshots[relativePath]),
+		BeforeContent: cloneStringPointer(before),
+		BaselineKnown: baselineKnown,
 		Current:       cloneStringPointer(content),
 		LastChangeAt:  now,
 		LastDeltaAt:   now,

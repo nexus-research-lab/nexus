@@ -49,13 +49,14 @@ func TestWorkspaceLazyTreeSearchAndStat(t *testing.T) {
 	mustWrite("src/app.tsx", "export const App = () => null;\n")
 	mustWrite("src/nested/deep.ts", "export const deep = 1;\n")
 	mustWrite("vendor/pkg/ignored.go", "package pkg\n")
+	mustWrite("node_modules/pkg/index.js", "ignored\n")
 	mustWrite("target/debug/bin.txt", "ignored\n")
 	mustWrite(".venv/lib/site.py", "ignored\n")
 	if err = os.MkdirAll(filepath.Join(root, "empty_dir"), 0o755); err != nil {
 		t.Fatalf("创建空目录失败: %v", err)
 	}
 
-	// 1. 根目录浅层列举不返回嵌套子项，且过滤 vendor/target/.venv。
+	// 1. 根目录浅层列举不返回嵌套子项；vendor/target/.venv 可浏览，只在递归遍历中被跳过。
 	rootListing, err := svc.ListDirectory(ctx, agentValue.AgentID, "")
 	if err != nil {
 		t.Fatalf("列举根目录失败: %v", err)
@@ -64,6 +65,7 @@ func TestWorkspaceLazyTreeSearchAndStat(t *testing.T) {
 		t.Fatalf("根目录 Dir = %q, want empty", rootListing.Dir)
 	}
 	var srcEntry, emptyEntry *FileEntry
+	browsable := map[string]bool{}
 	for i := range rootListing.Entries {
 		entry := &rootListing.Entries[i]
 		switch entry.Path {
@@ -71,9 +73,14 @@ func TestWorkspaceLazyTreeSearchAndStat(t *testing.T) {
 			srcEntry = entry
 		case "empty_dir":
 			emptyEntry = entry
-		case "src/app.tsx", "vendor", "target", ".venv":
+		case "vendor", "target", ".venv":
+			browsable[entry.Path] = true
+		case "src/app.tsx":
 			t.Fatalf("根目录浅层列举不应包含 %s", entry.Path)
 		}
+	}
+	if len(browsable) != 3 {
+		t.Fatalf("依赖/产物目录应可浏览: %+v", rootListing.Entries)
 	}
 	if srcEntry == nil || !srcEntry.IsDir || srcEntry.HasChildren == nil || !*srcEntry.HasChildren {
 		t.Fatalf("src 目录应标记 has_children=true: %+v", srcEntry)
@@ -125,7 +132,7 @@ func TestWorkspaceLazyTreeSearchAndStat(t *testing.T) {
 	stats, err := svc.StatPaths(ctx, agentValue.AgentID, []string{
 		"src/app.tsx",
 		"missing.ts",
-		"vendor/pkg/ignored.go",
+		"node_modules/pkg/index.js",
 		"../escape.txt",
 	})
 	if err != nil {
@@ -180,13 +187,13 @@ func TestLiveWatcherDoesNotPreloadWholeRepoSnapshotsAndThrottlesDeltas(t *testin
 	// 验证同文件高频写入在 200ms 节流窗口内不会每次都广播 delta。
 	svc.live.mu.Lock()
 	firstContent := "v1"
-	firstEvents := writeLiveFileLocked(agentValue.AgentID, state, "burst.txt", &firstContent)
+	firstEvents := writeLiveFileLocked(agentValue.AgentID, state, "burst.txt", &firstContent, false)
 	secondContent := "v2"
-	secondEvents := writeLiveFileLocked(agentValue.AgentID, state, "burst.txt", &secondContent)
+	secondEvents := writeLiveFileLocked(agentValue.AgentID, state, "burst.txt", &secondContent, false)
 	// 推进 LastDeltaAt 超过节流窗口后应恢复广播。
 	state.ActiveWrites["burst.txt"].LastDeltaAt = time.Now().UTC().Add(-liveDeltaThrottleWindow - time.Millisecond)
 	thirdContent := "v3"
-	thirdEvents := writeLiveFileLocked(agentValue.AgentID, state, "burst.txt", &thirdContent)
+	thirdEvents := writeLiveFileLocked(agentValue.AgentID, state, "burst.txt", &thirdContent, false)
 	svc.live.mu.Unlock()
 
 	if len(firstEvents) != 2 || firstEvents[0].Type != LiveEventFileWriteStart || firstEvents[1].Type != LiveEventFileWriteDelta {

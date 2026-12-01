@@ -35,11 +35,17 @@ import {
   deriveBrowserTabTitle,
   isLoopbackUrl,
   normalizeBrowserUrl,
+  resolveIframeSandbox,
   WORKBENCH_BROWSER_QUICK_TARGETS,
 } from "./browser-url-model";
 
-const MODAL_OCCLUSION_SELECTOR = '[role="dialog"], [role="alertdialog"], [data-modal-root="true"]';
-const IFRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-downloads";
+const OVERLAY_OCCLUSION_SELECTOR = [
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  '[data-modal-root="true"]',
+].join(", ");
 
 interface WorkbenchBrowserViewProps {
   initialUrl: string;
@@ -48,11 +54,25 @@ interface WorkbenchBrowserViewProps {
   paneId: string;
 }
 
-function hasActiveModalOverlay(): boolean {
-  if (typeof document === "undefined") {
+function hasOverlayIntersecting(viewport: HTMLElement | null): boolean {
+  if (typeof document === "undefined" || !viewport) {
     return false;
   }
-  return document.querySelector(MODAL_OCCLUSION_SELECTOR) !== null;
+  const paneRect = viewport.getBoundingClientRect();
+  for (const element of document.querySelectorAll<HTMLElement>(OVERLAY_OCCLUSION_SELECTOR)) {
+    if (viewport.contains(element)) continue;
+    // 模态对话框的遮罩铺满视口，一律视为遮挡；菜单与下拉列表按自身矩形判定。
+    if (element.getAttribute("aria-modal") === "true" || element.getAttribute("role") === "alertdialog") {
+      return true;
+    }
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) continue;
+    if (rect.left < paneRect.right && rect.right > paneRect.left
+      && rect.top < paneRect.bottom && rect.bottom > paneRect.top) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function readViewportBounds(element: HTMLDivElement | null): DesktopBrowserBounds {
@@ -211,56 +231,74 @@ export function WorkbenchBrowserView({
     window.open(currentUrl, "_blank", "noopener,noreferrer");
   }, [currentUrl]);
 
-  // 原生子 WebView 位于主窗口上方，检测到任意模态对话框挂载时主动隐藏避免遮挡 React 浮层。
+  // 原生子 WebView 绘制在整个 Web 内容之上，任何与窗格相交的 React 浮层（对话框、菜单、下拉列表）都会被它盖住；
+  // 浮层挂载或移除时重新判定相交，仅在确有遮挡时隐藏窗格。Tooltip 不参与判定，避免悬停工具栏时窗格闪烁。
   useEffect(() => {
     if (engineMode !== "native" || typeof document === "undefined") {
       setModalOccluded(false);
       return;
     }
-    const syncOcclusion = () => setModalOccluded(hasActiveModalOverlay());
+    let frameId = 0;
+    const syncOcclusion = () => {
+      frameId = 0;
+      setModalOccluded(hasOverlayIntersecting(viewportRef.current));
+    };
+    const scheduleSync = () => {
+      if (frameId === 0) {
+        frameId = window.requestAnimationFrame(syncOcclusion);
+      }
+    };
     syncOcclusion();
-    const observer = new MutationObserver(syncOcclusion);
-    observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    const observer = new MutationObserver(scheduleSync);
+    observer.observe(document.body, { attributes: true, attributeFilter: ["data-state", "hidden", "style"], childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      if (frameId !== 0) window.cancelAnimationFrame(frameId);
+    };
   }, [engineMode]);
 
-  // 原生桌面浏览器生命周期：首次具备 URL 后创建隔离窗格，卸载时销毁。
+  const latestVisibilityRef = useRef(false);
+  latestVisibilityRef.current = engineMode === "native" && isVisible && !modalOccluded && Boolean(currentUrl);
+  const nativeCreatingRef = useRef(false);
+  const unmountedRef = useRef(false);
+
+  // 原生桌面浏览器生命周期：首次具备 URL 后只创建一次隔离窗格。
+  // 依赖变化不得触发销毁：窗格回传的规范化 URL 会立即改写 currentUrl，若在 cleanup 中销毁会把刚复用的窗格删掉。
   useEffect(() => {
-    if (engineMode !== "native" || !currentUrl) {
+    if (engineMode !== "native" || !currentUrl || nativeCreatedRef.current || nativeCreatingRef.current) {
       return;
     }
-    if (nativeCreatedRef.current) {
-      return;
-    }
-    let cancelled = false;
-    const bounds = readViewportBounds(viewportRef.current);
-    void createDesktopBrowserPane(paneId, currentUrl, bounds)
+    nativeCreatingRef.current = true;
+    void createDesktopBrowserPane(paneId, currentUrl, readViewportBounds(viewportRef.current))
       .then(() => {
-        if (cancelled) {
+        nativeCreatingRef.current = false;
+        if (unmountedRef.current) {
           void destroyDesktopBrowserPane(paneId).catch(() => undefined);
           return;
         }
         nativeCreatedRef.current = true;
-        const shouldShow = isVisible && !hasActiveModalOverlay() && bounds.width > 0 && bounds.height > 0;
-        void setDesktopBrowserPaneVisible(paneId, shouldShow).catch(() => undefined);
+        void setDesktopBrowserPaneBounds(paneId, readViewportBounds(viewportRef.current)).catch(() => undefined);
+        void setDesktopBrowserPaneVisible(paneId, latestVisibilityRef.current).catch(() => undefined);
       })
       .catch(() => {
+        nativeCreatingRef.current = false;
         // 旧版桌面宿主尚未注册 browser.* 桥接命令时平滑回退到安全 iframe 模式。
-        if (!cancelled) {
+        if (!unmountedRef.current) {
           setNativeFallback(true);
         }
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUrl, engineMode, isVisible, paneId]);
+  }, [currentUrl, engineMode, paneId]);
 
-  // 组件卸载时彻底销毁对应原生子窗格，释放独立进程与内存。
-  useEffect(() => () => {
-    if (nativeCreatedRef.current) {
-      nativeCreatedRef.current = false;
-      void destroyDesktopBrowserPane(paneId).catch(() => undefined);
-    }
+  // 组件卸载时彻底销毁对应原生子窗格，释放独立进程与内存；创建仍在途时由其完成回调负责销毁。
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (nativeCreatedRef.current) {
+        nativeCreatedRef.current = false;
+        void destroyDesktopBrowserPane(paneId).catch(() => undefined);
+      }
+    };
   }, [paneId]);
 
   // 订阅原生子窗格回传的 URL / 标题 / 历史 / 加载状态。
@@ -470,7 +508,7 @@ export function WorkbenchBrowserView({
               setIsLoading(false);
             }}
             referrerPolicy="no-referrer"
-            sandbox={IFRAME_SANDBOX}
+            sandbox={resolveIframeSandbox(currentUrl, typeof window === "undefined" ? null : window.location.origin)}
             src={currentUrl}
             title={deriveBrowserTabTitle(currentUrl)}
           />

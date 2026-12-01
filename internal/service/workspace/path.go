@@ -58,16 +58,19 @@ func shouldHideWorkspaceEntry(relativePath string) bool {
 		".turbo",
 		".cache",
 		".gradle",
-		".venv",
-		"venv",
-		"vendor",
-		"target",
-		"Pods",
 		"dist",
 		"build",
 		"coverage",
 		"__MACOSX",
 	) || strings.HasPrefix(baseName, ".DS_")
+}
+
+// shouldSkipWorkspaceTraversal 标记可浏览但不参与递归遍历的大型依赖/产物目录：
+// 目录树按需展开时照常显示，搜索、全量列举与实时监听跳过它们，避免一次遍历拖慢整个工作区。
+func shouldSkipWorkspaceTraversal(relativePath string) bool {
+	normalizedPath := filepath.ToSlash(strings.TrimSpace(relativePath))
+	return shouldHideWorkspaceEntry(normalizedPath) ||
+		hasWorkspacePathSegment(normalizedPath, ".venv", "venv", "vendor", "target", "Pods")
 }
 
 func isProtectedWorkspacePath(relativePath string) bool {

@@ -1,6 +1,6 @@
-// INPUT: 已鉴权 Agent/owner 上下文、workspace 根目录与终端创建/缩放/读写请求。
-// OUTPUT: owner 隔离、受并发与沙箱策略约束的 PTY 会话管理器与重连回放订阅。
-// POS: 交互式终端唯一生命周期所有者；AppServices.Close 时全量回收存活 PTY 进程。
+// INPUT: 已鉴权 Agent/owner 上下文、workspace 根目录、隔离与桌面沙箱策略，以及终端创建/缩放/读写请求。
+// OUTPUT: owner 隔离、仅在无沙箱合同时放行、受并发上限约束的 PTY 会话管理器与原子回放订阅。
+// POS: 交互式终端唯一生命周期所有者；退出会话限时保留供客户端读取退出码，AppServices.Close 时全量回收。
 package terminal
 
 import (
@@ -18,6 +18,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/config"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/infra/confinedfs"
+	"github.com/nexus-research-lab/nexus/internal/runtime/workspaceisolation"
 	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
 )
 
@@ -31,6 +32,13 @@ const (
 	maxRows              = 200
 	subscriberQueueDepth = 64
 	readChunkBytes       = 16 * 1024
+	// exitDrainWindow 是 shell 退出后等待剩余输出读尽的上限，超时即关闭 PTY 解除读阻塞。
+	exitDrainWindow = 250 * time.Millisecond
+	// exitedRetention 是已退出会话保留供客户端读取退出码与最后输出的时长。
+	exitedRetention = 5 * time.Minute
+	// detachedIdleTimeout 是无任何客户端挂载的运行中终端被回收前的空闲上限。
+	detachedIdleTimeout = 12 * time.Hour
+	idleSweepInterval   = 10 * time.Minute
 )
 
 var (
@@ -47,6 +55,9 @@ var (
 type terminalSubscriber struct {
 	ch chan []byte
 }
+
+// DesktopSandboxReader 返回 owner 是否开启了桌面沙箱偏好；开启时终端必须拒绝启动。
+type DesktopSandboxReader func(ctx context.Context, ownerUserID string) (bool, error)
 
 type managedTerminal struct {
 	id          string
@@ -65,9 +76,11 @@ type managedTerminal struct {
 	closed      bool
 	done        chan struct{}
 	subscribers map[string]*terminalSubscriber
+	detachedAt  time.Time
 }
 
 // Attachment 表示客户端挂载到单个终端会话的实时输出流与初始回放快照。
+// Output 关闭而 Done 未关闭时表示该订阅因消费过慢被摘除，客户端应重连并以快照重建屏幕。
 type Attachment struct {
 	Info        SessionInfo
 	Snapshot    []byte
@@ -78,33 +91,41 @@ type Attachment struct {
 
 // Service 管理所有交互式 PTY 终端会话的生命周期。
 type Service struct {
-	cfg    config.Config
-	agents *agentsvc.Service
+	cfg            config.Config
+	agents         *agentsvc.Service
+	desktopSandbox DesktopSandboxReader
 
-	mu       sync.Mutex
-	sessions map[string]*managedTerminal
-	closed   bool
+	mu        sync.Mutex
+	sessions  map[string]*managedTerminal
+	reserved  map[string]int
+	closed    bool
+	stopSweep chan struct{}
 }
 
-// NewService 创建交互式终端服务。
-func NewService(cfg config.Config, agents *agentsvc.Service) *Service {
-	return &Service{
-		cfg:      cfg,
-		agents:   agents,
-		sessions: make(map[string]*managedTerminal),
+// NewService 创建交互式终端服务；desktopSandbox 为 nil 时视为未开启桌面沙箱。
+func NewService(cfg config.Config, agents *agentsvc.Service, desktopSandbox DesktopSandboxReader) *Service {
+	s := &Service{
+		cfg:            cfg,
+		agents:         agents,
+		desktopSandbox: desktopSandbox,
+		sessions:       make(map[string]*managedTerminal),
+		reserved:       make(map[string]int),
+		stopSweep:      make(chan struct{}),
 	}
+	go s.sweepDetached()
+	return s
 }
 
 // Create 在已校验的 Agent workspace 内启动一个新的 PTY 终端会话。
 func (s *Service) Create(ctx context.Context, params CreateParams) (*SessionInfo, error) {
-	if strings.EqualFold(s.cfg.RuntimeIsolationMode, "enforce") {
-		return nil, ErrSandboxUnavailable
+	ownerUserID := resolveOwnerUserID(ctx)
+	if err := s.ensureUnsandboxed(ctx, ownerUserID); err != nil {
+		return nil, err
 	}
 	agentValue, err := s.agents.GetAgent(ctx, strings.TrimSpace(params.AgentID))
 	if err != nil {
 		return nil, err
 	}
-	ownerUserID := resolveOwnerUserID(ctx)
 	targetCwd, relCwd, err := resolveTerminalCwd(agentValue.WorkspacePath, params.Cwd)
 	if err != nil {
 		return nil, err
@@ -118,7 +139,7 @@ func (s *Service) Create(ctx context.Context, params CreateParams) (*SessionInfo
 		s.mu.Unlock()
 		return nil, errors.New("terminal service is closed")
 	}
-	runningForOwner := 0
+	runningForOwner := s.reserved[ownerUserID]
 	for _, existing := range s.sessions {
 		if existing.ownerUserID == ownerUserID && existing.isRunning() {
 			runningForOwner++
@@ -128,10 +149,22 @@ func (s *Service) Create(ctx context.Context, params CreateParams) (*SessionInfo
 		s.mu.Unlock()
 		return nil, ErrTerminalLimitReached
 	}
+	// 启动 PTY 在锁外进行，先占位避免并发创建越过上限。
+	s.reserved[ownerUserID]++
 	s.mu.Unlock()
+	releaseReservation := func() {
+		if s.reserved[ownerUserID] <= 1 {
+			delete(s.reserved, ownerUserID)
+			return
+		}
+		s.reserved[ownerUserID]--
+	}
 
 	proc, err := startPTY(targetCwd, uint16(cols), uint16(rows))
 	if err != nil {
+		s.mu.Lock()
+		releaseReservation()
+		s.mu.Unlock()
 		return nil, err
 	}
 
@@ -149,18 +182,21 @@ func (s *Service) Create(ctx context.Context, params CreateParams) (*SessionInfo
 		status:      StatusRunning,
 		done:        make(chan struct{}),
 		subscribers: make(map[string]*terminalSubscriber),
+		detachedAt:  time.Now(),
 	}
 
 	s.mu.Lock()
+	releaseReservation()
 	if s.closed {
 		s.mu.Unlock()
 		_ = proc.Close()
+		_, _ = proc.Wait()
 		return nil, errors.New("terminal service is closed")
 	}
 	s.sessions[sessionID] = session
 	s.mu.Unlock()
 
-	go session.pumpOutput()
+	session.start(func() { s.scheduleExitedRemoval(session) })
 	info := session.info()
 	return &info, nil
 }
@@ -205,6 +241,8 @@ func (s *Service) Attach(ctx context.Context, terminalID string) (*Attachment, e
 		ch: make(chan []byte, subscriberQueueDepth),
 	}
 
+	// 快照与订阅登记在同一把锁内完成；pumpOutput 写缓冲与广播也持同一把锁，
+	// 因此任一输出块要么已在快照中、要么只经实时流送达，不会重复或遗漏。
 	session.mu.Lock()
 	snapshot := session.history.Snapshot()
 	info := session.infoLocked()
@@ -225,6 +263,9 @@ func (s *Service) Attach(ctx context.Context, terminalID string) (*Attachment, e
 			if existing, ok := session.subscribers[subID]; ok {
 				delete(session.subscribers, subID)
 				close(existing.ch)
+			}
+			if len(session.subscribers) == 0 {
+				session.detachedAt = time.Now()
 			}
 			session.mu.Unlock()
 		},
@@ -298,6 +339,7 @@ func (s *Service) Close(_ context.Context) error {
 		return nil
 	}
 	s.closed = true
+	close(s.stopSweep)
 	active := make([]*managedTerminal, 0, len(s.sessions))
 	for _, session := range s.sessions {
 		active = append(active, session)
@@ -329,6 +371,30 @@ func (s *Service) lookupOwned(ctx context.Context, terminalID string) (*managedT
 	return session, nil
 }
 
+// start 启动输出泵与退出监视；onExited 在会话收口后调用一次。
+func (m *managedTerminal) start(onExited func()) {
+	pumpDone := make(chan struct{})
+	go func() {
+		defer close(pumpDone)
+		m.pumpOutput()
+	}()
+	go func() {
+		exitCode, _ := m.pty.Wait()
+		// shell 退出后后台子进程或 ConPTY 可能仍持有输出端，读循环不会自行结束；
+		// 给残余输出一个短窗口读尽，再关闭 PTY 解除阻塞并回收整个进程组。
+		select {
+		case <-pumpDone:
+		case <-time.After(exitDrainWindow):
+		}
+		_ = m.pty.Close()
+		<-pumpDone
+		m.finish(exitCode)
+		if onExited != nil {
+			onExited()
+		}
+	}()
+}
+
 func (m *managedTerminal) pumpOutput() {
 	buf := make([]byte, readChunkBytes)
 	for {
@@ -336,47 +402,46 @@ func (m *managedTerminal) pumpOutput() {
 		if n > 0 {
 			chunk := make([]byte, n)
 			copy(chunk, buf[:n])
-			m.history.Write(chunk)
-			m.broadcast(chunk)
+			m.appendOutput(chunk)
 		}
 		if readErr != nil {
-			break
+			return
 		}
 	}
-
-	exitCode, _ := m.pty.Wait()
-	_ = m.pty.Close()
-
-	m.mu.Lock()
-	if !m.closed {
-		m.closed = true
-		m.status = StatusExited
-		code := exitCode
-		m.exitCode = &code
-		for id, sub := range m.subscribers {
-			close(sub.ch)
-			delete(m.subscribers, id)
-		}
-		close(m.done)
-	}
-	m.mu.Unlock()
 }
 
-func (m *managedTerminal) broadcast(chunk []byte) {
+func (m *managedTerminal) finish(exitCode int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for _, sub := range m.subscribers {
+	if m.closed {
+		return
+	}
+	m.closed = true
+	m.status = StatusExited
+	code := exitCode
+	m.exitCode = &code
+	for id, sub := range m.subscribers {
+		close(sub.ch)
+		delete(m.subscribers, id)
+	}
+	close(m.done)
+}
+
+// appendOutput 在同一把锁内写入回放缓冲并广播，保证与 Attach 的快照/订阅原子互斥。
+func (m *managedTerminal) appendOutput(chunk []byte) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.history.Write(chunk)
+	for id, sub := range m.subscribers {
 		select {
 		case sub.ch <- chunk:
 		default:
-			// 慢消费者丢弃旧块而不是阻塞 PTY 主读循环，避免拖死子进程。
-			select {
-			case <-sub.ch:
-			default:
-			}
-			select {
-			case sub.ch <- chunk:
-			default:
+			// 慢消费者不能阻塞 PTY 读循环，也不能静默丢块（会截断转义序列导致屏幕错乱）；
+			// 摘除该订阅并关闭其通道，客户端重连后以环形缓冲快照重建屏幕。
+			close(sub.ch)
+			delete(m.subscribers, id)
+			if len(m.subscribers) == 0 {
+				m.detachedAt = time.Now()
 			}
 		}
 	}
@@ -416,6 +481,67 @@ func (m *managedTerminal) infoLocked() SessionInfo {
 		Status:     m.status,
 		ExitCode:   codeCopy,
 		CreatedAt:  m.createdAt,
+	}
+}
+
+// ensureUnsandboxed 只在宿主没有任何沙箱合同时放行交互式终端：
+// 终端是不经 runtime launcher、Landlock 或桌面 Seatbelt/MXC 的宿主 shell，
+// 任何隔离模式（audit/enforce）或 owner 开启桌面沙箱时都必须拒绝，避免绕过 Agent 的执行边界。
+func (s *Service) ensureUnsandboxed(ctx context.Context, ownerUserID string) error {
+	mode, err := workspaceisolation.NormalizeMode(s.cfg.RuntimeIsolationMode)
+	if err != nil || mode != workspaceisolation.ModeOff {
+		return ErrSandboxUnavailable
+	}
+	if !s.cfg.DesktopSandboxEnabled || s.desktopSandbox == nil {
+		return nil
+	}
+	enabled, err := s.desktopSandbox(ctx, ownerUserID)
+	if err != nil || enabled {
+		return ErrSandboxUnavailable
+	}
+	return nil
+}
+
+// scheduleExitedRemoval 在保留期后移除已退出会话，释放其回放缓冲。
+func (s *Service) scheduleExitedRemoval(session *managedTerminal) {
+	time.AfterFunc(exitedRetention, func() {
+		s.mu.Lock()
+		if s.sessions[session.id] == session {
+			delete(s.sessions, session.id)
+		}
+		s.mu.Unlock()
+	})
+}
+
+// sweepDetached 回收长时间无人挂载的运行中终端，兜底客户端丢失标签记录后遗留的进程。
+func (s *Service) sweepDetached() {
+	ticker := time.NewTicker(idleSweepInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.stopSweep:
+			return
+		case now := <-ticker.C:
+			s.reapDetached(now)
+		}
+	}
+}
+
+func (s *Service) reapDetached(now time.Time) {
+	var stale []*managedTerminal
+	s.mu.Lock()
+	for id, session := range s.sessions {
+		session.mu.Lock()
+		idle := !session.closed && len(session.subscribers) == 0 && now.Sub(session.detachedAt) >= detachedIdleTimeout
+		session.mu.Unlock()
+		if idle {
+			delete(s.sessions, id)
+			stale = append(stale, session)
+		}
+	}
+	s.mu.Unlock()
+	for _, session := range stale {
+		_ = session.terminate()
 	}
 }
 

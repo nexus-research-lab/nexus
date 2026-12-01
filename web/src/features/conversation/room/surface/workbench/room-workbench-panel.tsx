@@ -4,7 +4,7 @@
 
 "use client";
 
-import { lazy, Suspense, useCallback, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, type ReactNode } from "react";
 
 import { buildExecutionAgentDirectory } from "@/features/conversation/shared/execution/execution-process-model";
 import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
@@ -46,7 +46,6 @@ interface RoomWorkbenchPanelProps {
   hasWorkGraph: boolean;
   isDm: boolean;
   onAddLauncherTab: () => void;
-  onClosePanel: () => void;
   onCloseTab: (tabId: string) => void;
   onOpenBrowser: (url?: string) => void;
   onOpenFiles: (path?: string | null) => void;
@@ -58,6 +57,7 @@ interface RoomWorkbenchPanelProps {
   onSidePanelWidthChange: (percent: number) => void;
   onToggleExpand: () => void;
   onUpdateBrowserTab?: (tabId: string, patch: { title?: string; url?: string }) => void;
+  onBindTerminalTab?: (tabId: string, binding: { agentId: string; terminalId: string | null }) => void;
   roomMembers: Agent[];
   sidePanelWidthPercent: number;
   subagentRequest: {
@@ -79,7 +79,6 @@ export function RoomWorkbenchPanel({
   hasWorkGraph,
   isDm,
   onAddLauncherTab,
-  onClosePanel,
   onCloseTab,
   onOpenBrowser,
   onOpenFiles,
@@ -91,6 +90,7 @@ export function RoomWorkbenchPanel({
   onSidePanelWidthChange,
   onToggleExpand,
   onUpdateBrowserTab,
+  onBindTerminalTab,
   roomMembers,
   sidePanelWidthPercent,
   subagentRequest,
@@ -98,16 +98,17 @@ export function RoomWorkbenchPanel({
   workbench,
 }: RoomWorkbenchPanelProps) {
   const { t } = useI18n();
-  const terminalSessionsRef = useRef<Map<string, { agentId: string; terminalId: string }>>(new Map());
+  const tabs = workbench.tabs;
+  const currentAgentId = currentAgent.agent_id;
 
+  // 终端绑定持久化在标签上：刷新、切换 Room 后按同一 terminalId 重新挂载，只有显式关闭标签才回收 PTY。
   const handleCloseTab = useCallback((tabId: string) => {
-    const bound = terminalSessionsRef.current.get(tabId);
-    if (bound) {
-      terminalSessionsRef.current.delete(tabId);
-      void closeTerminalApi(bound.agentId, bound.terminalId).catch(() => undefined);
+    const tab = tabs.find((item) => item.id === tabId);
+    if (tab?.kind === "terminal" && tab.terminalId) {
+      void closeTerminalApi(tab.agentId ?? currentAgentId, tab.terminalId).catch(() => undefined);
     }
     onCloseTab(tabId);
-  }, [onCloseTab]);
+  }, [currentAgentId, onCloseTab, tabs]);
 
   // 没有任何已打开标签且面板关闭时无需挂载容器；有存活标签时折叠仅隐藏以保活。
   if (!workbench.isOpen && workbench.tabs.length === 0) {
@@ -186,15 +187,10 @@ export function RoomWorkbenchPanel({
           <WorkbenchTerminalView
             agentId={targetAgentId}
             composerDraftScopeKey={composerDraftScopeKey}
-            initialTerminalId={terminalSessionsRef.current.get(tab.id)?.terminalId ?? tab.terminalId}
             isVisible={workbench.isOpen && isActive}
+            onBindTerminal={(terminalId) => onBindTerminalTab?.(tab.id, { agentId: targetAgentId, terminalId })}
             onOpenUrlInBrowser={onOpenBrowser}
-            onTerminalSessionBound={(session) => {
-              terminalSessionsRef.current.set(tab.id, {
-                agentId: targetAgentId,
-                terminalId: session.terminal_id,
-              });
-            }}
+            terminalId={tab.terminalId}
           />,
         );
       }
@@ -226,7 +222,6 @@ export function RoomWorkbenchPanel({
         activeTabId={activeTabId}
         isExpanded={workbench.isExpanded}
         onAddTab={onAddLauncherTab}
-        onClosePanel={onClosePanel}
         onCloseTab={handleCloseTab}
         onSelectTab={onSelectTab}
         onToggleExpand={onToggleExpand}

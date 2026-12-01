@@ -527,7 +527,13 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		panic(err)
 	}
 
-	terminalService := terminalsvc.NewService(cfg, core.Agent)
+	terminalService := terminalsvc.NewService(cfg, core.Agent, func(ctx context.Context, ownerUserID string) (bool, error) {
+		prefs, err := preferencesService.Get(ctx, ownerUserID)
+		if err != nil {
+			return false, err
+		}
+		return prefs.DesktopSandboxEnabled, nil
+	})
 
 	return &AppServices{
 		DB:                     db,

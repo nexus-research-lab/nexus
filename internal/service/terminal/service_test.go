@@ -32,7 +32,7 @@ func newTestTerminalService(t *testing.T, isolationMode string) (*Service, *agen
 	t.Cleanup(func() { _ = db.Close() })
 
 	agentService := agentsvc.NewService(cfg, agentrepo.NewSQLRepository("sqlite", db))
-	termService := NewService(cfg, agentService)
+	termService := NewService(cfg, agentService, nil)
 	t.Cleanup(func() { _ = termService.Close(context.Background()) })
 
 	agentValue, err := agentService.CreateAgent(context.Background(), protocol.CreateRequest{Name: "终端助手"})
@@ -142,5 +142,102 @@ func TestTerminalServicePTYRoundTripReplayAndTeardown(t *testing.T) {
 	list, err := svc.List(ctx, agentID)
 	if err != nil || len(list) != 0 {
 		t.Fatalf("关闭后列表应为空: list=%+v err=%v", list, err)
+	}
+}
+
+func TestTerminalServiceRejectsAuditModeAndDesktopSandbox(t *testing.T) {
+	auditSvc, _, auditAgentID := newTestTerminalService(t, "audit")
+	if _, err := auditSvc.Create(context.Background(), CreateParams{AgentID: auditAgentID}); !errors.Is(err, ErrSandboxUnavailable) {
+		t.Fatalf("audit 模式下应返回 ErrSandboxUnavailable, got %v", err)
+	}
+
+	svc, _, agentID := newTestTerminalService(t, "off")
+	svc.cfg.DesktopSandboxEnabled = true
+	svc.desktopSandbox = func(context.Context, string) (bool, error) { return true, nil }
+	if _, err := svc.Create(context.Background(), CreateParams{AgentID: agentID}); !errors.Is(err, ErrSandboxUnavailable) {
+		t.Fatalf("开启桌面沙箱偏好时应返回 ErrSandboxUnavailable, got %v", err)
+	}
+	svc.desktopSandbox = func(context.Context, string) (bool, error) { return false, errors.New("prefs unavailable") }
+	if _, err := svc.Create(context.Background(), CreateParams{AgentID: agentID}); !errors.Is(err, ErrSandboxUnavailable) {
+		t.Fatalf("偏好读取失败时应按拒绝处理, got %v", err)
+	}
+}
+
+func TestProjectTerminalEnvUsesAllowlist(t *testing.T) {
+	env := projectTerminalEnv([]string{
+		"HOME=/home/a",
+		"PATH=/usr/bin",
+		"LC_CTYPE=zh_CN.UTF-8",
+		"ANTHROPIC_AUTH_TOKEN=secret",
+		"CLAUDE_CODE_OAUTH_TOKEN=secret",
+		"CONNECTOR_CREDENTIALS_KEY=secret",
+		"NEXUS_DESKTOP_SESSION_TOKEN=secret",
+		"DATABASE_URL=postgres://u:p@h/db",
+	}, "linux")
+	joined := strings.Join(env, "\n")
+	if strings.Contains(joined, "secret") || strings.Contains(joined, "DATABASE_URL") {
+		t.Fatalf("宿主凭据不应进入终端环境: %v", env)
+	}
+	for _, want := range []string{"HOME=/home/a", "PATH=/usr/bin", "LC_CTYPE=zh_CN.UTF-8", "TERM=xterm-256color"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("终端环境缺少 %q: %v", want, env)
+		}
+	}
+	if strings.Contains(joined, "LANG=") {
+		t.Fatalf("已有 LC_CTYPE 时不应补 LANG: %v", env)
+	}
+}
+
+func TestTerminalServiceExitWithBackgroundJobAndLimit(t *testing.T) {
+	svc, _, agentID := newTestTerminalService(t, "off")
+	ctx := context.Background()
+
+	info, err := svc.Create(ctx, CreateParams{AgentID: agentID})
+	if err != nil {
+		t.Fatalf("创建终端失败: %v", err)
+	}
+	att, err := svc.Attach(ctx, info.TerminalID)
+	if err != nil {
+		t.Fatalf("挂载终端失败: %v", err)
+	}
+	defer att.Unsubscribe()
+	// 后台子进程继续持有 PTY 从端时，shell 退出仍必须收口为 exited。
+	if err = svc.Write(ctx, info.TerminalID, []byte("sleep 30 &\nexit 3\n")); err != nil {
+		t.Fatalf("写入终端失败: %v", err)
+	}
+	select {
+	case <-att.Done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("shell 退出后会话未收口")
+	}
+	exited, err := svc.GetInfo(ctx, info.TerminalID)
+	if err != nil || exited.Status != StatusExited || exited.ExitCode == nil || *exited.ExitCode != 3 {
+		t.Fatalf("退出状态异常: info=%+v err=%v", exited, err)
+	}
+
+	for i := 0; i < maxTerminalsPerOwner; i++ {
+		if _, err = svc.Create(ctx, CreateParams{AgentID: agentID}); err != nil {
+			t.Fatalf("创建第 %d 个终端失败: %v", i+1, err)
+		}
+	}
+	if _, err = svc.Create(ctx, CreateParams{AgentID: agentID}); !errors.Is(err, ErrTerminalLimitReached) {
+		t.Fatalf("超过上限应返回 ErrTerminalLimitReached, got %v", err)
+	}
+}
+
+func TestTerminalServiceReapsDetachedSessions(t *testing.T) {
+	svc, _, agentID := newTestTerminalService(t, "off")
+	ctx := context.Background()
+	info, err := svc.Create(ctx, CreateParams{AgentID: agentID})
+	if err != nil {
+		t.Fatalf("创建终端失败: %v", err)
+	}
+	svc.reapDetached(time.Now().Add(detachedIdleTimeout - time.Minute))
+	if _, err = svc.GetInfo(ctx, info.TerminalID); err != nil {
+		t.Fatalf("未到空闲上限不应回收: %v", err)
+	}
+	svc.reapDetached(time.Now().Add(detachedIdleTimeout + time.Minute))
+	if _, err = svc.GetInfo(ctx, info.TerminalID); !errors.Is(err, ErrTerminalNotFound) {
+		t.Fatalf("超过空闲上限应回收, got %v", err)
 	}
 }

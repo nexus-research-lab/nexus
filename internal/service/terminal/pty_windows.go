@@ -111,7 +111,12 @@ func startPTY(cwd string, cols uint16, rows uint16) (ptyProcess, error) {
 	}
 
 	shellPath := resolveWindowsShell()
-	cmdLine, err := windows.UTF16PtrFromString(shellPath)
+	// 路径可能位于 "C:\Program Files\..."，必须转义为单个参数，避免 CreateProcess 按空格逐段猜测可执行文件。
+	commandLine := windows.EscapeArg(shellPath)
+	if base := strings.ToLower(filepath.Base(shellPath)); base == "pwsh.exe" || base == "powershell.exe" {
+		commandLine += " -NoLogo"
+	}
+	cmdLine, err := windows.UTF16PtrFromString(commandLine)
 	if err != nil {
 		procClosePseudoConsole.Call(uintptr(hPC))
 		_ = windows.CloseHandle(inWrite)
@@ -247,8 +252,12 @@ func (p *windowsPTY) Shell() string {
 	return p.shellPath
 }
 
+// Wait 等待 shell 进程退出并独占进程句柄的释放；Close 不关闭进程句柄，避免等待已关闭或被复用的句柄。
 func (p *windowsPTY) Wait() (int, error) {
 	p.waitOnce.Do(func() {
+		defer func() {
+			_ = windows.CloseHandle(p.process)
+		}()
 		_, err := windows.WaitForSingleObject(p.process, windows.INFINITE)
 		if err != nil {
 			p.exitCode = -1
@@ -266,17 +275,16 @@ func (p *windowsPTY) Wait() (int, error) {
 	return p.exitCode, p.waitErr
 }
 
+// Close 先关闭伪终端使输出管道读到 EOF，再关闭 kill-on-close Job 回收整棵进程树；
+// 进程句柄由 Wait 释放，调用方需保证 Wait 最终被调用。
 func (p *windowsPTY) Close() error {
 	p.closeOnce.Do(func() {
 		procClosePseudoConsole.Call(uintptr(p.hPC))
-		_ = p.inWrite.Close()
-		_ = p.outRead.Close()
 		if p.job != 0 {
 			_ = windows.CloseHandle(p.job)
 		}
-		if p.process != 0 {
-			_ = windows.CloseHandle(p.process)
-		}
+		_ = p.inWrite.Close()
+		_ = p.outRead.Close()
 	})
 	return nil
 }

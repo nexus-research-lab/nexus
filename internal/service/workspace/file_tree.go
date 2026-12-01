@@ -195,7 +195,7 @@ func (s *Service) SearchFiles(
 			return nil
 		}
 		normalizedPath := filepath.ToSlash(path)
-		if shouldHideWorkspaceEntry(normalizedPath) {
+		if shouldSkipWorkspaceTraversal(normalizedPath) {
 			if dirEntry.IsDir() {
 				return fs.SkipDir
 			}

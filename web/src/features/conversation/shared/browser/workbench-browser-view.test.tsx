@@ -185,6 +185,7 @@ describe("WorkbenchBrowserView (native desktop bridge mode)", () => {
     // 打开 React 模态框时自动隐藏原生子窗格，避免覆盖前端对话框。
     const dialog = document.createElement("div");
     dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
     act(() => {
       document.body.appendChild(dialog);
     });

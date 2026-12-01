@@ -28,6 +28,7 @@ type liveSubscription struct {
 
 type activeWriteState struct {
 	BeforeContent *string
+	BaselineKnown bool
 	Current       *string
 	LastChangeAt  time.Time
 	LastDeltaAt   time.Time

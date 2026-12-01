@@ -18,7 +18,7 @@
  *
  * - 在线 Agent 回复直接适配到 Room 共用的 `MessageItem` / `room_result`，不手写身份头和正文；只表示完整公开消息，不伪造远程执行流或权限。
  *
- * - 顶部辅助栏目复用 `buildRoomHeaderTabs`，工作图/子智能体/工作区/简介与 Thread 互斥。成员绑定不依赖任务历史，模型与权限设置只编辑本人本机 Session。群文件经 Composer 上传后以不可变引用进入消息；消息附件复用 MessageUserSection 与作用域明确的下载回调，不向在线草稿注入本地路径。
+ * - 顶部辅助栏目复用 `buildRoomHeaderTabs`，工作图/子智能体/工作区与 Thread 互斥。成员绑定不依赖任务历史，模型与权限设置只编辑本人本机 Session。群文件经 Composer 上传后以不可变引用进入消息；消息附件复用 MessageUserSection 与作用域明确的下载回调，不向在线草稿注入本地路径。
  *
  * - 在线输入直接使用 `ComposerPanel` 的草稿、输入法和内联 @；不再保留独立 textarea/目标下拉框。本机任务在页面 Thread 打开，不进入聊天目录；任务元数据刷新后使用当前绑定。
  *

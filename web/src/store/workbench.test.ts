@@ -69,3 +69,17 @@ it("closes panel when closing the final tab and clears state on owner reset", ()
   resetWorkbenchOwnerScope();
   expect(useWorkbenchStore.getState().byRoom["room-2"] ?? EMPTY_ROOM_WORKBENCH_STATE).toBe(EMPTY_ROOM_WORKBENCH_STATE);
 });
+
+it("persists the bound terminal id so a reload reattaches the same PTY", () => {
+  const store = useWorkbenchStore.getState();
+  const terminalTabId = store.openTerminalTab("room-3", { agentId: "agent-1" });
+  store.openSingletonTab("room-3", "workgraph");
+  store.updateTerminalTab("room-3", terminalTabId, { agentId: "agent-1", terminalId: "term_abc" });
+
+  const persisted = JSON.parse(window.localStorage.getItem("nexus-workbench") ?? "{}") as {
+    state?: { byRoom?: Record<string, { tabs: Array<{ kind: string; terminalId?: string | null }> }> };
+  };
+  const tabs = persisted.state?.byRoom?.["room-3"]?.tabs ?? [];
+  expect(tabs.map((tab) => tab.kind)).toEqual(["terminal"]);
+  expect(tabs[0]?.terminalId).toBe("term_abc");
+});

@@ -64,6 +64,7 @@ export function useRoomSurfaceLayoutController({
   const toggleExpandInStore = useWorkbenchStore((state) => state.toggleExpand);
   const toggleOpenInStore = useWorkbenchStore((state) => state.toggleOpen);
   const updateBrowserTabInStore = useWorkbenchStore((state) => state.updateBrowserTab);
+  const updateTerminalTabInStore = useWorkbenchStore((state) => state.updateTerminalTab);
 
   const [subagentRequest, setSubagentRequest] = useState({
     hostAgentId: null as string | null,
@@ -190,6 +191,13 @@ export function useRoomSurfaceLayoutController({
     updateBrowserTabInStore(roomKey, tabId, patch);
   }, [roomKey, updateBrowserTabInStore]);
 
+  const handleBindTerminalTab = useCallback((
+    tabId: string,
+    binding: { agentId: string; terminalId: string | null },
+  ) => {
+    updateTerminalTabInStore(roomKey, tabId, binding);
+  }, [roomKey, updateTerminalTabInStore]);
+
   useEffect(() => {
     const subagentsTab = workbench.tabs.find((tab) => tab.kind === "subagents");
     if (subagentsTab && !subagentTaskSource) {
@@ -221,6 +229,7 @@ export function useRoomSurfaceLayoutController({
     handleToggleExpand,
     handleToggleWorkbench,
     handleUpdateBrowserTab,
+    handleBindTerminalTab,
     isWorkbenchOpen: workbench.isOpen,
     setWidthPercent: setWidthPercentInStore,
     storedWidthPercent,

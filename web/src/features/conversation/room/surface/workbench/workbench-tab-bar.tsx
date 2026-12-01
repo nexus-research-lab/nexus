@@ -1,5 +1,5 @@
 // INPUT: 工作台打开标签集合、激活项、展开态与标签/折叠命令。
-// OUTPUT: 44px 多标签工作台顶栏（图标+标题+关闭、+ 新标签、展开/还原与收起控制）。
+// OUTPUT: 44px 多标签工作台顶栏（图标+标题+关闭、+ 新标签与展开/还原；收起只由会话 Header 的工作台开关负责）。
 // POS: 右侧工作台顶部导航条；只做受控投影，不持有标签集合或持久化偏好。
 
 "use client";
@@ -10,7 +10,6 @@ import {
   Globe,
   Maximize2,
   Minimize2,
-  PanelRightClose,
   Plus,
   Terminal,
   Workflow,
@@ -31,7 +30,6 @@ interface WorkbenchTabBarProps {
   activeTabId: string | null;
   isExpanded: boolean;
   onAddTab: () => void;
-  onClosePanel: () => void;
   onCloseTab: (tabId: string) => void;
   onSelectTab: (tabId: string) => void;
   onToggleExpand: () => void;
@@ -85,7 +83,6 @@ export function WorkbenchTabBar({
   activeTabId,
   isExpanded,
   onAddTab,
-  onClosePanel,
   onCloseTab,
   onSelectTab,
   onToggleExpand,
@@ -154,7 +151,6 @@ export function WorkbenchTabBar({
                   onCloseTab(tab.id);
                 }}
                 size="xs"
-                tone="danger"
                 variant="ghost"
               >
                 <X aria-hidden="true" className="h-3 w-3" />
@@ -176,34 +172,22 @@ export function WorkbenchTabBar({
         </UiIconButton>
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5">
-        <UiIconButton
-          aria-label={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
-          aria-pressed={isExpanded}
-          focusInset
-          onClick={onToggleExpand}
-          size="sm"
-          tooltip={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
-          variant="ghost"
-        >
-          {isExpanded ? (
-            <Minimize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
-          ) : (
-            <Maximize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
-          )}
-        </UiIconButton>
-
-        <UiIconButton
-          aria-label={t("workbench.toggle_close")}
-          focusInset
-          onClick={onClosePanel}
-          size="sm"
-          tooltip={t("workbench.toggle_close")}
-          variant="ghost"
-        >
-          <PanelRightClose aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
-        </UiIconButton>
-      </div>
+      <UiIconButton
+        aria-label={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
+        aria-pressed={isExpanded}
+        className="shrink-0"
+        focusInset
+        onClick={onToggleExpand}
+        size="sm"
+        tooltip={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
+        variant="ghost"
+      >
+        {isExpanded ? (
+          <Minimize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
+        ) : (
+          <Maximize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
+        )}
+      </UiIconButton>
     </div>
   );
 }

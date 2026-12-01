@@ -168,14 +168,9 @@ function nextTerminalLabel(tabs: WorkbenchTab[]): string {
   return count === 0 ? "Terminal" : `Terminal ${count + 1}`;
 }
 
+// 工作图与子智能体依赖当前会话的瞬时资源，不跨刷新恢复；终端保留 terminalId 以便重新挂载同一 PTY。
 function stripTransientTabFields(tabs: WorkbenchTab[]): WorkbenchTab[] {
-  return tabs
-    .filter((tab) => tab.kind !== "subagents" && tab.kind !== "workgraph")
-    .map((tab) => (
-      tab.kind === "terminal"
-        ? { ...tab, terminalId: null }
-        : tab
-    ));
+  return tabs.filter((tab) => tab.kind !== "subagents" && tab.kind !== "workgraph");
 }
 
 export const useWorkbenchStore = create<WorkbenchStoreState>()(

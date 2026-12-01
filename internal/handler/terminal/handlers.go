@@ -171,6 +171,14 @@ func (h *Handlers) HandleTerminalWebSocket(writer http.ResponseWriter, request *
 				return
 			case chunk, ok := <-attachment.Output:
 				if !ok {
+					select {
+					case <-attachment.Done:
+					default:
+						// 进程仍在运行但订阅被摘除：客户端消费过慢，要求其重连并以快照重建屏幕。
+						_ = conn.Close(websocket.StatusTryAgainLater, "terminal output lagged")
+						cancel()
+						return
+					}
 					if info, infoErr := h.terminal.GetInfo(request.Context(), terminalID); infoErr == nil {
 						exitFrame, _ := json.Marshal(map[string]any{
 							"type":      "exit",
