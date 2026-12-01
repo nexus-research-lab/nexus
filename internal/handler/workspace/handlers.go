@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	handlershared "github.com/nexus-research-lab/nexus/internal/handler/shared"
@@ -55,6 +56,81 @@ func (h *Handlers) HandleWorkspaceFiles(writer http.ResponseWriter, request *htt
 		return
 	}
 	if err != nil {
+		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	h.api.WriteSuccess(writer, items)
+}
+
+// HandleWorkspaceTree 按目录懒加载工作区单层子项，不递归全仓。
+func (h *Handlers) HandleWorkspaceTree(writer http.ResponseWriter, request *http.Request) {
+	item, err := h.workspace.ListDirectory(
+		request.Context(),
+		chi.URLParam(request, "agent_id"),
+		request.URL.Query().Get("dir"),
+	)
+	if errors.Is(err, agentpkg.ErrAgentNotFound) || errors.Is(err, workspacepkg.ErrFileNotFound) {
+		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+		return
+	}
+	if err != nil {
+		if handlershared.IsClientMessageError(err) || strings.Contains(err.Error(), "文件路径") || strings.Contains(err.Error(), "内部运行时目录") {
+			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+			return
+		}
+		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	h.api.WriteSuccess(writer, item)
+}
+
+// HandleWorkspaceSearch 对工作区做有界路径与文件名搜索。
+func (h *Handlers) HandleWorkspaceSearch(writer http.ResponseWriter, request *http.Request) {
+	limit := 0
+	if rawLimit := strings.TrimSpace(request.URL.Query().Get("limit")); rawLimit != "" {
+		if parsed, parseErr := strconv.Atoi(rawLimit); parseErr == nil {
+			limit = parsed
+		}
+	}
+	item, err := h.workspace.SearchFiles(
+		request.Context(),
+		chi.URLParam(request, "agent_id"),
+		request.URL.Query().Get("q"),
+		limit,
+	)
+	if errors.Is(err, agentpkg.ErrAgentNotFound) {
+		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+		return
+	}
+	if err != nil {
+		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+		return
+	}
+	h.api.WriteSuccess(writer, item)
+}
+
+// HandleWorkspaceStat 批量检查若干相对路径是否存在及其基础元数据。
+func (h *Handlers) HandleWorkspaceStat(writer http.ResponseWriter, request *http.Request) {
+	var payload struct {
+		Paths []string `json:"paths"`
+	}
+	if !h.api.BindJSON(writer, request, &payload) {
+		return
+	}
+	items, err := h.workspace.StatPaths(
+		request.Context(),
+		chi.URLParam(request, "agent_id"),
+		payload.Paths,
+	)
+	if errors.Is(err, agentpkg.ErrAgentNotFound) {
+		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+		return
+	}
+	if err != nil {
+		if handlershared.IsClientMessageError(err) || strings.Contains(err.Error(), "上限") {
+			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+			return
+		}
 		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
 		return
 	}

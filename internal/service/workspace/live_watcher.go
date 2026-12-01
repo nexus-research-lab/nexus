@@ -1,3 +1,6 @@
+// INPUT: workspace 根目录、受限 Root 句柄与 fsnotify 文件系统事件。
+// OUTPUT: 非阻塞按需建监听、有界目录数、200ms 节流增量事件与目录变更通知。
+// POS: workspace 实时监听器核心；禁止在订阅建连时同步全仓扫描或将整仓正文读入内存。
 package workspace
 
 import (
@@ -47,17 +50,15 @@ func (m *liveManager) startWatcherLocked(
 		Root:         root,
 		RootFS:       workspaceRoot,
 		Watcher:      watcher,
+		WatchedDirs:  make(map[string]struct{}),
 		Snapshots:    make(map[string]*string),
 		Versions:     make(map[string]int),
 		ActiveWrites: make(map[string]*activeWriteState),
 		IgnoredUntil: make(map[string]time.Time),
 	}
-	if err = m.addWatchersLocked(state, root); err != nil {
-		_ = watcher.Close()
-		_ = workspaceRoot.Close()
-		return nil, err
-	}
-	if err = m.captureSnapshotsLocked(state); err != nil {
+	// 订阅建连阶段只同步挂载根目录（以及 memory 目录若存在），
+	// 不再持有全局锁遍历全仓或将全仓文件读入内存。
+	if err = m.watchRootSyncLocked(state); err != nil {
 		_ = watcher.Close()
 		_ = workspaceRoot.Close()
 		return nil, err
@@ -67,26 +68,59 @@ func (m *liveManager) startWatcherLocked(
 	state.Cancel = cancel
 	m.watchers[agentID] = state
 	go m.runWatcher(ctx, agentID)
+	go m.attachSubdirWatchersAsync(ctx, agentID, state, root)
 	return state, nil
 }
 
-func (m *liveManager) addWatchersLocked(state *agentWatcher, root string) error {
-	relativeRoot := "."
-	if filepath.Clean(root) != filepath.Clean(state.Root) {
-		var ok bool
-		relativeRoot, ok = relativeLivePath(state.Root, root)
-		if !ok {
-			return confinedfs.ErrParentTraversal
-		}
-	}
-	confinedRoot, err := state.RootFS.OpenRootNoSymlink(
-		filepath.ToSlash(relativeRoot),
-	)
+// watchRootSyncLocked 仅同步挂载根目录与 memory 子目录（若存在），确保建连即刻可用。
+func (m *liveManager) watchRootSyncLocked(state *agentWatcher) error {
+	confinedRoot, err := state.RootFS.OpenRootNoSymlink(".")
 	if err != nil {
 		return err
 	}
 	defer confinedRoot.Close()
-	return confinedRoot.Walk(".", func(relativePath string, entry fs.DirEntry, walkErr error) error {
+
+	if err = addPinnedWorkspaceWatch(state, confinedRoot, ".", state.Root); err != nil {
+		return err
+	}
+	state.WatchedDirs["."] = struct{}{}
+
+	// memory 目录由记忆面板依赖实时同步；若存在且可读则同步挂入监听。
+	if info, statErr := lstatWorkspacePath(confinedRoot, "memory"); statErr == nil &&
+		info != nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+		memoryPath := filepath.Join(state.Root, "memory")
+		if watchErr := addPinnedWorkspaceWatch(state, confinedRoot, "memory", memoryPath); watchErr == nil {
+			state.WatchedDirs["memory"] = struct{}{}
+		}
+	}
+	return nil
+}
+
+// attachSubdirWatchersAsync 在全局锁外渐进式挂载子目录监听，受目录上限与取消上下文约束。
+func (m *liveManager) attachSubdirWatchersAsync(
+	ctx context.Context,
+	agentID string,
+	state *agentWatcher,
+	startDir string,
+) {
+	relativeRoot := "."
+	if filepath.Clean(startDir) != filepath.Clean(state.Root) {
+		var ok bool
+		relativeRoot, ok = relativeLivePath(state.Root, startDir)
+		if !ok {
+			return
+		}
+	}
+	confinedRoot, err := state.RootFS.OpenRootNoSymlink(filepath.ToSlash(relativeRoot))
+	if err != nil {
+		return
+	}
+	defer confinedRoot.Close()
+
+	_ = confinedRoot.Walk(".", func(relativePath string, entry fs.DirEntry, walkErr error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if walkErr != nil {
 			return handleWorkspaceWalkError(relativePath, entry, walkErr)
 		}
@@ -97,9 +131,23 @@ func (m *liveManager) addWatchersLocked(state *agentWatcher, root string) error 
 		if normalizedPath == "" {
 			normalizedPath = "."
 		}
-		info, err := lstatWorkspacePath(confinedRoot, normalizedPath)
-		if err != nil {
-			return handleWorkspaceWalkError(normalizedPath, entry, err)
+		fullRelPath := normalizedPath
+		if relativeRoot != "." {
+			if normalizedPath == "." {
+				fullRelPath = relativeRoot
+			} else {
+				fullRelPath = relativeRoot + "/" + normalizedPath
+			}
+		}
+		if fullRelPath != "." && shouldHideWorkspaceEntry(fullRelPath) {
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		info, infoErr := lstatWorkspacePath(confinedRoot, normalizedPath)
+		if infoErr != nil {
+			return handleWorkspaceWalkError(normalizedPath, entry, infoErr)
 		}
 		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 			if entry.IsDir() {
@@ -107,64 +155,32 @@ func (m *liveManager) addWatchersLocked(state *agentWatcher, root string) error 
 			}
 			return nil
 		}
-		if normalizedPath != "." && shouldHideWorkspaceEntry(normalizedPath) {
-			return filepath.SkipDir
-		}
-		watchPath := root
-		if normalizedPath != "." {
-			watchPath = filepath.Join(root, filepath.FromSlash(normalizedPath))
-		}
-		if err = addPinnedWorkspaceWatch(state, confinedRoot, normalizedPath, watchPath); err != nil {
-			return handleWorkspaceWalkError(normalizedPath, entry, err)
-		}
-		return nil
-	})
-}
 
-func (m *liveManager) captureSnapshotsLocked(state *agentWatcher) error {
-	root, err := state.RootFS.OpenRootNoSymlink(".")
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	return root.Walk(".", func(relativePath string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return handleWorkspaceWalkError(relativePath, entry, walkErr)
+		m.mu.Lock()
+		active := m.watchers[agentID] == state
+		_, alreadyWatched := state.WatchedDirs[fullRelPath]
+		atCap := len(state.WatchedDirs) >= liveMaxWatchedDirs
+		m.mu.Unlock()
+		if !active || atCap {
+			return fs.SkipAll
 		}
-		if entry == nil {
+		if alreadyWatched {
 			return nil
 		}
-		normalizedPath := normalizeLivePath(relativePath)
-		if normalizedPath == "" || normalizedPath == "." {
-			return nil
+
+		watchPath := startDir
+		if normalizedPath != "." {
+			watchPath = filepath.Join(startDir, filepath.FromSlash(normalizedPath))
 		}
-		info, infoErr := lstatWorkspacePath(root, normalizedPath)
-		if os.IsNotExist(infoErr) {
-			return nil
+		if watchErr := addPinnedWorkspaceWatch(state, confinedRoot, normalizedPath, watchPath); watchErr != nil {
+			return handleWorkspaceWalkError(normalizedPath, entry, watchErr)
 		}
-		if infoErr != nil {
-			return handleWorkspaceWalkError(normalizedPath, entry, infoErr)
+
+		m.mu.Lock()
+		if m.watchers[agentID] == state {
+			state.WatchedDirs[fullRelPath] = struct{}{}
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			if entry.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if info.IsDir() {
-			if shouldHideWorkspaceEntry(normalizedPath) {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if shouldHideWorkspaceEntry(normalizedPath) {
-			return nil
-		}
-		snapshot := readWorkspaceSnapshot(state.RootFS, normalizedPath, info.Size())
-		state.Snapshots[normalizedPath] = snapshot
-		if snapshot != nil {
-			state.Versions[normalizedPath] = 1
-		}
+		m.mu.Unlock()
 		return nil
 	})
 }
@@ -193,7 +209,7 @@ func (m *liveManager) runWatcher(ctx context.Context, agentID string) {
 			if !ok {
 				return
 			}
-			if !m.handleFSEvent(agentID, event) || settle != nil {
+			if !m.handleFSEvent(ctx, agentID, event) || settle != nil {
 				continue
 			}
 			if settleTimer == nil {
@@ -217,20 +233,26 @@ func (m *liveManager) runWatcher(ctx context.Context, agentID string) {
 	}
 }
 
-func (m *liveManager) handleFSEvent(agentID string, event fsnotify.Event) bool {
+func (m *liveManager) handleFSEvent(ctx context.Context, agentID string, event fsnotify.Event) bool {
 	resolved, ok := m.resolveFSEvent(agentID, event)
 	if !ok || resolved.kind == liveFSEventIgnored {
 		return false
 	}
+	var newDirToWatch string
 	m.mu.Lock()
 	state := resolved.state
 	if m.watchers[agentID] != state || m.ignoreLiveEventLocked(state, resolved.relativePath) {
 		m.mu.Unlock()
 		return false
 	}
-	events := m.applyFSEventLocked(agentID, resolved)
+	events, dirToWatch := m.applyFSEventLocked(agentID, resolved)
+	newDirToWatch = dirToWatch
 	listeners := m.snapshotListenersLocked(agentID)
 	m.mu.Unlock()
+
+	if newDirToWatch != "" {
+		go m.attachSubdirWatchersAsync(ctx, agentID, state, newDirToWatch)
+	}
 	for _, liveEvent := range events {
 		m.dispatchListeners(listeners, liveEvent)
 	}
@@ -282,17 +304,25 @@ func (m *liveManager) ignoreLiveEventLocked(state *agentWatcher, relativePath st
 	return false
 }
 
-func (m *liveManager) applyFSEventLocked(agentID string, event resolvedLiveFSEvent) []LiveEvent {
+func (m *liveManager) applyFSEventLocked(agentID string, event resolvedLiveFSEvent) ([]LiveEvent, string) {
 	switch event.kind {
 	case liveFSEventDirectoryCreated:
-		_ = m.addWatchersLocked(event.state, event.name)
-		return nil
+		version := event.state.Versions[event.relativePath] + 1
+		event.state.Versions[event.relativePath] = version
+		return []LiveEvent{{
+			Type:      LiveEventDirChanged,
+			AgentID:   agentID,
+			Path:      event.relativePath,
+			Version:   version,
+			Source:    LiveSourceAgent,
+			Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
+		}}, event.name
 	case liveFSEventDeleted:
-		return []LiveEvent{deleteLiveFileLocked(agentID, event.state, event.relativePath)}
+		return []LiveEvent{deleteLiveFileLocked(agentID, event.state, event.relativePath)}, ""
 	case liveFSEventWritten:
-		return writeLiveFileLocked(agentID, event.state, event.relativePath, event.content)
+		return writeLiveFileLocked(agentID, event.state, event.relativePath, event.content), ""
 	default:
-		return nil
+		return nil, ""
 	}
 }
 
@@ -334,6 +364,7 @@ func deleteLiveFileLocked(agentID string, state *agentWatcher, relativePath stri
 	state.Versions[relativePath] = version
 	delete(state.Snapshots, relativePath)
 	delete(state.ActiveWrites, relativePath)
+	delete(state.WatchedDirs, relativePath)
 	return LiveEvent{
 		Type:      LiveEventFileDeleted,
 		AgentID:   agentID,
@@ -355,6 +386,11 @@ func writeLiveFileLocked(
 	if writeState != nil {
 		writeState.LastChangeAt = now
 		writeState.Current = cloneStringPointer(content)
+		// 高频写入按 200ms 节流广播，避免 128 KiB 全文快照刷爆 WebSocket。
+		if now.Sub(writeState.LastDeltaAt) < liveDeltaThrottleWindow {
+			return nil
+		}
+		writeState.LastDeltaAt = now
 		return []LiveEvent{liveWriteDeltaEvent(agentID, relativePath, writeState.Version, content, now)}
 	}
 	version := state.Versions[relativePath] + 1
@@ -363,6 +399,7 @@ func writeLiveFileLocked(
 		BeforeContent: cloneStringPointer(state.Snapshots[relativePath]),
 		Current:       cloneStringPointer(content),
 		LastChangeAt:  now,
+		LastDeltaAt:   now,
 		Version:       version,
 	}
 	return []LiveEvent{
@@ -376,6 +413,17 @@ func writeLiveFileLocked(
 		},
 		liveWriteDeltaEvent(agentID, relativePath, version, content, now),
 	}
+}
+
+// storeBoundedLiveSnapshot 仅保留最近写入的有界快照集合，避免随文件数量无限增长内存。
+func storeBoundedLiveSnapshot(state *agentWatcher, relativePath string, content *string) {
+	if _, exists := state.Snapshots[relativePath]; !exists && len(state.Snapshots) >= liveMaxSnapshots {
+		for key := range state.Snapshots {
+			delete(state.Snapshots, key)
+			break
+		}
+	}
+	state.Snapshots[relativePath] = cloneStringPointer(content)
 }
 
 func liveWriteDeltaEvent(

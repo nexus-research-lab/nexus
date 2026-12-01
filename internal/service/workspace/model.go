@@ -5,12 +5,36 @@ package workspace
 
 // FileEntry 表示 workspace 文件树条目。
 type FileEntry struct {
+	Path        string `json:"path"`
+	Name        string `json:"name"`
+	IsDir       bool   `json:"is_dir"`
+	HasChildren *bool  `json:"has_children,omitempty"`
+	Size        *int64 `json:"size,omitempty"`
+	ModifiedAt  string `json:"modified_at"`
+	Depth       int    `json:"depth"`
+}
+
+// DirectoryListing 表示单个目录的浅层列举结果。
+type DirectoryListing struct {
+	Dir       string      `json:"dir"`
+	Entries   []FileEntry `json:"entries"`
+	Truncated bool        `json:"truncated"`
+}
+
+// SearchResult 表示有界文件搜索结果。
+type SearchResult struct {
+	Query     string      `json:"query"`
+	Entries   []FileEntry `json:"entries"`
+	Truncated bool        `json:"truncated"`
+}
+
+// StatEntry 表示单个相对路径的轻量存在性与元数据检查结果。
+type StatEntry struct {
 	Path       string `json:"path"`
-	Name       string `json:"name"`
+	Exists     bool   `json:"exists"`
 	IsDir      bool   `json:"is_dir"`
 	Size       *int64 `json:"size,omitempty"`
-	ModifiedAt string `json:"modified_at"`
-	Depth      int    `json:"depth"`
+	ModifiedAt string `json:"modified_at,omitempty"`
 }
 
 // FileContent 表示 workspace 文件内容。

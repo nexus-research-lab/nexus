@@ -4,7 +4,7 @@
 //
 // 成员清单：
 //   - delivery.go：显式交付文件的 owner/Agent 校验、confined-fd 普通文件验证与整批规范化；不扫描目录推断产出者。
-//   - service.go / file.go / memory.go / mutation.go / upload.go / path.go：Service、基于 confined-fd 的文件/记忆/条目/上传访问与路径；
+//   - service.go / file.go / file_tree.go / memory.go / mutation.go / upload.go / path.go：Service、基于 confined-fd 的文件/单目录懒加载/有界搜索/批量 stat/记忆/条目/上传访问与路径；
 //     单次文件正文读取有统一内存上限并返回稳定内容 revision，下载保留 fd 流式读取，
 //     并为并发敏感的编辑提供不自动重放的条件写入；
 //     文件修改只在任何落盘前已拒绝时返回可识别的 ErrMutationInvalid。
@@ -17,7 +17,7 @@
 //     桌面宿主与 owner 外部 Skill 源同步、宿主直接 Skill 及安全目录链接快照、
 //     稳定根下的分 Skill 刷新与后台监听、
 //     边界内原子目录替换及 Claude Code 兼容入口（nxs 与 Claude Code 共用）。
-//   - live.go / live_*.go：实时文件树模型与同步阶段（行级 diff / watcher / write）。
+//   - live.go / live_*.go：非阻塞有界实时监听器（不在订阅时全仓读正文，按 200ms 节流增量广播并推送 dir_changed）。
 //   - upload_dedupe.go：上传去重。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查父级入口 AGENTS.md（L1）

@@ -168,6 +168,18 @@ const FILE_VISUAL_BY_EXTENSION = new Map<string, WorkspaceFileVisual>([
   ...buildExtensionVisual(fontIconSrc, ["ttf", "otf", "woff", "woff2"]),
 ]);
 
+export interface FlattenedWorkspaceFileTreeRow {
+  depth: number;
+  entry: WorkspaceFileEntry;
+  hasChildren: boolean;
+  isOpen: boolean;
+}
+
+const FAST_NAME_COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
 export function buildWorkspaceFileTree(
   entries: WorkspaceFileEntry[],
 ): WorkspaceFileTreeNode[] {
@@ -183,6 +195,40 @@ export function buildWorkspaceFileTree(
   }
 
   return roots;
+}
+
+/** 将层级树按当前展开状态扁平化为可见行数组，供虚拟滚动与 O(1) 行级 memo 使用。 */
+export function flattenVisibleWorkspaceTree(
+  roots: readonly WorkspaceFileTreeNode[],
+  expandedDirectories: ReadonlyMap<string, boolean>,
+): FlattenedWorkspaceFileTreeRow[] {
+  const rows: FlattenedWorkspaceFileTreeRow[] = [];
+
+  const visit = (nodes: readonly WorkspaceFileTreeNode[], depth: number) => {
+    for (const node of nodes) {
+      const { entry, children } = node;
+      // 仅对已有子节点数据的顶层目录默认展开；懒加载未取子项的目录默认折叠，避免首次打开即爆发 N 次请求。
+      const defaultOpen = depth === 0 && children.length > 0;
+      const isOpen = entry.is_dir
+        ? (expandedDirectories.get(entry.path) ?? defaultOpen)
+        : false;
+      const hasChildren = entry.is_dir && (
+        children.length > 0 || entry.has_children === true
+      );
+      rows.push({
+        depth,
+        entry,
+        hasChildren,
+        isOpen,
+      });
+      if (entry.is_dir && isOpen && children.length > 0) {
+        visit(children, depth + 1);
+      }
+    }
+  };
+
+  visit(roots, 0);
+  return rows;
 }
 
 export function getWorkspaceFileVisual(name: string): WorkspaceFileVisual {
@@ -205,21 +251,18 @@ export function getWorkspaceDirectoryIcon(isOpen: boolean): string {
 }
 
 export function getWorkspaceFileTreeRowPresentation({
-  activePath,
   depth,
-  entry,
-  focusedDirectoryPath,
+  isDir,
+  isDirectoryTarget,
   isOpen,
+  isSelected,
 }: {
-  activePath: string | null;
   depth: number;
-  entry: WorkspaceFileEntry;
-  focusedDirectoryPath: string | null;
+  isDir: boolean;
+  isDirectoryTarget: boolean;
   isOpen: boolean;
+  isSelected: boolean;
 }): WorkspaceFileTreeRowPresentation {
-  const isActive = entry.path === activePath;
-  const isDirectoryTarget = entry.is_dir && entry.path === focusedDirectoryPath;
-  const isSelected = !entry.is_dir && isActive;
   return {
     actionsVisible: isSelected,
     chevronClassName: cn(
@@ -239,12 +282,12 @@ export function getWorkspaceFileTreeRowPresentation({
     ),
     paddingLeft: 8 + depth * 12,
     rowClassName: cn(
-      "group/item relative flex min-w-0 w-full items-center radius-control-md pr-1 text-left transition-colors",
+      "group/item relative flex h-7 min-w-0 w-full items-center radius-control-md pr-1 text-left transition-colors",
       isSelected
         ? "bg-(--surface-sidebar-active-background) text-(--text-strong)"
         : "text-(--text-default) hover:bg-(--surface-interactive-hover-background) hover:text-(--text-strong)",
     ),
-    showChildren: entry.is_dir && isOpen,
+    showChildren: isDir && isOpen,
   };
 }
 
@@ -252,8 +295,26 @@ function compareWorkspaceEntries(
   left: WorkspaceFileEntry,
   right: WorkspaceFileEntry,
 ): number {
-  return Number(right.is_dir) - Number(left.is_dir)
-    || left.path.localeCompare(right.path);
+  const leftDepth = countPathSeparators(left.path);
+  const rightDepth = countPathSeparators(right.path);
+  if (leftDepth !== rightDepth) {
+    return leftDepth - rightDepth;
+  }
+  if (left.is_dir !== right.is_dir) {
+    return left.is_dir ? -1 : 1;
+  }
+  return FAST_NAME_COLLATOR.compare(left.name, right.name)
+    || (left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
+}
+
+function countPathSeparators(path: string): number {
+  let count = 0;
+  for (let i = 0; i < path.length; i += 1) {
+    if (path.charCodeAt(i) === 47) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 function getParentPath(path: string): string {

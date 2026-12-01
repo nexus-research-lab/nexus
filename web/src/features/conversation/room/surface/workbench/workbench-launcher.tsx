@@ -13,8 +13,9 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 
+import { searchWorkspaceFilesApi } from "@/lib/api/agent/agent-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { UiSearchInput } from "@/shared/ui/form/form-control";
@@ -25,6 +26,7 @@ import { parseWorkbenchOmniboxUrl } from "./workbench-omnibox-url";
 
 const EMPTY_FILES: WorkspaceFileEntry[] = [];
 const MAX_OMNIBOX_RESULTS = 8;
+const OMNIBOX_SEARCH_DEBOUNCE_MS = 150;
 
 interface WorkbenchLauncherProps {
   agentId: string;
@@ -63,6 +65,10 @@ export function WorkbenchLauncher({
 }: WorkbenchLauncherProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
+  const [remoteHits, setRemoteHits] = useState<{
+    entries: WorkspaceFileEntry[];
+    query: string;
+  }>({ entries: [], query: "" });
   const files = useWorkspaceFilesStore((state) => state.files_by_agent[agentId] ?? EMPTY_FILES);
   const isMac = isMacPlatform();
 
@@ -71,8 +77,34 @@ export function WorkbenchLauncher({
     () => parseWorkbenchOmniboxUrl(normalizedQuery),
     [normalizedQuery],
   );
+
+  // 懒加载模式下缓存只包含已展开目录，Omnibox 辅以防抖服务端有界搜索覆盖深层文件。
+  useEffect(() => {
+    if (!normalizedQuery || parsedUrl || !agentId) {
+      setRemoteHits({ entries: [], query: "" });
+      return;
+    }
+    const abortController = new AbortController();
+    const timer = window.setTimeout(() => {
+      void searchWorkspaceFilesApi(agentId, normalizedQuery, MAX_OMNIBOX_RESULTS, abortController.signal)
+        .then((result) => {
+          if (abortController.signal.aborted) return;
+          setRemoteHits({ entries: result.entries, query: normalizedQuery });
+        })
+        .catch(() => undefined);
+    }, OMNIBOX_SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+      abortController.abort();
+    };
+  }, [agentId, normalizedQuery, parsedUrl]);
+
   const matchedFiles = useMemo(() => {
     if (!normalizedQuery) return [];
+    if (remoteHits.query === normalizedQuery && remoteHits.entries.length > 0) {
+      return remoteHits.entries.slice(0, MAX_OMNIBOX_RESULTS);
+    }
     const lower = normalizedQuery.toLowerCase();
     const matches: WorkspaceFileEntry[] = [];
     for (const entry of files) {
@@ -86,7 +118,7 @@ export function WorkbenchLauncher({
       }
     }
     return matches;
-  }, [files, normalizedQuery]);
+  }, [files, normalizedQuery, remoteHits]);
 
   const actions: LauncherActionItem[] = [
     {

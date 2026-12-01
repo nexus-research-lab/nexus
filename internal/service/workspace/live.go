@@ -13,9 +13,12 @@ import (
 )
 
 const (
-	liveQuietWindow      = 1500 * time.Millisecond
-	liveIgnoreWindow     = 2 * time.Second
-	liveMaxSnapshotBytes = 128 * 1024
+	liveQuietWindow         = 1500 * time.Millisecond
+	liveDeltaThrottleWindow = 200 * time.Millisecond
+	liveIgnoreWindow        = 2 * time.Second
+	liveMaxSnapshotBytes    = 128 * 1024
+	liveMaxSnapshots        = 64
+	liveMaxWatchedDirs      = 512
 )
 
 type liveSubscription struct {
@@ -27,6 +30,7 @@ type activeWriteState struct {
 	BeforeContent *string
 	Current       *string
 	LastChangeAt  time.Time
+	LastDeltaAt   time.Time
 	Version       int
 }
 
@@ -37,6 +41,7 @@ type agentWatcher struct {
 	Watcher      *fsnotify.Watcher
 	Cancel       context.CancelFunc
 	RefCount     int
+	WatchedDirs  map[string]struct{}
 	Snapshots    map[string]*string
 	Versions     map[string]int
 	ActiveWrites map[string]*activeWriteState

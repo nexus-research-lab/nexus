@@ -18,6 +18,7 @@ import {
 } from "@/hooks/agent/runtime/snapshot/conversation-volatile-storage";
 import { resetAgentOwnerScope, setAgentOwnerScope } from "@/store/agent";
 import { resetSidebarOwnerScope } from "@/store/sidebar";
+import { resetWorkspaceFileContentCacheOwnerScope } from "@/store/workspace-file-content-cache";
 import { resetWorkspaceFilesOwnerScope } from "@/store/workspace-files";
 import { resetWorkspaceLiveOwnerScope } from "@/store/workspace-live";
 import {
@@ -90,6 +91,7 @@ function resetOwnerScopedClientState(
   resetRoomNavigationOwnerScope();
   resetSidebarOwnerScope();
   resetWorkbenchOwnerScope();
+  resetWorkspaceFileContentCacheOwnerScope();
   resetWorkspaceFilesOwnerScope();
   resetWorkspaceLiveOwnerScope();
   resetComposerDraftOwnerScope();

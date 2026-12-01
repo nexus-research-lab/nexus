@@ -74,11 +74,9 @@ function PlainTextContent({ content }: TextRendererProps) {
   );
 }
 
-const LazySyntaxHighlightedCode = lazy(async () => {
-  const module = await import(
-    "@/shared/ui/markdown/code/code-block-content"
-  );
-  return { default: module.SyntaxHighlightedCode };
+const LazyCodeMirrorSourceEditor = lazy(async () => {
+  const module = await import("./codemirror-source-editor");
+  return { default: module.CodeMirrorSourceEditor };
 });
 
 function SourceCodeContent(props: TextRendererProps) {
@@ -93,10 +91,11 @@ function SourceCodeContent(props: TextRendererProps) {
         <PlainTextContent {...props} />
       )}
     >
-      <LazySyntaxHighlightedCode
+      <LazyCodeMirrorSourceEditor
+        ariaLabel={fileName}
         language={language}
+        readOnly
         value={content}
-        variant="workspace"
       />
     </Suspense>
   );

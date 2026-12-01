@@ -218,9 +218,30 @@ export interface WorkspaceFileEntry {
     path: string;
     name: string;
     is_dir: boolean;
+    has_children?: boolean;
     size?: number | null;
     modified_at: string;
     depth: number;
+}
+
+export interface WorkspaceDirectoryListing {
+    dir: string;
+    entries: WorkspaceFileEntry[];
+    truncated: boolean;
+}
+
+export interface WorkspaceSearchResult {
+    query: string;
+    entries: WorkspaceFileEntry[];
+    truncated: boolean;
+}
+
+export interface WorkspaceStatEntry {
+    path: string;
+    exists: boolean;
+    is_dir: boolean;
+    size?: number | null;
+    modified_at?: string;
 }
 
 export interface WorkspaceFileContent {

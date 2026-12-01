@@ -7,9 +7,11 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
-import { create } from 'zustand';
+import { create } from "zustand";
 
-import { WorkspaceLiveEvent, WorkspaceLiveFileState } from '@/types/app/workspace-live';
+import { invalidateCachedWorkspaceFileContent } from "@/store/workspace-file-content-cache";
+import { useWorkspaceFilesStore } from "@/store/workspace-files";
+import type { WorkspaceLiveEvent, WorkspaceLiveFileState } from "@/types/app/workspace-live";
 
 interface WorkspaceLiveStoreState {
   file_states: Record<string, WorkspaceLiveFileState>;
@@ -23,17 +25,39 @@ function buildKey(agentId: string, path: string) {
   return `${agentId}:${path}`;
 }
 
+function parentDirectoryOf(path: string): string {
+  const normalized = path.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
+  const slash = normalized.lastIndexOf("/");
+  return slash === -1 ? "" : normalized.slice(0, slash);
+}
+
 export const useWorkspaceLiveStore = create<WorkspaceLiveStoreState>()((set) => ({
   file_states: {},
 
   apply_event: (event) => {
+    if (event.type === "dir_changed") {
+      useWorkspaceFilesStore.getState().invalidate_directory(
+        event.agent_id,
+        parentDirectoryOf(event.path),
+      );
+      return;
+    }
+
+    if (event.type === "file_deleted" || event.type === "file_write_end") {
+      invalidateCachedWorkspaceFileContent(event.agent_id, event.path);
+      useWorkspaceFilesStore.getState().invalidate_directory(
+        event.agent_id,
+        parentDirectoryOf(event.path),
+      );
+    }
+
     const key = buildKey(event.agent_id, event.path);
-    const nextStatus: WorkspaceLiveFileState['status'] =
-      event.type === 'file_write_end' ? 'updated' : 'writing';
+    const nextStatus: WorkspaceLiveFileState["status"] =
+      event.type === "file_write_end" ? "updated" : "writing";
     const nextUpdatedAt = Date.parse(event.timestamp) || Date.now();
 
     set((state) => {
-      if (event.type === 'file_deleted') {
+      if (event.type === "file_deleted") {
         const { [key]: _, ...restFileStates } = state.file_states;
         return { file_states: restFileStates };
       }

@@ -14,7 +14,7 @@ export interface WorkspaceDiffStats {
 }
 
 export interface WorkspaceLiveEvent {
-  type: 'file_write_start' | 'file_write_delta' | 'file_write_end' | 'file_deleted';
+  type: 'file_write_start' | 'file_write_delta' | 'file_write_end' | 'file_deleted' | 'dir_changed';
   agent_id: string;
   path: string;
   version: number;

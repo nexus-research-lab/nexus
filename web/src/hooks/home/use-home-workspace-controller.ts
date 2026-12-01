@@ -23,7 +23,7 @@ export function useHomeWorkspaceController({
   const [activeWorkspacePath, setActiveWorkspacePath] = useResettableState<string | null>(null, agentResetKey);
   const [sidePanelWidthPercent, setSidePanelWidthPercent] = useState(HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT);
   const [currentTodos, setCurrentTodos] = useResettableState<TodoItem[]>([], agentResetKey);
-  const ensureFiles = useWorkspaceFilesStore((state) => state.ensure_files);
+  const ensureRoot = useWorkspaceFilesStore((state) => state.ensure_root);
   const requestOpenAgent = useWorkspaceFilesStore((state) => state.request_open_agent);
 
   const preloadWorkspaceAgentIds = useMemo(() => {
@@ -40,11 +40,11 @@ export function useHomeWorkspaceController({
     return Array.from(agentIds);
   }, [currentAgentId, workspaceAgentIds]);
 
-  // 只订阅“仍缺快照的 Agent”这一字符串投影：其他 Agent 的文件刷新不会让 Room 页面重渲染，
-  // owner 重置或 clear_agent 清掉快照后仍会重新预载。
+  // 只订阅“仍缺根目录快照的 Agent”这一字符串投影：避免为全部成员递归遍历整个工作区，
+  // 也不让已加载 Agent 的目录刷新引发页面重渲染。
   const missingWorkspaceAgentKey = useWorkspaceFilesStore((state) => (
     preloadWorkspaceAgentIds
-      .filter((agentId) => !state.files_by_agent[agentId])
+      .filter((agentId) => !state.dirs_by_agent[agentId]?.[""])
       .join("\n")
   ));
 
@@ -53,11 +53,10 @@ export function useHomeWorkspaceController({
       return;
     }
     for (const agentId of missingWorkspaceAgentKey.split("\n")) {
-      // 消息区文件按钮依赖这份缓存解析路径；失败由工作区展示，不阻断聊天。
-      // ensure_files 按 Agent 单飞，其他 Agent 完成触发的重跑不会重发在途请求。
-      void ensureFiles(agentId).catch(() => undefined);
+      // 仅预载根目录一层（O(1) 浅层 ReadDir），深层目录按用户展开懒加载。
+      void ensureRoot(agentId).catch(() => undefined);
     }
-  }, [ensureFiles, missingWorkspaceAgentKey]);
+  }, [ensureRoot, missingWorkspaceAgentKey]);
 
   const handleOpenWorkspaceFile = useCallback((path: string | null, workspaceAgentId?: string | null) => {
     // 对话区点击文件引用的语义应当始终是“打开这个文件”，
