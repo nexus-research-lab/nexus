@@ -14,7 +14,7 @@ import { GroupAgentExecutionShell } from "./group-agent-execution-shell";
 
 type Props = ComponentProps<typeof GroupAgentExecutionShell>;
 const defaults: Props = { agentAvatar: null, agentId: "private-id", agentName: "Nova", isThreadActive: false, messages: [],
-  onClickThread: vi.fn(), onPermissionResponse: vi.fn(() => true), onStopAgentRound: vi.fn(), pendingPermissions: [], roundId: "root", status: "streaming", timestamp: 1 };
+  onClickThread: vi.fn(), onStopAgentRound: vi.fn(), pendingPermissions: [], roundId: "root", status: "streaming", timestamp: 1 };
 const detailMessage: Props["messages"][number] = { message_id: "m", session_key: "session", agent_id: "private-id", round_id: "root", role: "assistant", timestamp: 1,
   content: [{ type: "thinking", thinking: "Private process" }], is_complete: true };
 function view(props: Partial<Props> = {}) {

@@ -11,10 +11,7 @@ import type {
 } from "@/types/agent/agent-conversation";
 import type { Message } from "@/types/conversation/message/entity";
 import type { RoomPendingAgentSlotState } from "@/types/agent/agent-conversation";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 import type { SessionRoundIndexItem } from "@/types/conversation/history";
 import type { ConversationFeedRefs } from "@/features/conversation/shared/feed/conversation-feed-model";
 
@@ -47,7 +44,6 @@ export interface GroupConversationRoundRenderer {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onPermissionResponse: (payload: PermissionDecisionPayload) => boolean;
   onStopAgentRound: (agentRoundId: string) => void;
   runtimePhase: AgentConversationRuntimePhase | null;
   stoppingAgentRoundIds: string[];

@@ -1,13 +1,9 @@
 import type { ContentBlock } from "@/types/conversation/message/content";
 import type { AgentMention } from "@/types/conversation/message/entity";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
 import type { MessageActivityState } from "../../activity/message-activity-state";
 import type { AgentMentionDirectory } from "../../../agent-mention-chip";
-import type { PendingInteractionOwner } from "../../message-item-projection";
 import type { ToolBlockStatus } from "../../../blocks/tool/tool-block-types";
 
 export type UnresolvedToolStatus = Extract<
@@ -29,8 +25,6 @@ export interface ContentRendererProps {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onPermissionResponse?: (payload: PermissionDecisionPayload) => boolean;
-  pendingInteractionOwner?: PendingInteractionOwner;
   pendingPermissionsByToolUseId?: ReadonlyMap<string, PendingPermission>;
   permissionReadOnlyReason?: string;
   renderLeadingSlashCommand?: boolean;

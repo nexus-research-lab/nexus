@@ -88,7 +88,6 @@ export function ConversationRound({
           onForkConversation={canFork ? handleForkConversation : undefined}
           onOpenSubagentTask={renderer.onOpenSubagentTask}
           onOpenWorkspaceFile={renderer.onOpenWorkspaceFile}
-          onPermissionResponse={renderer.onPermissionResponse}
           pendingPermissions={state.isLive ? source.pendingPermissions : NO_PENDING_PERMISSIONS}
           roundId={state.roundId}
           // DM 页头已经是对方身份，每轮不再重复头像与名称。

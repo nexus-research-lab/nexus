@@ -13,7 +13,7 @@ import { useRoomThreadLiveStore, type RoomThreadLiveSource } from "../../group/t
 import { RoomMobileThreadOverlay } from "./room-mobile-thread-overlay";
 
 const source = (name?: string): RoomThreadLiveSource => ({ agentAvatarMap: {}, agentNameMap: name ? { "private-id": name } : {}, messageGroups: new Map(),
-  pendingPermissionGroups: new Map(), pendingSlotGroups: new Map(), roomAgentExecutionStateGroups: new Map(), onPermissionResponse: vi.fn(() => true) });
+  pendingPermissionGroups: new Map(), pendingSlotGroups: new Map(), roomAgentExecutionStateGroups: new Map() });
 beforeEach(() => {
   useRoomThreadLiveStore.getState().clearSource();
   vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{} as DOMRect] as unknown as DOMRectList);
