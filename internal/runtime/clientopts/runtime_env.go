@@ -11,9 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
+	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
 	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
@@ -69,6 +71,7 @@ const runtimeKindNXS = runtimeprovider.RuntimeKindNXS
 const nexusAutoCompactPctOverrideEnvName = "NEXUS_AUTOCOMPACT_PCT_OVERRIDE"
 const claudeAutoCompactPctOverrideEnvName = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
 const claudeAutoCompactWindowEnvName = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+const defaultAutoCompactPctOverrideValue = 70
 const defaultAutoCompactPctOverride = "70"
 const thinkingCapabilityName = "thinking"
 const nexusAPIProviderEnvName = "NEXUS_API_PROVIDER"
@@ -98,7 +101,13 @@ const nexusMaxOutputTokensEnvName = "NEXUS_MAX_OUTPUT_TOKENS"
 const nexusModelSupportsVisionEnvName = "NEXUS_MODEL_SUPPORTS_VISION"
 const nexusMultimodalUserContentEnvName = "NEXUS_MULTIMODAL_USER_CONTENT"
 const nexusMultimodalToolResultEnvName = "NEXUS_MULTIMODAL_TOOL_RESULT"
+const nexusRemoteImageURLEnvName = "NEXUS_REMOTE_IMAGE_URL"
+const nexusSubagentModelEnvName = "NEXUS_SUBAGENT_MODEL"
 const nexusUsePowerShellToolEnvName = "NEXUS_USE_POWERSHELL_TOOL"
+const nexusHostSubagentControlEnvName = "NEXUS_HOST_SUBAGENT_CONTROL"
+const nexusWebSearchConfigEnvName = "NEXUS_WEBSEARCH_CONFIG"
+const nexusWebSearchAPIKeyEnvName = "NEXUS_WEBSEARCH_API_KEY"
+const nexusAgentSDKTraceEnvName = "NEXUS_AGENT_SDK_TRACE"
 
 // NexusRuntimeProviderEnvName 表示当前 SDK runtime 实际解析出的 provider key。
 const NexusRuntimeProviderEnvName = "NEXUS_RUNTIME_PROVIDER"
@@ -110,6 +119,18 @@ const (
 	nexusProviderManagedByHostEnvName = "NEXUS_PROVIDER_MANAGED_BY_HOST"
 	claudeDisableCronEnvName          = "CLAUDE_CODE_DISABLE_CRON"
 )
+
+var visionRuntimeEnvKeys = []string{
+	"NEXUS_VISION_PROVIDER_REF",
+	"NEXUS_VISION_API_PROVIDER",
+	"NEXUS_VISION_BASE_URL",
+	"NEXUS_VISION_API_KEY",
+	"NEXUS_VISION_MODEL",
+	"NEXUS_VISION_MULTIMODAL_USER_CONTENT",
+	"NEXUS_VISION_MULTIMODAL_TOOL_RESULT",
+	"NEXUS_VISION_REMOTE_IMAGE_URL",
+	"NEXUS_VISION_CONFIG_ERROR",
+}
 
 type runtimeProfile struct {
 	kind string
@@ -162,40 +183,24 @@ func runtimeEnvFromConfig(runtimeConfig *RuntimeConfig, runtimeKind string) map[
 	}
 	profile := resolveRuntimeProfile(runtimeKind, os.Getenv)
 	var env map[string]string
-	switch strings.TrimSpace(runtimeConfig.APIFormat) {
+	apiFormat := strings.TrimSpace(runtimeConfig.APIFormat)
+	switch apiFormat {
 	case "", apiFormatAnthropicMessages:
 		env = anthropicRuntimeEnvFromConfig(runtimeConfig, runtimeKind)
 	case apiFormatChatCompletions, apiFormatResponses:
 		if profile.isNXS() {
 			env = openAIRuntimeEnvFromConfig(runtimeConfig)
-			env[nexusOpenAIProtocolEnvName] = strings.TrimSpace(runtimeConfig.APIFormat)
+			env[nexusOpenAIProtocolEnvName] = apiFormat
 		}
 	}
-	if profile.isNXS() {
-		applyNXSModelMetadataEnv(env, runtimeConfig)
-	} else {
+	// nxs 模型能力与上下文窗口改走 initialize.runtime_config，不再平铺进子进程环境。
+	if !profile.isNXS() {
 		applyClaudeModelMetadataEnv(env, runtimeConfig)
 	}
 	return env
 }
 
-// toolSearchRuntimeEnv 把 Nexus 设置投影到 nxs 的两个兼容环境变量。
-// 同时写入旧别名，避免宿主进程遗留的 ENABLE_TOOL_SEARCH 覆盖显式设置。
-func toolSearchRuntimeEnv(runtimeKind string, enabled bool) map[string]string {
-	if !runtimeProfileForKind(runtimeKind).isNXS() {
-		return nil
-	}
-	value := "0"
-	if enabled {
-		value = "1"
-	}
-	return map[string]string{
-		enableToolSearchEnvName:      value,
-		nexusEnableToolSearchEnvName: value,
-	}
-}
-
-// BuildAutoMemoryRuntimeEnv 把用户偏好投影到 nxs 的自动记忆抽取开关。
+// BuildAutoMemoryRuntimeEnv 把用户偏好投影到 nxs 的自动记忆抽取开关（供运行期热更新使用）。
 func BuildAutoMemoryRuntimeEnv(runtimeKind string, disabled bool) map[string]string {
 	if !runtimeProfileForKind(runtimeKind).isNXS() {
 		return nil
@@ -210,7 +215,7 @@ func BuildAutoMemoryRuntimeEnv(runtimeKind string, disabled bool) map[string]str
 	}
 }
 
-// BuildAutoDreamRuntimeEnv 把用户总开关投影到 nxs；开启时仍尊重 Agent 自身设置。
+// BuildAutoDreamRuntimeEnv 把用户总开关投影到 nxs（供运行期热更新使用）；开启时仍尊重 Agent 自身设置。
 func BuildAutoDreamRuntimeEnv(runtimeKind string, disabled bool) map[string]string {
 	if !runtimeProfileForKind(runtimeKind).isNXS() {
 		return nil
@@ -225,25 +230,6 @@ func BuildAutoDreamRuntimeEnv(runtimeKind string, disabled bool) map[string]stri
 	}
 }
 
-// applyNXSModelMetadataEnv 把产品模型卡和 API format 能力交给 nxs，不让运行时按模型名猜测。
-func applyNXSModelMetadataEnv(env map[string]string, runtimeConfig *RuntimeConfig) {
-	if len(env) == 0 || runtimeConfig == nil {
-		return
-	}
-	if runtimeConfig.ContextWindow > 0 {
-		env[nexusMaxContextTokensEnvName] = strconv.Itoa(runtimeConfig.ContextWindow)
-	}
-	if runtimeConfig.MaxOutputTokens > 0 {
-		env[nexusMaxOutputTokensEnvName] = strconv.Itoa(runtimeConfig.MaxOutputTokens)
-	}
-	env[nexusModelSupportsVisionEnvName] = strconv.FormatBool(runtimeConfig.Vision)
-	apiFormat := strings.TrimSpace(runtimeConfig.APIFormat)
-	if apiFormat == "" || apiFormat == apiFormatAnthropicMessages || apiFormat == apiFormatChatCompletions || apiFormat == apiFormatResponses {
-		env[nexusMultimodalUserContentEnvName] = "1"
-		env[nexusMultimodalToolResultEnvName] = "1"
-	}
-}
-
 // applyClaudeModelMetadataEnv 使用 Claude Code 对外支持的窗口上限控制本地压缩决策。
 // CLAUDE_CODE_MAX_CONTEXT_TOKENS 仅供 Claude 内部用户使用，外部运行时不能依赖它。
 func applyClaudeModelMetadataEnv(env map[string]string, runtimeConfig *RuntimeConfig) {
@@ -253,22 +239,16 @@ func applyClaudeModelMetadataEnv(env map[string]string, runtimeConfig *RuntimeCo
 	env[claudeAutoCompactWindowEnvName] = strconv.Itoa(runtimeConfig.ContextWindow)
 }
 
-// visionRuntimeEnvFromConfig 为辅助视觉模型生成独立命名空间，避免覆盖主模型路由。
-func visionRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig) map[string]string {
-	// 显式空值阻断继承环境和 workspace settings 中的旧视觉路由。
-	env := map[string]string{
-		"NEXUS_VISION_PROVIDER_REF":            "",
-		"NEXUS_VISION_API_PROVIDER":            "",
-		"NEXUS_VISION_BASE_URL":                "",
-		"NEXUS_VISION_API_KEY":                 "",
-		"NEXUS_VISION_MODEL":                   "",
-		"NEXUS_VISION_MULTIMODAL_USER_CONTENT": "",
-		"NEXUS_VISION_MULTIMODAL_TOOL_RESULT":  "",
-		"NEXUS_VISION_REMOTE_IMAGE_URL":        "",
-		"NEXUS_VISION_CONFIG_ERROR":            "",
+// visionRuntimeEnvFromConfig 为辅助视觉模型生成独立命名空间，只写入实际生效的非空键；
+// 未配置或失效时的旧视觉键通过 Options.UnsetEnv 彻底移除，不再注入空值占位。
+func visionRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig, visionErr error) map[string]string {
+	env := map[string]string{}
+	if visionErr != nil {
+		env["NEXUS_VISION_CONFIG_ERROR"] = visionErr.Error()
+		return env
 	}
 	if runtimeConfig == nil {
-		return env
+		return nil
 	}
 	providerType := "anthropic-compatible"
 	switch strings.TrimSpace(runtimeConfig.APIFormat) {
@@ -277,11 +257,11 @@ func visionRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig) map[string]string 
 	case apiFormatResponses:
 		providerType = "responses"
 	}
-	env["NEXUS_VISION_PROVIDER_REF"] = runtimeConfig.Provider
+	setNonEmptyEnv(env, "NEXUS_VISION_PROVIDER_REF", runtimeConfig.Provider)
 	env["NEXUS_VISION_API_PROVIDER"] = providerType
-	env["NEXUS_VISION_BASE_URL"] = runtimeConfig.BaseURL
-	env["NEXUS_VISION_API_KEY"] = runtimeConfig.AuthToken
-	env["NEXUS_VISION_MODEL"] = runtimeConfig.Model
+	setNonEmptyEnv(env, "NEXUS_VISION_BASE_URL", runtimeConfig.BaseURL)
+	setNonEmptyEnv(env, "NEXUS_VISION_API_KEY", runtimeConfig.AuthToken)
+	setNonEmptyEnv(env, "NEXUS_VISION_MODEL", runtimeConfig.Model)
 	env["NEXUS_VISION_MULTIMODAL_USER_CONTENT"] = "1"
 	return env
 }
@@ -289,16 +269,16 @@ func visionRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig) map[string]string 
 func anthropicRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig, runtimeKind string) map[string]string {
 	isNXS := runtimeProfileForKind(runtimeKind).isNXS()
 	env := map[string]string{
-		anthropicBaseURLEnvName:     runtimeConfig.BaseURL,
-		anthropicModelEnvName:       runtimeConfig.Model,
-		"NEXUS_SUBAGENT_MODEL":      runtimeConfig.Model,
-		NexusRuntimeProviderEnvName: runtimeConfig.Provider,
-		nexusAPIProviderEnvName:     "anthropic-compatible",
+		nexusAPIProviderEnvName: "anthropic-compatible",
 	}
+	setNonEmptyEnv(env, anthropicBaseURLEnvName, runtimeConfig.BaseURL)
+	setNonEmptyEnv(env, anthropicModelEnvName, runtimeConfig.Model)
+	setNonEmptyEnv(env, NexusRuntimeProviderEnvName, runtimeConfig.Provider)
 	if !isNXS {
-		env["ANTHROPIC_DEFAULT_OPUS_MODEL"] = runtimeConfig.Model
-		env["ANTHROPIC_DEFAULT_SONNET_MODEL"] = runtimeConfig.Model
-		env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = runtimeConfig.Model
+		setNonEmptyEnv(env, nexusSubagentModelEnvName, runtimeConfig.Model)
+		setNonEmptyEnv(env, "ANTHROPIC_DEFAULT_OPUS_MODEL", runtimeConfig.Model)
+		setNonEmptyEnv(env, "ANTHROPIC_DEFAULT_SONNET_MODEL", runtimeConfig.Model)
+		setNonEmptyEnv(env, "ANTHROPIC_DEFAULT_HAIKU_MODEL", runtimeConfig.Model)
 	}
 	applyAnthropicCredentialsEnv(env, runtimeConfig, runtimeKind)
 	if !isNXS && runtimeConfig.Reasoning {
@@ -312,9 +292,10 @@ func applyAnthropicCredentialsEnv(env map[string]string, runtimeConfig *RuntimeC
 	if token == "" {
 		return
 	}
+	// 另一侧未选中的凭据键（ANTHROPIC_AUTH_TOKEN 或 ANTHROPIC_API_KEY）
+	// 由 Options.UnsetEnv 移除，不再写入空字符串占位。
 	if isFirstPartyAnthropicBaseURL(runtimeConfig.BaseURL) {
 		env[anthropicAPIKeyEnvName] = token
-		env[anthropicAuthTokenEnvName] = ""
 		return
 	}
 	// The nxs provider accepts ANTHROPIC_API_KEY for compatible gateways and
@@ -324,11 +305,9 @@ func applyAnthropicCredentialsEnv(env map[string]string, runtimeConfig *RuntimeC
 	// is a separate acceptance track.
 	if runtimeProfileForKind(runtimeKind).isNXS() {
 		env[anthropicAPIKeyEnvName] = token
-		env[anthropicAuthTokenEnvName] = ""
 		return
 	}
 	env[anthropicAuthTokenEnvName] = token
-	env[anthropicAPIKeyEnvName] = ""
 }
 
 func isFirstPartyAnthropicBaseURL(baseURL string) bool {
@@ -348,14 +327,14 @@ func isFirstPartyAnthropicBaseURL(baseURL string) bool {
 }
 
 func openAIRuntimeEnvFromConfig(runtimeConfig *RuntimeConfig) map[string]string {
-	return map[string]string{
-		"OPENAI_API_KEY":            runtimeConfig.AuthToken,
-		"OPENAI_BASE_URL":           runtimeConfig.BaseURL,
-		"OPENAI_MODEL":              runtimeConfig.Model,
-		"NEXUS_SUBAGENT_MODEL":      runtimeConfig.Model,
-		NexusRuntimeProviderEnvName: runtimeConfig.Provider,
-		nexusAPIProviderEnvName:     "openai",
+	env := map[string]string{
+		nexusAPIProviderEnvName: "openai",
 	}
+	setNonEmptyEnv(env, "OPENAI_API_KEY", runtimeConfig.AuthToken)
+	setNonEmptyEnv(env, "OPENAI_BASE_URL", runtimeConfig.BaseURL)
+	setNonEmptyEnv(env, "OPENAI_MODEL", runtimeConfig.Model)
+	setNonEmptyEnv(env, NexusRuntimeProviderEnvName, runtimeConfig.Provider)
+	return env
 }
 
 func applyDefaultModelCapabilitiesEnv(env map[string]string, capabilities ...string) {
@@ -371,23 +350,20 @@ func applyDefaultModelCapabilitiesEnv(env map[string]string, capabilities ...str
 
 func defaultRuntimeEnv(runtimeKind string) map[string]string {
 	if runtimeProfileForKind(runtimeKind).isNXS() {
-		return map[string]string{
-			nexusAutoCompactPctOverrideEnvName:     defaultAutoCompactPctOverride,
-			nexusDisableProjectInstructionsEnvName: "1",
-		}
+		return nil
 	}
 	return map[string]string{
 		claudeAutoCompactPctOverrideEnvName: defaultAutoCompactPctOverride,
 	}
 }
 
-// nxsHostManagedRuntimeEnv 声明 Nexus 是 provider 路由和 AutoDream 唤醒的唯一宿主。
+// nxsHostManagedRuntimeEnv 声明 Nexus 是 nxs provider 路由的唯一宿主；
+// AutoDream 唤醒模式经 initialize.runtime_config 强类型下发。
 func nxsHostManagedRuntimeEnv(runtimeKind string) map[string]string {
 	if !runtimeProfileForKind(runtimeKind).isNXS() {
 		return nil
 	}
 	return map[string]string{
-		nexusAutoDreamWakeModeEnvName:     "host",
 		nexusProviderManagedByHostEnvName: "1",
 	}
 }
@@ -396,19 +372,13 @@ func managedMemoryRuntimeEnv(runtimeKind string, workspacePath string) map[strin
 	if !runtimeProfileForKind(runtimeKind).isNXS() {
 		return nil
 	}
-	return map[string]string{
-		nexusMemoryDirEnvName:          strings.TrimSpace(workspacePath),
-		nexusEnableRemoteMemoryEnvName: "",
-		nexusRemoteMemoryDirEnvName:    "",
-	}
-}
-
-// workspaceInstructionRuntimeEnv 把工作区人设文件交给 nxs 指令加载；显式空值压过继承环境。
-func workspaceInstructionRuntimeEnv(runtimeKind string, files []string) map[string]string {
-	if !runtimeProfileForKind(runtimeKind).isNXS() {
+	trimmed := strings.TrimSpace(workspacePath)
+	if trimmed == "" {
 		return nil
 	}
-	return map[string]string{nexusWorkspaceInstructionFilesEnvName: strings.Join(files, ",")}
+	return map[string]string{
+		nexusMemoryDirEnvName: trimmed,
+	}
 }
 
 // withWorkspaceInstructionPrompt 只给不认识工作区指令约定的 runtime 逐轮拼入人设文件。
@@ -438,46 +408,200 @@ func hostManagedScheduleRuntimeEnv(runtimeKind string) map[string]string {
 }
 
 func diagnosticsRuntimeEnv(runtimeKind string, enabled bool) map[string]string {
-	if !enabled {
+	if !enabled || runtimeProfileForKind(runtimeKind).isNXS() {
 		return nil
 	}
-	if !runtimeProfileForKind(runtimeKind).isNXS() {
-		return map[string]string{runtimectx.AgentSDKDiagnosticsEnvName: "1"}
-	}
-	env := map[string]string{
-		runtimectx.AgentSDKDiagnosticsJSONLEnvName:          "1",
-		runtimectx.AgentSDKDiagnosticsStreamProgressEnvName: "0",
-	}
-	if value := strings.TrimSpace(os.Getenv(runtimectx.AgentSDKProviderDebugBodyEnvName)); value != "" {
-		env[runtimectx.AgentSDKProviderDebugBodyEnvName] = value
-	}
-	return env
+	return map[string]string{runtimectx.AgentSDKDiagnosticsEnvName: "1"}
 }
 
-func explicitNXSProcessRuntimeEnv(runtimeKind string) map[string]string {
-	if !runtimeProfileForKind(runtimeKind).isNXS() {
+// buildNXSRuntimeConfig 为 nxs 构造 initialize.runtime_config（runtime_config_v1），
+// 收口所有非敏感模型元数据、上下文/缓存、记忆开关、指令/工具与单会话诊断配置。
+func buildNXSRuntimeConfig(
+	input AgentClientOptionsInput,
+	mainConfig *RuntimeConfig,
+	backgroundModel string,
+	getenv func(string) string,
+) *agentclient.RuntimeConfig {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	cfg := &agentclient.RuntimeConfig{
+		Version: 1,
+	}
+	if meta := buildNXSModelMetadataConfig(mainConfig, backgroundModel); meta != nil {
+		cfg.ModelMetadata = meta
+	}
+	cfg.ContextAndCache = buildNXSContextCacheConfig(getenv)
+	cfg.Memory = buildNXSMemoryConfig(input)
+	cfg.InstructionsAndTools = buildNXSInstructionsToolsConfig(input, getenv)
+	if diag := buildNXSDiagnosticsConfig(input.AgentSDKDiagnosticsEnabled, getenv); diag != nil {
+		cfg.Diagnostics = diag
+	}
+	return cfg
+}
+
+func buildNXSModelMetadataConfig(
+	mainConfig *RuntimeConfig,
+	backgroundModel string,
+) *agentclient.RuntimeModelMetadataConfig {
+	meta := &agentclient.RuntimeModelMetadataConfig{}
+	populated := false
+	if mainConfig != nil {
+		if mainConfig.ContextWindow > 0 {
+			value := mainConfig.ContextWindow
+			meta.ContextWindow = &value
+			populated = true
+		}
+		if mainConfig.MaxOutputTokens > 0 {
+			value := mainConfig.MaxOutputTokens
+			meta.MaxOutputTokens = &value
+			populated = true
+		}
+		supportsVision := mainConfig.Vision
+		meta.SupportsVision = &supportsVision
+		populated = true
+		apiFormat := strings.TrimSpace(mainConfig.APIFormat)
+		if apiFormat == "" || apiFormat == apiFormatAnthropicMessages ||
+			apiFormat == apiFormatChatCompletions || apiFormat == apiFormatResponses {
+			meta.MultimodalUserContent = boolPtr(true)
+			meta.MultimodalToolResult = boolPtr(true)
+		}
+		if model := strings.TrimSpace(mainConfig.Model); model != "" {
+			meta.SubagentModel = &model
+		}
+	}
+	if trimmedBG := strings.TrimSpace(backgroundModel); trimmedBG != "" {
+		meta.BackgroundModel = &trimmedBG
+		populated = true
+	}
+	if !populated {
 		return nil
 	}
-	env := map[string]string{}
-	for _, key := range []string{
-		runtimectx.AgentSDKDiagnosticsJSONLEnvName,
-		runtimectx.AgentSDKDiagnosticsStreamProgressEnvName,
-		runtimectx.AgentSDKProviderDebugBodyEnvName,
+	return meta
+}
+
+func buildNXSContextCacheConfig(getenv func(string) string) *agentclient.RuntimeContextCacheConfig {
+	autoCompactPct := defaultAutoCompactPctOverrideValue
+	cfg := &agentclient.RuntimeContextCacheConfig{
+		AutoCompactPctOverride: &autoCompactPct,
+	}
+	if parsed := parseOptionalEnvBool(getenv(nexusCachedMicrocompactEnvName)); parsed != nil {
+		cfg.CachedMicrocompact = parsed
+	}
+	if parsed := parseOptionalEnvBool(getenv(nexusOpenAIPromptCacheEnvName)); parsed != nil {
+		cfg.OpenAIPromptCache = parsed
+	}
+	if value := strings.TrimSpace(getenv(nexusOpenAIPromptCacheModeEnvName)); value != "" {
+		cfg.OpenAIPromptCacheMode = &value
+	}
+	if value := strings.TrimSpace(getenv(nexusOpenAIPromptCacheTTLEnvName)); value != "" {
+		cfg.OpenAIPromptCacheTTL = &value
+	}
+	if value := strings.TrimSpace(getenv(nexusOpenAIPromptCacheRetentionEnvName)); value != "" {
+		cfg.OpenAIPromptCacheRetention = &value
+	}
+	return cfg
+}
+
+func buildNXSMemoryConfig(input AgentClientOptionsInput) *agentclient.RuntimeMemoryConfig {
+	wakeMode := "host"
+	cfg := &agentclient.RuntimeMemoryConfig{
+		AutoMemoryExtraction: boolPtr(!input.AutoMemoryDisabled),
+		AutoDreamWakeMode:    &wakeMode,
+	}
+	// 用户总开关关闭时显式禁止 AutoDream；未关闭时留空，仍由 Agent 自身 settings 决定。
+	if input.AutoDreamDisabled {
+		cfg.AutoDream = boolPtr(false)
+	}
+	return cfg
+}
+
+func buildNXSInstructionsToolsConfig(
+	input AgentClientOptionsInput,
+	getenv func(string) string,
+) *agentclient.RuntimeInstructionsToolsConfig {
+	files := slices.Clone(input.WorkspaceInstructionFiles)
+	if files == nil {
+		files = []string{}
+	}
+	cfg := &agentclient.RuntimeInstructionsToolsConfig{
+		DisableProjectInstructions: boolPtr(true),
+		WorkspaceInstructionFiles:  &files,
+		EnableToolSearch:           boolPtr(input.ToolSearchEnabled),
+		HostSubagentControl:        boolPtr(true),
+		WebSearch:                  marshalWebSearchRuntimeConfig(input.WebSearch),
+	}
+	if parsed := parseOptionalEnvBool(getenv(nexusUsePowerShellToolEnvName)); parsed != nil {
+		cfg.UsePowerShellTool = parsed
+	}
+	return cfg
+}
+
+func buildNXSDiagnosticsConfig(
+	enabled bool,
+	getenv func(string) string,
+) *agentclient.RuntimeDiagnosticsConfig {
+	diag := &agentclient.RuntimeDiagnosticsConfig{}
+	populated := false
+	if enabled {
+		diag.TraceJSONL = boolPtr(true)
+		diag.StreamProgress = boolPtr(false)
+		populated = true
+	}
+	if parsed := parseOptionalEnvBool(getenv(runtimectx.AgentSDKDiagnosticsJSONLEnvName)); parsed != nil {
+		diag.TraceJSONL = parsed
+		populated = true
+	}
+	if parsed := parseOptionalEnvBool(getenv(runtimectx.AgentSDKDiagnosticsStreamProgressEnvName)); parsed != nil {
+		diag.StreamProgress = parsed
+		populated = true
+	}
+	if value := strings.TrimSpace(getenv(runtimectx.AgentSDKProviderDebugBodyEnvName)); value != "" {
+		diag.ProviderDebugBody = &value
+		populated = true
+	}
+	if !populated {
+		return nil
+	}
+	return diag
+}
+
+// nxsRuntimeConfigEnvKeys 列出已收口进 initialize.runtime_config 的 nxs 行为键。
+// 启动 nxs 前把这些键从继承环境和 ExtraEnv 中移除，防止旧进程环境或任务覆写与结构化配置冲突。
+func nxsRuntimeConfigEnvKeys() []string {
+	return []string{
+		nexusMaxContextTokensEnvName,
+		nexusMaxOutputTokensEnvName,
+		nexusModelSupportsVisionEnvName,
+		nexusMultimodalUserContentEnvName,
+		nexusMultimodalToolResultEnvName,
+		nexusRemoteImageURLEnvName,
+		nexusSubagentModelEnvName,
+		nexusBackgroundModelEnvName,
+		nexusAutoCompactPctOverrideEnvName,
 		nexusCachedMicrocompactEnvName,
 		nexusOpenAIPromptCacheEnvName,
 		nexusOpenAIPromptCacheModeEnvName,
 		nexusOpenAIPromptCacheTTLEnvName,
 		nexusOpenAIPromptCacheRetentionEnvName,
+		nexusEnableAutoMemoryExtractionEnvName,
+		nexusDisableAutoMemoryExtractionEnvName,
+		nexusEnableAutoDreamEnvName,
+		nexusDisableAutoDreamEnvName,
+		nexusAutoDreamWakeModeEnvName,
+		nexusDisableProjectInstructionsEnvName,
+		nexusWorkspaceInstructionFilesEnvName,
+		enableToolSearchEnvName,
+		nexusEnableToolSearchEnvName,
+		nexusHostSubagentControlEnvName,
 		nexusUsePowerShellToolEnvName,
-	} {
-		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
-			env[key] = value
-		}
+		nexusWebSearchConfigEnvName,
+		nexusAgentSDKTraceEnvName,
+		runtimectx.AgentSDKDiagnosticsEnvName,
+		runtimectx.AgentSDKDiagnosticsJSONLEnvName,
+		runtimectx.AgentSDKDiagnosticsStreamProgressEnvName,
+		runtimectx.AgentSDKProviderDebugBodyEnvName,
 	}
-	if len(env) == 0 {
-		return nil
-	}
-	return env
 }
 
 func buildScopedRuntimeEnv(
@@ -487,10 +611,7 @@ func buildScopedRuntimeEnv(
 ) map[string]string {
 	state, hasState := authctx.StateFromContext(ctx)
 	ownerUserID = strings.TrimSpace(ownerUserID)
-	env := map[string]string{
-		// bridge 会继承宿主环境；未授予 CLI capability 时必须显式清空。
-		nexusctlUserIDEnvName: "",
-	}
+	env := map[string]string{}
 	if ownerUserID != "" {
 		if isMainAgent {
 			env[nexusctlUserIDEnvName] = ownerUserID
@@ -511,14 +632,11 @@ func buildScopedRuntimeEnv(
 	return env
 }
 
-// scrubInheritedRuntimeEnv 清空不应进入 runtime 子进程的宿主环境。
-//
-// bridge 的进程 transport 会把 os.Environ 与 options.Env 合并，单纯不
-// 注入某个变量并不能形成隔离。这里先显式写空值，随后再覆盖当前用户
-// 允许使用的 provider、诊断和协议变量。
-func scrubInheritedRuntimeEnv() map[string]string {
-	env := map[string]string{}
-	for _, key := range []string{
+// scrubbedInheritedRuntimeEnvKeys 列出不应从宿主进程或任务环境透传进 runtime 子进程的敏感与全局配置键。
+// 对齐 Claude Agent SDK 做法：保持默认继承以保留用户开发工具链（JAVA_HOME/GOPATH/NVM_DIR/DISPLAY 等），
+// 同时通过 bridge Options.UnsetEnv 真正删除这些键，避免向子进程写入大量 KEY="" 占位项。
+func scrubbedInheritedRuntimeEnvKeys() []string {
+	return []string{
 		appfs.NexusStateRootEnvName,
 		nexusAppRootEnvName,
 		workspacePathEnvName,
@@ -605,7 +723,7 @@ func scrubInheritedRuntimeEnv() map[string]string {
 		"DEEPSEEK_API_KEY",
 		"XAI_API_KEY",
 		"NEXUS_VISION_API_KEY",
-		"NEXUS_WEBSEARCH_API_KEY",
+		nexusWebSearchAPIKeyEnvName,
 		"NEXUS_WEBFETCH_DOMAIN_CHECK_API_KEY",
 		"NEXUS_WEBFETCH_SUMMARIZER_API_KEY",
 		"NEXUS_CLIENT_CERT",
@@ -625,20 +743,38 @@ func scrubInheritedRuntimeEnv() map[string]string {
 		"CONNECTOR_TWITTER_CLIENT_SECRET",
 		"CONNECTOR_INSTAGRAM_CLIENT_SECRET",
 		"CONNECTOR_SHOPIFY_CLIENT_SECRET",
-	} {
-		// 只为真实继承值生成清空覆盖，避免让 options 看起来像显式
-		// 配置了另一套 provider 环境，同时仍能切断宿主中的实际秘密。
-		if value, ok := os.LookupEnv(key); ok && strings.TrimSpace(value) != "" {
-			env[key] = ""
-		}
 	}
-	return env
 }
 
-// managedUserRuntimeEnv 注入宿主强制的用户 runtime 边界。
+// managedUserUnsetEnvKeys 列出宿主隔离模式下默认必须移除、仅在显式授权时重新注入的环境变量键。
+func managedUserUnsetEnvKeys() []string {
+	return []string{
+		appfs.NexusStateRootEnvName,
+		nexusAppRootEnvName,
+		databaseDriverEnvName,
+		databaseURLEnvName,
+		connectorCredentialsKeyEnvName,
+		connectorCredentialsKeyFileEnvName,
+		nexusDesktopSessionTokenEnvName,
+		nexusNXSCommandPathEnvName,
+		nexusClaudeCommandPathEnvName,
+		nexusEnableRemoteMemoryEnvName,
+		nexusRemoteMemoryDirEnvName,
+		nexusctlUserIDEnvName,
+		nexusctlCommandPathEnvName,
+		nexuscfgCommandPathEnvName,
+		protocol.NexusConfigBrokerURLEnvName,
+		protocol.NexusConfigCapabilityTokenEnvName,
+		legacyNexusCommandPathEnvName,
+		nexusctlWorkspacePathEnvName,
+	}
+}
+
+// managedUserRuntimeEnv 注入宿主强制的用户 runtime 路径边界。
 //
-// 空值覆盖用于切断旧的 host root、数据库、密钥和远端记忆；路径则全部
-// 落在当前 owner 边界，且 ExtraEnv 无法改写 workspace 或长期记忆根。
+// 路径全部落在当前 owner 边界，且在默认继承策略下显式覆盖跨平台配置/临时目录，
+// 防止宿主 shell 值（如 CLAUDE_CONFIG_DIR、XDG_*、TEMP）透传进子进程。
+// 需要阻断的宿主全局配置与凭据键由 managedUserUnsetEnvKeys + Options.UnsetEnv 移除。
 func managedUserRuntimeEnv(
 	ownerUserID string,
 	workspacePath string,
@@ -649,48 +785,29 @@ func managedUserRuntimeEnv(
 	tmpRoot := filepath.Join(runtimeRoot, "tmp")
 	workspacePath = strings.TrimSpace(workspacePath)
 	env := map[string]string{
-		appfs.NexusStateRootEnvName:                "",
-		nexusAppRootEnvName:                        "",
-		nexusConfigDirEnvName:                      runtimeRoot,
-		"HOME":                                     homeRoot,
-		cacheFileDirEnvName:                        filepath.Join(runtimeRoot, "cache"),
-		logPathEnvName:                             filepath.Join(runtimeRoot, "logs", "runtime.log"),
-		databaseDriverEnvName:                      "",
-		databaseURLEnvName:                         "",
-		connectorCredentialsKeyEnvName:             "",
-		connectorCredentialsKeyFileEnvName:         "",
-		nexusDesktopSessionTokenEnvName:            "",
-		nexusNXSRuntimeCacheDirEnvName:             filepath.Join(runtimeRoot, "cache"),
-		nexusNXSCommandPathEnvName:                 "",
-		nexusClaudeCommandPathEnvName:              "",
-		nexusMemoryDirEnvName:                      workspacePath,
-		nexusEnableRemoteMemoryEnvName:             "",
-		nexusRemoteMemoryDirEnvName:                "",
-		nexusctlCommandPathEnvName:                 "",
-		nexuscfgCommandPathEnvName:                 "",
-		protocol.NexusConfigBrokerURLEnvName:       "",
-		protocol.NexusConfigCapabilityTokenEnvName: "",
-		legacyNexusCommandPathEnvName:              "",
-		nexusctlWorkspacePathEnvName:               "",
+		nexusConfigDirEnvName:          runtimeRoot,
+		"HOME":                         homeRoot,
+		cacheFileDirEnvName:            filepath.Join(runtimeRoot, "cache"),
+		logPathEnvName:                 filepath.Join(runtimeRoot, "logs", "runtime.log"),
+		nexusNXSRuntimeCacheDirEnvName: filepath.Join(runtimeRoot, "cache"),
+		claudeConfigDirEnvName:         runtimeRoot,
+		"USERPROFILE":                  homeRoot,
+		"APPDATA":                      filepath.Join(homeRoot, "AppData", "Roaming"),
+		"LOCALAPPDATA":                 filepath.Join(homeRoot, "AppData", "Local"),
+		"TEMP":                         tmpRoot,
+		"TMP":                          tmpRoot,
+		"XDG_CONFIG_HOME":              filepath.Join(homeRoot, ".config"),
+		"XDG_CACHE_HOME":               filepath.Join(runtimeRoot, "cache"),
+		"XDG_DATA_HOME":                filepath.Join(homeRoot, ".local", "share"),
+		"XDG_STATE_HOME":               filepath.Join(homeRoot, ".local", "state"),
+		"TMPDIR":                       tmpRoot,
 	}
-	// 宿主继承环境仍按默认策略透传；这些路径必须显式覆盖到 owner 边界，
-	// 不能按 runtime 或平台裁剪，否则宿主值（如 CLAUDE_CONFIG_DIR、XDG_*、TEMP）会直接进入子进程。
-	for name, value := range map[string]string{
-		claudeConfigDirEnvName: runtimeRoot,
-		"USERPROFILE":          homeRoot,
-		"APPDATA":              filepath.Join(homeRoot, "AppData", "Roaming"),
-		"LOCALAPPDATA":         filepath.Join(homeRoot, "AppData", "Local"),
-		"TEMP":                 tmpRoot,
-		"TMP":                  tmpRoot,
-		"XDG_CONFIG_HOME":      filepath.Join(homeRoot, ".config"),
-		"XDG_CACHE_HOME":       filepath.Join(runtimeRoot, "cache"),
-		"XDG_DATA_HOME":        filepath.Join(homeRoot, ".local", "share"),
-		"XDG_STATE_HOME":       filepath.Join(homeRoot, ".local", "state"),
-		"TMPDIR":               tmpRoot,
-	} {
-		env[name] = value
+	if workspacePath != "" {
+		env[workspacePathEnvName] = workspacePath
+		if runtimeProfileForKind(runtimeKind).isNXS() {
+			env[nexusMemoryDirEnvName] = workspacePath
+		}
 	}
-	env[workspacePathEnvName] = workspacePath
 	return env
 }
 
@@ -743,6 +860,59 @@ func mergeRuntimeEnv(
 	result := make(map[string]string, len(base)+len(extra))
 	maps.Copy(result, base)
 	maps.Copy(result, extra)
+	return result
+}
+
+func setNonEmptyEnv(env map[string]string, key string, value string) {
+	if trimmed := strings.TrimSpace(value); trimmed != "" {
+		env[key] = trimmed
+	}
+}
+
+func boolPtr(value bool) *bool {
+	return &value
+}
+
+func parseOptionalEnvBool(raw string) *bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes", "on":
+		return boolPtr(true)
+	case "0", "false", "no", "off":
+		return boolPtr(false)
+	default:
+		return nil
+	}
+}
+
+func addUnsetEnvKeys(unset map[string]struct{}, keys ...string) {
+	for _, key := range keys {
+		if trimmed := strings.TrimSpace(key); trimmed != "" {
+			unset[trimmed] = struct{}{}
+		}
+	}
+}
+
+func removeUnsetKeysFromEnv(env map[string]string, unset map[string]struct{}) {
+	for key := range unset {
+		delete(env, key)
+	}
+}
+
+func finalizeUnsetEnvKeys(unset map[string]struct{}, activeEnv map[string]string) []string {
+	if len(unset) == 0 {
+		return nil
+	}
+	result := make([]string, 0, len(unset))
+	for key := range unset {
+		if _, active := activeEnv[key]; active {
+			continue
+		}
+		result = append(result, key)
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	slices.Sort(result)
 	return result
 }
 

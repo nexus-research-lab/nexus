@@ -149,9 +149,9 @@ func SafeDeliveryPolicy(policy protocol.ChatDeliveryPolicy, trustedConfiguration
 	return policy
 }
 
-// WithRuntimeDiagnosticsLogger 把 SDK stderr 与诊断事件接入宿主日志；诊断开关由 runtime 环境决定。
+// WithRuntimeDiagnosticsLogger 把 SDK stderr 与诊断事件接入宿主日志；诊断开关由 runtime 配置与环境共同决定。
 func WithRuntimeDiagnosticsLogger(options agentclient.Options, logger *slog.Logger) agentclient.Options {
-	diagnosticsEnabled := runtimectx.AgentSDKDiagnosticsEnabled(options.Env)
+	diagnosticsEnabled := runtimectx.AgentSDKDiagnosticsEnabledForOptions(options)
 	previousStderr := options.Callbacks.Stderr
 	options.Callbacks.Stderr = func(line string) {
 		normalizedLine := runtimectx.NormalizeRuntimeStderrLine(line)
@@ -199,8 +199,8 @@ func WithRuntimeDiagnosticsLogger(options agentclient.Options, logger *slog.Logg
 		return options
 	}
 	logger.Info("Agent SDK diagnostics 已启用",
-		"diagnostics_env", runtimectx.AgentSDKDiagnosticsValue(options.Env),
-		"provider_debug_body", runtimectx.AgentSDKProviderDebugBodyValue(options.Env),
+		"diagnostics_env", runtimectx.AgentSDKDiagnosticsValueForOptions(options),
+		"provider_debug_body", runtimectx.AgentSDKProviderDebugBodyValueForOptions(options),
 	)
 	return options
 }

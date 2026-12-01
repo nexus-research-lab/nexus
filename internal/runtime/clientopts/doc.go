@@ -6,14 +6,15 @@
 // 成员清单：
 //   - agent_client.go / runtime_env.go：client 选项、nxs/Claude
 //     Skill 动态发现与显式停用投影、主模型配置解析、同 Provider 后台进度模型回退、provider 协议环境、
-//     按 owner 锁定的 workspace/长期记忆环境、Control/Relay 与宿主秘密清理、nexuscfg / Agent-facing nexus
-//     网页检索默认预授权（保留显式范围与 deny）、physical-round capability、按 runtime 隔离的模型上限环境、Provider 结果与 profile。
+//     按 owner 锁定的 workspace/长期记忆与跨平台目录边界、经 bridge Options.UnsetEnv 真正移除宿主秘密/受控键（保持默认继承以保留开发工具链）、
+//     经 initialize.runtime_config（runtime_config_v1）下发 nxs 非敏感行为配置、nexuscfg / Agent-facing nexus
+//     网页检索默认预授权（保留显式范围与 deny）、physical-round capability、Provider 结果与 profile。
 //   - nxs 子智能体定义固定注入，宿主控制路径隐藏原生 Agent schema，不随派生改变工具面。
-//   - 辅助视觉配置不可用时省略并清理旧环境，不阻断主模型启动；有效图片路径由 runtime 判定。
+//   - 辅助视觉配置不可用时经 Options.UnsetEnv 清理旧环境，不写入空占位也不阻断主模型启动；有效图片路径由 runtime 判定。
 //   - 单条 runtime JSON 消息上限固定为 32 MiB，容纳 CUA 16 MiB PNG 的 Base64 与观察元数据；不使用 bridge 默认 1 MiB。
 //   - mcp_servers.go：严格解析 Agent 持久化 stdio/http/sse MCP 配置并在禁止覆盖内建及 GitHub 等 Connector 托管名称的前提下合并。
-//   - web_search.go：runtime 自有的 WebSearch 配置与环境投影。
-//   - log_runtime.go：runtime 启动 Info 摘要与 Debug 详表日志选项、诊断事件脱敏。
+//   - web_search.go：runtime 自有的 WebSearch 配置序列化（供 runtime_config_v1 与运行期热更新共用）。
+//   - log_runtime.go：runtime 启动 Info 摘要（含 unset 计数与 RuntimeConfig 存在性）与 Debug 详表日志选项、诊断事件脱敏。
 //   - desktop_host_paths.go：受限 macOS/Windows 会话由宿主状态根生成 app 整树禁止写入、Skill 投影以外 app 条目禁止读取的词法/物理规则，额外保护状态根 sidecar 身份记录、本机 Control 目录与用户凭据位置；nxs 使用文件沙箱，Claude 使用原生命令沙箱与 Read/Edit，Full Access 不提供隔离保证。
 //   - desktop_sandbox.go：实验桌面执行策略装配，分别要求命令、原生 Read/Write/Edit、Glob/Grep、本地图片、远程图片网络、macOS 显式 HTTP/SSE MCP 端点网络、Notebook、Skill、指令/compact 文件读取与受控设置写入能力，区分 Skill 读取根与显式写入挂载，保留 Full Access 路径。
 //   - runtime_admission.go：认证转场到 Agent runtime admission 与强隔离要求的动态依赖边界。

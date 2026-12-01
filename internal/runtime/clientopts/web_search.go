@@ -45,11 +45,23 @@ func (c WebSearchConfig) WithAPIKey(apiKey string) WebSearchConfig {
 	return c
 }
 
-// BuildWebSearchRuntimeEnv 将 WebSearch 配置投影到 nxs。
+// BuildWebSearchRuntimeEnv 将 WebSearch 配置投影到 nxs（用于运行期热更新）。
 func BuildWebSearchRuntimeEnv(runtimeKind string, config WebSearchConfig) map[string]string {
 	if !runtimeProfileForKind(runtimeKind).isNXS() {
 		return nil
 	}
+	rawConfig := marshalWebSearchRuntimeConfig(config)
+	if len(rawConfig) == 0 {
+		return nil
+	}
+	return map[string]string{
+		"NEXUS_WEBSEARCH_CONFIG":  string(rawConfig),
+		"NEXUS_WEBSEARCH_API_KEY": config.apiKey,
+	}
+}
+
+// marshalWebSearchRuntimeConfig 序列化不含 API Key 的 WebSearch 运行时配置，供 runtime_config_v1 与热更新共用。
+func marshalWebSearchRuntimeConfig(config WebSearchConfig) json.RawMessage {
 	payload := struct {
 		Enabled             bool             `json:"enabled"`
 		Provider            string           `json:"provider,omitempty"`
@@ -87,10 +99,7 @@ func BuildWebSearchRuntimeEnv(runtimeKind string, config WebSearchConfig) map[st
 	if err != nil {
 		return nil
 	}
-	return map[string]string{
-		"NEXUS_WEBSEARCH_CONFIG":  string(rawConfig),
-		"NEXUS_WEBSEARCH_API_KEY": config.apiKey,
-	}
+	return json.RawMessage(rawConfig)
 }
 
 func optionalAnySearchConfig(config AnySearchConfig) *AnySearchConfig {
