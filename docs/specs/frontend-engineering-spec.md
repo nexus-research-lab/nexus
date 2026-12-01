@@ -76,6 +76,8 @@ entries -> app -> pages -> widgets -> features -> entities -> shared
 - 路由能力由 page/app 注入，或使用无业务状态的 `shared/navigation/route-paths.ts`；页面和 Feature 不为构造 URL 导入 App 装配层。
 - 已迁移的 entity/feature/widget 切片之间只访问对方 `public.ts`；未迁移目录直接导入职责文件，不为命名形式新增全域 barrel。
 - ESLint `nexus/dependency-direction` 用 TypeScript AST 检查别名、相对路径、重导出、动态与 side-effect import，没有白名单；不得通过改写 import、移到含混目录或加例外恢复向上耦合。
+- `shared` 同样不得依赖历史 `lib/`、`config/` 与手写 `types/`（`types/generated` 除外）：共享 UI 需要的数据形状在自身声明，由调用方直接传入协议对象；纯工具迁入 `shared/` 后由 `lib/` 反向依赖。
+- 生产模块之间不得形成静态 import 环（含 type import 与 re-export；动态 import 作为懒加载边界不计入），由 `web/scripts/frontend-dependency-cycles.test.mjs` 在 `test:contracts` 中检查；出现环时把共同契约移到单一所有者，而不是合并文件或改为动态 import。
 
 ### 2.1 现有目录的归属
 
@@ -91,7 +93,7 @@ entries -> app -> pages -> widgets -> features -> entities -> shared
 | `types/generated` | `generated` |
 | 其他业务 types | 对应 entity/feature 的 `model` |
 | `shared/ui/workspace` | workspace widget；只留下真正无业务的原语 |
-| `shared/ui/onboarding` | onboarding feature |
+| `shared/ui/onboarding`（已迁移） | `features/onboarding/tour` |
 | `conversation/shared/feed`、`composer`、`thread` | 对应 conversation widgets |
 | `conversation/shared/session`、`goal`、`execution` | 对应 entities 与用户动作 features |
 

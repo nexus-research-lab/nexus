@@ -19,3 +19,5 @@
 - 行名使用 supporting/regular，目录或选中不加粗；文件宽度服从父容器，长名称省略并在主按钮保留完整路径 title。层级缩进维持 8px + 每层 12px，但最多占行宽 35%，为名称和行次动作留下空间。
 - 无列表标记时仍显式保留 list 语义，根具名，嵌套列表关联父目录入口；目录暴露展开状态和存在时的 controls，当前文件暴露 aria-current，装饰图标不参与命名。
 - 两个去掉标记的 `ul` 按 [WebKit 的列表启发式说明](https://bugs.webkit.org/show_bug.cgi?id=170179#c1) 显式设置 `role="list"`，仅在对应行说明 `no-redundant-roles` 例外，不放宽全局检查；此实现依据不等同于已完成宿主验收。
+
+共享文件树只消费自身声明的 `WorkspaceTreeEntry` 形状（与 Agent workspace 协议条目结构一致），调用方直接传入协议对象；不得重新导入 `types/agent`。

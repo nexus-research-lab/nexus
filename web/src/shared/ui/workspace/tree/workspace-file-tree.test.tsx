@@ -7,11 +7,11 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import type { WorkspaceFileEntry } from "@/types/agent/agent";
+import type { WorkspaceTreeEntry } from "./workspace-file-tree-model";
 
 import { WorkspaceFileTree } from "./workspace-file-tree";
 
-const entries: WorkspaceFileEntry[] = [
+const entries: WorkspaceTreeEntry[] = [
   { path: "docs", name: "docs", is_dir: true, size: 0 },
   { path: "docs/nested", name: "nested", is_dir: true, size: 0 },
   { path: "docs/nested/readme.md", name: "readme.md", is_dir: false, size: 24 },

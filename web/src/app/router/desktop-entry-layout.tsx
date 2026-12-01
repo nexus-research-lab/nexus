@@ -6,7 +6,7 @@ import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { Outlet } from "react-router-dom";
 
-import { HOME_PAGE_PADDING_CLASS } from "@/lib/layout/home-layout";
+import { HOME_PAGE_PADDING_CLASS } from "@/shared/ui/layout/home-layout";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";

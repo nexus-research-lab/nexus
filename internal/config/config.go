@@ -270,7 +270,7 @@ func Load() Config {
 		RuntimeIdleSessionSweepSeconds:   parseIntEnv(getEnv("RUNTIME_IDLE_SESSION_SWEEP_SECONDS", "120"), 120),
 		RuntimeMaxSessions:               parseIntEnv(getEnv("NEXUS_RUNTIME_MAX_SESSIONS", "auto"), RuntimeMaxSessionsAuto),
 		RuntimeMaxSubagents:              parseIntEnv(getEnv("NEXUS_RUNTIME_MAX_SUBAGENTS", "8"), 8),
-		RuntimeMemoryReserveMB:           parseIntEnv(getEnv("NEXUS_RUNTIME_MEMORY_RESERVE_MB", "1024"), 1024),
+		RuntimeMemoryReserveMB:           parseIntEnv(getEnv("NEXUS_RUNTIME_MEMORY_RESERVE_MB", "512"), 512),
 		RuntimeIsolationMode:             getEnv("NEXUS_RUNTIME_ISOLATION_MODE", "off"),
 		RuntimeLauncherPath:              getEnv("NEXUS_RUNTIME_LAUNCHER_PATH", "/usr/local/libexec/nexus-runtime-launcher"),
 		ConnectorCredentialsKey:          getEnv("CONNECTOR_CREDENTIALS_KEY", ""),

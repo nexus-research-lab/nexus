@@ -29,7 +29,7 @@ import {
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
 import { hasTeamAccess, useAuth } from "@/shared/auth/auth-context";
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 
 import { parseTeamStreamEvent } from "./team-stream-event";
 import { useTeamRefresh } from "./use-team-refresh";

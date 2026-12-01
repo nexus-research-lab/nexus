@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
-import type { WorkspaceFileEntry } from "@/types/agent/agent";
+import type { WorkspaceTreeEntry } from "./workspace-file-tree-model";
 
 import { buildWorkspaceFileTree } from "./workspace-file-tree-model";
 import {
@@ -17,7 +17,7 @@ import {
 
 interface WorkspaceFileTreeProps extends WorkspaceFileTreeActions {
   activePath: string | null;
-  entries: WorkspaceFileEntry[];
+  entries: WorkspaceTreeEntry[];
   focusedDirectoryPath: string | null;
 }
 

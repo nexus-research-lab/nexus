@@ -34,11 +34,24 @@ func totalMemory() (uint64, error) {
 	return status.TotalPhys, err
 }
 
-func memoryAvailable(reserveMiB uint64) (bool, error) {
+func memoryAvailable(reserveMiB uint64) (bool, string, error) {
 	status, err := readMemoryStatus()
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
-	// 可提交余量可能先于物理内存耗尽；不能只看任务管理器的物理占比。
-	return enoughMemory(status.TotalPhys, min(status.AvailPhys, status.AvailPageFile), reserveMiB)
+	// 分别校验可用物理内存与当前可提交余量：系统自动扩展分页文件在扩容前 AvailPageFile 常偏低，
+	// 不能把 AvailPageFile 直接套进大额物理内存保留线，同时仍要防禁用/固定分页文件耗尽提交额度。
+	ok, err := windowsEnoughMemory(status.TotalPhys, status.AvailPhys, status.TotalPageFile, status.AvailPageFile, reserveMiB)
+	if err != nil || ok {
+		return ok, "", err
+	}
+	return false, fmt.Sprintf(
+		"avail_phys_mb=%d total_phys_mb=%d avail_pagefile_mb=%d total_pagefile_mb=%d memory_load=%d reserve_mb=%d",
+		status.AvailPhys>>20,
+		status.TotalPhys>>20,
+		status.AvailPageFile>>20,
+		status.TotalPageFile>>20,
+		status.MemoryLoad,
+		reserveMiB,
+	), nil
 }

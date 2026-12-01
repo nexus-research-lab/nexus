@@ -1,9 +1,6 @@
 /**
- * 定时任务持久审批请求、capability 与决策结果契约。
+ * 定时任务持久审批请求、capability 与决策输入契约；决策结果引用任务与运行，归 `permission-decision.ts`。
  */
-
-import type { ApiScheduledTask } from "./task";
-import type { ApiScheduledTaskRun } from "./run";
 
 export type AutomationPermissionRequestKind =
   | "tool"
@@ -65,17 +62,4 @@ export interface AutomationPermissionRequest {
   created_at: string;
   updated_at: string;
   resolved_at?: string | null;
-}
-
-export interface ApiAutomationPermissionDecisionResult {
-  request?: AutomationPermissionRequest | null;
-  task: ApiScheduledTask;
-  run?: ApiScheduledTaskRun | null;
-  resume_started: boolean;
-}
-
-export interface AutomationPermissionDecisionResult
-  extends Omit<ApiAutomationPermissionDecisionResult, "task" | "run"> {
-  task: import("./task").ScheduledTaskItem;
-  run?: import("./run").ScheduledTaskRunItem | null;
 }

@@ -45,7 +45,7 @@ import { uploadTeamFile } from "@/lib/api/conversation/team-files-api";
 import { inspectComposerAttachment, ComposerAttachmentRejectedError } from "@/features/conversation/shared/composer/attachments/composer-attachments";
 import type { MessageAttachment } from "@/types/conversation/message/attachment";
 import type { CommandCatalogData } from "@/types/generated/protocol";
-import { APP_NARROW_VIEWPORT_MEDIA_QUERY, clampHomeSidePanelWidthPercent, HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT } from "@/lib/layout/home-layout";
+import { APP_NARROW_VIEWPORT_MEDIA_QUERY, clampHomeSidePanelWidthPercent, HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT } from "@/shared/ui/layout/home-layout";
 import { hasTeamAccess, useAuth } from "@/shared/auth/auth-context";
 import { useMediaQuery } from "@/shared/lib/react/use-media-query";
 import { UiAgentAvatar, UiRoomAvatar } from "@/shared/ui/display/avatar";

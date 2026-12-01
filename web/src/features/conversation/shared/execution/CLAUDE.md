@@ -56,3 +56,5 @@
 - 节点检查器展示当前 spec 的最新检查点与已声明派发状态；未知效果先核对，不把进展当验收。workgraph-invocation.ts 只生成参数化 Slash 示例，workgraph-save-state.ts 把参数契约纳入完整保存回执核对。
 
 - `use-execution-node-detail.ts` 是节点/边检查器唯一的运行事实读取入口：按 exact session/Execution 调用 `graph-node`，骨架刷新时重读当前节点并保留同节点上一次成功详情，切换节点立即丢弃。`ExecutionWorkGraphCanvas` 的 `loadNodeDetail` 只由公共骨架消费者（工作图 Surface 当前/历史、来源对照）注入；草图/命名图预览是内联中性图，不注入。检查器加载中显示读取状态而非“未提供错误摘要”，失败只提供重新读取；子节点活动列表来自详情 `children`，画布搜索只匹配结构字段。
+
+- 布局与画布按阶段拆分：`execution-workgraph-layout.ts` 只编排各阶段，常量/契约归 `-layout-model.ts`，路径原语归 `-layout-geometry.ts`，ownership 与子图分组归 `-layout-ownership.ts`，主层排序归 `-layout-layers.ts`，子图端口归 `-layout-ports.ts`，障碍规避寻路归 `-layout-router.ts`，普通边与控制边路由分别归 `-layout-process-routes.ts`、`-layout-control-routes.ts`；阶段间单向依赖，不得回指入口。`execution-workgraph-canvas.tsx` 只持有选择、折叠、搜索、追踪与 SVG 渲染，白板尺寸观察、缩放、平移、键盘/滚轮/捏合手势归 `use-execution-graph-viewport.ts`，节点/边检查器正文归 `execution-workgraph-inspectors.tsx`，画布与检查器共用的节点标题和边类别文案归 `execution-workgraph-labels.ts`。

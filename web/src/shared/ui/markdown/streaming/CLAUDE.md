@@ -4,7 +4,7 @@
 - `markdown-streaming.tsx`: 以一个持久 `MarkdownText` 身份组合静态区块与当前增量区块；本次挂载一旦进入流式态，终态继续按相同 `start_offset` 分块。静态与流式区块共用唯一组件表，尾块流式态只经 `core/markdown-block-streaming-context.ts` 下发，区块收口不替换元素类型，段落、代码外壳、图片与图表不重挂载；所有流已由共享帧调度器合批，禁止再用每实例延迟值制造第二批异步高度提交，初次加载的历史消息直接走静态单块。
 - `adaptive-stream-clock.ts`: 低速输入保持约 18–90 grapheme/s 与短暂抗抖缓冲；积压达到 180 字符时按 350ms 目标延迟提高片段大小，并允许合并已完成块。终态设定一次 500ms 排空截止点，实际完成仍受共享调度额度与浏览器帧可用性约束；信用不得超过已到达 backlog。
 - `stream-frame-scheduler.ts`: 所有可见流共用最高 30Hz RAF；同帧最多 4 条流提交并共享 2048 grapheme 总额度，React 把它们合成一次渲染、布局与 FOLLOW 写入，避免并行 Agent 各自退化为 30/N Hz。下一帧从最后实际提交之后轮转，返回 0 的 buffering/节流流不占名额，空 backlog 立即退订。
-- `stream-text-units.ts`: 追加时通过 `lib/text-graphemes.ts` 重分前一个尾单元与新 delta，保证跨 transport chunk 的 emoji ZWJ、肤色修饰符与组合附标仍作为一个展示单元；基础切分不在流式层重复实现。
+- `stream-text-units.ts`: 追加时通过 `shared/lib/text-graphemes.ts` 重分前一个尾单元与新 delta，保证跨 transport chunk 的 emoji ZWJ、肤色修饰符与组合附标仍作为一个展示单元；基础切分不在流式层重复实现。
 - `use-smooth-streaming-markdown-content.ts`: 通过唯一 `useSmoothStreamingMarkdownState` 同时返回正文与真实渲染态，只对追加快照做单调追赶；增量字符原地追加到目标缓冲，大块 live 追加以有界字符预算或完成块合并追赶，长尾按长度将提交间隔延长到最多 96ms，终态继续排空已有 backlog；历史首挂、非前缀修正、页面重新可见或减少动态效果时立即对齐真实正文。
 
 `use-smooth-streaming-markdown-content.test.tsx` 用真实时钟与调度器验证长尾降频、grapheme 边界、终态排空和快照修正。
