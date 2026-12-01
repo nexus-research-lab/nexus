@@ -40,7 +40,6 @@ export function useGroupChatPanelModel({
   onOpenWorkGraph,
   onOpenWorkspaceFile,
   onRoomEvent,
-  onTodosChange,
   roomHostAgentId,
   roomHostAutoReplyEnabled,
   roomId,
@@ -63,7 +62,6 @@ export function useGroupChatPanelModel({
     onConversationSnapshotChange,
     onGoalEvent: goal.refresh,
     onRoomEvent,
-    onTodosChange,
     roomId,
     sessionKey,
   });
@@ -122,7 +120,6 @@ export function useGroupChatPanelModel({
     pendingSlotGroups: session.timeline.pending_slot_groups,
     roomAgentExecutionStateGroups:
       session.timeline.room_agent_execution_state_groups,
-    sendPermissionResponse: session.conversation.send_permission_response,
   });
 
   return buildGroupChatPanelViewModel({

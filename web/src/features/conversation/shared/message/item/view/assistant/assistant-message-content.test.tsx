@@ -55,7 +55,7 @@ function renderContent(final: Partial<AssistantFinalState>) {
           visible: false,
           ...final,
         }}
-        permissions={{ all: [], matchedByToolUseId: new Map(), owner: "composer", unmatched: [] }}
+        permissions={{ all: [], matchedByToolUseId: new Map(), unmatched: [] }}
         process={process}
         showMaxTokensWarning={false}
       />

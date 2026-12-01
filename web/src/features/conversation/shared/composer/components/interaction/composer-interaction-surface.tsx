@@ -3,7 +3,7 @@
 /**
  * INPUT: 当前 DM/Room 的 pending interaction 队列与响应动作。
  * OUTPUT: 按 request_id 隔离的唯一权限/计划/问答面；未发送响应可重试，正文不覆盖后代控件尺寸。
- * POS: Composer 内唯一可操作的会话人工介入 surface。
+ * POS: 常驻输入壳上方唯一可操作的会话人工介入卡。
  */
 import { useRef, useState, type ReactNode } from "react";
 
@@ -109,7 +109,7 @@ function ComposerInteractionRequest({
     >
       <div
         className={cn(
-          "soft-scrollbar max-h-[min(46vh,30rem)] supports-[height:100dvh]:max-h-[min(46dvh,30rem)] overflow-y-auto overscroll-contain",
+          "soft-scrollbar max-h-[min(40vh,28rem)] supports-[height:100dvh]:max-h-[min(40dvh,28rem)] overflow-y-auto overscroll-contain",
           kind === "question"
             ? "p-3 sm:p-4"
             : "p-4 sm:p-5",

@@ -8,10 +8,7 @@ import type { ReactNode, RefObject } from "react";
 import type { ConversationRoundScrollHandleRef } from "../timeline/scroll/round-scroll";
 import type { AgentConversationRuntimePhase } from "@/types/agent/agent-conversation";
 import type { Message } from "@/types/conversation/message/entity";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 import type { SessionRoundIndexItem } from "@/types/conversation/history";
 
 export interface ConversationFeedRefs {
@@ -37,7 +34,6 @@ export interface ConversationRoundRenderer {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onPermissionResponse: (payload: PermissionDecisionPayload) => boolean;
   workspaceAgentId?: string | null;
 }
 

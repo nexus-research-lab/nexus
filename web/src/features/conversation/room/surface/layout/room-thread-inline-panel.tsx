@@ -46,7 +46,6 @@ export function RoomThreadInlinePanel({
         headerSubtitle={null}
         messages={threadPanelData.messages}
         pendingPermissions={threadPanelData.pendingPermissions}
-        onPermissionResponse={threadPanelData.onPermissionResponse}
         onClose={closeThread}
         onOpenWorkspaceFile={threadPanelData.onOpenWorkspaceFile}
         isLoading={threadPanelData.isLoading}

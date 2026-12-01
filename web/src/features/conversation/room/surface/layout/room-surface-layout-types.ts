@@ -22,7 +22,6 @@ import type {
 } from "@/types/conversation/conversation";
 import type { RoomSurfaceTabKey } from "@/features/conversation/room/surface/header/room-header-tabs";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
-import type { TodoItem } from "@/types/conversation/todo";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 import type { ResourceFailure } from "@/lib/error-message";
 
@@ -57,7 +56,6 @@ export interface RoomSurfaceLayoutProps {
   executionTaskRuns: ConversationTaskRun[];
   externalSessionsReliability: RoomExternalSessionsReliability;
   sidePanelWidthPercent: number;
-  currentTodos: TodoItem[];
   onExecutionTaskRunsChange: (runs: ConversationTaskRun[]) => void;
   onChangeSurfaceTab: (tab: RoomSurfaceTabKey) => void;
   onCreateConversation: (title?: string) => Promise<string | null>;
@@ -87,7 +85,6 @@ export interface RoomSurfaceLayoutProps {
     workspaceAgentId?: string | null,
   ) => void;
   onSidePanelWidthChange: (percent: number) => void;
-  onTodosChange: (todos: TodoItem[]) => void;
   onConversationSnapshotChange: (
     snapshot: ConversationSnapshotPayload,
   ) => void;
