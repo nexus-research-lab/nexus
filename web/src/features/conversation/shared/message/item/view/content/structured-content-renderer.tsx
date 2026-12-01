@@ -44,8 +44,6 @@ export function StructuredContentRenderer(
     isStreaming,
     onOpenSubagentTask,
     onOpenWorkspaceFile,
-    onPermissionResponse,
-    pendingInteractionOwner,
     pendingPermissionsByToolUseId,
     permissionReadOnlyReason,
     showTrailingActivity,
@@ -72,8 +70,6 @@ export function StructuredContentRenderer(
     hiddenToolNames: hiddenToolNameSet,
     onOpenSubagentTask,
     onOpenWorkspaceFile,
-    onPermissionResponse,
-    pendingInteractionOwner,
     pendingPermissionsByToolUseId,
     permissionReadOnlyReason,
     projection,
@@ -188,7 +184,6 @@ function normalizeStructuredContentRendererProps(
     fallbackActivityState: props.fallbackActivityState ?? null,
     hiddenToolNames: props.hiddenToolNames ?? EMPTY_HIDDEN_TOOL_NAMES,
     isStreaming: props.isStreaming ?? false,
-    pendingInteractionOwner: props.pendingInteractionOwner ?? "content",
     showTrailingActivity: props.showTrailingActivity ?? true,
   };
 }

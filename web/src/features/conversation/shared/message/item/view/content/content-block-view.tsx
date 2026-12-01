@@ -8,10 +8,7 @@ import type { ReactNode } from "react";
 
 import type { ContentBlock } from "@/types/conversation/message/content";
 import type { AgentMention } from "@/types/conversation/message/entity";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 import { hasLiveStreamRevealMarker } from "@/lib/conversation/live-stream-reveal";
 
 import { ImageBlock } from "../../../blocks/artifact/image/image-block";
@@ -27,7 +24,6 @@ import {
 import { ContentSystemEvent } from "./content-system-event";
 import { ContentToolBlock } from "./content-tool-block";
 import type { AgentMentionDirectory } from "../../../agent-mention-chip";
-import type { PendingInteractionOwner } from "../../message-item-projection";
 import type { UnresolvedToolStatus } from "./content-renderer-contract";
 
 export interface ContentBlockRenderContext {
@@ -39,8 +35,6 @@ export interface ContentBlockRenderContext {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: WorkspaceFileOpenHandler;
-  onPermissionResponse?: (payload: PermissionDecisionPayload) => boolean;
-  pendingInteractionOwner: PendingInteractionOwner;
   pendingPermissionsByToolUseId?: ReadonlyMap<string, PendingPermission>;
   permissionReadOnlyReason?: string;
   projection: StructuredContentProjection;
@@ -214,8 +208,6 @@ function renderToolUseBlock(
         canRespondToPermissions: context.canRespondToPermissions,
         onOpenSubagentTask: context.onOpenSubagentTask,
         onOpenWorkspaceFile: context.onOpenWorkspaceFile,
-        onPermissionResponse: context.onPermissionResponse,
-        pendingInteractionOwner: context.pendingInteractionOwner,
         pendingPermission: context.pendingPermissionsByToolUseId?.get(block.id),
         permissionReadOnlyReason: context.permissionReadOnlyReason,
         projection: context.projection,

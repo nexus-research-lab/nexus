@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * INPUT: Tool 生命周期、权限和可选 generation-bound 完整结果引用。
- * OUTPUT: 展开/复制/权限动作及稳定 ToolBlock 展示模型。
+ * INPUT: Tool 生命周期、只读交互原因和可选 generation-bound 完整结果引用。
+ * OUTPUT: 展开/复制动作及稳定 ToolBlock 展示模型；权限决策只归 Composer。
  * POS: ToolBlock 的交互与按需完整结果控制器。
  */
 
@@ -10,10 +10,8 @@ import { useCallback } from "react";
 
 import { useScrollAnchoredState } from "@/features/conversation/shared/timeline/scroll/use-scroll-anchored-state";
 import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { getSessionMessageDetailApi } from "@/lib/api/conversation/session-api";
-import type { PermissionUpdate } from "@/types/conversation/interaction/permission";
 import type { ToolResultContent } from "@/types/conversation/message/content";
 
 import { buildToolBlockViewModel } from "./tool-block-model";
@@ -24,7 +22,6 @@ export function useToolBlockController({
   interactionDisabled = false,
   interactionDisabledReason,
   liveProgress,
-  permissionRequest,
   startTime,
   status = "success",
   toolResult,
@@ -35,7 +32,6 @@ export function useToolBlockController({
   | "interactionDisabled"
   | "interactionDisabledReason"
   | "liveProgress"
-  | "permissionRequest"
   | "startTime"
   | "status"
   | "toolResult"
@@ -43,8 +39,6 @@ export function useToolBlockController({
 >) {
   const localization = useI18n();
   const expansion = useScrollAnchoredState(false);
-  const [selectedSuggestionIndex, setSelectedSuggestionIndex] =
-    useResettableState(-1, permissionRequest?.request_id ?? null);
   const { copied, copy } = useCopyToClipboard();
   const model = buildToolBlockViewModel({
     endTime,
@@ -52,7 +46,6 @@ export function useToolBlockController({
     interactionDisabledReason,
     localization,
     liveProgress,
-    permissionRequest,
     startTime,
     status,
     toolResult,
@@ -71,37 +64,17 @@ export function useToolBlockController({
       console.error("[conversation] Failed to copy complete tool result", error);
     }
   }, [copy, toolResult]);
-  const allow = useCallback(() => {
-    if (!permissionRequest) {
-      return;
-    }
-    permissionRequest.on_allow(getSelectedPermissionUpdates(
-      permissionRequest.suggestions,
-      selectedSuggestionIndex,
-    ));
-  }, [permissionRequest, selectedSuggestionIndex]);
-  const deny = useCallback(() => {
-    permissionRequest?.on_deny();
-  }, [permissionRequest]);
   return {
     anchorRef: expansion.anchorRef,
     header: {
       copied,
-      interactionDisabled,
-      interactionDisabledReason,
       isExpanded: expansion.isOpen,
       model,
-      onAllow: permissionRequest ? allow : undefined,
       onCopyResult: copyResult,
-      onDeny: permissionRequest ? deny : undefined,
       onToggle: expansion.toggle,
     },
     isExpanded: expansion.isOpen,
     model,
-    permission: {
-      onSelectedSuggestionIndexChange: setSelectedSuggestionIndex,
-      selectedSuggestionIndex,
-    },
   };
 }
 
@@ -127,12 +100,4 @@ function getToolResultCopyText(
     return toolResult.content;
   }
   return JSON.stringify(toolResult.content, null, 2);
-}
-
-function getSelectedPermissionUpdates(
-  suggestions: PermissionUpdate[] | undefined,
-  selectedIndex: number,
-): PermissionUpdate[] | undefined {
-  const selected = suggestions?.[selectedIndex];
-  return selected ? [selected] : undefined;
 }
