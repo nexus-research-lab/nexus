@@ -72,7 +72,7 @@ func readListedSessionMeta(
 		return protocol.Session{}, sessionMetaSnapshot{}, false, err
 	}
 	// lstat 早于读取：读到的若是之后替换的新文件，下次 lstat 必然与记录不符而重读。
-	if observed.info != nil && os.SameFile(observed.info, observed.info) {
+	if observed.info != nil {
 		observed.payload = payload
 	}
 	return item, observed, true, nil
