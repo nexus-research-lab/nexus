@@ -1,6 +1,6 @@
 /**
  * INPUT: 输入壳上方的人工确认卡槽位、当前人工介入 epoch 与 Session 草稿作用域。
- * OUTPUT: 同一权限/问答队列内单调不减的槽位高度，并在最后一个请求完成时原子释放高度负债。
+ * OUTPUT: 同一权限/问答队列内单调不减的槽位高度；用户折叠确认卡或最后一个请求完成时原子释放高度负债。
  * POS: Composer 人工确认卡的几何稳定层；内容继续在既有 max-height 内独立滚动。
  */
 import {
@@ -103,6 +103,14 @@ export function useComposerInteractionHeightGuard({
       };
     }
 
+    // 用户主动折叠确认卡时释放高水位：折叠是显式收起，留白反而像故障；展开后从新高度重新起算。
+    if (activeRef.current && isInteractionCollapsed(element)) {
+      clearComposerInteractionHeightStyle(element);
+      stateRef.current = { minimumHeight: 0, scopeKey, wasActive: false };
+      guardedElementRef.current = element;
+      return;
+    }
+
     const previous = stateRef.current;
     let measuredHeight = element.getBoundingClientRect().height;
     if (!activeRef.current && previous.wasActive) {
@@ -150,6 +158,10 @@ export function useComposerInteractionHeightGuard({
     }
     const observer = new ResizeObserver(() => applyRevision(element));
     observer.observe(element);
+    // 槽位带 min-height 时自身尺寸不变；同时观察卡片本体，折叠/展开才能被感知。
+    if (element.firstElementChild) {
+      observer.observe(element.firstElementChild);
+    }
     return () => observer.disconnect();
   }, [active, applyRevision, elementRef]);
 
@@ -213,4 +225,8 @@ function clearComposerInteractionHeightStyle(element: HTMLDivElement): void {
   element.style.removeProperty("min-height");
   element.style.removeProperty("transition");
   delete element.dataset.composerInteractionHeightGuard;
+}
+
+function isInteractionCollapsed(element: HTMLElement): boolean {
+  return element.querySelector('[data-composer-interaction-collapsed="true"]') !== null;
 }

@@ -1,6 +1,6 @@
 /**
  * INPUT: 单个结构化问题、当前回答草稿与编辑动作。
- * OUTPUT: 字母标记的行式选项组（主标签与说明分两行、行间分隔线）与按需展开的自定义回答。
+ * OUTPUT: 字母标记的行式选项组（主标签与说明分两行、行间分隔线）与按需展开的自定义回答；问题文字由卡片顶行标题承担可访问名称。
  * POS: AskUserQuestion 交互面的单问题视图；分页与提交由 view 编排，草稿规则归模型。
  */
 import { useEffect, useId, useRef } from "react";
@@ -18,6 +18,8 @@ interface AskUserQuestionItemProps {
   customAnswer: string;
   /** 用户在底行点开过「或者直接输入回答」。 */
   customAnswerOpened: boolean;
+  /** 卡片顶行可见问题标题的 id；选项组以它命名，不再重复渲染 legend。 */
+  labelledBy: string;
   onCustomAnswerChange: (customAnswer: string) => void;
   onToggleOption: (optionLabel: string) => void;
   question: UserQuestion;
@@ -29,6 +31,7 @@ interface AskUserQuestionItemProps {
 export function AskUserQuestionItem({
   customAnswer,
   customAnswerOpened,
+  labelledBy,
   onCustomAnswerChange,
   onToggleOption,
   question,
@@ -43,35 +46,18 @@ export function AskUserQuestionItem({
 
   return (
     <fieldset
-      className="ask-user-question-item min-w-0 [overflow-wrap:anywhere]"
+      aria-labelledby={labelledBy}
+      className="ask-user-question-item mt-1.5 min-w-0 [overflow-wrap:anywhere]"
       data-question-index={questionIndex}
       disabled={readOnly}
     >
-      <legend className="mb-1 w-full px-0.5">
-        <span
-          className={getUiTypographyClassName({ role: "body", tone: "strong", weight: "medium" })}
-        >
-          {question.question}
-        </span>
-        {isMultiSelect ? (
-          <span
-            className={cn(
-              "ml-1.5",
-              getUiTypographyClassName({ role: "metadata", tone: "soft" }),
-            )}
-          >
-            {t("composer.question_multi_select")}
-          </span>
-        ) : null}
-      </legend>
-
       <div className="ask-user-question-options">
         {question.options.map((option, optionIndex) => {
           const isSelected = selectedOptions.has(option.label);
           const { recommended, text } = splitRecommendedOptionLabel(option.label);
           return (
             <label
-              className="ask-user-question-option flex cursor-pointer items-start gap-2.5 px-2 py-1.5"
+              className="ask-user-question-option flex cursor-pointer items-start gap-2.5 px-2 py-1"
               data-read-only={readOnly}
               data-selected={isSelected}
               key={option.label}
@@ -87,12 +73,12 @@ export function AskUserQuestionItem({
               <span
                 aria-hidden
                 className={cn(
-                  "ask-user-question-option-marker radius-control-xs mt-px flex h-6 w-6 shrink-0 items-center justify-center",
+                  "ask-user-question-option-marker radius-control-xs mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center",
                   getUiTypographyClassName({ role: "metadata", weight: "medium" }),
                 )}
               >
                 {isMultiSelect && isSelected
-                  ? <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
+                  ? <Check className="h-3 w-3" strokeWidth={2.6} />
                   : optionMarker(optionIndex)}
               </span>
               <span className="min-w-0 flex-1">
