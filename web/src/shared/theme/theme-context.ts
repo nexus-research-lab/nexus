@@ -1,11 +1,10 @@
 // INPUT: 保存的主题偏好与系统配色。
-// OUTPUT: 当前主题身份、文档颜色、背景投影与桌面宿主主题同步。
+// OUTPUT: 当前主题身份、文档颜色、背景投影与视觉主题解析；桌面宿主同步由 ThemeProvider 回调交给 app 层。
 // POS: 主题定义与 Context；可选存储失败由 theme-storage 容错。
 
 "use client";
 
 import { createContext, useContext } from "react";
-import { setDesktopTheme } from "@/lib/desktop-bridge";
 import { readThemePreference } from "./theme-storage";
 import { applyThemeBackgroundPattern } from "./theme-background-pattern";
 
@@ -20,7 +19,7 @@ export interface ThemeContextValue {
 }
 
 /** 中文注释：晴天主题视觉上直接复用亮色，避免维护两套几乎相同的设计令牌。 */
-function resolveVisualTheme(theme: Theme): VisualTheme {
+export function resolveVisualTheme(theme: Theme): VisualTheme {
   return theme === "sunny" ? "light" : theme;
 }
 
@@ -59,7 +58,6 @@ export function applyTheme(theme: Theme) {
   applyThemeBackgroundPattern(theme, document.documentElement);
   document.documentElement.style.colorScheme =
     visualTheme === "dark" || visualTheme === "rain" ? "dark" : "light";
-  setDesktopTheme(visualTheme);
 }
 
 export const THEME_CONTEXT = createContext<ThemeContextValue | null>(null);

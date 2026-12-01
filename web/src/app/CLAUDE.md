@@ -4,7 +4,7 @@ L2 | 父级: web/src
 
 ## 职责
 
-- `app-providers.tsx` 只装配应用级 Provider。
+- `app-providers.tsx` 只装配应用级 Provider；把解析后的视觉主题经 `setDesktopTheme` 同步给桌面壳。
 - `auth/` 持有认证资源与用户作用域切换事务。
 - `runtime-options-resource.ts` 拉取运行时配置并原子提交给 Config 快照。
 - `router/` 与 `layout/` 分别拥有路由树和常驻应用壳层。认证守卫使用公共资源状态与双语文案，读取失败只展示恢复操作，不显示底层诊断；认证状态仍由 Auth Provider 唯一持有。
