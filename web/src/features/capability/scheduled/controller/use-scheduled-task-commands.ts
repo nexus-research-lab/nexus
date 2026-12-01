@@ -1,6 +1,6 @@
 // INPUT: owner-scoped Scheduled 资源、服务端版本/回执与 FailureCore 结果。
 // OUTPUT: 运行/配置/权限/删除命令、人工停止确认、权威对账与精简反馈。
-// POS: Scheduled 写命令控制器；页面内防重复，跨页面结果只以服务端事实为准。
+// POS: Scheduled 写命令控制器；8 个写命令只声明请求与回执落地，共用 runTaskCommand 的互斥、scope 栅栏与结果未知保护；跨页面结果只以服务端事实为准。
 
 "use client";
 
@@ -87,6 +87,31 @@ interface ScheduledTaskCommandResource {
 
 interface RunPendingOptions {
   ignoreUnconfirmedCommands?: ReadonlySet<ScheduledTaskCommandKind>;
+}
+
+/** 回执落地方式：写回服务端返回的任务、按 job 移除，或只依赖静默刷新。 */
+type ScheduledTaskWriteBack =
+  | { kind: "none" }
+  | { kind: "remove"; jobId: string }
+  | { kind: "upsert"; task: ScheduledTaskItem };
+
+const NO_WRITE_BACK: ScheduledTaskWriteBack = { kind: "none" };
+
+interface ScheduledTaskCommandReceipt {
+  agentId: string;
+  success: MutationFeedback;
+  writeBack: ScheduledTaskWriteBack;
+}
+
+interface ScheduledTaskCommandSpec<Result> {
+  command: ScheduledTaskCommandKind;
+  failure: CommandFailureFeedback;
+  jobId: string;
+  pendingOptions?: RunPendingOptions;
+  request: () => Promise<Result>;
+  /** 在 scope 栅栏内把成功回执投影为本地写回和成功反馈；可同步解除关联锁。 */
+  settle: (result: Result) => ScheduledTaskCommandReceipt;
+  targetId: string;
 }
 
 export function useScheduledTaskCommands(
@@ -783,31 +808,45 @@ export function useScheduledTaskCommands(
     }, scopeKey);
   }, [scopeKey, synchronizeMutation, t, upsertTask]);
 
+  /**
+   * 8 个写命令共用的单一事务模板：同任务互斥 → 请求 → 本地写回 → 静默对账。
+   * 命令只声明请求、回执如何落地和失败文案；锁、scope 栅栏与结果未知保护
+   * 全部由 runPending/executeCommand 持有，不得在单个命令里复制。
+   */
+  const runTaskCommand = useCallback(<Result,>({
+    command,
+    failure,
+    jobId,
+    pendingOptions,
+    request,
+    settle,
+    targetId,
+  }: ScheduledTaskCommandSpec<Result>): Promise<Result> => runPending(
+    command,
+    jobId,
+    targetId,
+    () => executeCommand(command, targetId, async () => {
+      const result = await request();
+      const receipt = settle(result);
+      if (receipt.writeBack.kind === "upsert") {
+        upsertTask(receipt.writeBack.task, scopeKey);
+      } else if (receipt.writeBack.kind === "remove") {
+        removeTask(receipt.writeBack.jobId, scopeKey);
+      }
+      await synchronizeMutation(receipt.agentId, receipt.success, scopeKey);
+      return result;
+    }, failure),
+    pendingOptions,
+  ), [executeCommand, removeTask, runPending, scopeKey, synchronizeMutation, upsertTask]);
+
   const runTask = useCallback(async (
     task: ScheduledTaskItem,
     reviewHistory?: () => void,
   ): Promise<ScheduledTaskRunNowResponse> => {
     const requestId = `web-run:${generateUuid()}`;
-    const targetId = scheduledTaskRunCommandTarget(task.job_id, requestId);
-    return runPending(
-      "run",
-      task.job_id,
-      targetId,
-      () => executeCommand("run", targetId, async () => {
-        const result = await runScheduledTaskApi(
-          task.job_id,
-          task.configuration_version,
-          requestId,
-        );
-        await synchronizeMutation(task.agent_id, {
-          message: task.session_target.kind === "main"
-            ? `${task.name} 已交给主窗口执行`
-            : `${task.name} 已开始执行`,
-          nextStep: t("capability.scheduled_run_next_step"),
-          title: "任务已触发",
-        }, scopeKey);
-        return result;
-      }, {
+    return runTaskCommand({
+      command: "run",
+      failure: {
         actionLabel: reviewHistory
           ? t("capability.scheduled_review_history_action")
           : undefined,
@@ -823,36 +862,33 @@ export function useScheduledTaskCommands(
           : undefined,
         onReconcile: reviewHistory,
         title: "任务执行失败",
+      },
+      jobId: task.job_id,
+      request: () => runScheduledTaskApi(
+        task.job_id,
+        task.configuration_version,
+        requestId,
+      ),
+      settle: () => ({
+        agentId: task.agent_id,
+        success: {
+          message: task.session_target.kind === "main"
+            ? `${task.name} 已交给主窗口执行`
+            : `${task.name} 已开始执行`,
+          nextStep: t("capability.scheduled_run_next_step"),
+          title: "任务已触发",
+        },
+        writeBack: NO_WRITE_BACK,
       }),
-    );
-  }, [executeCommand, runPending, scopeKey, synchronizeMutation, t]);
+      targetId: scheduledTaskRunCommandTarget(task.job_id, requestId),
+    });
+  }, [runTaskCommand, t]);
 
   const toggleTask = useCallback(async (
     task: ScheduledTaskItem,
-  ): Promise<ScheduledTaskItem> => {
-    const targetId = scheduledTaskConfigurationCommandTarget(
-      task.job_id,
-      task.configuration_version,
-    );
-    return runPending(
-      "toggle",
-      task.job_id,
-      targetId,
-      () => executeCommand("toggle", targetId, async () => {
-      const updatedTask = await updateScheduledTaskStatusApi(task.job_id, {
-        enabled: !task.enabled,
-        expected_configuration_version: task.configuration_version,
-      });
-      upsertTask(updatedTask, scopeKey);
-      await synchronizeMutation(updatedTask.agent_id, {
-        message: updatedTask.enabled
-          ? `${updatedTask.name} 已恢复自动调度`
-          : `${updatedTask.name} 不再参与后续调度`,
-        nextStep: t("capability.scheduled_toggle_next_step"),
-        title: updatedTask.enabled ? "任务已启用" : "任务已暂停",
-      }, scopeKey);
-      return updatedTask;
-    }, {
+  ): Promise<ScheduledTaskItem> => runTaskCommand({
+    command: "toggle",
+    failure: {
       expectation: {
         baseConfigurationVersion: task.configuration_version,
         expectedEnabled: !task.enabled,
@@ -861,9 +897,28 @@ export function useScheduledTaskCommands(
       },
       fallbackMessage: "切换任务状态失败",
       title: "状态更新失败",
-      }),
-    );
-  }, [executeCommand, runPending, scopeKey, synchronizeMutation, t, upsertTask]);
+    },
+    jobId: task.job_id,
+    request: () => updateScheduledTaskStatusApi(task.job_id, {
+      enabled: !task.enabled,
+      expected_configuration_version: task.configuration_version,
+    }),
+    settle: (updatedTask) => ({
+      agentId: updatedTask.agent_id,
+      success: {
+        message: updatedTask.enabled
+          ? `${updatedTask.name} 已恢复自动调度`
+          : `${updatedTask.name} 不再参与后续调度`,
+        nextStep: t("capability.scheduled_toggle_next_step"),
+        title: updatedTask.enabled ? "任务已启用" : "任务已暂停",
+      },
+      writeBack: { kind: "upsert", task: updatedTask },
+    }),
+    targetId: scheduledTaskConfigurationCommandTarget(
+      task.job_id,
+      task.configuration_version,
+    ),
+  }), [runTaskCommand, t]);
 
   const decidePermission = useCallback(async (
     task: ScheduledTaskItem,
@@ -873,30 +928,9 @@ export function useScheduledTaskCommands(
     if (!request) {
       throw new Error("权限请求已变化，请刷新任务后重试");
     }
-    const targetId = scheduledTaskPermissionCommandTarget(task.job_id, request);
-    return runPending(
-      "permission",
-      task.job_id,
-      targetId,
-      () => executeCommand("permission", targetId, async () => {
-        const result = await decideAutomationPermissionRequestApi(
-          request.request_id,
-          {
-            decision,
-            job_id: request.job_id,
-            policy_revision: request.policy_revision,
-            run_id: request.run_id ?? "",
-          },
-        );
-        const updatedTask = taskFromPermissionResult(result);
-        upsertTask(updatedTask, scopeKey);
-        await synchronizeMutation(updatedTask.agent_id, {
-          message: `${task.name}：${permissionDecisionMessage(decision)}`,
-          nextStep: t("capability.scheduled_permission_next_step"),
-          title: decision === "deny" ? "权限已拒绝" : "权限已更新",
-        }, scopeKey);
-        return result;
-      }, {
+    return runTaskCommand({
+      command: "permission",
+      failure: {
         expectation: {
           decision,
           jobId: task.job_id,
@@ -908,9 +942,32 @@ export function useScheduledTaskCommands(
         },
         fallbackMessage: "处理任务权限失败",
         title: "权限操作失败",
-      }),
-    );
-  }, [executeCommand, runPending, scopeKey, synchronizeMutation, t, upsertTask]);
+      },
+      jobId: task.job_id,
+      request: () => decideAutomationPermissionRequestApi(
+        request.request_id,
+        {
+          decision,
+          job_id: request.job_id,
+          policy_revision: request.policy_revision,
+          run_id: request.run_id ?? "",
+        },
+      ),
+      settle: (result) => {
+        const updatedTask = taskFromPermissionResult(result);
+        return {
+          agentId: updatedTask.agent_id,
+          success: {
+            message: `${task.name}：${permissionDecisionMessage(decision)}`,
+            nextStep: t("capability.scheduled_permission_next_step"),
+            title: decision === "deny" ? "权限已拒绝" : "权限已更新",
+          },
+          writeBack: { kind: "upsert", task: updatedTask },
+        };
+      },
+      targetId: scheduledTaskPermissionCommandTarget(task.job_id, request),
+    });
+  }, [runTaskCommand, t]);
 
   const resumePermissionRun = useCallback(async (
     task: ScheduledTaskItem,
@@ -920,25 +977,9 @@ export function useScheduledTaskCommands(
     if (!request || request.status !== "approved" || !runId) {
       throw new Error("待重试的运行记录已变化，请刷新后重试");
     }
-    const targetId = scheduledTaskPermissionCommandTarget(task.job_id, request);
-    return runPending(
-      "permission",
-      task.job_id,
-      targetId,
-      () => executeCommand("permission", targetId, async () => {
-        const result = await resumeAutomationPermissionRunApi(task.job_id, runId, {
-          policy_revision: request.policy_revision,
-          request_id: request.request_id,
-        });
-        const updatedTask = taskFromPermissionResult(result);
-        upsertTask(updatedTask, scopeKey);
-        await synchronizeMutation(updatedTask.agent_id, {
-          message: `${task.name} 已确认重试同一次运行`,
-          nextStep: t("capability.scheduled_run_next_step"),
-          title: "任务已继续",
-        }, scopeKey);
-        return result;
-      }, {
+    return runTaskCommand({
+      command: "permission",
+      failure: {
         expectation: {
           jobId: task.job_id,
           kind: "permission_resume",
@@ -948,9 +989,27 @@ export function useScheduledTaskCommands(
         },
         fallbackMessage: "继续任务运行失败",
         title: "任务重试失败",
+      },
+      jobId: task.job_id,
+      request: () => resumeAutomationPermissionRunApi(task.job_id, runId, {
+        policy_revision: request.policy_revision,
+        request_id: request.request_id,
       }),
-    );
-  }, [executeCommand, runPending, scopeKey, synchronizeMutation, t, upsertTask]);
+      settle: (result) => {
+        const updatedTask = taskFromPermissionResult(result);
+        return {
+          agentId: updatedTask.agent_id,
+          success: {
+            message: `${task.name} 已确认重试同一次运行`,
+            nextStep: t("capability.scheduled_run_next_step"),
+            title: "任务已继续",
+          },
+          writeBack: { kind: "upsert", task: updatedTask },
+        };
+      },
+      targetId: scheduledTaskPermissionCommandTarget(task.job_id, request),
+    });
+  }, [runTaskCommand, t]);
 
   const confirmDeletionStopped = useCallback(async (
     task: ScheduledTaskItem,
@@ -958,86 +1017,59 @@ export function useScheduledTaskCommands(
     if (task.deletion_state?.trim() !== "review_required") {
       throw new Error("任务当前不需要人工确认，请刷新任务状态");
     }
-    const targetId = scheduledTaskConfigurationCommandTarget(
-      task.job_id,
-      task.configuration_version,
-    );
-    return runPending(
-      "confirmDeletionStopped",
-      task.job_id,
-      targetId,
-      () => executeCommand(
-        "confirmDeletionStopped",
-        targetId,
-        async () => {
-          await confirmScheduledTaskDeletionStoppedApi(
-            task.job_id,
-            task.configuration_version,
-          );
-          // confirm-stopped 的成功回执同时证明原删除 intent 已完成；清掉
-          // 当前页面 review_required 期间保留的旧 delete 保护。
-          for (const deleteTargetId of unconfirmedRef.current.get("delete") ?? []) {
-            if (!scheduledTaskCommandTargetsJob(deleteTargetId, task.job_id)) {
-              continue;
-            }
-            reconcileExpectationsRef.current.delete(
-              scheduledTaskCommandKey("delete", deleteTargetId),
-            );
-            updateUnconfirmed("delete", deleteTargetId, false);
+    await runTaskCommand({
+      command: "confirmDeletionStopped",
+      failure: {
+        actionLabel: t("capability.scheduled_reconcile_action"),
+        expectation: {
+          baseConfigurationVersion: task.configuration_version,
+          jobId: task.job_id,
+          kind: "confirm_deletion_stopped",
+        },
+        fallbackMessage: "继续删除失败",
+        nextStep: t("capability.scheduled_delete_confirmation_failed_next_step"),
+        reconcileWhenNotApplied: true,
+        title: "继续删除失败",
+      },
+      jobId: task.job_id,
+      pendingOptions: { ignoreUnconfirmedCommands: ORIGINAL_DELETE_REVIEW_LOCK },
+      request: () => confirmScheduledTaskDeletionStoppedApi(
+        task.job_id,
+        task.configuration_version,
+      ),
+      settle: () => {
+        // confirm-stopped 的成功回执同时证明原删除 intent 已完成；清掉
+        // 当前页面 review_required 期间保留的旧 delete 保护。
+        for (const deleteTargetId of unconfirmedRef.current.get("delete") ?? []) {
+          if (!scheduledTaskCommandTargetsJob(deleteTargetId, task.job_id)) {
+            continue;
           }
-          removeTask(task.job_id, scopeKey);
-          await synchronizeMutation(task.agent_id, {
+          reconcileExpectationsRef.current.delete(
+            scheduledTaskCommandKey("delete", deleteTargetId),
+          );
+          updateUnconfirmed("delete", deleteTargetId, false);
+        }
+        return {
+          agentId: task.agent_id,
+          success: {
             message: `${task.name} 已删除；未完成的运行已停止，运行和投递记录会保留用于核对`,
             nextStep: t("capability.scheduled_delete_confirmed_next_step"),
-                title: "任务已删除",
-          }, scopeKey);
-        },
-        {
-          actionLabel: t("capability.scheduled_reconcile_action"),
-          expectation: {
-            baseConfigurationVersion: task.configuration_version,
-            jobId: task.job_id,
-            kind: "confirm_deletion_stopped",
+            title: "任务已删除",
           },
-          fallbackMessage: "继续删除失败",
-          nextStep: t("capability.scheduled_delete_confirmation_failed_next_step"),
-          reconcileWhenNotApplied: true,
-          title: "继续删除失败",
-        },
+          writeBack: { jobId: task.job_id, kind: "remove" },
+        };
+      },
+      targetId: scheduledTaskConfigurationCommandTarget(
+        task.job_id,
+        task.configuration_version,
       ),
-      { ignoreUnconfirmedCommands: ORIGINAL_DELETE_REVIEW_LOCK },
-    );
-  }, [
-    executeCommand,
-    removeTask,
-    runPending,
-    scopeKey,
-    synchronizeMutation,
-    t,
-    updateUnconfirmed,
-  ]);
+    });
+  }, [runTaskCommand, t, updateUnconfirmed]);
 
   const deleteTask = useCallback(async (task: ScheduledTaskItem): Promise<void> => {
-    const targetId = scheduledTaskConfigurationCommandTarget(
-      task.job_id,
-      task.configuration_version,
-    );
-    return runPending(
-      "delete",
-      task.job_id,
-      targetId,
-      () => executeCommand("delete", targetId, async () => {
-        await deleteScheduledTaskApi(
-          task.job_id,
-          task.configuration_version,
-        );
-        removeTask(task.job_id, scopeKey);
-        await synchronizeMutation(task.agent_id, {
-          message: `${task.name} 已从自动化任务列表移除`,
-          nextStep: t("capability.scheduled_delete_next_step"),
-          title: "任务已删除",
-        }, scopeKey);
-      }, {
+    await runTaskCommand({
+      command: "delete",
+      failure: {
         expectation: {
           baseConfigurationVersion: task.configuration_version,
           jobId: task.job_id,
@@ -1046,41 +1078,57 @@ export function useScheduledTaskCommands(
         fallbackMessage: "删除任务失败",
         reconcileWhenNotApplied: true,
         title: "删除失败",
+      },
+      jobId: task.job_id,
+      request: () => deleteScheduledTaskApi(
+        task.job_id,
+        task.configuration_version,
+      ),
+      settle: () => ({
+        agentId: task.agent_id,
+        success: {
+          message: `${task.name} 已从自动化任务列表移除`,
+          nextStep: t("capability.scheduled_delete_next_step"),
+          title: "任务已删除",
+        },
+        writeBack: { jobId: task.job_id, kind: "remove" },
       }),
-    );
-  }, [executeCommand, removeTask, runPending, scopeKey, synchronizeMutation, t]);
+      targetId: scheduledTaskConfigurationCommandTarget(
+        task.job_id,
+        task.configuration_version,
+      ),
+    });
+  }, [runTaskCommand, t]);
 
   const recoverRun = useCallback(async (
     task: ScheduledTaskItem,
     run: ScheduledTaskRunItem,
-  ): Promise<ScheduledTaskItem> => {
-    const targetId = scheduledTaskCommandTarget(task.job_id, run.run_id);
-    return runPending("recover", task.job_id, targetId, () => executeCommand(
-      "recover",
-      targetId,
-      async () => {
-        const updatedTask = await recoverScheduledTaskRunApi(task.job_id, {
-          run_id: run.run_id,
-        });
-        upsertTask(updatedTask, scopeKey);
-        await synchronizeMutation(updatedTask.agent_id, {
-          message: `${task.name} 的当前 run 已标记为 cancelled`,
-          nextStep: t("capability.scheduled_recover_next_step"),
-          title: "运行占用已释放",
-        }, scopeKey);
-        return updatedTask;
+  ): Promise<ScheduledTaskItem> => runTaskCommand({
+    command: "recover",
+    failure: {
+      expectation: {
+        jobId: task.job_id,
+        kind: "recover",
+        runId: run.run_id,
       },
-      {
-        expectation: {
-          jobId: task.job_id,
-          kind: "recover",
-          runId: run.run_id,
-        },
-        fallbackMessage: "释放运行占用失败",
-        title: "释放运行占用失败",
+      fallbackMessage: "释放运行占用失败",
+      title: "释放运行占用失败",
+    },
+    jobId: task.job_id,
+    request: () => recoverScheduledTaskRunApi(task.job_id, {
+      run_id: run.run_id,
+    }),
+    settle: (updatedTask) => ({
+      agentId: updatedTask.agent_id,
+      success: {
+        message: `${task.name} 的当前 run 已标记为 cancelled`,
+        nextStep: t("capability.scheduled_recover_next_step"),
+        title: "运行占用已释放",
       },
-    ));
-  }, [executeCommand, runPending, scopeKey, synchronizeMutation, t, upsertTask]);
+      writeBack: { kind: "upsert", task: updatedTask },
+    }),
+    targetId: scheduledTaskCommandTarget(task.job_id, run.run_id),
+  }), [runTaskCommand, t]);
 
   const retryDelivery = useCallback(async (
     task: ScheduledTaskItem,
@@ -1088,32 +1136,9 @@ export function useScheduledTaskCommands(
     reconcileHistory?: () => Promise<void>,
     options?: { confirmUnverifiedAttempt?: boolean },
   ): Promise<void> => {
-    const targetId = scheduledTaskDeliveryCommandTarget(
-      task.job_id,
-      run.run_id,
-      run.delivery_attempts,
-    );
-    return runPending("retryDelivery", task.job_id, targetId, () => executeCommand(
-      "retryDelivery",
-      targetId,
-      async () => {
-        const updatedRun = await retryScheduledTaskRunDeliveryApi(
-          task.job_id,
-          run.run_id,
-          task.configuration_version,
-          run.delivery_attempts ?? undefined,
-          options?.confirmUnverifiedAttempt === true,
-        );
-        const deliverySucceeded = updatedRun.delivery_status === "succeeded";
-        await synchronizeMutation(task.agent_id, {
-          message: deliverySucceeded
-            ? `${task.name} 的运行结果已重新投递`
-            : `${task.name} 的投递状态已更新为 ${updatedRun.delivery_status ?? "unknown"}`,
-          nextStep: t("capability.scheduled_delivery_next_step"),
-          title: deliverySucceeded ? "投递已恢复" : "投递已重试",
-        }, scopeKey);
-      },
-      {
+    await runTaskCommand({
+      command: "retryDelivery",
+      failure: {
         actionLabel: t("capability.scheduled_review_history_action"),
         fallbackMessage: "重试投递失败",
         nextStep: t("capability.scheduled_delivery_unknown_next_step"),
@@ -1122,8 +1147,35 @@ export function useScheduledTaskCommands(
           : undefined,
         title: "重试投递失败",
       },
-    ));
-  }, [executeCommand, runPending, scopeKey, synchronizeMutation, t]);
+      jobId: task.job_id,
+      request: () => retryScheduledTaskRunDeliveryApi(
+        task.job_id,
+        run.run_id,
+        task.configuration_version,
+        run.delivery_attempts ?? undefined,
+        options?.confirmUnverifiedAttempt === true,
+      ),
+      settle: (updatedRun) => {
+        const deliverySucceeded = updatedRun.delivery_status === "succeeded";
+        return {
+          agentId: task.agent_id,
+          success: {
+            message: deliverySucceeded
+              ? `${task.name} 的运行结果已重新投递`
+              : `${task.name} 的投递状态已更新为 ${updatedRun.delivery_status ?? "unknown"}`,
+            nextStep: t("capability.scheduled_delivery_next_step"),
+            title: deliverySucceeded ? "投递已恢复" : "投递已重试",
+          },
+          writeBack: NO_WRITE_BACK,
+        };
+      },
+      targetId: scheduledTaskDeliveryCommandTarget(
+        task.job_id,
+        run.run_id,
+        run.delivery_attempts,
+      ),
+    });
+  }, [runTaskCommand, t]);
   const dismissFeedback = useCallback(() => setFeedback(null), []);
   const isTaskMutationBlocked = useCallback((jobId: string): boolean => (
     isScheduledTaskMutationBlocked(
