@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
 	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
@@ -35,6 +36,18 @@ func AgentSDKDiagnosticsEnabled(env map[string]string) bool {
 	return false
 }
 
+// AgentSDKDiagnosticsEnabledForOptions 同时检查结构化 RuntimeConfig 与兼容 Env 诊断开关。
+func AgentSDKDiagnosticsEnabledForOptions(options agentclient.Options) bool {
+	if options.RuntimeConfig != nil && options.RuntimeConfig.Diagnostics != nil {
+		diag := options.RuntimeConfig.Diagnostics
+		if (diag.StderrDiagnostics != nil && *diag.StderrDiagnostics) ||
+			(diag.TraceJSONL != nil && *diag.TraceJSONL) {
+			return true
+		}
+	}
+	return AgentSDKDiagnosticsEnabled(options.Env)
+}
+
 // AgentSDKDiagnosticsValue 返回当前生效的诊断开关值。
 func AgentSDKDiagnosticsValue(env map[string]string) string {
 	if value, exists := lookupRuntimeEnv(env, AgentSDKDiagnosticsEnvName); exists {
@@ -52,10 +65,34 @@ func AgentSDKDiagnosticsValue(env map[string]string) string {
 	return ""
 }
 
+// AgentSDKDiagnosticsValueForOptions 返回 Options 中当前生效的诊断模式标签。
+func AgentSDKDiagnosticsValueForOptions(options agentclient.Options) string {
+	if options.RuntimeConfig != nil && options.RuntimeConfig.Diagnostics != nil {
+		diag := options.RuntimeConfig.Diagnostics
+		if diag.StderrDiagnostics != nil && *diag.StderrDiagnostics {
+			return "stderr"
+		}
+		if diag.TraceJSONL != nil && *diag.TraceJSONL {
+			return "jsonl"
+		}
+	}
+	return AgentSDKDiagnosticsValue(options.Env)
+}
+
 // AgentSDKProviderDebugBodyValue 返回正文诊断开关值，仅用于日志摘要。
 func AgentSDKProviderDebugBodyValue(env map[string]string) string {
 	value, _ := lookupRuntimeEnv(env, AgentSDKProviderDebugBodyEnvName)
 	return value
+}
+
+// AgentSDKProviderDebugBodyValueForOptions 返回 Options 中生效的正文诊断开关值。
+func AgentSDKProviderDebugBodyValueForOptions(options agentclient.Options) string {
+	if options.RuntimeConfig != nil &&
+		options.RuntimeConfig.Diagnostics != nil &&
+		options.RuntimeConfig.Diagnostics.ProviderDebugBody != nil {
+		return strings.TrimSpace(*options.RuntimeConfig.Diagnostics.ProviderDebugBody)
+	}
+	return AgentSDKProviderDebugBodyValue(options.Env)
 }
 
 func lookupRuntimeEnv(env map[string]string, key string) (string, bool) {

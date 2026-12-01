@@ -24,7 +24,7 @@
 //     Goal pause 使用 exact Goal/revision→round accounting identity 逐轮取消，不误伤同 session 其他工作。
 //   - guidance.go / contextual_input.go / command_context.go / responsibility_authority.go / work_binding_state.go / goal_authority.go / goal_continuation_authority.go / subagent_hook.go：轮内引导、按 priority/name/content/metadata 确定性排序并绑定 user、由 nxs 保留在 live model history 而不落 transcript 的隐藏上下文与输入选项、runtime lease 与 Connector 选择、Room 根轮次与成员 AgentRoundID 分离、Goal/Execution/Work/Review 共用且由宿主 mutation receipt 原子推进的动态 responsibility snapshot（WorkBinding exact fail-close）、DM Goal continuation 的 host-only exact owner/Agent/session/Goal/revision/Execution/round binding、provider init/fork 后动态更新且 command 调用时读取的 SDK Session identity、Goal steering 与 mutation fence 分离，以及按 parent round/tool_use_id 冻结 lifecycle callback 的 Agent tool 强准入、迟到事件、固定 grace deadline 持久化、无上限退避 fallback 与重启时 process-cutoff orphan 对账。
 //   - subagent_control.go：绑定 exact parent round 的 bridge 子智能体 capability 回连。
-//   - diagnostics_env.go / cache_surface.go：诊断开关、stderr 归一化，以及不持久化
+//   - diagnostics_env.go / cache_surface.go：同时覆盖结构化 RuntimeConfig 与兼容 Env 的诊断开关、stderr 归一化，以及不持久化
 //     prompt/tool schema 明文、也不冒充 provider cache key 的宿主 tool surface 脱敏归因；
 //     同一指纹也为不支持会话内动态工具更新的 runtime 提供保守 resume/reset 栅栏。
 //   - goal_usage.go / task.go / context_usage.go：Goal actual/budget token
@@ -32,7 +32,7 @@
 //     的归一化与按 Session/Agent 热缓存；跨进程恢复由 Session 服务负责。
 //   - lifecycle.go：session 关闭栅栏、保留失败结果与跨 core/exec 共用的 round 中断宽限。
 //   - shutdown.go：宿主退出时永久关闭 Manager 准入，标记 host_shutdown 后取消 round/后台任务，先等待在途启动和回执写入，再以独立于 idle abort 的关闭预算并行回收全部 Session；重复调用等待同一结果，调用者超时不关闭仍有写入的数据库。
-//   - process_policy.go：进程策略指纹，显式纳入不进入普通 settings JSON 的文件/搜索/本地媒体/远程图片网络/Skill/设置写入能力与资源要求。
+//   - process_policy.go：进程策略指纹，显式纳入不进入普通 settings JSON 的文件/搜索/本地媒体/远程图片网络/Skill/设置写入能力与资源要求，以及仅在启动或 initialize 生效的 EnvInheritance、UnsetEnv 与非敏感 RuntimeConfig。
 //   - sandbox_policy.go：桌面托管沙箱跨 Full Access 边界时要求退休旧进程，不通过权限热更新伪装生效。
 //   - sandbox_admission.go：以单一需求表核对受限桌面 nxs 合同并在 Connect 后确认 Bridge 能力；macOS 完全访问保留严格 MCP 配置和生命周期标记但不要求沙箱能力；不持久化，也不替代 OS 隔离证据。
 //

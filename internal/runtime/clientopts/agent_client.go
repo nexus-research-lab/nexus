@@ -190,42 +190,43 @@ func BuildAgentClientOptionsWithConfig(
 	if err != nil {
 		return agentclient.Options{}, nil, err
 	}
-	runtimeEnv := defaultRuntimeEnv(effectiveRuntimeKind)
-	// bridge 会继承宿主进程环境；先清掉全局路径和密钥，再由后续
-	// provider/runtime 投影显式恢复当前会话允许使用的变量。
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, scrubInheritedRuntimeEnv())
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, diagnosticsRuntimeEnv(effectiveRuntimeKind, input.AgentSDKDiagnosticsEnabled))
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, explicitNXSProcessRuntimeEnv(effectiveRuntimeKind))
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, runtimeEnvFromConfig(runtimeConfig, effectiveRuntimeKind))
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, backgroundModelRuntimeEnv(
+	isNXS := runtimeProfileForKind(effectiveRuntimeKind).isNXS()
+	backgroundModel := resolveBackgroundModel(
 		ctx,
 		resolver,
 		input,
 		runtimeConfig,
 		effectiveRuntimeKind,
-	))
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, toolSearchRuntimeEnv(effectiveRuntimeKind, input.ToolSearchEnabled))
+	)
 	visionConfig, visionErr := resolveVisionRuntimeConfig(ctx, resolver, input, effectiveRuntimeKind)
 	if visionErr != nil && ctx.Err() != nil {
 		return agentclient.Options{}, nil, ctx.Err()
 	}
-	visionEnv := visionRuntimeEnvFromConfig(visionConfig)
-	if visionErr != nil {
-		visionEnv["NEXUS_VISION_CONFIG_ERROR"] = visionErr.Error()
+
+	// 保持 EnvInheritDefault（对齐 Claude Agent SDK，保留用户开发工具链变量），
+	// 通过 Options.UnsetEnv 真正删除敏感/隔离键，并先从 ExtraEnv 剔除受控键，
+	// 随后按宿主权威顺序投影路径、Provider/Vision/WebSearch 凭据与 round capability。
+	runtimeEnv := maps.Clone(input.ExtraEnv)
+	if runtimeEnv == nil {
+		runtimeEnv = map[string]string{}
 	}
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, BuildWebSearchRuntimeEnv(effectiveRuntimeKind, input.WebSearch))
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, input.ExtraEnv)
-	// 辅助视觉模型是可选能力：解析失败只降级为能力说明，不得阻断纯文本会话。
-	// 显式空值同时压过继承环境与 ExtraEnv 中的旧视觉路由。
-	if runtimeProfileForKind(effectiveRuntimeKind).isNXS() {
-		runtimeEnv = mergeRuntimeEnv(runtimeEnv, visionEnv)
+	unsetKeys := make(map[string]struct{}, 140)
+	addUnsetEnvKeys(unsetKeys, scrubbedInheritedRuntimeEnvKeys()...)
+	addUnsetEnvKeys(unsetKeys, managedUserUnsetEnvKeys()...)
+	if isNXS {
+		addUnsetEnvKeys(unsetKeys, visionRuntimeEnvKeys...)
+		addUnsetEnvKeys(unsetKeys, nxsRuntimeConfigEnvKeys()...)
+		addUnsetEnvKeys(unsetKeys, nexusWebSearchAPIKeyEnvName)
 	}
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, BuildAutoMemoryRuntimeEnv(effectiveRuntimeKind, input.AutoMemoryDisabled))
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, BuildAutoDreamRuntimeEnv(effectiveRuntimeKind, input.AutoDreamDisabled))
+	removeUnsetKeysFromEnv(runtimeEnv, unsetKeys)
+
+	runtimeEnv = mergeRuntimeEnv(runtimeEnv, defaultRuntimeEnv(effectiveRuntimeKind))
+	runtimeEnv = mergeRuntimeEnv(runtimeEnv, diagnosticsRuntimeEnv(effectiveRuntimeKind, input.AgentSDKDiagnosticsEnabled))
+	if !isNXS && backgroundModel != "" {
+		runtimeEnv[anthropicSmallFastModelEnvName] = backgroundModel
+	}
 	// 身份与作用域是宿主授权事实，不能交给调用方的 ExtraEnv 覆盖。
-	// 必须在所有可配置环境合并后再次写入，确保 session metadata 和下游
-	// hook 始终绑定同一个 owner；nexusctl 仍只对主智能体开放，nexuscfg 则
-	// 只有拿到宿主 round capability 的 runtime 才恢复命令入口。
+	// nexusctl 仍只对主智能体开放，nexuscfg 则只有拿到宿主 round capability 的 runtime 才恢复命令入口。
 	runtimeEnv = mergeRuntimeEnv(runtimeEnv, buildScopedRuntimeEnv(ctx, ownerUserID, input.IsMainAgent))
 	runtimeEnv = mergeRuntimeEnv(
 		runtimeEnv,
@@ -245,24 +246,36 @@ func BuildAgentClientOptionsWithConfig(
 		return agentclient.Options{}, nil, errors.New("nexuscfg runtime capability 不完整")
 	}
 	// Provider, vision and WebSearch credentials are host-resolved inputs. They
-	// must be projected again after ExtraEnv/ConfigurationEnv so task-scoped
-	// environment values cannot reroute a request or borrow another owner's
-	// secret. This is input ownership only; it does not claim OS process or
-	// handle isolation from arbitrary descendants.
+	// are projected after ExtraEnv/ConfigurationEnv so task-scoped environment
+	// values cannot reroute a request or borrow another owner's secret. This is
+	// input ownership only; it does not claim OS process or handle isolation
+	// from arbitrary descendants.
 	runtimeEnv = mergeRuntimeEnv(runtimeEnv, runtimeEnvFromConfig(runtimeConfig, effectiveRuntimeKind))
-	if runtimeProfileForKind(effectiveRuntimeKind).isNXS() {
-		runtimeEnv = mergeRuntimeEnv(runtimeEnv, visionEnv)
+	if isNXS {
+		// 辅助视觉模型是可选能力：解析失败只降级为能力说明，不得阻断纯文本会话。
+		runtimeEnv = mergeRuntimeEnv(runtimeEnv, visionRuntimeEnvFromConfig(visionConfig, visionErr))
+		if input.WebSearch.apiKey != "" {
+			runtimeEnv[nexusWebSearchAPIKeyEnvName] = input.WebSearch.apiKey
+		}
+		// Long-term memory is an nxs host-owned workspace boundary. Configuration
+		// capabilities may add their own broker keys, but cannot redirect memory or
+		// opt the runtime into a remote store.
+		runtimeEnv = mergeRuntimeEnv(runtimeEnv, managedMemoryRuntimeEnv(effectiveRuntimeKind, input.WorkspacePath))
+		// Provider 所有权归宿主，调用方环境不能在装配末尾撤销。
+		runtimeEnv = mergeRuntimeEnv(runtimeEnv, nxsHostManagedRuntimeEnv(effectiveRuntimeKind))
+	} else {
+		// Claude 仍内置 Cron，调用方不得通过 ExtraEnv 重新开启第二套调度器。
+		runtimeEnv = mergeRuntimeEnv(runtimeEnv, hostManagedScheduleRuntimeEnv(effectiveRuntimeKind))
 	}
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, BuildWebSearchRuntimeEnv(effectiveRuntimeKind, input.WebSearch))
-	// Long-term memory is an nxs host-owned workspace boundary. Configuration
-	// capabilities may add their own broker keys, but cannot redirect memory or
-	// opt the runtime into a remote store.
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, managedMemoryRuntimeEnv(effectiveRuntimeKind, input.WorkspacePath))
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, workspaceInstructionRuntimeEnv(effectiveRuntimeKind, input.WorkspaceInstructionFiles))
-	// Provider 所有权和后台唤醒归宿主，调用方环境不能在装配末尾撤销。
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, nxsHostManagedRuntimeEnv(effectiveRuntimeKind))
-	// Claude 仍内置 Cron，调用方不得通过 ExtraEnv 重新开启第二套调度器。
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, hostManagedScheduleRuntimeEnv(effectiveRuntimeKind))
+	unsetEnv := finalizeUnsetEnvKeys(unsetKeys, runtimeEnv)
+
+	var structuredRuntimeConfig *agentclient.RuntimeConfig
+	if isNXS {
+		if backgroundModel == "" {
+			backgroundModel = strings.TrimSpace(input.ExtraEnv[nexusBackgroundModelEnvName])
+		}
+		structuredRuntimeConfig = buildNXSRuntimeConfig(input, runtimeConfig, backgroundModel, os.Getenv)
+	}
 
 	permissionMode := runtimepermission.NormalizeMode(input.PermissionMode)
 	additionalDirectories := appendDistinctStrings(
@@ -281,6 +294,8 @@ func BuildAgentClientOptionsWithConfig(
 		AdditionalDirectories:  additionalDirectories,
 		IncludePartialMessages: true,
 		Env:                    runtimeEnv,
+		UnsetEnv:               unsetEnv,
+		RuntimeConfig:          structuredRuntimeConfig,
 		System: agentclient.SystemOptions{
 			Append:        appendSystemPrompt,
 			AppendStatic:  input.AppendSystemPromptStatic,
@@ -303,8 +318,7 @@ func BuildAgentClientOptionsWithConfig(
 	// 对齐 CC SDK 的 agentProgressSummaries：后台子智能体运行期间每 30 秒 fork 一次生成进度摘要，
 	// 子任务卡片据此显示它正在做什么。
 	options = options.WithAgentProgressSummaries(true)
-	if effectiveRuntimeKind == runtimeKindNXS {
-		options.Env["NEXUS_HOST_SUBAGENT_CONTROL"] = "1"
+	if isNXS {
 		options = options.WithAgents(map[string]sdkagent.Definition{"general-purpose": {
 			Description: "在父智能体给定的任务边界内完成调研、实现或核查，向父智能体返回结果与证据。",
 			Prompt:      "你是父智能体派生的子智能体。执行收到的具体任务，遵守其范围、写入限制和当前工具权限；不代表父智能体管理 Goal 或工作图责任，不递归派生。完成后返回简洁结论、证据或产物位置，以及尚未解决的问题。",
@@ -377,16 +391,16 @@ func BuildAgentClientOptionsWithConfig(
 	return options, runtimeConfig, nil
 }
 
-// backgroundModelRuntimeEnv 把 owner 后台模型投影给当前 bridge。工具摘要开关不在这里：nxs 与
+// resolveBackgroundModel 解析 owner 后台模型；工具摘要开关不在这里：nxs 与
 // Claude Code 都只在显式设置 CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES 时生成，宿主不覆盖用户的选择。
 // 后台模型缺失、解析失败或属于另一 Provider 时回退主模型，不能阻断 Agent 启动。
-func backgroundModelRuntimeEnv(
+func resolveBackgroundModel(
 	ctx context.Context,
 	resolver RuntimeConfigResolver,
 	input AgentClientOptionsInput,
 	mainConfig *RuntimeConfig,
 	runtimeKind string,
-) map[string]string {
+) string {
 	mainProvider := strings.TrimSpace(input.Provider)
 	mainModel := strings.TrimSpace(input.Model)
 	mainAPIFormat := ""
@@ -418,16 +432,7 @@ func backgroundModelRuntimeEnv(
 			selectedModel = textutil.FirstNonEmpty(backgroundConfig.Model, backgroundModel)
 		}
 	}
-	if selectedModel == "" {
-		return nil
-	}
-	env := map[string]string{}
-	if runtimeProfileForKind(runtimeKind).isNXS() {
-		env[nexusBackgroundModelEnvName] = selectedModel
-	} else {
-		env[anthropicSmallFastModelEnvName] = selectedModel
-	}
-	return env
+	return selectedModel
 }
 
 func normalizedRuntimeAPIFormat(value string) string {

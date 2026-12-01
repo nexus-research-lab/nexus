@@ -62,6 +62,9 @@ type runtimeProcessPolicy struct {
 	ExtraBoolArgs                 []string                           `json:"extra_bool_args,omitempty"`
 	AvailableTools                []string                           `json:"available_tools,omitempty"`
 	ToolPreset                    string                             `json:"tool_preset,omitempty"`
+	EnvInheritance                string                             `json:"env_inheritance,omitempty"`
+	UnsetEnv                      []string                           `json:"unset_env,omitempty"`
+	RuntimeConfig                 *agentclient.RuntimeConfig         `json:"runtime_config,omitempty"`
 	IsolationEnv                  map[string]string                  `json:"isolation_env,omitempty"`
 	Hooks                         []runtimeHookShape                 `json:"hooks,omitempty"`
 	HookEventsEnabled             bool                               `json:"hook_events_enabled"`
@@ -77,13 +80,18 @@ func managedRuntimeProcessPolicyFingerprint(options agentclient.Options) string 
 		PathToExecutable: strings.TrimSpace(options.PathToExecutable),
 		TransportType:    fmt.Sprintf("%T", options.Transport),
 		// bridge 只在启动参数里下发 effort，没有热更新控制；变化时必须换进程才会生效。
-		Effort:            strings.TrimSpace(string(options.Runtime.Effort)),
-		Settings:          options.Settings,
-		SettingsObject:    options.SettingsObject,
-		Sandbox:           options.Sandbox,
-		ExtraArgs:         options.ExtraArgs,
-		ExtraBoolArgs:     append([]string(nil), options.ExtraBoolArgs...),
-		AvailableTools:    append([]string(nil), options.Tools.Available...),
+		Effort:         strings.TrimSpace(string(options.Runtime.Effort)),
+		Settings:       options.Settings,
+		SettingsObject: options.SettingsObject,
+		Sandbox:        options.Sandbox,
+		ExtraArgs:      options.ExtraArgs,
+		ExtraBoolArgs:  append([]string(nil), options.ExtraBoolArgs...),
+		AvailableTools: append([]string(nil), options.Tools.Available...),
+		// EnvInheritance、UnsetEnv 与 RuntimeConfig 均只在进程启动或 initialize 时生效，
+		// 且按契约不含明文凭据；纳入进程策略指纹确保变更时触发替换而非静默失效。
+		EnvInheritance:    strings.TrimSpace(string(options.EnvInheritance)),
+		UnsetEnv:          normalizedUnsetEnvKeys(options.UnsetEnv),
+		RuntimeConfig:     options.RuntimeConfig,
 		IsolationEnv:      runtimeIsolationEnvironment(options.Env),
 		Hooks:             runtimeHookShapes(options),
 		HookEventsEnabled: options.Hooks.IncludeEvents,
@@ -182,5 +190,29 @@ func runtimeHookShapes(options agentclient.Options) []runtimeHookShape {
 		}
 		return left.Callbacks - right.Callbacks
 	})
+	return result
+}
+
+func normalizedUnsetEnvKeys(keys []string) []string {
+	if len(keys) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(keys))
+	result := make([]string, 0, len(keys))
+	for _, key := range keys {
+		normalized := strings.TrimSpace(key)
+		if normalized == "" {
+			continue
+		}
+		if _, exists := seen[normalized]; exists {
+			continue
+		}
+		seen[normalized] = struct{}{}
+		result = append(result, normalized)
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	slices.Sort(result)
 	return result
 }

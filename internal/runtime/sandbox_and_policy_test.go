@@ -51,6 +51,48 @@ func TestProcessPolicyIncludesHostSandboxRequirements(t *testing.T) {
 	}
 }
 
+func TestProcessPolicyIncludesRuntimeConfigAndUnsetEnv(t *testing.T) {
+	enable := true
+	disable := false
+	base := agentclient.Options{
+		UnsetEnv: []string{"DATABASE_URL", "OPENAI_API_KEY"},
+		RuntimeConfig: &agentclient.RuntimeConfig{
+			Version: 1,
+			Memory:  &agentclient.RuntimeMemoryConfig{AutoMemoryExtraction: &enable},
+		},
+	}
+	// UnsetEnv 顺序无关，不应触发无意义替换。
+	reordered := base
+	reordered.UnsetEnv = []string{"OPENAI_API_KEY", "DATABASE_URL"}
+	if managedRuntimeProcessPolicyFingerprint(base) != managedRuntimeProcessPolicyFingerprint(reordered) {
+		t.Fatal("reordered UnsetEnv unexpectedly changed process policy fingerprint")
+	}
+
+	// RuntimeConfig 变化必须触发替换。
+	changedConfig := base
+	changedConfig.RuntimeConfig = &agentclient.RuntimeConfig{
+		Version: 1,
+		Memory:  &agentclient.RuntimeMemoryConfig{AutoMemoryExtraction: &disable},
+	}
+	if managedRuntimeProcessPolicyFingerprint(base) == managedRuntimeProcessPolicyFingerprint(changedConfig) {
+		t.Fatal("RuntimeConfig change did not change process policy fingerprint")
+	}
+
+	// UnsetEnv 新增或移除必须触发替换。
+	changedUnset := base
+	changedUnset.UnsetEnv = []string{"DATABASE_URL"}
+	if managedRuntimeProcessPolicyFingerprint(base) == managedRuntimeProcessPolicyFingerprint(changedUnset) {
+		t.Fatal("UnsetEnv change did not change process policy fingerprint")
+	}
+
+	// EnvInheritance 变化必须触发替换。
+	changedInherit := base
+	changedInherit.EnvInheritance = agentclient.EnvInheritMinimal
+	if managedRuntimeProcessPolicyFingerprint(base) == managedRuntimeProcessPolicyFingerprint(changedInherit) {
+		t.Fatal("EnvInheritance change did not change process policy fingerprint")
+	}
+}
+
 func TestProviderOwnershipChangeReplacesRuntime(t *testing.T) {
 	for _, key := range []string{"NEXUS_PROVIDER_MANAGED_BY_HOST", "NEXUS_SUBPROCESS_ENV_SCRUB", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", "NEXUS_AUTO_DREAM_WAKE_MODE", "NEXUS_MEMORY_DIR", "NEXUS_ENABLE_REMOTE_MEMORY", "NEXUS_REMOTE_MEMORY_DIR"} {
 		t.Run(key, func(t *testing.T) {

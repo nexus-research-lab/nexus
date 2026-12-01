@@ -4,9 +4,11 @@ package clientopts
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
 	"github.com/nexus-research-lab/nexus/internal/infra/runtimeadmission"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
@@ -84,7 +86,12 @@ func TestBuildAgentClientOptionsPreservesHostProviderOwnership(t *testing.T) {
 	for _, source := range []string{"extra", "configuration"} {
 		t.Run(source, func(t *testing.T) {
 			input := AgentClientOptionsInput{RuntimeKind: runtimeKindNXS, WorkspacePath: t.TempDir()}
-			override := map[string]string{nexusProviderManagedByHostEnvName: "0", nexusAutoDreamWakeModeEnvName: "task"}
+			override := map[string]string{
+				nexusProviderManagedByHostEnvName: "0",
+				nexusAutoDreamWakeModeEnvName:     "task",
+				databaseURLEnvName:                "postgres://smuggled",
+				appfs.NexusStateRootEnvName:       "/smuggled-root",
+			}
 			if source == "extra" {
 				input.ExtraEnv = override
 			} else {
@@ -97,8 +104,21 @@ func TestBuildAgentClientOptionsPreservesHostProviderOwnership(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if options.Env[nexusProviderManagedByHostEnvName] != "1" || options.Env[nexusAutoDreamWakeModeEnvName] != "host" {
-				t.Fatal("runtime environment revoked host provider or wake ownership")
+			if options.Env[nexusProviderManagedByHostEnvName] != "1" {
+				t.Fatal("runtime environment revoked host provider ownership")
+			}
+			if options.RuntimeConfig == nil || options.RuntimeConfig.Memory == nil ||
+				options.RuntimeConfig.Memory.AutoDreamWakeMode == nil ||
+				*options.RuntimeConfig.Memory.AutoDreamWakeMode != "host" {
+				t.Fatalf("RuntimeConfig.Memory.AutoDreamWakeMode = %#v, want host", options.RuntimeConfig)
+			}
+			for _, forbidden := range []string{nexusAutoDreamWakeModeEnvName, databaseURLEnvName, appfs.NexusStateRootEnvName} {
+				if _, exists := options.Env[forbidden]; exists {
+					t.Fatalf("options.Env should not contain scrubbed/config-owned key %q", forbidden)
+				}
+				if !slices.Contains(options.UnsetEnv, forbidden) {
+					t.Fatalf("options.UnsetEnv missing %q", forbidden)
+				}
 			}
 		})
 	}
@@ -111,6 +131,115 @@ func TestBuildClaudeOptionsDoNotClaimNXSProviderOwnership(t *testing.T) {
 	}
 	if options.Env[nexusProviderManagedByHostEnvName] == "1" || options.Env[nexusAutoDreamWakeModeEnvName] == "host" {
 		t.Fatal("Claude received an nxs-specific ownership contract")
+	}
+	if options.RuntimeConfig != nil {
+		t.Fatalf("Claude should not receive nxs RuntimeConfig: %#v", options.RuntimeConfig)
+	}
+}
+
+func TestBuildAgentClientOptionsUsesUnsetEnvAndRuntimeConfigForNXS(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "host-openai-secret")
+	t.Setenv("DATABASE_URL", "postgres://host-db")
+	t.Setenv("NEXUS_CACHED_MICROCOMPACT", "1")
+	ws := t.TempDir()
+	options, err := BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{
+		config: &RuntimeConfig{
+			Provider:        "anthropic-gw",
+			AuthToken:       "session-secret",
+			BaseURL:         "https://gateway.example.com/anthropic",
+			Model:           "claude-sonnet-4-5",
+			APIFormat:       apiFormatAnthropicMessages,
+			Vision:          true,
+			ContextWindow:   200000,
+			MaxOutputTokens: 16384,
+		},
+	}, AgentClientOptionsInput{
+		RuntimeKind:                runtimeKindNXS,
+		WorkspacePath:              ws,
+		OwnerUserID:                "owner-1",
+		ToolSearchEnabled:          true,
+		AutoMemoryDisabled:         false,
+		AutoDreamDisabled:          false,
+		AgentSDKDiagnosticsEnabled: true,
+		WorkspaceInstructionFiles:  []string{"SOUL.md", "AGENTS.md"},
+		WebSearch:                  WebSearchConfig{Enabled: true, Provider: "tavily"}.WithAPIKey("ws-secret"),
+		ExtraEnv: map[string]string{
+			"OPENAI_API_KEY":                     "extra-openai-must-not-smuggle",
+			"NEXUS_ENABLE_AUTO_DREAM":            "1",
+			"NEXUS_HOST_SUBAGENT_CONTROL":        "0",
+			"NEXUS_AUTOCOMPACT_PCT_OVERRIDE":     "99",
+			"NEXUS_DISABLE_PROJECT_INSTRUCTIONS": "0",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options.EnvInheritance != "" {
+		t.Fatalf("EnvInheritance = %q, want default inheritance", options.EnvInheritance)
+	}
+	for key, value := range options.Env {
+		if value == "" {
+			t.Fatalf("options.Env contains empty-string placeholder %q; should use UnsetEnv instead", key)
+		}
+	}
+	if options.Env[anthropicAPIKeyEnvName] != "session-secret" {
+		t.Fatalf("ANTHROPIC_API_KEY = %q, want session-secret", options.Env[anthropicAPIKeyEnvName])
+	}
+	if options.Env[nexusWebSearchAPIKeyEnvName] != "ws-secret" {
+		t.Fatalf("NEXUS_WEBSEARCH_API_KEY = %q, want ws-secret", options.Env[nexusWebSearchAPIKeyEnvName])
+	}
+	for _, mustUnset := range []string{
+		"OPENAI_API_KEY", "DATABASE_URL", anthropicAuthTokenEnvName,
+		"NEXUS_VISION_MODEL", "NEXUS_ENABLE_AUTO_DREAM", "NEXUS_DISABLE_AUTO_DREAM",
+		"NEXUS_HOST_SUBAGENT_CONTROL", "NEXUS_AUTOCOMPACT_PCT_OVERRIDE", "NEXUS_WEBSEARCH_CONFIG",
+	} {
+		if _, exists := options.Env[mustUnset]; exists {
+			t.Fatalf("options.Env unexpectedly contains %q", mustUnset)
+		}
+		if !slices.Contains(options.UnsetEnv, mustUnset) {
+			t.Fatalf("options.UnsetEnv missing %q", mustUnset)
+		}
+	}
+	cfg := options.RuntimeConfig
+	if cfg == nil || cfg.Version != 1 {
+		t.Fatalf("RuntimeConfig = %#v, want version 1", cfg)
+	}
+	if cfg.ModelMetadata == nil || *cfg.ModelMetadata.ContextWindow != 200000 ||
+		*cfg.ModelMetadata.MaxOutputTokens != 16384 || !*cfg.ModelMetadata.SupportsVision ||
+		*cfg.ModelMetadata.SubagentModel != "claude-sonnet-4-5" {
+		t.Fatalf("unexpected ModelMetadata: %#v", cfg.ModelMetadata)
+	}
+	if cfg.ContextAndCache == nil || *cfg.ContextAndCache.AutoCompactPctOverride != 70 ||
+		cfg.ContextAndCache.CachedMicrocompact == nil || !*cfg.ContextAndCache.CachedMicrocompact {
+		t.Fatalf("unexpected ContextAndCache: %#v", cfg.ContextAndCache)
+	}
+	if cfg.Memory == nil || !*cfg.Memory.AutoMemoryExtraction ||
+		cfg.Memory.AutoDream != nil || *cfg.Memory.AutoDreamWakeMode != "host" {
+		t.Fatalf("unexpected Memory config (AutoDream should remain nil when user toggle is open): %#v", cfg.Memory)
+	}
+	if cfg.InstructionsAndTools == nil || !*cfg.InstructionsAndTools.DisableProjectInstructions ||
+		!*cfg.InstructionsAndTools.EnableToolSearch || !*cfg.InstructionsAndTools.HostSubagentControl ||
+		!slices.Equal(*cfg.InstructionsAndTools.WorkspaceInstructionFiles, []string{"SOUL.md", "AGENTS.md"}) ||
+		len(cfg.InstructionsAndTools.WebSearch) == 0 {
+		t.Fatalf("unexpected InstructionsAndTools: %#v", cfg.InstructionsAndTools)
+	}
+	if cfg.Diagnostics == nil || cfg.Diagnostics.TraceJSONL == nil || !*cfg.Diagnostics.TraceJSONL ||
+		cfg.Diagnostics.StreamProgress == nil || *cfg.Diagnostics.StreamProgress {
+		t.Fatalf("unexpected Diagnostics: %#v", cfg.Diagnostics)
+	}
+
+	// 验证关闭 AutoDream 总开关时显式投影 false。
+	disabledOpts, err := BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{}, AgentClientOptionsInput{
+		RuntimeKind:       runtimeKindNXS,
+		WorkspacePath:     ws,
+		AutoDreamDisabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disabledOpts.RuntimeConfig == nil || disabledOpts.RuntimeConfig.Memory == nil ||
+		disabledOpts.RuntimeConfig.Memory.AutoDream == nil || *disabledOpts.RuntimeConfig.Memory.AutoDream {
+		t.Fatalf("AutoDreamDisabled=true should set RuntimeConfig.Memory.AutoDream=false, got %#v", disabledOpts.RuntimeConfig)
 	}
 }
 
