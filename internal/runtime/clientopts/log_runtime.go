@@ -44,8 +44,10 @@ func RuntimeStartupLogFields(options agentclient.Options) []any {
 		"mcp_servers_count", len(options.MCP.Servers),
 		"runtime_env_count", nonEmptyEnvCount,
 		"runtime_empty_env_count", emptyEnvCount,
+		"runtime_unset_env_count", len(snapshot.UnsetEnvKeys),
+		"runtime_config_present", options.RuntimeConfig != nil,
 		"options_fingerprint", snapshot.Fingerprint.Full,
-		"diagnostics_enabled", runtimectx.AgentSDKDiagnosticsEnabled(options.Env),
+		"diagnostics_enabled", runtimectx.AgentSDKDiagnosticsEnabledForOptions(options),
 	}
 }
 
@@ -60,6 +62,7 @@ func RuntimeStartupDebugLogFields(options agentclient.Options) []any {
 			"setting_sources", slices.Clone(options.SettingSources),
 			"runtime_env_keys", nonEmptyEnvKeys,
 			"runtime_empty_env_count", emptyEnvCount,
+			"runtime_unset_env_keys", slices.Clone(options.UnsetEnv),
 		)
 	}
 	snapshot, err := options.RuntimeLaunchSnapshot()
@@ -74,8 +77,10 @@ func RuntimeStartupDebugLogFields(options agentclient.Options) []any {
 		"setting_sources", slices.Clone(options.SettingSources),
 		"max_thinking_tokens", options.Runtime.MaxThinkingTokens,
 		"max_turns", options.Runtime.MaxTurns,
+		"runtime_env_inheritance", snapshot.EnvInheritance,
 		"runtime_env_keys", nonEmptyEnvKeys,
 		"runtime_sdk_env_keys", slices.Clone(snapshot.SDKEnvKeys),
+		"runtime_unset_env_keys", slices.Clone(snapshot.UnsetEnvKeys),
 		"runtime_env_fingerprint", snapshot.EnvFingerprint,
 		"restart_sensitive_fingerprint", snapshot.Fingerprint.RestartSensitive,
 		"process_env_fingerprint", snapshot.Fingerprint.ProcessEnv,
@@ -110,7 +115,9 @@ func legacyRuntimeStartupLogFields(options agentclient.Options, nonEmptyEnvCount
 		"mcp_servers_count", len(options.MCP.Servers),
 		"runtime_env_count", nonEmptyEnvCount,
 		"runtime_empty_env_count", emptyEnvCount,
-		"diagnostics_enabled", runtimectx.AgentSDKDiagnosticsEnabled(options.Env),
+		"runtime_unset_env_count", len(options.UnsetEnv),
+		"runtime_config_present", options.RuntimeConfig != nil,
+		"diagnostics_enabled", runtimectx.AgentSDKDiagnosticsEnabledForOptions(options),
 	}
 }
 

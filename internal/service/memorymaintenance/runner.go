@@ -18,10 +18,6 @@ import (
 	workspacepkg "github.com/nexus-research-lab/nexus/internal/service/workspace"
 )
 
-const (
-	backgroundModelEnv = "NEXUS_BACKGROUND_MODEL"
-)
-
 type runtimeDreamRunner struct {
 	runtime     *runtimectx.Manager
 	config      config.Config
@@ -108,6 +104,8 @@ func (r *runtimeDreamRunner) tryAutoDream(ctx context.Context, agentValue protoc
 		RuntimeKind:           "nxs",
 		Provider:              provider,
 		Model:                 model,
+		BackgroundProvider:    provider,
+		BackgroundModel:       model,
 		PermissionMode:        sdkpermission.ModeAcceptEdits,
 		SkillIDs:              runtimeSkillNames,
 		DisabledSkillIDs:      runtimeDisabledSkillNames,
@@ -118,9 +116,6 @@ func (r *runtimeDreamRunner) tryAutoDream(ctx context.Context, agentValue protoc
 		WebSearch:             selection.WebSearch,
 		RuntimeIsolationMode:  r.config.RuntimeIsolationMode,
 		RuntimeLauncherPath:   r.config.RuntimeLauncherPath,
-		ExtraEnv: map[string]string{
-			backgroundModelEnv: model,
-		},
 	})
 	if err != nil {
 		return agentclient.AutoDreamResult{}, err
