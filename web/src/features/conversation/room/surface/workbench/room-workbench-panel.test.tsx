@@ -32,6 +32,11 @@ vi.mock("@/features/conversation/shared/terminal/workbench-terminal-view", () =>
     <div role="region" aria-label="Terminal view">Terminal ready: {agentId}</div>
   ),
 }));
+vi.mock("@/features/conversation/shared/browser/workbench-browser-view", () => ({
+  WorkbenchBrowserView: ({ initialUrl, paneId }: { initialUrl: string; paneId: string }) => (
+    <div role="region" aria-label="Browser view">Browser ready ({paneId}): {initialUrl || "empty"}</div>
+  ),
+}));
 
 const agent = {
   agent_id: "agent-1",
@@ -54,6 +59,7 @@ function WorkbenchHarness() {
   const openTerminalTab = useWorkbenchStore((state) => state.openTerminalTab);
   const setActiveTab = useWorkbenchStore((state) => state.setActiveTab);
   const toggleExpand = useWorkbenchStore((state) => state.toggleExpand);
+  const updateBrowserTab = useWorkbenchStore((state) => state.updateBrowserTab);
 
   if (!workbench) return null;
 
@@ -87,6 +93,7 @@ function WorkbenchHarness() {
     onSelectTab: (tabId) => setActiveTab(roomKey, tabId),
     onSidePanelWidthChange: vi.fn(),
     onToggleExpand: () => toggleExpand(roomKey),
+    onUpdateBrowserTab: (tabId, patch) => updateBrowserTab(roomKey, tabId, patch),
     roomMembers: [agent],
     sidePanelWidthPercent: 56,
     subagentRequest: { hostAgentId: null, key: 0, toolUseId: null },

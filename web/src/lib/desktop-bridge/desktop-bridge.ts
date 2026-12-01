@@ -21,7 +21,17 @@ type DesktopBridgeKind =
   | "app.get_global_shortcut_status"
   | "app.set_global_shortcut_enabled"
   | "app.set_global_shortcut_accelerator"
-  | "app.reset_global_shortcut_accelerator";
+  | "app.reset_global_shortcut_accelerator"
+  | "browser.create"
+  | "browser.navigate"
+  | "browser.set_bounds"
+  | "browser.set_visible"
+  | "browser.go_back"
+  | "browser.go_forward"
+  | "browser.reload"
+  | "browser.stop"
+  | "browser.clear_data"
+  | "browser.destroy";
 
 interface DesktopBridgeRequest<TPayload = Record<string, unknown>> {
   schema_version: 1;
@@ -241,7 +251,7 @@ export async function removeDesktopPersistentState(key: string): Promise<void> {
   );
 }
 
-async function invokeDesktopBridge<TPayload, TResult>(
+export async function invokeDesktopBridge<TPayload, TResult>(
   kind: DesktopBridgeKind,
   payload: TPayload,
 ): Promise<TResult> {

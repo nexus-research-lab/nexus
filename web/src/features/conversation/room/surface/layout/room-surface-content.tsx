@@ -230,6 +230,7 @@ export function RoomSurfaceContent({
               onSelectTab={layout.handleSelectTab}
               onSidePanelWidthChange={handleWidthChange}
               onToggleExpand={layout.handleToggleExpand}
+              onUpdateBrowserTab={layout.handleUpdateBrowserTab}
               roomMembers={roomMembers}
               sidePanelWidthPercent={effectiveWidthPercent}
               subagentRequest={layout.subagentRequest}

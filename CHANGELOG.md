@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 工作台新增内置浏览器（Browser）：采用双引擎设计——桌面端通过 `DesktopBridge` 驱动与主窗口会话/cookie 严格隔离的原生子窗格（macOS 独立非持久 `WKWebsiteDataStore.nonPersistent()` 的子 `WKWebView` + Windows 独立 `WebView2/workbench-browser` 目录的子 `WebView2CompositionControl`，支持 `ResizeObserver` 视口矩形同步、React 弹窗遮挡自动隐藏及隔离站点数据清除），Web 端或旧版桌面宿主平滑回落到带独立导航栈的安全 `<iframe>` 预览（仅允许 `http://`/`https://`，内置常用 `localhost` 快捷入口、后退/前进/刷新、复制链接与系统浏览器打开）。
 - 工作台新增交互式终端（Terminal）：后端新增绑定 Agent 工作区与 owner 隔离的 PTY 终端服务（Unix `creack/pty` 按进程组回收、Windows ConPTY + Job Object 回收、256 KiB 环形缓冲用于折叠恢复与重连回放、单 owner 上限 6 个、Linux `enforce` 隔离模式显式返回 `terminal.sandbox_unavailable`）及 `/agents/{agent_id}/terminals`、`/ws/terminals/{terminal_id}` 二进制流接口；前端按需懒加载 `@xterm/xterm`（适配浅色/暗色/雨天三主题、输出搜索、点击本地链接直开工作台浏览器、选中输出一键发往聊天输入框，收起工作台保活、关闭标签自动回收 PTY 进程）。
 - 工作区文件浏览器全栈性能重构与源码编辑器升级：后端新增按目录懒加载（`/workspace/tree`）、有界剪枝搜索（`/workspace/search`）与批量存在性检查（`/workspace/stat`），扩展默认忽略目录（`vendor`/`target`/`.venv`/`Pods`/`.gradle` 等），并重写工作区实时监听器（订阅建连不再持有全局锁全仓扫描或将整仓正文预读入内存，改为异步有界监听 + 200ms 增量节流 + `dir_changed` 父目录增量刷新）；前端改用按目录缓存与 `@tanstack/react-virtual` 扁平虚拟树、单实例上提菜单、防抖快速筛选、owner-scoped 20 文件 / 8 MiB 正文 LRU 缓存，并将源码预览与编辑升级为按语言分片懒加载的 CodeMirror 6（支持视口虚拟化、行号、语法高亮与 `Mod+F` 搜索）。
 - 聊天窗口右侧改造为多标签工作台并移除聊天内「Agent 简介」：桌面顶栏右上角统一收口为单个工作台切换开关，右侧提供顶部浏览器式多标签栏、Omnibox（搜工作区文件或输入地址）、快捷键启动列表（`⌘\` / `⇧⌘F` / `⌘J` / `⇧⌘B`）、展开至 72% 宽幅以及收起保活；点击单聊头像或移动菜单入口跳转至联系人详情页，工作区文件浏览器同步开放 `AGENTS.md` 查看与编辑。
