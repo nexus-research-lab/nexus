@@ -21,14 +21,14 @@ function baseProps(): ComponentProps<typeof RoomSurfaceShell> {
     roomHostAutoReplyEnabled: true, roomPrivateMessagesEnabled: true, currentAgentSessionIdentity: null,
     conversationId: "conversation-a", currentRoomConversations: [], activeWorkspacePath: null, currentRoomConversation: null, onBackToDirectory: vi.fn(),
     externalSessionsReliability: { failure: null, isLoading: false, isStale: false, refresh: vi.fn() },
-    sidePanelWidthPercent: 42, currentTodos: [],
+    sidePanelWidthPercent: 42,
     onCreateConversation: vi.fn(async () => null),
     onReplaceFinalConversation: vi.fn(async () => undefined), onSelectConversation: vi.fn(), onCloseConversation: vi.fn(async () => undefined),
     onDeleteConversation: vi.fn(async () => null), onForkConversation: vi.fn(async () => null),
     onManageRoom: vi.fn(async () => undefined), onOpenMemberManager: vi.fn(async () => undefined),
     onSaveAgentOptions: vi.fn(async () => undefined), onValidateAgentName: vi.fn(),
     onUpdateConversationTitle: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(),
-    onSidePanelWidthChange: vi.fn(), onTodosChange: vi.fn(), onConversationSnapshotChange: vi.fn(),
+    onSidePanelWidthChange: vi.fn(), onConversationSnapshotChange: vi.fn(),
   };
 }
 
