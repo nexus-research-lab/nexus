@@ -121,24 +121,8 @@ export function useComposerController({
     setInput,
     textareaRef,
   });
-  const { closeMention, updateMentionForInput } = mention;
-  const {
-    close: closeSlashCommand,
-    updateForInput: updateSlashCommandForInput,
-  } = slashCommand;
-  useLayoutEffect(() => {
-    if (!interactionIdentity) {
-      return;
-    }
-    closeMention();
-    closeSlashCommand();
-    setActionMenuOpen(false);
-  }, [
-    interactionIdentity,
-    closeMention,
-    closeSlashCommand,
-    setActionMenuOpen,
-  ]);
+  const { updateMentionForInput } = mention;
+  const { updateForInput: updateSlashCommandForInput } = slashCommand;
   const history = useComposerHistory({
     clearError: clearAttachmentError,
     input: draftState.input,
@@ -155,9 +139,11 @@ export function useComposerController({
   const focusTextarea = useCallback(() => {
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
+  // 输入框在人工确认期间常驻：确认卡出现时不抢走用户正在输入或卡内控件的焦点，
+  // 只在切换 Session 或最后一个确认完成后把焦点交还正文末尾。
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
-    if (textarea) {
+    if (textarea && !interactionIdentity) {
       focusComposerInputAtEnd(textarea);
     }
   }, [draftScopeKey, interactionIdentity]);

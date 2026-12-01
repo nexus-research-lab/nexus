@@ -18,7 +18,6 @@ export interface RoomThreadPanelModel {
   isLoading: boolean;
   messages: ReturnType<typeof getRoomThreadMessages>;
   onOpenWorkspaceFile?: RoomThreadLiveSource["onOpenWorkspaceFile"];
-  onPermissionResponse: RoomThreadLiveSource["onPermissionResponse"];
   pendingPermissions: ReturnType<typeof getThreadPendingPermissions>;
   unresolvedToolStatus?: UnresolvedToolStatus;
 }
@@ -50,7 +49,6 @@ export function buildRoomThreadPanelModel(
       target.agentRoundId,
     ),
     onOpenWorkspaceFile: source.onOpenWorkspaceFile,
-    onPermissionResponse: source.onPermissionResponse,
     pendingPermissions: getThreadPendingPermissions(
       target.roundId,
       target.agentId,

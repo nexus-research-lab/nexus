@@ -16,7 +16,7 @@ const activity: AssistantActivityState = {
   standalone: false, state: null, toolUseSummary: null,
 };
 const permissions: AssistantPermissionState = {
-  all: [], matchedByToolUseId: new Map(), owner: "composer", unmatched: [],
+  all: [], matchedByToolUseId: new Map(), unmatched: [],
 };
 const content: ContentBlock[] = [
   { type: "thinking", thinking: "Inspect the source" },

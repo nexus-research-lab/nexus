@@ -258,7 +258,6 @@ function buildDmFeedModel({
       onOpenAgentContact,
       onOpenSubagentTask,
       onOpenWorkspaceFile,
-      onPermissionResponse: conversation.send_permission_response,
       workspaceAgentId,
     },
     source: {

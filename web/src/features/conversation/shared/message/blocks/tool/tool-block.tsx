@@ -1,6 +1,6 @@
 /**
- * INPUT: Tool use/result、运行状态、权限与工作区动作。
- * OUTPUT: 收起工具摘要或完整输入/结果明细；权限选择视图只接收受控索引，请求仍由控制器持有。
+ * INPUT: Tool use/result、运行状态、只读交互原因与工作区动作。
+ * OUTPUT: 收起工具摘要或完整输入/结果明细；待确认只显示静态证据，权限决策只归 Composer。
  * POS: DM/Room 共用普通工具执行块编排入口。
  */
 "use client";
@@ -9,11 +9,9 @@ import type { RefObject } from "react";
 
 import { ToolBlockHeader } from "./header/tool-block-header";
 import { ToolBlockResult } from "./tool-block-detail";
-import { ToolBlockPermission } from "./tool-block-permission";
 import type {
   ToolBlockProps,
   ToolBlockViewModel,
-  ToolPermissionRequest,
 } from "./tool-block-types";
 import { useToolBlockController } from "./use-tool-block-controller";
 import { isSubagentToolName } from "../../message-tool-names";
@@ -27,7 +25,6 @@ export function ToolBlock({
   status = "success",
   startTime,
   endTime,
-  permissionRequest,
   interactionDisabled = false,
   interactionDisabledReason,
   onOpenSubagentTask,
@@ -39,7 +36,6 @@ export function ToolBlock({
     interactionDisabled,
     interactionDisabledReason,
     liveProgress,
-    permissionRequest,
     startTime,
     status,
     toolResult,
@@ -75,13 +71,6 @@ export function ToolBlock({
         onOpenWorkspaceFile={onOpenWorkspaceFile}
         toolResult={toolResult}
         workspaceAgentId={workspaceAgentId}
-      />
-      <OptionalPermission
-        interactionDisabled={interactionDisabled}
-        interactionDisabledReason={interactionDisabledReason}
-        model={controller.model}
-        permissionRequest={permissionRequest}
-        {...controller.permission}
       />
     </div>
   );
@@ -126,34 +115,5 @@ function OptionalToolDetails({
         ) : null}
       </div>
     </MessageDetailFrame>
-  );
-}
-
-function OptionalPermission({
-  interactionDisabled,
-  interactionDisabledReason,
-  model,
-  onSelectedSuggestionIndexChange,
-  permissionRequest,
-  selectedSuggestionIndex,
-}: {
-  interactionDisabled: boolean;
-  interactionDisabledReason?: string;
-  model: ToolBlockViewModel;
-  onSelectedSuggestionIndexChange: (index: number) => void;
-  permissionRequest?: ToolPermissionRequest;
-  selectedSuggestionIndex: number;
-}) {
-  if (!permissionRequest || model.status !== "waiting_permission") {
-    return null;
-  }
-  return (
-    <ToolBlockPermission
-      interactionDisabled={interactionDisabled}
-      interactionDisabledReason={interactionDisabledReason}
-      model={model}
-      onSelectedSuggestionIndexChange={onSelectedSuggestionIndexChange}
-      selectedSuggestionIndex={selectedSuggestionIndex}
-    />
   );
 }

@@ -2,11 +2,11 @@
 
 /**
  * INPUT: 当前会话草稿、投递能力、Goal/附件动作、人工介入与 runtime 状态。
- * OUTPUT: 稳定 Composer 壳与互斥输入/人工确认；队列及工作图选择器临时交互按完整 Session 草稿作用域隔离。
+ * OUTPUT: 常驻输入壳与其上方的人工确认卡；队列及工作图选择器临时交互按完整 Session 草稿作用域隔离。
  * POS: DM 与 Room 共用 Composer 的纯视图装配入口。
  */
 
-import { memo } from "react";
+import { memo, useRef } from "react";
 
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
 import { cn } from "@/shared/ui/class-name";
@@ -27,6 +27,7 @@ import {
 } from "./composer-model";
 import {
   COMPOSER_COMPACT_LANE_CLASS_NAME,
+  COMPOSER_INTERACTION_CARD_CLASS_NAME,
   COMPOSER_SHELL_CLASS_NAME,
   getComposerInputRowPaddingClass,
 } from "./composer-styles";
@@ -36,7 +37,8 @@ import { useComposerInteractionHeightGuard } from "./use-composer-interaction-he
 const ComposerPanelView = memo((props: ComposerPanelProps) => {
   const { t } = useI18n();
   const [isWorkGraphPickerOpen, setWorkGraphPickerOpen] = useResettableState(false,
-    JSON.stringify([props.draftScopeKey, props.workGraphSessionKey, Boolean(props.interactionSurface)]));
+    JSON.stringify([props.draftScopeKey, props.workGraphSessionKey]));
+  const interactionSlotRef = useRef<HTMLDivElement | null>(null);
   const {
     actions,
     attachments,
@@ -49,7 +51,7 @@ const ComposerPanelView = memo((props: ComposerPanelProps) => {
   } = useComposerController(props);
   useComposerInteractionHeightGuard({
     active: Boolean(props.interactionSurface),
-    elementRef: refs.composerShellRef,
+    elementRef: interactionSlotRef,
     scopeKey: props.draftScopeKey,
   });
 
@@ -74,7 +76,7 @@ const ComposerPanelView = memo((props: ComposerPanelProps) => {
           type="file"
         />
       ) : null}
-      {props.workGraphSessionKey && !props.interactionSurface ? (
+      {props.workGraphSessionKey ? (
         <WorkGraphDistillationPickerDialog
           isOpen={isWorkGraphPickerOpen}
           onClose={() => setWorkGraphPickerOpen(false)}
@@ -90,154 +92,161 @@ const ComposerPanelView = memo((props: ComposerPanelProps) => {
           controller={localDirectories}
           disabled={props.isLoading || state.runtimeActivity !== null}
         />
-        {!props.interactionSurface ? (
-          <ComposerSessionSettingsReliability controller={sessionSettings} />
+        <ComposerSessionSettingsReliability controller={sessionSettings} />
+        {/* 人工确认卡浮在输入壳上方而不替换它：确认卡出错或卡住时，用户仍能输入、排队或停止。
+            高度保护作用在透明槽位上，较短的请求让卡片贴底收紧，留白落在卡片外而不是卡片内。 */}
+        {props.interactionSurface ? (
+          <div
+            ref={interactionSlotRef}
+            className="flex flex-col justify-end"
+            data-composer-interaction-slot
+          >
+            <div
+              className={COMPOSER_INTERACTION_CARD_CLASS_NAME}
+              data-composer-interaction-card
+            >
+              {props.interactionSurface}
+            </div>
+          </div>
         ) : null}
         <div
           ref={refs.composerShellRef}
           className={COMPOSER_SHELL_CLASS_NAME}
-          data-composer-surface={
-            props.interactionSurface ? "interaction" : "input"
-          }
         >
-          {props.interactionSurface ?? (
-            <>
-              <ComposerPendingQueue
-                key={props.draftScopeKey}
-                compact={props.compact}
-                inputQueueItems={props.inputQueueItems}
-                mode={props.queueMode ?? "queue"}
-                onDeleteQueuedMessage={props.onDeleteQueuedMessage}
-                onGuideQueuedMessage={props.onGuideQueuedMessage}
-                onReorderQueueMessages={props.onReorderQueueMessages}
-              />
+          <ComposerPendingQueue
+            key={props.draftScopeKey}
+            compact={props.compact}
+            inputQueueItems={props.inputQueueItems}
+            mode={props.queueMode ?? "queue"}
+            onDeleteQueuedMessage={props.onDeleteQueuedMessage}
+            onGuideQueuedMessage={props.onGuideQueuedMessage}
+            onReorderQueueMessages={props.onReorderQueueMessages}
+          />
 
-              {props.showActionMenu !== false ? (
-                <ComposerAttachmentList
-                  attachments={attachments.attachments}
-                  onRemove={attachments.removeAttachment}
-                  previewResetKey={props.draftScopeKey}
-                  removeLabel={t("composer.remove_attachment")}
-                />
-              ) : null}
+          {props.showActionMenu !== false ? (
+            <ComposerAttachmentList
+              attachments={attachments.attachments}
+              onRemove={attachments.removeAttachment}
+              previewResetKey={props.draftScopeKey}
+              removeLabel={t("composer.remove_attachment")}
+            />
+          ) : null}
 
-              <ComposerInputRow
-                input={{
-                  disabled: state.isTextareaLocked,
-                  onChange: actions.handleInputChange,
-                  onCompositionEnd: actions.handleCompositionEnd,
-                  onCompositionStart: actions.handleCompositionStart,
-                  onKeyDown: actions.handleKeyDown,
-                  onPaste: props.showActionMenu === false && !props.attachmentsDisabledReason
-                    ? ignoreComposerPaste
-                    : attachments.handlePaste,
-                  placeholder: state.resolvedPlaceholder,
-                  value: state.input,
-                }}
-                layout={{
-                  paddingClassName: getComposerInputRowPaddingClass(
-                    props.compact,
-                    props.inputQueueItems.length > 0,
-                    state.isGoalMode,
-                  ),
-                }}
-                composerShellRef={refs.composerShellRef}
-                mention={{
-                  active: mention.mentionActive,
-                  filter: mention.mentionFilter,
-                  items: mention.mentionTargetItems,
-                  segments: mention.mentionSegments,
-                  onClose: mention.closeMention,
-                  onSelect: mention.selectMentionItem,
-                }}
-                slashCommand={{
-                  active: slashCommand.isOpen,
-                  activeIndex: slashCommand.activeIndex,
-                  commands: slashCommand.commands,
-                  mode: slashCommand.mode,
-                  modelError: slashCommand.modelError,
-                  modelItems: slashCommand.modelItems,
-                  modelLoading: slashCommand.modelLoading,
-                  modelQuery: slashCommand.modelQuery,
-                  modelSearchRef: slashCommand.modelSearchRef,
-                  onModelQueryChange: slashCommand.onModelQueryChange,
-                  onModelQueryKeyDown: slashCommand.onModelQueryKeyDown,
-                  onModelRetry: slashCommand.onModelRetry,
-                  onClose: slashCommand.onClose,
-                  onSelectModel: slashCommand.onSelectModel,
-                  onSelectCommand: slashCommand.onSelectCommand,
-                  onSelectSkill: slashCommand.onSelectSkill,
-                  onSkillQueryChange: slashCommand.onSkillQueryChange,
-                  onSkillQueryKeyDown: slashCommand.onSkillQueryKeyDown,
-                  onSkillRetry: slashCommand.onSkillRetry,
-                  skillError: slashCommand.skillError,
-                  skillItems: slashCommand.skillItems,
-                  skillLoading: slashCommand.skillLoading,
-                  skillQuery: slashCommand.skillQuery,
-                  skillSearchRef: slashCommand.skillSearchRef,
-                  status: slashCommand.status,
-                }}
-                textareaRef={refs.textareaRef}
-              />
+          <ComposerInputRow
+            input={{
+              disabled: state.isTextareaLocked,
+              onChange: actions.handleInputChange,
+              onCompositionEnd: actions.handleCompositionEnd,
+              onCompositionStart: actions.handleCompositionStart,
+              onKeyDown: actions.handleKeyDown,
+              onPaste: props.showActionMenu === false && !props.attachmentsDisabledReason
+                ? ignoreComposerPaste
+                : attachments.handlePaste,
+              placeholder: state.resolvedPlaceholder,
+              value: state.input,
+            }}
+            layout={{
+              paddingClassName: getComposerInputRowPaddingClass(
+                props.compact,
+                props.inputQueueItems.length > 0,
+                state.isGoalMode,
+              ),
+            }}
+            composerShellRef={refs.composerShellRef}
+            mention={{
+              active: mention.mentionActive,
+              filter: mention.mentionFilter,
+              items: mention.mentionTargetItems,
+              segments: mention.mentionSegments,
+              onClose: mention.closeMention,
+              onSelect: mention.selectMentionItem,
+            }}
+            slashCommand={{
+              active: slashCommand.isOpen,
+              activeIndex: slashCommand.activeIndex,
+              commands: slashCommand.commands,
+              mode: slashCommand.mode,
+              modelError: slashCommand.modelError,
+              modelItems: slashCommand.modelItems,
+              modelLoading: slashCommand.modelLoading,
+              modelQuery: slashCommand.modelQuery,
+              modelSearchRef: slashCommand.modelSearchRef,
+              onModelQueryChange: slashCommand.onModelQueryChange,
+              onModelQueryKeyDown: slashCommand.onModelQueryKeyDown,
+              onModelRetry: slashCommand.onModelRetry,
+              onClose: slashCommand.onClose,
+              onSelectModel: slashCommand.onSelectModel,
+              onSelectCommand: slashCommand.onSelectCommand,
+              onSelectSkill: slashCommand.onSelectSkill,
+              onSkillQueryChange: slashCommand.onSkillQueryChange,
+              onSkillQueryKeyDown: slashCommand.onSkillQueryKeyDown,
+              onSkillRetry: slashCommand.onSkillRetry,
+              skillError: slashCommand.skillError,
+              skillItems: slashCommand.skillItems,
+              skillLoading: slashCommand.skillLoading,
+              skillQuery: slashCommand.skillQuery,
+              skillSearchRef: slashCommand.skillSearchRef,
+              status: slashCommand.status,
+            }}
+            textareaRef={refs.textareaRef}
+          />
 
-              <ComposerFooter
-                actionButtonRef={refs.actionButtonRef}
-                activeError={state.activeError}
-                canCreateGoal={state.canCreateGoal}
-                canUseWorkGraphDistillations={Boolean(props.workGraphSessionKey)}
-                charCount={state.charCount}
-                contextUsage={props.contextUsage}
-                contextUsageItems={props.contextUsageItems}
-                goalModeExtra={props.goalModeExtra ?? null}
-                goalScopeLabel={props.goalScopeLabel}
-                historyIndex={state.historyIndex}
-                inputHistoryLength={state.inputHistoryLength}
-                isActionMenuOpen={state.isActionMenuOpen}
-                isGoalConfirming={state.isGoalConfirming}
-                isGoalCreating={state.isGoalCreating}
-                isGoalMode={state.isGoalMode}
-                isNearLimit={state.isNearLimit}
-                isOverLimit={state.isOverLimit}
-                isPreparingAttachments={state.isPreparingAttachments}
-                maxLength={MAX_COMPOSER_INPUT_LENGTH}
-                localDirectoriesController={localDirectories}
-                onActionMenuClose={() => actions.setIsActionMenuOpen(false)}
-                onActionMenuToggle={() => {
-                  actions.setIsActionMenuOpen((current) => !current);
-                }}
-                onAttachmentSelect={actions.openAttachmentPicker}
-                onCancelGoal={actions.cancelGoalInput}
-                onGoalToggle={actions.toggleGoalInput}
-                canUsePlan={slashCommand.canUsePlan}
-                isPlanMode={slashCommand.isPlanMode}
-                onPlanToggle={actions.togglePlanInput}
-                onWorkGraphDistillationsSelect={() => {
-                  actions.setIsActionMenuOpen(false);
-                  setWorkGraphPickerOpen(true);
-                }}
-                onLocalDirectorySelect={actions.openLocalDirectoryPicker}
-                runtimeActivity={state.runtimeActivity}
-                sessionSettingsController={sessionSettings}
-                // 运行中只锁会换代工具面的 Connector/本机目录；模型、强度与权限照常可改，下一轮启动时由 runtime Reconfigure 生效。
-                toolSurfaceLocked={
-                  props.isLoading || state.runtimeActivity !== null
-                }
-                showActionMenu={props.showActionMenu !== false}
-                submit={{
-                  isDisabled: state.isSendDisabled,
-                  shouldContinue: state.shouldContinue,
-                  isGoalCreating: state.isGoalCreating,
-                  isGoalMode: state.isGoalMode,
-                  isPreparingAttachments: state.isPreparingAttachments,
-                  onSend: actions.handleSend,
-                  onStop: props.onStop,
-                  sendLabel: state.sendButtonLabel,
-                  shouldStop: state.shouldShowStopButton,
-                  stopLabel: props.stopLabel ?? t("composer.stop_generation"),
-                }}
-              />
-            </>
-          )}
+          <ComposerFooter
+            actionButtonRef={refs.actionButtonRef}
+            activeError={state.activeError}
+            canCreateGoal={state.canCreateGoal}
+            canUseWorkGraphDistillations={Boolean(props.workGraphSessionKey)}
+            charCount={state.charCount}
+            contextUsage={props.contextUsage}
+            contextUsageItems={props.contextUsageItems}
+            goalModeExtra={props.goalModeExtra ?? null}
+            goalScopeLabel={props.goalScopeLabel}
+            historyIndex={state.historyIndex}
+            inputHistoryLength={state.inputHistoryLength}
+            isActionMenuOpen={state.isActionMenuOpen}
+            isGoalConfirming={state.isGoalConfirming}
+            isGoalCreating={state.isGoalCreating}
+            isGoalMode={state.isGoalMode}
+            isNearLimit={state.isNearLimit}
+            isOverLimit={state.isOverLimit}
+            isPreparingAttachments={state.isPreparingAttachments}
+            maxLength={MAX_COMPOSER_INPUT_LENGTH}
+            localDirectoriesController={localDirectories}
+            onActionMenuClose={() => actions.setIsActionMenuOpen(false)}
+            onActionMenuToggle={() => {
+              actions.setIsActionMenuOpen((current) => !current);
+            }}
+            onAttachmentSelect={actions.openAttachmentPicker}
+            onCancelGoal={actions.cancelGoalInput}
+            onGoalToggle={actions.toggleGoalInput}
+            canUsePlan={slashCommand.canUsePlan}
+            isPlanMode={slashCommand.isPlanMode}
+            onPlanToggle={actions.togglePlanInput}
+            onWorkGraphDistillationsSelect={() => {
+              actions.setIsActionMenuOpen(false);
+              setWorkGraphPickerOpen(true);
+            }}
+            onLocalDirectorySelect={actions.openLocalDirectoryPicker}
+            runtimeActivity={state.runtimeActivity}
+            sessionSettingsController={sessionSettings}
+            // 运行中只锁会换代工具面的 Connector/本机目录；模型、强度与权限照常可改，下一轮启动时由 runtime Reconfigure 生效。
+            toolSurfaceLocked={
+              props.isLoading || state.runtimeActivity !== null
+            }
+            showActionMenu={props.showActionMenu !== false}
+            submit={{
+              isDisabled: state.isSendDisabled,
+              shouldContinue: state.shouldContinue,
+              isGoalCreating: state.isGoalCreating,
+              isGoalMode: state.isGoalMode,
+              isPreparingAttachments: state.isPreparingAttachments,
+              onSend: actions.handleSend,
+              onStop: props.onStop,
+              sendLabel: state.sendButtonLabel,
+              shouldStop: state.shouldShowStopButton,
+              stopLabel: props.stopLabel ?? t("composer.stop_generation"),
+            }}
+          />
         </div>
       </div>
     </section>
