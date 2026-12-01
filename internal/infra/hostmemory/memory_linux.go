@@ -13,12 +13,16 @@ import (
 	"strings"
 )
 
-func memoryAvailable(reserveMiB uint64) (bool, error) {
+func memoryAvailable(reserveMiB uint64) (bool, string, error) {
 	total, available, err := readMeminfo()
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
-	return enoughMemory(total, available, reserveMiB)
+	ok, err := enoughMemory(total, available, reserveMiB)
+	if err != nil || ok {
+		return ok, "", err
+	}
+	return false, fmt.Sprintf("avail_mb=%d total_mb=%d reserve_mb=%d", available>>20, total>>20, reserveMiB), nil
 }
 
 func totalMemory() (uint64, error) {

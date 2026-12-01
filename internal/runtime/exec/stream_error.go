@@ -96,6 +96,9 @@ func RoundErrorDisplayMessage(err error) string {
 	case protocol.IsProviderTokenLimitError(err.Error()):
 		return "模型的 Token 或上下文额度已达到上限。请缩短提示内容、清理会话上下文，或切换模型后重试。"
 	default:
+		if clientMessage, ok := protocol.ClientErrorMessage(err); ok {
+			return clientMessage
+		}
 		return err.Error()
 	}
 }

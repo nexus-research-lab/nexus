@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -109,11 +110,27 @@ func buildRuntimeCheckCommand() *cobra.Command {
 	return command
 }
 
+const desktopDefaultMemoryLimitBytes int64 = 128 << 20
+
+// configureDesktopMemoryLimit 在桌面 sidecar 模式未显式设置 GOMEMLIMIT 时，
+// 启用 128 MiB 软上限，促使峰值查询/历史回填后的 Go 堆主动回收并归还操作系统页。
+func configureDesktopMemoryLimit() bool {
+	if !strings.EqualFold(strings.TrimSpace(os.Getenv("NEXUS_APP_MODE")), "desktop") {
+		return false
+	}
+	if strings.TrimSpace(os.Getenv("GOMEMLIMIT")) != "" {
+		return false
+	}
+	debug.SetMemoryLimit(desktopDefaultMemoryLimitBytes)
+	return true
+}
+
 func runServer() error {
 	// 先加载宿主环境，再读取 canonical 数据库与日志路径。
 	if err := config.LoadDotEnv(); err != nil {
 		return fmt.Errorf("加载环境配置失败: %w", err)
 	}
+	configureDesktopMemoryLimit()
 	stateRoot := appfs.StateRoot()
 	// 窗口进程的锁不能证明旧 sidecar 已退出。先由本进程持有 app 根锁，
 	// 再执行布局/数据库迁移；defer 晚于下面的服务 Close 执行。
