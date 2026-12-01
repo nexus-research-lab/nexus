@@ -101,7 +101,7 @@ export function TeamExecutionThread({job, name, avatar, compact, onClose, onOpen
       const message = messages.find((item) => item.message_id === id);
       if (message?.agent_round_id) conversation.stop_generation(message.agent_round_id);
     }}
-    onPermissionResponse={conversation.send_permission_response} onClose={onClose}
+    onClose={onClose}
     layout={compact ? "mobile" : "desktop"} presentation="inspector"
     isLoading={isExecuting}
     unresolvedToolStatus={entry?.status === "cancelled" || job.state === "cancelled" ? "stopped" : job.state === "failed" || entry?.status === "error" ? "error" : undefined}

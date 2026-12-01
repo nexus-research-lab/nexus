@@ -26,25 +26,17 @@ const TOOL_LABEL_STYLES: Readonly<Record<ToolStatusTone, string>> = {
 
 interface ToolBlockHeaderProps {
   copied: boolean;
-  interactionDisabled: boolean;
-  interactionDisabledReason?: string;
   isExpanded: boolean;
   model: ToolBlockViewModel;
-  onAllow?: () => void;
   onCopyResult: () => void;
-  onDeny?: () => void;
   onToggle: () => void;
 }
 
 export function ToolBlockHeader({
   copied,
-  interactionDisabled,
-  interactionDisabledReason,
   isExpanded,
   model,
-  onAllow,
   onCopyResult,
-  onDeny,
   onToggle,
 }: ToolBlockHeaderProps) {
   const canToggle = model.hasResult;
@@ -79,12 +71,7 @@ export function ToolBlockHeader({
         canToggle={canToggle}
         copied={copied}
         expanded={isExpanded}
-        interactionDisabled={interactionDisabled}
-        interactionDisabledReason={interactionDisabledReason}
-        onAllow={onAllow}
         onCopyResult={onCopyResult}
-        onDeny={onDeny}
-        showPermissionActions={waitingForPermission}
       />
     </div>
   );

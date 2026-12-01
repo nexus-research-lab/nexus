@@ -15,15 +15,11 @@ import type {
   PublicHandoffReply,
   RecalledMemoryReference,
 } from "@/types/conversation/message/entity";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
 import type {
   AssistantContentMode,
   ContentProjection,
-  PendingInteractionOwner,
   ToolUseSummaryProjection,
 } from "../../message-item-projection";
 import type { MessageActivityState } from "../../activity/message-activity-state";
@@ -82,7 +78,6 @@ interface AssistantHeaderState {
 export interface AssistantPermissionState {
   all: PendingPermission[];
   matchedByToolUseId: ReadonlyMap<string, PendingPermission>;
-  owner: PendingInteractionOwner;
   unmatched: PendingPermission[];
 }
 
@@ -117,7 +112,6 @@ export interface AssistantContentEnvironment {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onPermissionResponse?: (payload: PermissionDecisionPayload) => boolean;
   permissionReadOnlyReason?: string;
 	workspaceAgentId?: string | null;
 	unresolvedToolStatus?: UnresolvedToolStatus;
@@ -142,7 +136,6 @@ export interface MessageAssistantSectionProps {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onPermissionResponse?: (payload: PermissionDecisionPayload) => boolean;
   permissionReadOnlyReason?: string;
   showHeader: boolean;
   showIdentity: boolean;
