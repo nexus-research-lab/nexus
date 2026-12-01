@@ -34,12 +34,12 @@ const base: Props = {
   currentRoomConversations: [conversation, { ...conversation, conversation_id: "history", title: "Older session" }],
   availableRoomAgents: [agent], roomMembers: [agent], roomSkillNames: [], roomHostAgentId: agent.agent_id,
   roomHostAutoReplyEnabled: true, roomPrivateMessagesEnabled: true, runtimeKind: "nxs", activeWorkspacePath: null,
-  currentTodos: [], executionTaskRuns: [], executionResource: { dismiss: vi.fn(), error: null, execution: null, isLoading: false, isStale: false, lastSuccessfulAt: null, refresh: vi.fn(), sessionKey: null },
+  executionTaskRuns: [], executionResource: { dismiss: vi.fn(), error: null, execution: null, isLoading: false, isStale: false, lastSuccessfulAt: null, refresh: vi.fn(), sessionKey: null },
   externalSessionsReliability: { failure: null, isLoading: false, isStale: false, refresh: vi.fn() },
   onBackToDirectory: vi.fn(), onConversationSnapshotChange: vi.fn(), onCreateConversation: vi.fn(async () => null), onDeleteConversation: vi.fn(async () => null),
   onExecutionTaskRunsChange: vi.fn(), onForkConversation: vi.fn(async () => undefined), onManageRoom: vi.fn(async () => undefined),
   onOpenMemberManager: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(), onSaveAgentOptions: vi.fn(async () => undefined),
-  onSelectConversation: vi.fn(), onTodosChange: vi.fn(), onUpdateConversationTitle: vi.fn(async () => undefined), onValidateAgentName: vi.fn(),
+  onSelectConversation: vi.fn(), onUpdateConversationTitle: vi.fn(async () => undefined), onValidateAgentName: vi.fn(),
 };
 function view(props: Partial<Props> = {}) {
   return <I18N_CONTEXT.Provider value={{ locale: "en", setLocale: vi.fn(), t: (key) => key }}><RoomMobileSurface {...base} {...props} /></I18N_CONTEXT.Provider>;

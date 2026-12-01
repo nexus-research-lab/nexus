@@ -63,7 +63,6 @@ function ActiveRoomPage({
         currentRoomConversation={conversation.current}
         currentAgentSessionIdentity={agent.sessionIdentity}
         conversationId={conversation.selectedId}
-        currentTodos={workspace.currentTodos}
         externalSessionsReliability={conversation.externalSessions}
         sidePanelWidthPercent={workspace.sidePanelWidthPercent}
         initialDraft={navigation.initialDraft}
@@ -82,7 +81,6 @@ function ActiveRoomPage({
         onConversationSnapshotChange={conversation.handleSnapshotChange}
         onInitialDraftConsumed={navigation.consumeInitialDraft}
         onSidePanelWidthChange={workspace.handleSidePanelWidthChange}
-        onTodosChange={workspace.setCurrentTodos}
         onValidateAgentName={actions.validateAgentName}
         onRoomEvent={handleRoomEvent}
       />

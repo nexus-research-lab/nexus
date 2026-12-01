@@ -153,3 +153,25 @@ it("offers a retry when node detail fails and keeps the structural inspector", a
   expect(load).toHaveBeenCalledTimes(2);
   expect(inspector.textContent).toContain("Recovered summary");
 });
+
+it("routes viewport keyboard, wheel and double-click zoom through the viewport hook", () => {
+  const { container } = renderCanvas(execution);
+  const viewport = container.querySelector<HTMLElement>("[data-execution-board-grid]")!;
+  const scale = () => Number(container.querySelector("[data-execution-workgraph-scale]")!
+    .getAttribute("data-execution-workgraph-scale"));
+  expect(scale()).toBe(1);
+  fireEvent.keyDown(viewport, { key: "+" });
+  const zoomedIn = scale();
+  expect(zoomedIn).toBeGreaterThan(1);
+  fireEvent.keyDown(viewport, { ctrlKey: true, key: "0" });
+  expect(scale()).toBe(1);
+  fireEvent.wheel(viewport, { ctrlKey: true, deltaY: -120 });
+  expect(scale()).toBeGreaterThan(1);
+  fireEvent.keyDown(viewport, { ctrlKey: true, key: "0" });
+  fireEvent.doubleClick(viewport);
+  expect(scale()).toBeGreaterThan(zoomedIn);
+  fireEvent.keyDown(viewport, { code: "Space", key: " " });
+  expect(viewport.getAttribute("data-execution-board-space-pan")).toBe("true");
+  fireEvent.keyUp(viewport, { code: "Space", key: " " });
+  expect(viewport.getAttribute("data-execution-board-space-pan")).toBe("false");
+});

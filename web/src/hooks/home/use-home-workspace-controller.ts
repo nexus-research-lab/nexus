@@ -12,7 +12,6 @@ import {
 } from "@/shared/ui/layout/home-layout";
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
 import { useWorkspaceFilesStore } from "@/store/workspace-files";
-import { TodoItem } from "@/types/conversation/todo";
 import { HomeWorkspaceControllerOptions } from "@/types/app/workspace";
 
 export function useHomeWorkspaceController({
@@ -22,7 +21,6 @@ export function useHomeWorkspaceController({
   const agentResetKey = currentAgentId ? "has-agent" : "no-agent";
   const [activeWorkspacePath, setActiveWorkspacePath] = useResettableState<string | null>(null, agentResetKey);
   const [sidePanelWidthPercent, setSidePanelWidthPercent] = useState(HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT);
-  const [currentTodos, setCurrentTodos] = useResettableState<TodoItem[]>([], agentResetKey);
   const ensureFiles = useWorkspaceFilesStore((state) => state.ensure_files);
   const requestOpenAgent = useWorkspaceFilesStore((state) => state.request_open_agent);
 
@@ -77,8 +75,6 @@ export function useHomeWorkspaceController({
   return {
     activeWorkspacePath,
     sidePanelWidthPercent,
-    currentTodos,
-    setCurrentTodos,
     handleOpenWorkspaceFile,
     handleSidePanelWidthChange,
   };
