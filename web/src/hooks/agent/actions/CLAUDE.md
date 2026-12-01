@@ -11,6 +11,7 @@ ACK 超时、重连/历史读取异常及恢复结果通过 `web.diagnostic` 写
 - 所有用户内容提交都必须在发送前 mint exact request descriptor 并取得共享 Socket 请求租约，固定原 Session binding，ACK、明确拒绝、状态未知、hard timeout 或 clear/reset 才在原 Promise 边界释放；页面卸载与新建/切换 Session 不得取消。`set_goal` 额外使用 20 秒受理窗口覆盖后端 15 秒 detached command deadline，并在 post-send 明确拒绝时保留 correlation，供 Composer recovery receipt 用 durable 事实纠偏。
 - `use-request-ack-failure.ts` 统一 ACK 超时后的正向证据恢复与重连；durable owner 必须按发送时捕获的 identity + Session key 只读原 Session，不能重载用户已切换到的新页面；超时和快照缺失只能得到“状态未知”，不得据此回滚 chat optimistic 用户消息或恢复 Composer 草稿，只有后端显式拒绝才可清理；精确 interrupt 超时则恢复可重试停止状态。
 - `input-queue-actions.ts` 为 enqueue 发送稳定 `client_message_id` 与逐次 `client_request_id`，成功 ACK 前不算提交完成。
+- `use-input-queue-client-message-ids.ts` 持有按草稿指纹复用的 `client_message_id` 映射；作用域切换只在提交阶段清空，被丢弃的并发/过渡渲染不得抹掉原 Session 的在途重试身份。
 - `conversation-goal-actions.ts` 把 Composer Goal 模式发送为独立 `set_goal`，并生成 canonical `/goal …` optimistic 控制记录；文本 `/goal` 的普通发送动作只做同 subtype 即时投影，是否命中仍由后端 host registry 决定。
 - `conversation-action-context.ts` 通过有序守卫表固定缺失 Session、非法 Session 和断连的失败优先级，成功身份单独投影。
 - `conversation-control-actions.ts` 先生成权限响应计划，再由动作边界执行发送与状态变更。
