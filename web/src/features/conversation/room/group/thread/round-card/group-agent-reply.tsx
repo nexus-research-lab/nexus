@@ -8,7 +8,6 @@
 import type { AgentMentionDirectory } from "@/features/conversation/shared/message/agent-mention-chip";
 import { getAgentDisplayName } from "@/lib/agent-display-name";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import type { PermissionDecisionPayload } from "@/types/conversation/interaction/permission";
 
 import type { GroupRoundAgentCardModel } from "./group-round-card-model";
 import { GroupAgentExecutionShell } from "./group-agent-execution-shell";
@@ -24,7 +23,6 @@ interface GroupAgentReplyProps {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onPermissionResponse: (payload: PermissionDecisionPayload) => boolean;
   onStopAgentRound?: () => void;
   roundId: string;
   showAgentBoundary?: boolean;
@@ -39,7 +37,6 @@ export function GroupAgentReply({
   onOpenAgentContact,
   onOpenSubagentTask,
   onOpenWorkspaceFile,
-  onPermissionResponse,
   onStopAgentRound,
   roundId,
   showAgentBoundary,
@@ -60,7 +57,6 @@ export function GroupAgentReply({
       onOpenAgentContact={onOpenAgentContact}
       onOpenSubagentTask={onOpenSubagentTask}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
-      onPermissionResponse={onPermissionResponse}
       onStopAgentRound={onStopAgentRound}
       pendingPermissions={entry.pendingPermissions}
       resultSummary={entry.result_summary}

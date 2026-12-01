@@ -13,7 +13,7 @@ import { useRoomThreadPanel } from "./live/use-room-thread-panel";
 import { useRoomThreadLiveStore } from "./live/room-thread-live-store";
 
 const data: Parameters<typeof useRoomThreadSource>[0] = { agentAvatarMap: {}, agentNameMap: { agent: "Nova" }, conversationId: "a", messageGroups: new Map(),
-  pendingPermissionGroups: new Map(), pendingSlotGroups: new Map(), roomAgentExecutionStateGroups: new Map(), sendPermissionResponse: vi.fn(() => true) };
+  pendingPermissionGroups: new Map(), pendingSlotGroups: new Map(), roomAgentExecutionStateGroups: new Map() };
 function Publisher(props: typeof data) { useRoomThreadSource(props); return null; }
 function Reader() {
   const { activeThread, openThread, closeThread } = useGroupThread();
