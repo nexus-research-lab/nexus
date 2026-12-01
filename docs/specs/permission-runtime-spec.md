@@ -76,7 +76,7 @@ Room 中必须区分：
 
 请求来源于私有 runtime，但展示和交互挂到共享 route session。Room 底部 Composer 是所有阻塞式人工交互的权威处理面：
 
-- 只要 runtime 实际在等待用户，Composer 就必须原位替换输入内容；权限模式不改变投影位置。
+- 只要 runtime 实际在等待用户，Composer 就必须在常驻输入壳上方显示确认卡，输入壳不得隐藏；权限模式不改变投影位置。
 - 适用于工具审批、结构化问答、计划确认和未知新工具。
 - 请求先于 Agent 消息到达、消息已完成或仍在活动 slot 中，都不能丢失 Composer 入口。
 - 多 Agent 请求按首次到达顺序在同一 Composer 逐项接棒，并按 `request_id` 路由回原 Agent。
