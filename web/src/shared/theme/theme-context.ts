@@ -1,5 +1,5 @@
 // INPUT: 保存的主题偏好与系统配色。
-// OUTPUT: 当前主题身份、文档颜色和背景投影。
+// OUTPUT: 当前主题身份、文档颜色、背景投影与桌面宿主主题同步。
 // POS: 主题定义与 Context；可选存储失败由 theme-storage 容错。
 
 "use client";

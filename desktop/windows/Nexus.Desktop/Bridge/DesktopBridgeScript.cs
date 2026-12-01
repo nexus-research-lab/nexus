@@ -23,7 +23,6 @@ internal static class DesktopBridgeScript
       "app.get_app_version",
       "app.get_system_fonts",
       "app.set_attention",
-      "app.set_theme",
       "app.get_state_root",
       "app.get_workspace_file_applications",
       "app.get_persistent_state",
@@ -37,6 +36,7 @@ internal static class DesktopBridgeScript
     if ([
       "app.set_persistent_state",
       "app.remove_persistent_state",
+      "app.set_theme",
       "app.set_global_shortcut_enabled",
       "app.set_global_shortcut_accelerator",
       "app.reset_global_shortcut_accelerator",
