@@ -75,8 +75,8 @@ import { MentionTargetPopover } from "@/shared/ui/mention/mention-target-popover
 import { UiInput, UiSearchInput } from "@/shared/ui/form/form-control";
 import { UiActionMenu, UiActionMenuContent } from "@/shared/ui/menu/action-menu";
 import { UiBreadcrumb } from "@/shared/ui/navigation/breadcrumb";
-import { TourOverlayCard } from "@/shared/ui/onboarding/overlay/tour-overlay-card";
-import { OnboardingTourOverlay } from "@/shared/ui/onboarding/overlay/tour-overlay";
+import { TourOverlayCard } from "@/features/onboarding/tour/overlay/tour-overlay-card";
+import { OnboardingTourOverlay } from "@/features/onboarding/tour/overlay/tour-overlay";
 import { SidebarEmptyGuide } from "@/shared/ui/sidebar/sidebar-empty-guide";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { WorkspaceCatalogTextAction } from "@/shared/ui/workspace/catalog/workspace-catalog-actions";

@@ -12,7 +12,7 @@ import {
   buildRoomSharedSessionKey,
   buildSessionKey,
 } from "@/lib/conversation/session-key";
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 import type { Message } from "@/types/conversation/message/entity";
 import type { RoomPendingAgentSlotState } from "@/types/agent/agent-conversation";
 import type {

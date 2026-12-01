@@ -1,7 +1,7 @@
 // INPUT: 版本化头像短标识或显式部件和颜色。
 // OUTPUT: 经白名单校验的头像配置和本地 SVG 图片地址。
 // POS: 内置 Humation 的唯一持久化与渲染适配，不接受外部 SVG。
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 import { manifest } from "./assets";
 import { createAvatar, fnv1a } from "./create-avatar";
 import { nexusParts } from "./nexus-parts";

@@ -5,32 +5,10 @@
 import { isDesktopRuntime } from "@/config/desktop-runtime";
 import { getAgentApiBaseUrl, getControlAuthBaseUrl } from "@/config/runtime-endpoints";
 import { requestApi } from "@/lib/api/core/http";
+import type { AuthStatus } from "@/shared/auth/auth-status";
 
 const AUTH_API_BASE_URL = getAgentApiBaseUrl();
 const CONTROL_AUTH_BASE_URL = getControlAuthBaseUrl();
-
-export interface AuthStatus {
-  multiplayer_enabled?: boolean;
-  /** 能力探测本身失败（旧服务缺接口、网络或 5xx），区别于部署明确关闭。 */
-  multiplayer_unavailable?: boolean;
-  web_access_disabled?: boolean;
-  auth_required: boolean;
-  password_login_enabled: boolean;
-  authenticated: boolean;
-  username: string | null;
-  user_id?: string | null;
-  control_user_id?: string | null;
-  display_name?: string | null;
-  role?: string | null;
-  avatar?: string | null;
-  auth_method?: string | null;
-  organization_id?: string | null;
-  organization_name?: string | null;
-  organization_role?: "owner" | "admin" | "member" | null;
-  registration_enabled?: boolean;
-  setup_required?: boolean;
-  setup_enabled?: boolean;
-}
 
 export interface LoginParams {
   username: string;

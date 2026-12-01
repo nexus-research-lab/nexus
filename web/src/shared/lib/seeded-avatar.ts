@@ -1,3 +1,8 @@
+/**
+ * INPUT: 稳定资源标识（种子字符串）。
+ * OUTPUT: 跨页面一致的头像配色与静态数学曲线 SVG 路径。
+ * POS: 共享无状态头像外观投影；不持有业务状态或动画生命周期。
+ */
 export interface SeededAvatarAppearance {
   backgroundColor: string;
   foregroundColor: string;

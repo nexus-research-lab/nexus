@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { getExecutionRecoveryReceiptApi, requestExecutionRecoveryApi, getWorkRetryPreviewApi, requestWorkRetryApi } from "@/lib/api/conversation/execution-api";
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
 import type { ExecutionGraphNodeView, WorkRetryPreview } from "@/types/conversation/execution";
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 
 /** Long enough to cover a typical coordinator recovery round; the server drops stale queued targets. */
 export const RECOVERY_REQUEUE_MS = 120_000;

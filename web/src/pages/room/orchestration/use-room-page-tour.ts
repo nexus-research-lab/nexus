@@ -6,7 +6,7 @@ import {
   buildRoomEmptyConversationTour,
 } from "@/features/onboarding/tours/conversation-tour";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { usePageOnboardingTour } from "@/shared/ui/onboarding/use-page-onboarding-tour";
+import { usePageOnboardingTour } from "@/features/onboarding/tour/use-page-onboarding-tour";
 
 const TOUR_BUILDERS = {
   dm: buildDmConversationTour,

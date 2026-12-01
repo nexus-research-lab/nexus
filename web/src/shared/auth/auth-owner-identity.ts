@@ -2,7 +2,7 @@
 // OUTPUT: 稳定的本地 owner scope 投影及既有持久 marker 格式判定。
 // POS: 无副作用的身份字符串合同；不读写存储、不推进 generation，也不清理运行态或授予权限。
 
-import type { AuthStatus } from "@/lib/api/account/auth-api";
+import type { AuthStatus } from "./auth-status";
 
 const LOCAL_SYSTEM_OWNER_SCOPE = "local-system";
 const MAX_OWNER_IDENTITY_LENGTH = 512;

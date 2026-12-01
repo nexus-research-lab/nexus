@@ -1,11 +1,14 @@
-"use client";
-
 /**
+ * INPUT: 浏览器 crypto 能力（randomUUID 或 getRandomValues）。
+ * OUTPUT: 本地生成的 UUID 字符串；randomUUID 不可用时降级生成。
+ * POS: 共享无状态标识生成；不承载业务身份语义。
+ *
  * 生成前端本地 UUID。
  *
  * 局域网通过 HTTP 访问时，randomUUID 可能不可用；
  * 此处提供兼容降级，避免创建会话和消息时直接抛错。
  */
+"use client";
 
 function fallbackUuidFromRandomValues(): string {
   const cryptoObject = globalThis.crypto;

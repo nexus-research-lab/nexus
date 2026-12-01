@@ -2,7 +2,7 @@
 // OUTPUT: 稳定的图标资源条目、选中语义与清除动作可见性。
 // POS: IconPicker 纯数据模型；不返回视觉类、尺寸、颜色、阴影或布局。
 
-import type { AvatarIconFamily } from "@/lib/avatar";
+import type { AvatarIconFamily } from "@/shared/lib/avatar";
 
 export type IconPickerColumns = 4 | 5 | 6 | 8;
 export type IconPickerLayout = "grid" | "row";

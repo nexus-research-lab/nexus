@@ -4,7 +4,7 @@
  * POS: DM / Room 共用的 user message 视图。
  */
 import { useCallback } from "react";
-import { getInitials } from "@/lib/avatar";
+import { getInitials } from "@/shared/lib/avatar";
 
 import { cn } from "@/shared/ui/class-name";
 import { MessageAuthorAvatar } from "../../../ui/message-avatar";

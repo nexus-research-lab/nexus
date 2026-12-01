@@ -10,11 +10,11 @@ import { I18nProvider } from "@/shared/i18n/i18n-provider";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
 import { type Locale } from "@/shared/i18n/messages";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
-import type { TodoItem } from "@/types/conversation/todo";
+import type { WorkspaceTaskItem } from "./workspace-task-strip-model";
 
 import { WorkspaceTaskPanel } from "./workspace-task-strip";
 
-const TODOS: TodoItem[] = [
+const TODOS: WorkspaceTaskItem[] = [
   {
     active_form: "已完成需求解析",
     content: "解析需求",
@@ -94,7 +94,7 @@ describe("WorkspaceTaskPanel", () => {
 
   it("does not confuse identically named steps with different details", async () => {
     const user = userEvent.setup();
-    const todos: TodoItem[] = [
+    const todos: WorkspaceTaskItem[] = [
       { content: "重复步骤", active_form: "第一项详情", status: "pending" },
       { content: "重复步骤", active_form: "第二项详情", status: "pending" },
     ];

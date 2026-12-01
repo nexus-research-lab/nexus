@@ -3,7 +3,7 @@
  * OUTPUT: 全应用 canonical 路由模板与编码后的导航构造器。
  * POS: 无运行态的共享路由合同；App 负责匹配与挂载，领域消费者只提供资源身份。
  */
-import { getExternalSessionKeyFromConversationId } from "@/lib/conversation/external-session";
+import { getExternalSessionKeyFromConversationId } from "./external-session-conversation-id";
 
 export const APP_ROUTE_PATHS = {
   root: "/",

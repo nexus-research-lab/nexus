@@ -4,6 +4,7 @@ L3 | 父级: web/src/shared
 
 ## 职责
 
+- `auth-status.ts` 是认证快照 `AuthStatus` 的唯一类型所有者；`lib/api/account/auth-api.ts` 只负责请求与组合，不再定义该契约。
 - `auth-context.ts` 只定义认证状态契约、Context 与消费 Hook。
 - `hasTeamAccess` 要求多人部署能力、远程登录与组织身份同时成立，不用于判断组织管理权限。
 - `isTeamCapabilityUnavailable` 只表示“组织账号已登录但能力探测失败”，用于提示，不授予任何在线访问。

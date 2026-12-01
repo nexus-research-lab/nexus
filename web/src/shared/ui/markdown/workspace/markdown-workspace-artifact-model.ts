@@ -1,4 +1,4 @@
-import type { WorkspaceFileEntry } from "@/types/agent/agent";
+import type { WorkspaceTreeEntry } from "@/shared/ui/workspace/tree/workspace-file-tree-model";
 
 export type ResolveWorkspaceFilePath = (value: string) => string | null;
 
@@ -74,7 +74,7 @@ function looksLikeWorkspaceFileReference(value: string): boolean {
 }
 
 export function createWorkspaceFileResolver(
-  files: WorkspaceFileEntry[],
+  files: WorkspaceTreeEntry[],
 ): ResolveWorkspaceFilePath {
   const paths = new Set<string>();
   const uniquePathByName = new Map<string, string | null>();

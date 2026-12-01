@@ -17,13 +17,13 @@ import {
   updateScheduledTaskStatusApi,
 } from "@/lib/api/capability/scheduled-task-api";
 import { getErrorMessage, type ResourceFailure } from "@/lib/error-message";
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type {
   AutomationPermissionDecision,
-  AutomationPermissionDecisionResult,
   AutomationPermissionRequest,
 } from "@/types/capability/scheduled-task/permission";
+import type { AutomationPermissionDecisionResult } from "@/types/capability/scheduled-task/permission-decision";
 import type { ScheduledTaskItem } from "@/types/capability/scheduled-task/task";
 import type {
   ScheduledTaskRunItem,
