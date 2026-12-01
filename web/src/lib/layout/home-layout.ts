@@ -20,6 +20,7 @@ export const APP_NARROW_VIEWPORT_HIDDEN_CLASS_NAME = "max-[559px]:hidden";
 export const HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT = 56;
 export const HOME_SIDE_PANEL_MIN_WIDTH_PERCENT = 30;
 export const HOME_SIDE_PANEL_MAX_WIDTH_PERCENT = 56;
+export const HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT = 72;
 
 export function clampHomeSidePanelWidthPercent(widthPercent: number): number {
   return Math.min(

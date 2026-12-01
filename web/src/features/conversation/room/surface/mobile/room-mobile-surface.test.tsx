@@ -38,8 +38,8 @@ const base: Props = {
   externalSessionsReliability: { failure: null, isLoading: false, isStale: false, refresh: vi.fn() },
   onBackToDirectory: vi.fn(), onConversationSnapshotChange: vi.fn(), onCreateConversation: vi.fn(async () => null), onDeleteConversation: vi.fn(async () => null),
   onExecutionTaskRunsChange: vi.fn(), onForkConversation: vi.fn(async () => undefined), onManageRoom: vi.fn(async () => undefined),
-  onOpenMemberManager: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(), onSaveAgentOptions: vi.fn(async () => undefined),
-  onSelectConversation: vi.fn(), onTodosChange: vi.fn(), onUpdateConversationTitle: vi.fn(async () => undefined), onValidateAgentName: vi.fn(),
+  onOpenMemberManager: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(),
+  onSelectConversation: vi.fn(), onTodosChange: vi.fn(), onUpdateConversationTitle: vi.fn(async () => undefined),
 };
 function view(props: Partial<Props> = {}) {
   return <I18N_CONTEXT.Provider value={{ locale: "en", setLocale: vi.fn(), t: (key) => key }}><RoomMobileSurface {...base} {...props} /></I18N_CONTEXT.Provider>;
@@ -50,7 +50,7 @@ async function action(name: string) {
   await userEvent.click(screen.getByRole("menuitem", { name }));
 }
 
-it.each(["room.workgraph", "room.workspace", "room.about", "subagents.label"])("consumes %s navigation across A to B to A while preserving title/catalog refresh", async (name) => {
+it.each(["room.workgraph", "room.workspace", "subagents.label"])("consumes %s navigation across A to B to A while preserving title/catalog refresh", async (name) => {
   const rendered = render(view());
   await action(name);
   const label = name === "subagents.label" ? "tasks" : name.slice(5);

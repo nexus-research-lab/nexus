@@ -67,6 +67,7 @@ function context(id: string, roomType: string, day: number, draft = false): Room
 
 function HeaderPage() {
   const [activeSurfaceTab, setActiveSurfaceTab] = useState<RoomSurfaceTabKey>("chat");
+  const [isWorkbenchOpen, setIsWorkbenchOpen] = useState(false);
   const params = useParams();
   const data = useRoomPageData({ roomId: params.roomId });
   const conversations = buildRoomConversationViews(data.roomContexts);
@@ -75,7 +76,6 @@ function HeaderPage() {
     tabs ? [tabs.active_conversation_id, ...tabs.open_conversation_ids] : []);
   const commands = useRoomPageCommands({
     roomId: params.roomId, roomMembers: [], refreshRoomContexts: data.refreshRoomContexts,
-    saveExistingAgentOptions: async () => undefined,
   });
   const navigation = useRoomPageNavigation({
     roomId: params.roomId, routeConversationId: params.conversationId,
@@ -87,6 +87,7 @@ function HeaderPage() {
   if (data.isRoomLoading) return null;
   return <RoomSurfaceHeader
     activeSurfaceTab={activeSurfaceTab} conversations={conversations} conversationId={selectedId}
+    isWorkbenchOpen={isWorkbenchOpen} onToggleWorkbench={() => setIsWorkbenchOpen((open) => !open)}
     onChangeSurfaceTab={setActiveSurfaceTab} onCloseAuxiliaryPanel={() => setActiveSurfaceTab("chat")}
     onSelectConversation={navigation.selectConversation} onCreateConversation={navigation.createConversation}
     onCloseConversation={commands.handleCloseConversation} onReplaceFinalConversation={navigation.replaceFinalConversation}
@@ -125,12 +126,12 @@ describe("session header navigation through page commands", () => {
     expect(nav.queryByRole("button", { name: "History" })).toBeNull();
 
     const first = nav.getByRole("button", { name: "room.pin_conversation" });
-    const workspace = screen.getByRole("button", { name: "room.workspace" });
-    await user.click(workspace);
-    expect(workspace.getAttribute("aria-pressed")).toBe("true");
+    const workbenchToggle = screen.getByRole("button", { name: "workbench.toggle_open" });
+    await user.click(workbenchToggle);
+    expect(workbenchToggle.getAttribute("aria-pressed")).toBe("true");
     expect(nav.getByRole("button", { name: "room.pin_conversation" })).toBe(first);
-    await user.click(workspace);
-    expect(workspace.getAttribute("aria-pressed")).toBe("false");
+    await user.click(workbenchToggle);
+    expect(workbenchToggle.getAttribute("aria-pressed")).toBe("false");
     expect(first.isConnected).toBe(true);
     expect(createRoomConversation).not.toHaveBeenCalled();
     expect(closeRoomConversationRuntime).not.toHaveBeenCalled();

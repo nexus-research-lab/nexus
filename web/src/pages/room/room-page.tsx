@@ -68,6 +68,7 @@ function ActiveRoomPage({
         sidePanelWidthPercent={workspace.sidePanelWidthPercent}
         initialDraft={navigation.initialDraft}
         onManageRoom={actions.manageRoom}
+        onOpenAgentContact={navigation.openAgentContact}
         onOpenMemberManager={actions.prepareAgentCatalog}
         onBackToDirectory={navigation.backToChatDirectory}
         onCloseConversation={actions.closeConversation}
@@ -76,14 +77,12 @@ function ActiveRoomPage({
         onCreateConversation={navigation.createConversation}
         onReplaceFinalConversation={navigation.replaceFinalConversation}
         onOpenWorkspaceFile={workspace.handleOpenWorkspaceFile}
-        onSaveAgentOptions={actions.saveAgentOptions}
         onUpdateConversationTitle={actions.updateConversationTitle}
         onSelectConversation={navigation.selectConversation}
         onConversationSnapshotChange={conversation.handleSnapshotChange}
         onInitialDraftConsumed={navigation.consumeInitialDraft}
         onSidePanelWidthChange={workspace.handleSidePanelWidthChange}
         onTodosChange={workspace.setCurrentTodos}
-        onValidateAgentName={actions.validateAgentName}
         onRoomEvent={handleRoomEvent}
       />
     </WorkspacePageFrame>

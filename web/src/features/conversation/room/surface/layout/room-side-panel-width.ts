@@ -2,9 +2,13 @@
 // OUTPUT: 同一边界定义生成的 CSS 限制和实际可调整像素范围。
 // POS: Room 右栏尺寸投影；不持有偏好、不调用业务命令。
 
-import { HOME_SIDE_PANEL_MIN_WIDTH_PERCENT, HOME_SIDE_PANEL_MAX_WIDTH_PERCENT } from "@/lib/layout/home-layout";
+import {
+  HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT,
+  HOME_SIDE_PANEL_MAX_WIDTH_PERCENT,
+  HOME_SIDE_PANEL_MIN_WIDTH_PERCENT,
+} from "@/lib/layout/home-layout";
 
-export type RoomSidePanelKind = "auxiliary" | "thread";
+export type RoomSidePanelKind = "auxiliary" | "auxiliary-expanded" | "thread";
 // containerPercent 与宽度偏好同以分栏容器为参照（CSS 百分比 min/max-width 即相对包含块）；
 // 若改用视口宽度，主侧栏展开挤窄容器时 CSS 下限会超过偏好上限，分隔条退化为不可拖动。
 type WidthLimit = { pixels: number; containerPercent?: number };
@@ -12,6 +16,10 @@ const LIMITS: Record<RoomSidePanelKind, { min: WidthLimit; max: WidthLimit }> = 
   auxiliary: {
     min: { pixels: 520, containerPercent: 40 },
     max: { pixels: 860, containerPercent: HOME_SIDE_PANEL_MAX_WIDTH_PERCENT },
+  },
+  "auxiliary-expanded": {
+    min: { pixels: 520, containerPercent: 40 },
+    max: { pixels: 1120, containerPercent: HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT },
   },
   thread: { min: { pixels: 360 }, max: { pixels: 560 } },
 };

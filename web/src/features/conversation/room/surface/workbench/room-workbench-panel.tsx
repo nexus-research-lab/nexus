@@ -1,0 +1,224 @@
+// INPUT: 当前 Room 工作台状态、Agent/成员上下文、Execution/Subagent 资源与业务回调。
+// OUTPUT: 多标签、收起保活的右侧工作台面板（含顶部标签栏、启动页与懒加载业务面）。
+// POS: 桌面聊天右侧工作台总装配层；标签集合归 useWorkbenchStore，子业务面按首次挂载懒加载。
+
+"use client";
+
+import { lazy, Suspense, type ReactNode } from "react";
+
+import { buildExecutionAgentDirectory } from "@/features/conversation/shared/execution/execution-process-model";
+import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
+import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
+import { HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT } from "@/lib/layout/home-layout";
+import { useI18n } from "@/shared/i18n/i18n-context";
+import { cn } from "@/shared/ui/class-name";
+import { WorkspaceLoadingState } from "@/shared/ui/workspace/frame/workspace-loading-state";
+import type { RoomWorkbenchState, WorkbenchTab } from "@/store/workbench";
+import type { Agent } from "@/types/agent/agent";
+import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
+
+import { RoomSidePanelContainer } from "../layout/room-side-panel-container";
+import { WorkbenchLauncher } from "./workbench-launcher";
+import {
+  WorkbenchBrowserPlaceholder,
+  WorkbenchTerminalPlaceholder,
+} from "./workbench-placeholders";
+import { WorkbenchTabBar } from "./workbench-tab-bar";
+
+const ExecutionWorkGraphSurface = lazy(() => import(
+  "@/features/conversation/shared/execution/execution-workgraph-surface"
+).then((module) => ({ default: module.ExecutionWorkGraphSurface })));
+const RoomWorkspaceView = lazy(() => import("../../workspace/room-workspace-view")
+  .then((module) => ({ default: module.RoomWorkspaceView })));
+const RoomSubagentTaskSurface = lazy(() => import("../room-subagent-task-surface")
+  .then((module) => ({ default: module.RoomSubagentTaskSurface })));
+
+interface RoomWorkbenchPanelProps {
+  activeWorkspacePath: string | null;
+  composerDraftScopeKey: string | null;
+  currentAgent: Agent;
+  executionResource: ExecutionResource;
+  executionTaskRuns: ConversationTaskRun[];
+  hasSubagentTasks: boolean;
+  hasWorkGraph: boolean;
+  isDm: boolean;
+  onAddLauncherTab: () => void;
+  onClosePanel: () => void;
+  onCloseTab: (tabId: string) => void;
+  onOpenBrowser: (url?: string) => void;
+  onOpenFiles: (path?: string | null) => void;
+  onOpenSubagents: () => void;
+  onOpenTerminal: () => void;
+  onOpenWorkGraph: () => void;
+  onOpenWorkspaceFile: (path: string | null, workspaceAgentId?: string | null) => void;
+  onSelectTab: (tabId: string) => void;
+  onSidePanelWidthChange: (percent: number) => void;
+  onToggleExpand: () => void;
+  roomMembers: Agent[];
+  sidePanelWidthPercent: number;
+  subagentRequest: {
+    hostAgentId: string | null;
+    key: number;
+    toolUseId: string | null;
+  };
+  subagentTaskSource: SubagentTaskSource | null;
+  workbench: RoomWorkbenchState;
+}
+
+export function RoomWorkbenchPanel({
+  activeWorkspacePath,
+  composerDraftScopeKey,
+  currentAgent,
+  executionResource,
+  executionTaskRuns,
+  hasSubagentTasks,
+  hasWorkGraph,
+  isDm,
+  onAddLauncherTab,
+  onClosePanel,
+  onCloseTab,
+  onOpenBrowser,
+  onOpenFiles,
+  onOpenSubagents,
+  onOpenTerminal,
+  onOpenWorkGraph,
+  onOpenWorkspaceFile,
+  onSelectTab,
+  onSidePanelWidthChange,
+  onToggleExpand,
+  roomMembers,
+  sidePanelWidthPercent,
+  subagentRequest,
+  subagentTaskSource,
+  workbench,
+}: RoomWorkbenchPanelProps) {
+  const { t } = useI18n();
+  // 没有任何已打开标签且面板关闭时无需挂载容器；有存活标签时折叠仅隐藏以保活。
+  if (!workbench.isOpen && workbench.tabs.length === 0) {
+    return null;
+  }
+
+  const executionAgents = [
+    ...roomMembers.filter((agent) => agent.agent_id !== currentAgent.agent_id),
+    currentAgent,
+  ];
+  const executionDirectory = buildExecutionAgentDirectory(executionAgents);
+  const activeTabId = workbench.activeTabId ?? workbench.tabs[0]?.id ?? null;
+
+  const suspend = (content: ReactNode) => (
+    <Suspense fallback={<WorkspaceLoadingState label={t("common.loading")} />}>
+      {content}
+    </Suspense>
+  );
+
+  const renderTabBody = (tab: WorkbenchTab, isActive: boolean): ReactNode => {
+    switch (tab.kind) {
+      case "launcher":
+        return (
+          <WorkbenchLauncher
+            agentId={currentAgent.agent_id}
+            hasSubagentTasks={hasSubagentTasks}
+            hasWorkGraph={hasWorkGraph}
+            onOpenBrowser={onOpenBrowser}
+            onOpenFiles={onOpenFiles}
+            onOpenSubagents={onOpenSubagents}
+            onOpenTerminal={onOpenTerminal}
+            onOpenWorkGraph={onOpenWorkGraph}
+          />
+        );
+      case "files":
+        return suspend(
+          <RoomWorkspaceView
+            activeWorkspacePath={tab.activePath ?? activeWorkspacePath}
+            agentId={tab.agentId ?? currentAgent.agent_id}
+            composerDraftScopeKey={composerDraftScopeKey}
+            isDm={isDm}
+            onOpenWorkspaceFile={onOpenWorkspaceFile}
+            roomMembers={roomMembers}
+          />,
+        );
+      case "workgraph":
+        return suspend(
+          <ExecutionWorkGraphSurface
+            agents={executionAgents}
+            directory={executionDirectory}
+            onOpenWorkspaceFile={onOpenWorkspaceFile}
+            resource={executionResource}
+            taskRuns={executionTaskRuns}
+          />,
+        );
+      case "subagents":
+        if (!isActive || !subagentTaskSource) {
+          return null;
+        }
+        return suspend(
+          <RoomSubagentTaskSurface
+            currentAgentId={currentAgent.agent_id}
+            layout="desktop"
+            onClose={() => onCloseTab(tab.id)}
+            onOpenWorkspaceFile={onOpenWorkspaceFile}
+            requestKey={subagentRequest.key}
+            requestedHostAgentId={subagentRequest.hostAgentId}
+            requestedTaskToolUseId={subagentRequest.toolUseId}
+            roomMembers={roomMembers}
+            source={subagentTaskSource}
+          />,
+        );
+      case "terminal": {
+        const targetAgent = roomMembers.find((member) => member.agent_id === tab.agentId) ?? currentAgent;
+        return (
+          <WorkbenchTerminalPlaceholder
+            workspaceLabel={targetAgent.display_name || targetAgent.name || targetAgent.agent_id}
+          />
+        );
+      }
+      case "browser":
+        return <WorkbenchBrowserPlaceholder url={tab.url} />;
+    }
+  };
+
+  return (
+    <RoomSidePanelContainer
+      ariaLabel={t("workbench.panel_label")}
+      hidden={!workbench.isOpen}
+      kind={workbench.isExpanded ? "auxiliary-expanded" : "auxiliary"}
+      onSidePanelWidthChange={onSidePanelWidthChange}
+      sidePanelWidthPercent={
+        workbench.isExpanded
+          ? HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT
+          : sidePanelWidthPercent
+      }
+    >
+      <WorkbenchTabBar
+        activeTabId={activeTabId}
+        isExpanded={workbench.isExpanded}
+        onAddTab={onAddLauncherTab}
+        onClosePanel={onClosePanel}
+        onCloseTab={onCloseTab}
+        onSelectTab={onSelectTab}
+        onToggleExpand={onToggleExpand}
+        tabs={workbench.tabs}
+      />
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        {workbench.tabs.map((tab) => {
+          const isActive = tab.id === activeTabId;
+          return (
+            <div
+              key={tab.id}
+              aria-hidden={!isActive || undefined}
+              className={cn(
+                "flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+                !isActive && "hidden",
+              )}
+              hidden={!isActive}
+              role="tabpanel"
+            >
+              {renderTabBody(tab, isActive)}
+            </div>
+          );
+        })}
+      </div>
+    </RoomSidePanelContainer>
+  );
+}

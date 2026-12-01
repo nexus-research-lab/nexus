@@ -1,7 +1,6 @@
-// INPUT: Room 辅助页栏目键值、当前 Agent/成员、执行资源与文件/配置命令。
-// OUTPUT: 统一装配工作图、子智能体、工作区与简介四类 Room 辅助面板。
-// POS: 本地与在线 Room（含桌面常驻与窄屏弹层）共用的辅助面板内容层；四类面板按首次打开懒加载，
-//      不进入聊天首屏分块。
+// INPUT: Room 辅助页栏目键值、当前 Agent/成员、执行资源与文件命令。
+// OUTPUT: 统一装配工作图、子智能体与工作区三类 Room 辅助面板。
+// POS: 在线 Room 与移动端弹层共用的辅助面板内容层；按首次打开懒加载，不进入聊天首屏分块。
 
 import { lazy, Suspense, type ReactNode } from "react";
 
@@ -11,34 +10,24 @@ import type { ConversationTaskRun } from "@/features/conversation/shared/todos/t
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { WorkspaceLoadingState } from "@/shared/ui/workspace/frame/workspace-loading-state";
-import type {
-  Agent,
-  AgentIdentityDraft,
-  AgentNameValidationResult,
-  AgentOptions,
-} from "@/types/agent/agent";
+import type { Agent } from "@/types/agent/agent";
 import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
 
 import type { RoomSurfaceTabKey } from "./header/room-header-tabs";
-import type { RoomAgentAboutRequest } from "./layout/room-surface-layout-types";
 
 const ExecutionWorkGraphSurface = lazy(() => import(
   "@/features/conversation/shared/execution/execution-workgraph-surface"
 ).then((module) => ({ default: module.ExecutionWorkGraphSurface })));
 const RoomWorkspaceView = lazy(() => import("../workspace/room-workspace-view")
   .then((module) => ({ default: module.RoomWorkspaceView })));
-const RoomAgentAboutSurface = lazy(() => import("./room-agent-about-surface")
-  .then((module) => ({ default: module.RoomAgentAboutSurface })));
 const RoomSubagentTaskSurface = lazy(() => import("./room-subagent-task-surface")
   .then((module) => ({ default: module.RoomSubagentTaskSurface })));
 
 interface RoomAuxiliaryTabContentProps {
-  aboutRequest?: RoomAgentAboutRequest;
   activeTab: RoomSurfaceTabKey;
   activeWorkspacePath: string | null;
   compact?: boolean;
   composerDraftScopeKey: string | null;
-  conversationId: string | null;
   currentAgent: Agent;
   executionResource: ExecutionResource;
   executionTaskRuns: ConversationTaskRun[];
@@ -48,17 +37,6 @@ interface RoomAuxiliaryTabContentProps {
     path: string | null,
     workspaceAgentId?: string | null,
   ) => void;
-  onSaveAgentOptions: (
-    agentId: string,
-    title: string,
-    options: AgentOptions,
-    identity: AgentIdentityDraft,
-  ) => Promise<void>;
-  onValidateAgentName: (
-    name: string,
-    agentId?: string,
-  ) => Promise<AgentNameValidationResult>;
-  roomId: string | null;
   roomMembers: Agent[];
   subagentRequest?: {
     hostAgentId: string | null;
@@ -70,21 +48,16 @@ interface RoomAuxiliaryTabContentProps {
 }
 
 export function RoomAuxiliaryTabContent({
-  aboutRequest,
   activeTab,
   activeWorkspacePath,
   compact = false,
   composerDraftScopeKey,
-  conversationId,
   currentAgent,
   executionResource,
   executionTaskRuns,
   isDm = false,
   onClose,
   onOpenWorkspaceFile,
-  onSaveAgentOptions,
-  onValidateAgentName,
-  roomId,
   roomMembers,
   subagentRequest,
   subagentTaskSource = null,
@@ -98,7 +71,7 @@ export function RoomAuxiliaryTabContent({
   const executionDirectory = buildExecutionAgentDirectory(executionAgents);
   const persistentPanels: Array<{
     content: ReactNode;
-    key: "workgraph" | "workspace" | "about";
+    key: "workgraph" | "workspace";
   }> = [
     {
       key: "workgraph",
@@ -122,24 +95,6 @@ export function RoomAuxiliaryTabContent({
           composerDraftScopeKey={composerDraftScopeKey}
           isDm={isDm}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
-          roomMembers={roomMembers}
-        />
-      ),
-    },
-    {
-      key: "about",
-      content: (
-        <RoomAgentAboutSurface
-          agent={currentAgent}
-          conversationId={conversationId}
-          isDm={isDm}
-          isVisible={activeTab === "about"}
-          onSaveAgentOptions={onSaveAgentOptions}
-          onValidateAgentName={onValidateAgentName}
-          requestKey={aboutRequest?.key}
-          requestedAgentId={aboutRequest?.agent_id}
-          requestedTab={aboutRequest?.tab}
-          roomId={roomId}
           roomMembers={roomMembers}
         />
       ),
