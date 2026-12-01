@@ -4,11 +4,12 @@
 
 "use client";
 
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useRef, type ReactNode } from "react";
 
 import { buildExecutionAgentDirectory } from "@/features/conversation/shared/execution/execution-process-model";
 import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
+import { closeTerminalApi } from "@/lib/api/agent/terminal-api";
 import { HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT } from "@/shared/ui/layout/home-layout";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
@@ -19,10 +20,7 @@ import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
 
 import { RoomSidePanelContainer } from "../layout/room-side-panel-container";
 import { WorkbenchLauncher } from "./workbench-launcher";
-import {
-  WorkbenchBrowserPlaceholder,
-  WorkbenchTerminalPlaceholder,
-} from "./workbench-placeholders";
+import { WorkbenchBrowserPlaceholder } from "./workbench-placeholders";
 import { WorkbenchTabBar } from "./workbench-tab-bar";
 
 const ExecutionWorkGraphSurface = lazy(() => import(
@@ -32,6 +30,9 @@ const RoomWorkspaceView = lazy(() => import("../../workspace/room-workspace-view
   .then((module) => ({ default: module.RoomWorkspaceView })));
 const RoomSubagentTaskSurface = lazy(() => import("../room-subagent-task-surface")
   .then((module) => ({ default: module.RoomSubagentTaskSurface })));
+const WorkbenchTerminalView = lazy(() => import(
+  "@/features/conversation/shared/terminal/workbench-terminal-view"
+).then((module) => ({ default: module.WorkbenchTerminalView })));
 
 interface RoomWorkbenchPanelProps {
   activeWorkspacePath: string | null;
@@ -93,6 +94,17 @@ export function RoomWorkbenchPanel({
   workbench,
 }: RoomWorkbenchPanelProps) {
   const { t } = useI18n();
+  const terminalSessionsRef = useRef<Map<string, { agentId: string; terminalId: string }>>(new Map());
+
+  const handleCloseTab = useCallback((tabId: string) => {
+    const bound = terminalSessionsRef.current.get(tabId);
+    if (bound) {
+      terminalSessionsRef.current.delete(tabId);
+      void closeTerminalApi(bound.agentId, bound.terminalId).catch(() => undefined);
+    }
+    onCloseTab(tabId);
+  }, [onCloseTab]);
+
   // 没有任何已打开标签且面板关闭时无需挂载容器；有存活标签时折叠仅隐藏以保活。
   if (!workbench.isOpen && workbench.tabs.length === 0) {
     return null;
@@ -155,7 +167,7 @@ export function RoomWorkbenchPanel({
           <RoomSubagentTaskSurface
             currentAgentId={currentAgent.agent_id}
             layout="desktop"
-            onClose={() => onCloseTab(tab.id)}
+            onClose={() => handleCloseTab(tab.id)}
             onOpenWorkspaceFile={onOpenWorkspaceFile}
             requestKey={subagentRequest.key}
             requestedHostAgentId={subagentRequest.hostAgentId}
@@ -165,11 +177,21 @@ export function RoomWorkbenchPanel({
           />,
         );
       case "terminal": {
-        const targetAgent = roomMembers.find((member) => member.agent_id === tab.agentId) ?? currentAgent;
-        return (
-          <WorkbenchTerminalPlaceholder
-            workspaceLabel={targetAgent.display_name || targetAgent.name || targetAgent.agent_id}
-          />
+        const targetAgentId = tab.agentId ?? currentAgent.agent_id;
+        return suspend(
+          <WorkbenchTerminalView
+            agentId={targetAgentId}
+            composerDraftScopeKey={composerDraftScopeKey}
+            initialTerminalId={terminalSessionsRef.current.get(tab.id)?.terminalId ?? tab.terminalId}
+            isVisible={workbench.isOpen && isActive}
+            onOpenUrlInBrowser={onOpenBrowser}
+            onTerminalSessionBound={(session) => {
+              terminalSessionsRef.current.set(tab.id, {
+                agentId: targetAgentId,
+                terminalId: session.terminal_id,
+              });
+            }}
+          />,
         );
       }
       case "browser":
@@ -194,7 +216,7 @@ export function RoomWorkbenchPanel({
         isExpanded={workbench.isExpanded}
         onAddTab={onAddLauncherTab}
         onClosePanel={onClosePanel}
-        onCloseTab={onCloseTab}
+        onCloseTab={handleCloseTab}
         onSelectTab={onSelectTab}
         onToggleExpand={onToggleExpand}
         tabs={workbench.tabs}

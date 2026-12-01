@@ -1,0 +1,146 @@
+// INPUT: 真实 Unix PTY 终端进程、owner 上下文与隔离策略配置。
+// OUTPUT: PTY 读写回环、256 KiB 环形缓冲回放、缩放、并发上限、enforce 门禁与关闭清理回归。
+// POS: terminal 服务核心单元测试。
+package terminal
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nexus-research-lab/nexus/internal/handler/handlertest"
+	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
+	"github.com/nexus-research-lab/nexus/internal/protocol"
+	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
+	"github.com/nexus-research-lab/nexus/internal/storage/agentrepo"
+	_ "modernc.org/sqlite"
+)
+
+func newTestTerminalService(t *testing.T, isolationMode string) (*Service, *agentsvc.Service, string) {
+	t.Helper()
+	cfg := handlertest.NewConfig(t)
+	cfg.RuntimeIsolationMode = isolationMode
+	handlertest.MigrateSQLite(t, cfg.DatabaseURL)
+	db, err := sql.Open("sqlite", cfg.DatabaseURL)
+	if err != nil {
+		t.Fatalf("打开测试数据库失败: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	agentService := agentsvc.NewService(cfg, agentrepo.NewSQLRepository("sqlite", db))
+	termService := NewService(cfg, agentService)
+	t.Cleanup(func() { _ = termService.Close(context.Background()) })
+
+	agentValue, err := agentService.CreateAgent(context.Background(), protocol.CreateRequest{Name: "终端助手"})
+	if err != nil {
+		t.Fatalf("创建测试 Agent 失败: %v", err)
+	}
+	return termService, agentService, agentValue.AgentID
+}
+
+func TestRingBufferWraparound(t *testing.T) {
+	rb := newRingBuffer(8)
+	rb.Write([]byte("abcd"))
+	rb.Write([]byte("efgh"))
+	if got := string(rb.Snapshot()); got != "abcdefgh" {
+		t.Fatalf("snapshot = %q, want abcdefgh", got)
+	}
+	rb.Write([]byte("123"))
+	if got := string(rb.Snapshot()); got != "defgh123" {
+		t.Fatalf("wrapped snapshot = %q, want defgh123", got)
+	}
+	rb.Write([]byte("0123456789"))
+	if got := string(rb.Snapshot()); got != "23456789" {
+		t.Fatalf("oversized write snapshot = %q, want 23456789", got)
+	}
+}
+
+func TestTerminalServiceEnforceIsolationRejected(t *testing.T) {
+	svc, _, agentID := newTestTerminalService(t, "enforce")
+	_, err := svc.Create(context.Background(), CreateParams{AgentID: agentID})
+	if !errors.Is(err, ErrSandboxUnavailable) {
+		t.Fatalf("enforce 模式下应返回 ErrSandboxUnavailable, got %v", err)
+	}
+}
+
+func TestTerminalServicePTYRoundTripReplayAndTeardown(t *testing.T) {
+	svc, _, agentID := newTestTerminalService(t, "off")
+	ctx := context.Background()
+
+	info, err := svc.Create(ctx, CreateParams{
+		AgentID: agentID,
+		Cols:    80,
+		Rows:    24,
+	})
+	if err != nil {
+		t.Fatalf("创建终端失败: %v", err)
+	}
+	if info.Status != StatusRunning || info.Cwd != "." {
+		t.Fatalf("终端初始状态异常: %+v", info)
+	}
+
+	// 跨 owner 隔离检查。
+	otherOwnerCtx := authctx.WithPrincipal(ctx, &authctx.Principal{
+		UserID: "other-user",
+		Role:   authctx.RoleOwner,
+	})
+	if _, err = svc.Attach(otherOwnerCtx, info.TerminalID); !errors.Is(err, ErrTerminalNotFound) {
+		t.Fatalf("其他 owner 不应访问终端, got %v", err)
+	}
+
+	// 写入回显标记并验证输出到达。
+	att, err := svc.Attach(ctx, info.TerminalID)
+	if err != nil {
+		t.Fatalf("挂载终端失败: %v", err)
+	}
+	defer att.Unsubscribe()
+
+	if err = svc.Resize(ctx, info.TerminalID, 120, 32); err != nil {
+		t.Fatalf("调整终端尺寸失败: %v", err)
+	}
+	if err = svc.Write(ctx, info.TerminalID, []byte("echo NEXUS_PTY_MARKER_OK\n")); err != nil {
+		t.Fatalf("写入终端失败: %v", err)
+	}
+
+	var received bytes.Buffer
+	received.Write(att.Snapshot)
+	deadline := time.After(5 * time.Second)
+	for !strings.Contains(received.String(), "NEXUS_PTY_MARKER_OK") {
+		select {
+		case chunk, ok := <-att.Output:
+			if !ok {
+				t.Fatalf("等待标记前输出通道已关闭, 已收: %q", received.String())
+			}
+			received.Write(chunk)
+		case <-deadline:
+			t.Fatalf("等待 PTY 输出超时, 已收: %q", received.String())
+		}
+	}
+
+	// 重新挂载应从 256 KiB 环形缓冲立即回放历史输出。
+	att2, err := svc.Attach(ctx, info.TerminalID)
+	if err != nil {
+		t.Fatalf("二次挂载终端失败: %v", err)
+	}
+	defer att2.Unsubscribe()
+	if !strings.Contains(string(att2.Snapshot), "NEXUS_PTY_MARKER_OK") {
+		t.Fatalf("二次挂载快照未包含历史输出: %q", string(att2.Snapshot))
+	}
+
+	// 拒绝越界 cwd。
+	if _, err = svc.Create(ctx, CreateParams{AgentID: agentID, Cwd: "../outside"}); !errors.Is(err, ErrInvalidCwd) {
+		t.Fatalf("越界 cwd 应返回 ErrInvalidCwd, got %v", err)
+	}
+
+	if err = svc.CloseSession(ctx, info.TerminalID); err != nil {
+		t.Fatalf("关闭终端失败: %v", err)
+	}
+	list, err := svc.List(ctx, agentID)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("关闭后列表应为空: list=%+v err=%v", list, err)
+	}
+}

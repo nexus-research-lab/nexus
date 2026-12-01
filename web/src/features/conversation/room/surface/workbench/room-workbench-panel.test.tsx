@@ -27,6 +27,11 @@ vi.mock("../../workspace/room-workspace-view", () => ({
     );
   },
 }));
+vi.mock("@/features/conversation/shared/terminal/workbench-terminal-view", () => ({
+  WorkbenchTerminalView: ({ agentId }: { agentId: string }) => (
+    <div role="region" aria-label="Terminal view">Terminal ready: {agentId}</div>
+  ),
+}));
 
 const agent = {
   agent_id: "agent-1",
@@ -145,7 +150,7 @@ it("searches workspace files via omnibox and preserves mounted tab state when sw
   // 新增标签并打开 Terminal，切回 Files 时内部状态保持不卸载。
   await user.click(screen.getByRole("button", { name: MESSAGES.en["workbench.new_tab"] }));
   await user.click(screen.getByRole("button", { name: /Terminal/ }));
-  expect(screen.getByText(MESSAGES.en["workbench.terminal_coming_title"])).toBeTruthy();
+  expect(await screen.findByText("Terminal ready: agent-1")).toBeTruthy();
   expect(workspaceUnmount).not.toHaveBeenCalled();
 
   await user.click(screen.getByRole("tab", { name: "AGENTS.md" }));
