@@ -8,7 +8,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import {

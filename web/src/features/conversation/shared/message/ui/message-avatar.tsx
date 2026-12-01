@@ -6,7 +6,7 @@ import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import { useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { useI18n } from "@/shared/i18n/i18n-context";
 
-import { getIconAvatarSrc } from "@/lib/avatar";
+import { getIconAvatarSrc } from "@/shared/lib/avatar";
 import { isHumationAvatarId } from "@/shared/lib/humation/humation-avatar-loader";
 import { useHumationAvatarsReady } from "@/shared/lib/humation/use-humation-avatars";
 import { cn } from "@/shared/ui/class-name";

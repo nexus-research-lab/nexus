@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"testing"
 
 	"github.com/nexus-research-lab/nexus/internal/config"
@@ -78,5 +79,30 @@ func TestPreviousReleaseDatabaseUpgrade(t *testing.T) {
 		if err = db.Close(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestConfigureDesktopMemoryLimit(t *testing.T) {
+	prev := debug.SetMemoryLimit(-1)
+	t.Cleanup(func() { debug.SetMemoryLimit(prev) })
+
+	t.Setenv("NEXUS_APP_MODE", "server")
+	t.Setenv("GOMEMLIMIT", "")
+	if configureDesktopMemoryLimit() {
+		t.Fatal("non-desktop mode must not set default memory limit")
+	}
+
+	t.Setenv("NEXUS_APP_MODE", "desktop")
+	t.Setenv("GOMEMLIMIT", "256MiB")
+	if configureDesktopMemoryLimit() {
+		t.Fatal("explicit GOMEMLIMIT must not be overridden")
+	}
+
+	t.Setenv("GOMEMLIMIT", "")
+	if !configureDesktopMemoryLimit() {
+		t.Fatal("desktop mode without GOMEMLIMIT must apply default memory limit")
+	}
+	if got := debug.SetMemoryLimit(-1); got != desktopDefaultMemoryLimitBytes {
+		t.Fatalf("memory limit = %d, want %d", got, desktopDefaultMemoryLimitBytes)
 	}
 }

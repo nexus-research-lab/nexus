@@ -2,6 +2,7 @@ type DesktopBridgeKind =
   | "app.get_app_version"
   | "app.get_system_fonts"
   | "app.set_attention"
+  | "app.set_theme"
   | "app.get_state_root"
   | "app.choose_state_root"
   | "app.relocate_state_root"
@@ -270,4 +271,10 @@ export function setDesktopAttention(source: symbol, count: number): void {
   const pendingCount = [...attentionSources.values()].reduce((total, value) => total + value, 0);
   void invokeDesktopBridge("app.set_attention", { count: pendingCount })
     .catch((error: unknown) => console.warn("Desktop attention failed", error));
+}
+
+export function setDesktopTheme(theme: "light" | "dark" | "rain"): void {
+  if (!isDesktopBridgeAvailable()) return;
+  void invokeDesktopBridge("app.set_theme", { theme })
+    .catch((error: unknown) => console.warn("Desktop theme sync failed", error));
 }

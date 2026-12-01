@@ -3,6 +3,7 @@ using System.Drawing.Drawing2D;
 using Forms = System.Windows.Forms;
 using Nexus.Desktop.Diagnostics;
 using Nexus.Desktop.Localization;
+using Nexus.Desktop.Theme;
 
 namespace Nexus.Desktop.Lifecycle;
 
@@ -20,6 +21,8 @@ internal sealed class DesktopTrayController : IDisposable
     private readonly Forms.ToolStripMenuItem clearCacheItem;
     private readonly Forms.ToolStripMenuItem updateItem;
     private readonly Forms.ToolStripMenuItem exitItem;
+    private readonly Forms.ToolStripLabel titleItem;
+    private readonly TrayMenuRenderer menuRenderer;
     private readonly Icon icon;
     private readonly Forms.NotifyIcon notifyIcon;
     // 托盘气泡同一时刻只有一条，点击只执行最近一次通知的动作。
@@ -41,19 +44,18 @@ internal sealed class DesktopTrayController : IDisposable
         this.checkForUpdates = checkForUpdates;
         this.exitApplication = exitApplication;
 
+        menuRenderer = new TrayMenuRenderer();
         contextMenu = new Forms.ContextMenuStrip
         {
-            BackColor = Color.FromArgb(250, 251, 255),
             Font = new Font("Segoe UI", 9F, FontStyle.Regular),
             Padding = new Forms.Padding(8, 8, 8, 8),
-            Renderer = new TrayMenuRenderer(),
+            Renderer = menuRenderer,
             ShowImageMargin = false,
         };
 
-        Forms.ToolStripLabel titleItem = new("Nexus")
+        titleItem = new("Nexus")
         {
             Font = new Font("Segoe UI", 10F, FontStyle.Bold),
-            ForeColor = Color.FromArgb(25, 35, 58),
             Padding = new Forms.Padding(8, 4, 8, 6),
         };
         openItem = MenuItem(DesktopStrings.TrayOpenNexus());
@@ -75,6 +77,8 @@ internal sealed class DesktopTrayController : IDisposable
         contextMenu.Items.Add(updateItem);
         contextMenu.Items.Add(new Forms.ToolStripSeparator());
         contextMenu.Items.Add(exitItem);
+        ApplyTheme(NexusNativeTheme.Current);
+        NexusNativeTheme.ThemeChanged += ApplyTheme;
 
         icon = LoadIcon();
         notifyIcon = new Forms.NotifyIcon
@@ -123,6 +127,7 @@ internal sealed class DesktopTrayController : IDisposable
         }
 
         disposed = true;
+        NexusNativeTheme.ThemeChanged -= ApplyTheme;
         notifyIcon.MouseClick -= HandleMouseClick;
         notifyIcon.BalloonTipClicked -= HandleBalloonTipClicked;
         notifyIcon.BalloonTipClosed -= HandleBalloonTipClosed;
@@ -132,10 +137,46 @@ internal sealed class DesktopTrayController : IDisposable
         icon.Dispose();
     }
 
+    private void ApplyTheme(NexusNativeThemePalette palette)
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        System.Windows.Media.Color overlay = palette.OverlayBrush.Color;
+        Color background = Color.FromArgb(255, overlay.R, overlay.G, overlay.B);
+        Color textStrong = BlendOver(palette.TextStrongBrush.Color, overlay);
+        Color textDefault = BlendOver(palette.TextDefaultBrush.Color, overlay);
+        Color border = BlendOver(palette.OverlayBorderBrush.Color, overlay);
+        Color hover = BlendOver(palette.InteractiveHoverBrush.Color, overlay);
+        Color separator = BlendOver(palette.DividerSubtleBrush.Color, overlay);
+
+        contextMenu.BackColor = background;
+        titleItem.ForeColor = textStrong;
+        foreach (Forms.ToolStripItem item in contextMenu.Items)
+        {
+            if (item is Forms.ToolStripMenuItem menuItem)
+            {
+                menuItem.ForeColor = textDefault;
+            }
+        }
+        menuRenderer.UpdateColors(border, hover, separator);
+        contextMenu.Invalidate();
+    }
+
+    private static Color BlendOver(System.Windows.Media.Color foreground, System.Windows.Media.Color background)
+    {
+        double alpha = foreground.A / 255.0;
+        byte r = (byte)Math.Round((foreground.R * alpha) + (background.R * (1 - alpha)));
+        byte g = (byte)Math.Round((foreground.G * alpha) + (background.G * (1 - alpha)));
+        byte b = (byte)Math.Round((foreground.B * alpha) + (background.B * (1 - alpha)));
+        return Color.FromArgb(255, r, g, b);
+    }
+
     private static Forms.ToolStripMenuItem MenuItem(string text) => new(text)
     {
         AutoSize = true,
-        ForeColor = Color.FromArgb(35, 44, 66),
         Margin = new Forms.Padding(2, 1, 2, 1),
         Padding = new Forms.Padding(10, 7, 34, 7),
     };
@@ -213,13 +254,20 @@ internal sealed class DesktopTrayController : IDisposable
 
     private sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     {
-        private static readonly Color BorderColor = Color.FromArgb(222, 226, 236);
-        private static readonly Color HoverColor = Color.FromArgb(235, 239, 255);
-        private static readonly Color SeparatorColor = Color.FromArgb(229, 232, 240);
+        private Color borderColor = Color.FromArgb(222, 226, 236);
+        private Color hoverColor = Color.FromArgb(235, 239, 255);
+        private Color separatorColor = Color.FromArgb(229, 232, 240);
+
+        public void UpdateColors(Color border, Color hover, Color separator)
+        {
+            borderColor = border;
+            hoverColor = hover;
+            separatorColor = separator;
+        }
 
         protected override void OnRenderToolStripBorder(Forms.ToolStripRenderEventArgs e)
         {
-            using Pen pen = new(BorderColor);
+            using Pen pen = new(borderColor);
             Rectangle bounds = new(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using GraphicsPath path = RoundedRectangle(bounds, 10);
@@ -235,14 +283,14 @@ internal sealed class DesktopTrayController : IDisposable
 
             Rectangle bounds = new(4, 1, e.Item.Width - 8, e.Item.Height - 2);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using SolidBrush brush = new(HoverColor);
+            using SolidBrush brush = new(hoverColor);
             using GraphicsPath path = RoundedRectangle(bounds, 8);
             e.Graphics.FillPath(brush, path);
         }
 
         protected override void OnRenderSeparator(Forms.ToolStripSeparatorRenderEventArgs e)
         {
-            using Pen pen = new(SeparatorColor);
+            using Pen pen = new(separatorColor);
             int y = e.Item.Height / 2;
             e.Graphics.DrawLine(pen, 8, y, e.Item.Width - 8, y);
         }

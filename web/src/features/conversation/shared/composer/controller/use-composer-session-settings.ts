@@ -12,16 +12,9 @@ import {
   useState,
 } from "react";
 
-import {
-  getInitialAgentOptions,
-  USER_PREFERENCES_CHANGED_EVENT,
-} from "@/config/runtime-options";
+import { USER_PREFERENCES_CHANGED_EVENT } from "@/config/runtime-options";
 import { CAPABILITY_SUMMARY_MUTATED_EVENT } from "@/features/capability/capability-summary-events";
-import {
-  AGENT_PERMISSION_MODES,
-  DEFAULT_AGENT_PERMISSION_MODE,
-  resolveRuntimePermissionMode,
-} from "@/lib/agent-options";
+import { resolveRuntimePermissionMode } from "@/lib/agent-options";
 import {
   getSessionRuntimeSettingsApi,
   type SessionRuntimeSettings,
@@ -31,16 +24,10 @@ import { getConnectorsApi } from "@/lib/api/capability/connector-api";
 import { listProviderOptionsApi } from "@/lib/api/settings/provider-api";
 import { subscribeSessionRuntimeSettingsUpdated } from "@/lib/conversation/session-runtime-settings-events";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import type {
-  ProviderOptionsResponse,
-  SessionEffortLevel,
-} from "@/types/capability/provider";
+import type { ProviderOptionsResponse, SessionEffortLevel } from "@/types/capability/provider";
 import type { ConnectorInfo } from "@/types/capability/connector";
 
-import type {
-  ComposerSessionSettingsScope,
-  ComposerSessionSettingsTarget,
-} from "../composer-model";
+import type { ComposerSessionSettingsScope } from "../composer-model";
 import {
   buildComposerReadFailure,
   buildComposerSettingsMutationFailure,
@@ -50,6 +37,14 @@ import {
   type ComposerSettingKind,
   type ComposerSettingsMutationFailure,
 } from "./composer-settings-reliability";
+import {
+  permissionModeLabel,
+  resolveInheritedModelSelection,
+  resolveInheritedPermission,
+  resolveModelEffortLevels,
+  resolveModelLabel,
+  sameStringSet,
+} from "./composer-session-settings-model";
 
 const EMPTY_SETTINGS: SessionRuntimeSettings = {
   connector_ids: null,
@@ -528,89 +523,3 @@ export function useComposerSessionSettings(
 export type ComposerSessionSettingsController = ReturnType<
   typeof useComposerSessionSettings
 >;
-
-function resolveInheritedPermission(
-  target?: ComposerSessionSettingsTarget,
-): string {
-  const globalMode = getInitialAgentOptions().permission_mode;
-  return target?.defaultPermissionMode?.trim()
-    || globalMode?.trim()
-    || DEFAULT_AGENT_PERMISSION_MODE;
-}
-
-interface InheritedModelSelection {
-  label: string;
-  model: string;
-  provider: string;
-}
-
-function resolveInheritedModelSelection(
-  target: ComposerSessionSettingsTarget | undefined,
-  options: ProviderOptionsResponse | null,
-): InheritedModelSelection {
-  const provider = target?.defaultProvider?.trim();
-  const model = target?.defaultModel?.trim();
-  if (provider && model) {
-    return {
-      label: resolveModelLabel(provider, model, options),
-      model,
-      provider,
-    };
-  }
-  const selection = options?.default_selection;
-  if (selection) {
-    return {
-      label: selection.model_display_name || selection.model || "—",
-      model: selection.model,
-      provider: selection.provider,
-    };
-  }
-  return {
-    label: model || "—",
-    model: model || "",
-    provider: provider || "",
-  };
-}
-
-function resolveModelLabel(
-  providerValue: string,
-  modelValue: string,
-  options: ProviderOptionsResponse | null,
-): string {
-  const provider = options?.items.find(
-    (candidate) => candidate.provider === providerValue,
-  );
-  const model = provider?.models.find(
-    (candidate) => candidate.model_id === modelValue,
-  );
-  return model?.display_name || modelValue || "—";
-}
-
-function resolveModelEffortLevels(
-  providerValue: string,
-  modelValue: string,
-  options: ProviderOptionsResponse | null,
-): SessionEffortLevel[] {
-  const provider = options?.items.find(
-    (candidate) => candidate.provider === providerValue,
-  );
-  const model = provider?.models.find(
-    (candidate) => candidate.model_id === modelValue,
-  );
-  return model?.guidance?.effort_levels ?? [];
-}
-
-function permissionModeLabel(
-  value: string,
-  t: ReturnType<typeof useI18n>["t"],
-): string {
-  const mode = AGENT_PERMISSION_MODES.find(
-    (candidate) => candidate.value === value,
-  );
-  return mode ? t(mode.labelKey) : value || "—";
-}
-
-function sameStringSet(left: string[], right: string[]): boolean {
-  return left.length === right.length
-    && left.every((value) => right.includes(value));
-}

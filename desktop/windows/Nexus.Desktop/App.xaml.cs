@@ -12,6 +12,7 @@ using Nexus.Desktop.Lifecycle;
 using Nexus.Desktop.Localization;
 using Nexus.Desktop.Runtime;
 using Nexus.Desktop.Sidecar;
+using Nexus.Desktop.Theme;
 using Nexus.Desktop.Update;
 using Nexus.Desktop.Window;
 
@@ -84,6 +85,7 @@ public partial class App : System.Windows.Application
         }
         base.OnStartup(e);
         DesktopLocale.Initialize(DesktopPersistentStateStore.Get(DesktopLocale.PersistentStateKey));
+        NexusNativeTheme.Initialize(DesktopPersistentStateStore.Get(NexusNativeTheme.PersistentStateKey));
         startupTimeline.Mark("app.startup");
         singleInstance = new DesktopSingleInstanceCoordinator(startupTimeline);
         string activationMessage = DesktopProtocolRouter.ActivationMessage(e.Args);

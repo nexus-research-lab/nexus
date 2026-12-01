@@ -108,6 +108,8 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
       pendingAttentionCount = max(0, (request.payload["count"] as? Int) ?? 0)
       updateAttention()
       return ["updated": true]
+    case "app.set_theme":
+      return ["updated": true]
     case "app.get_system_fonts":
       return ["families": NSFontManager.shared.availableFontFamilies.sorted()]
     case "app.get_state_root":

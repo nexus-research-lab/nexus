@@ -17,7 +17,7 @@ import type {
 } from "@/types/agent/agent-conversation";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 
-import type { DmChatComposerModel } from "../view/dm-chat-panel-view";
+import type { DmChatComposerModel } from "../view/dm-chat-panel-view-model";
 
 type ComposerConversation = Pick<
   UseAgentConversationReturn,

@@ -1,4 +1,4 @@
-import { generateUuid } from "@/lib/uuid";
+import { generateUuid } from "@/shared/lib/uuid";
 
 export interface OutboundRequestDescriptor {
   client_message_id: string;

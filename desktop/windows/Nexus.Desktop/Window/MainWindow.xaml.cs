@@ -16,6 +16,7 @@ using Nexus.Desktop.Lifecycle;
 using Nexus.Desktop.Localization;
 using Nexus.Desktop.Runtime;
 using Nexus.Desktop.Sidecar;
+using Nexus.Desktop.Theme;
 using Nexus.Desktop.Update;
 using Nexus.Desktop.WebView;
 
@@ -75,13 +76,14 @@ public partial class MainWindow : System.Windows.Window
         DesktopLocale.Changed += HandleLocaleChanged;
         SystemEvents.DisplaySettingsChanged += HandleDisplaySettingsChanged;
         SystemEvents.SessionSwitch += HandleSessionSwitch;
+        NexusNativeTheme.ThemeChanged += HandleNativeThemeChanged;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
         IntPtr windowHandle = new WindowInteropHelper(this).Handle;
-        ConfigureNativeWindowBackdrop(windowHandle);
+        ConfigureNativeWindowBackdrop(windowHandle, NexusNativeTheme.Current);
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -130,6 +132,7 @@ public partial class MainWindow : System.Windows.Window
         DesktopLocale.Changed -= HandleLocaleChanged;
         SystemEvents.DisplaySettingsChanged -= HandleDisplaySettingsChanged;
         SystemEvents.SessionSwitch -= HandleSessionSwitch;
+        NexusNativeTheme.ThemeChanged -= HandleNativeThemeChanged;
         trayController.Dispose();
         DisposeWebView();
         base.OnClosed(e);
@@ -767,19 +770,38 @@ public partial class MainWindow : System.Windows.Window
         ForwardNavigationMenuItem.IsEnabled = canGoForward;
     }
 
-    private static void ConfigureNativeWindowBackdrop(IntPtr hwnd)
+    private void HandleNativeThemeChanged(NexusNativeThemePalette palette)
+    {
+        if (closed)
+        {
+            return;
+        }
+        IntPtr windowHandle = new WindowInteropHelper(this).Handle;
+        ConfigureNativeWindowBackdrop(windowHandle, palette);
+    }
+
+    private static void ConfigureNativeWindowBackdrop(IntPtr hwnd, NexusNativeThemePalette palette)
     {
         if (hwnd == IntPtr.Zero)
         {
             return;
         }
 
+        System.Windows.Media.Color captionColor = palette.CanvasBrush.Color;
+        System.Windows.Media.Color textColor = palette.TextStrongBrush.Color;
+        int borderColor = palette.Theme switch
+        {
+            NexusNativeVisualTheme.Dark => DwmColor(0x3D, 0x3D, 0x42),
+            NexusNativeVisualTheme.Rain => DwmColor(0x4E, 0x5A, 0x6A),
+            _ => DwmColor(0xD8, 0xDD, 0xDA),
+        };
+
         TrySetDwmAttribute(hwnd, DwmWindowAttribute.SystemBackdropType, DwmSystemBackdropType.MainWindow);
         TrySetDwmAttribute(hwnd, DwmWindowAttribute.WindowCornerPreference, DwmWindowCornerPreference.Round);
-        TrySetDwmAttribute(hwnd, DwmWindowAttribute.UseImmersiveDarkMode, 0);
-        TrySetDwmAttribute(hwnd, DwmWindowAttribute.CaptionColor, DwmColor(0xF9, 0xF9, 0xF7));
-        TrySetDwmAttribute(hwnd, DwmWindowAttribute.BorderColor, DwmColor(0xD8, 0xDD, 0xDA));
-        TrySetDwmAttribute(hwnd, DwmWindowAttribute.TextColor, DwmColor(0x2C, 0x21, 0x17));
+        TrySetDwmAttribute(hwnd, DwmWindowAttribute.UseImmersiveDarkMode, palette.IsDark ? 1 : 0);
+        TrySetDwmAttribute(hwnd, DwmWindowAttribute.CaptionColor, DwmColor(captionColor.R, captionColor.G, captionColor.B));
+        TrySetDwmAttribute(hwnd, DwmWindowAttribute.BorderColor, borderColor);
+        TrySetDwmAttribute(hwnd, DwmWindowAttribute.TextColor, DwmColor(textColor.R, textColor.G, textColor.B));
     }
 
     private static int DwmColor(byte red, byte green, byte blue) =>

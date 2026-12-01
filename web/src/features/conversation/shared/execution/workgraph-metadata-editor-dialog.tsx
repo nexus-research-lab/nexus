@@ -385,7 +385,6 @@ function WorkGraphMetadataEditorContent({
                   layout="desktop"
                   runtimeKind={runtimeKind}
                   sessionIdentity={sessionIdentity}
-                  todos={[]}
                   onBusyChange={setBusy}
                   onConversationSnapshotChange={handleSnapshotChange}
                 />

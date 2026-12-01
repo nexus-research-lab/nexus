@@ -309,7 +309,6 @@
     font-size: 12px;
     font-weight: 400;
     line-height: 18px;
-    backdrop-filter: blur(16px);
   }
 
   .ui-tooltip kbd {
@@ -449,10 +448,10 @@
     animation: none;
   }
 
-  /* 嵌套弹窗：父弹窗内容轻微虚化，子弹窗自己的遮罩负责压暗，视线只落在栈顶。 */
+  /* 嵌套弹窗：父弹窗内容轻微退暗，子弹窗自己的遮罩负责压暗，避免对整棵父弹窗子树做滤镜模糊。 */
   [data-ui-dialog-root][data-nested-dialog-open] > * {
-    filter: blur(2px);
-    transition: filter var(--motion-duration-normal) var(--motion-ease-standard);
+    opacity: 0.72;
+    transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
   }
 
   /* 状态文案交接：新文案淡入，几何不变，适合活动行这类固定占位的短状态。 */
@@ -1858,8 +1857,6 @@
     align-items: center;
     justify-content: center;
     padding: 1.5rem;
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
     background: var(--dialog-backdrop-color);
   }
 
@@ -2121,7 +2118,7 @@
    * 按钮按压：按下快速收缩到 97.5%，松手用弹簧曲线回弹。transform 不改变布局几何，
    * 不会触发消息流测量；禁用态与 reduced-motion 下不形变。
    */
-  /* 小件入场：轻微放大落定并去模糊；--ui-stagger-index 只在同批出现的列表上错开，最多错开 8 档。 */
+  /* 小件入场：轻微放大淡入落定；--ui-stagger-index 只在同批出现的列表上错开，最多错开 8 档。 */
   .ui-chip-in,
   .ui-stagger-in {
     animation: ui-chip-in var(--motion-duration-normal) var(--motion-ease-overshoot) backwards;
@@ -2140,7 +2137,6 @@
   @keyframes ui-chip-in {
     from {
       opacity: 0;
-      filter: blur(2px);
       transform: scale(0.8);
     }
   }

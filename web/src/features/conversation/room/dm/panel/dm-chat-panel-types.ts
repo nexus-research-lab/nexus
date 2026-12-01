@@ -6,7 +6,6 @@ import type { ExecutionResource } from "@/features/conversation/shared/execution
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import type { Agent } from "@/types/agent/agent";
 import type { SessionSnapshotPayload } from "@/types/conversation/conversation";
-import type { TodoItem } from "@/types/conversation/todo";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 
 export interface DmEmbeddedEditorIntroduction {
@@ -22,7 +21,6 @@ export interface DmChatPanelProps {
   executionResource: ExecutionResource;
   sessionIdentity: AgentConversationIdentity | null;
   runtimeKind: AgentRuntimeKind;
-  todos: TodoItem[];
   layout: "desktop" | "mobile";
   embeddedEditor?: {
     introduction: DmEmbeddedEditorIntroduction;
@@ -41,7 +39,6 @@ export interface DmChatPanelProps {
   ) => void;
   onOpenWorkGraph?: () => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onTodosChange?: (todos: TodoItem[]) => void;
   onConversationSnapshotChange?: (snapshot: SessionSnapshotPayload) => void;
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
 }

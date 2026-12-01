@@ -3,7 +3,12 @@
  * OUTPUT: 当前步骤、总数、执行态与任务摘要的稳定纯投影。
  * POS: Workspace Task 浮动入口的无状态展示模型。
  */
-import type { TodoItem } from "@/types/conversation/todo";
+/** 任务入口消费的任务形状；与会话 Todo 协议结构一致，调用方直接传入协议对象。 */
+export interface WorkspaceTaskItem {
+  content: string;
+  status: "pending" | "completed" | "in_progress";
+  active_form?: string;
+}
 
 export interface WorkspaceTaskSummary {
   completedCount: number;
@@ -15,13 +20,13 @@ export interface WorkspaceTaskSummary {
 
 export interface WorkspaceTaskState {
   summary: WorkspaceTaskSummary;
-  todos: TodoItem[];
+  todos: WorkspaceTaskItem[];
 }
 
 /** 外部 transcript 与旧 runtime 载荷进入 Workspace UI 前的最后一道归一化。 */
 function normalizeWorkspaceTaskTodos(
-  todos: readonly TodoItem[] | null | undefined,
-): TodoItem[] {
+  todos: readonly WorkspaceTaskItem[] | null | undefined,
+): WorkspaceTaskItem[] {
   const values: readonly unknown[] = Array.isArray(todos) ? todos : [];
   return values.flatMap((value) => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -59,7 +64,7 @@ function normalizeWorkspaceTaskTodos(
 }
 
 export function resolveWorkspaceTaskState(
-  todos: readonly TodoItem[] | null | undefined,
+  todos: readonly WorkspaceTaskItem[] | null | undefined,
 ): WorkspaceTaskState | null {
   const normalizedTodos = normalizeWorkspaceTaskTodos(todos);
   if (normalizedTodos.length === 0) {

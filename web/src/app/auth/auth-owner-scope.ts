@@ -4,7 +4,7 @@
  * POS: AuthProvider 独占的用户作用域重置事务；身份字符串复用 shared/auth 合同，不改变服务端身份、资源 ID 或请求语义。
  */
 
-import type { AuthStatus } from "@/lib/api/account/auth-api";
+import type { AuthStatus } from "@/shared/auth/auth-status";
 import {
   isValidPersistedAuthOwnerScope,
   resolveAuthOwnerScope,

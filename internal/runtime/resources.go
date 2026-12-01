@@ -9,9 +9,14 @@ import (
 	"time"
 )
 
+type runtimeClientError string
+
+func (e runtimeClientError) Error() string         { return string(e) }
+func (e runtimeClientError) ClientMessage() string { return string(e) }
+
 var (
-	ErrRuntimeResourceBusy   = errors.New("运行资源已满，请等待当前任务结束后重试")
-	ErrRuntimeMemoryPressure = errors.New("系统内存紧张，请等待内存释放后重试")
+	ErrRuntimeResourceBusy   error = runtimeClientError("运行资源已满，请等待当前任务结束后重试")
+	ErrRuntimeMemoryPressure error = runtimeClientError("系统内存紧张，请等待内存释放后重试")
 )
 
 const (
@@ -56,16 +61,42 @@ func (s *ClientStartup) admitResources(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		memoryErr := m.memoryAdmissionError()
 		m.mu.Lock()
 		err := s.validateCloseEpochLocked()
 		if err == nil {
 			err = m.runtimeAgentAdmissionErrorLocked(s.sessionKey, s.ownerUserID(), runtimeSessionAgentID(s.sessionKey))
 		}
-		if state := m.sessions[s.sessionKey]; err == nil && state != nil && state.Closing {
+		state := m.sessions[s.sessionKey]
+		if err == nil && state != nil && state.Closing {
 			err = ErrRuntimeSessionClosing
 		}
-		admitted := err == nil && memoryErr == nil && s.reserveResourceSlotLocked()
+		if err != nil {
+			m.mu.Unlock()
+			return err
+		}
+		// 复用已连接的常驻 runtime 不会拉起新子进程，不应因宿主内存紧张阻塞续聊。
+		if sessionStateHasConnectedClient(state) {
+			s.gate.resourceReserved = true
+			m.mu.Unlock()
+			return nil
+		}
+		m.mu.Unlock()
+
+		memoryErr := m.memoryAdmissionError()
+		m.mu.Lock()
+		err = s.validateCloseEpochLocked()
+		if err == nil {
+			err = m.runtimeAgentAdmissionErrorLocked(s.sessionKey, s.ownerUserID(), runtimeSessionAgentID(s.sessionKey))
+		}
+		state = m.sessions[s.sessionKey]
+		if err == nil && state != nil && state.Closing {
+			err = ErrRuntimeSessionClosing
+		}
+		reusingConnected := err == nil && sessionStateHasConnectedClient(state)
+		if reusingConnected {
+			s.gate.resourceReserved = true
+		}
+		admitted := err == nil && (reusingConnected || (memoryErr == nil && s.reserveResourceSlotLocked()))
 		if err != nil || admitted {
 			m.mu.Unlock()
 			return err

@@ -4,7 +4,7 @@
 
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { splitTextGraphemes } from "@/lib/text-graphemes";
+import { splitTextGraphemes } from "@/shared/lib/text-graphemes";
 import { useSmoothStreamingMarkdownState } from "./use-smooth-streaming-markdown-content";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

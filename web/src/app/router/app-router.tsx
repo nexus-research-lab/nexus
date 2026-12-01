@@ -7,7 +7,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { APP_ROUTE_PATHS } from "@/shared/navigation/route-paths";
 import { AuthGuard } from "@/app/router/auth-guard";
-import { OnboardingTourProvider } from "@/shared/ui/onboarding/tour-provider";
+import { OnboardingTourProvider } from "@/features/onboarding/tour/tour-provider";
 
 import { PageFallback } from "./page-fallback";
 
