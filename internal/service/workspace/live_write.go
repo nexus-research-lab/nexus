@@ -28,7 +28,7 @@ func (m *liveManager) EmitAPIWrite(agentID string, relativePath string, content 
 		before = cloneStringPointer(watcherState.Snapshots[normalizedPath])
 		version = watcherState.Versions[normalizedPath] + 1
 		watcherState.Versions[normalizedPath] = version
-		watcherState.Snapshots[normalizedPath] = stringPointer(content)
+		storeBoundedLiveSnapshot(watcherState, normalizedPath, stringPointer(content))
 		watcherState.IgnoredUntil[normalizedPath] = now.Add(liveIgnoreWindow)
 		delete(watcherState.ActiveWrites, normalizedPath)
 	} else {
@@ -133,7 +133,7 @@ func (m *liveManager) flushSettledWrites(agentID string) time.Duration {
 			}
 			continue
 		}
-		state.Snapshots[path] = cloneStringPointer(writeState.Current)
+		storeBoundedLiveSnapshot(state, path, writeState.Current)
 		delete(state.ActiveWrites, path)
 
 		pending = append(pending, settledEvent{

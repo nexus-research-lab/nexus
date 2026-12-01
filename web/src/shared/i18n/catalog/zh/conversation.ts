@@ -688,6 +688,8 @@ export const zhConversationMessages = {
   "room.workspace_delete_message": "确定删除「{name}」吗？此操作不可恢复。",
   "room.workspace_uploading": "上传中",
   "room.workspace_refresh_action": "刷新",
+  "room.workspace_filter_placeholder": "筛选文件…",
+  "room.workspace_filter_empty": "没有匹配的文件",
   "room.workspace_allow_new_intent_action": "允许重试",
   "room.workspace_list_failed_title": "文件列表加载失败",
   "room.workspace_list_unavailable_impact": "暂时无法显示工作区的文件目录。",

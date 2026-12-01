@@ -14,6 +14,7 @@ import type {
 } from "../agent-event-context";
 
 const WORKSPACE_EVENT_TYPES = new Set<WorkspaceEventPayload["type"]>([
+  "dir_changed",
   "file_deleted",
   "file_write_delta",
   "file_write_end",
