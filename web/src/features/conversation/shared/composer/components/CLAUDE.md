@@ -8,7 +8,7 @@ L5 | 父级: web/src/features/conversation/shared/composer
 - `slash-command-popover.tsx`: 复用 Shared Select Menu 展示后端静态命令目录、`/model` 模型子面板、`/skills` 技能子面板及异步/空状态
 - `composer-submit-button.tsx`: 以单一投影选择停止、加载、Goal、继续或发送动作；继续只显示独立图标，原发送与停止图标保持不变
 - `composer-local-directories.tsx`: 以具名横向组展示当前 Session 的目录，消费共享 RemovableChip 与范围 Badge，保留完整路径 title 和精确路径移除；添加使用共享 IconButton。禁用、保存中或控制器明确 blocksMutation 时禁止目录变更，安全读取/重新加载仍可用；无目录时不渲染空组，不在视图重做授权或持久化逻辑
-- `interaction/`: DM 等待用户确认、回答或批准计划时，原位替换输入壳的唯一交互 surface
+- `interaction/`: DM/Room 等待用户确认、回答或批准计划时，叠在常驻输入壳上方的唯一交互卡
 - `footer/`: 动作菜单、Session 级模型/权限、Goal 标记、运行状态、输入元数据和提交动作
 - `pending-queue/`: 共享 Disclosure 中的待发送消息、拖动/键盘重排和串行派发；主窗口的 inbox 模式只保留撤回；临时 UI 由 ComposerPanel 按 Session 草稿作用域隔离
 - `workgraph-distillation-picker/`: owner 工作图目录、搜索、键盘选项与只读预览；明确复用时只将原始 Slash 写回当前 Composer

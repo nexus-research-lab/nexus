@@ -34,7 +34,6 @@ export function RoomMobileThreadOverlay() {
         messages={threadPanelData.messages}
         onClose={closeThread}
         onOpenWorkspaceFile={threadPanelData.onOpenWorkspaceFile}
-        onPermissionResponse={threadPanelData.onPermissionResponse}
         pendingPermissions={threadPanelData.pendingPermissions}
         presentation="inspector"
         roundId={activeThread.roundId}

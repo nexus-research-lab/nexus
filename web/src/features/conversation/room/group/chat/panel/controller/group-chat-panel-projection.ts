@@ -252,7 +252,6 @@ function buildFeedModel({
       onOpenAgentContact,
       onOpenSubagentTask,
       onOpenWorkspaceFile,
-      onPermissionResponse: conversation.send_permission_response,
       onStopAgentRound: conversation.stop_generation,
       runtimePhase: conversation.runtime_phase,
       stoppingAgentRoundIds: conversation.stopping_agent_round_ids,

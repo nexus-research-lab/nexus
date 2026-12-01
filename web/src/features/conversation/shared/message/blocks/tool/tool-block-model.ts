@@ -1,5 +1,5 @@
 /**
- * INPUT: Tool use/result、运行状态、权限请求与本地化上下文。
+ * INPUT: Tool use/result、运行状态、只读交互原因与本地化上下文。
  * OUTPUT: 区分 transport error、semantic rejection、superseded 与 success 的工具执行行视图模型。
  * POS: DM/Room 共用 ToolBlock 的纯展示投影，不决定 Agent 的恢复路线。
  */
@@ -20,12 +20,10 @@ import type {
   ToolBlockProps,
   ToolBlockStatus,
   ToolBlockViewModel,
-  ToolPermissionRequest,
   ToolPermissionSuggestion,
   ToolPrimaryInputDetail,
   ToolStatusTone,
 } from "./tool-block-types";
-import { getIntlLocale } from "@/shared/i18n/locale-settings";
 
 const FIELD_LABEL_KEY_MAP: Readonly<Record<string, TranslationKey>> = {
   answers: "message.tool_field_answers",
@@ -105,57 +103,7 @@ const STATUS_META: Readonly<Record<
   },
 };
 
-interface PermissionProjection {
-  fieldSummary: string | null;
-  primaryInputDetail: ToolPrimaryInputDetail | null;
-  readableSuggestions: ToolPermissionSuggestion[];
-}
-
-interface PermissionValueFormatter {
-  format: (value: unknown, localization: ToolBlockLocalization) => string;
-  matches: (value: unknown) => boolean;
-}
-
 type ToolBlockLocalization = Pick<I18nContextValue, "locale" | "t">;
-
-const PERMISSION_VALUE_FORMATTERS: ReadonlyArray<PermissionValueFormatter> = [
-  {
-    matches: (value) => value == null || value === "",
-    format: (_value, { t }) => t("message.tool_value_empty"),
-  },
-  {
-    matches: (value) => typeof value === "string",
-    format: (value) => value as string,
-  },
-  {
-    matches: (value) => ["number", "boolean"].includes(typeof value),
-    format: (value) => String(value),
-  },
-  {
-    matches: Array.isArray,
-    format: (value, localization) => (value as unknown[])
-      .map((item) => formatPermissionValue(item, localization))
-      .join(localization.locale === "zh" ? "、" : ", "),
-  },
-  {
-    matches: isObjectValue,
-    format: (value, localization) => Object.entries(
-      value as Record<string, unknown>,
-    )
-      .map(([key, nestedValue]) => localization.t(
-        "message.tool_field_pair",
-        {
-          label: getFieldLabel(key, localization),
-          value: formatPermissionValue(nestedValue, localization),
-        },
-      ))
-      .join(localization.locale === "zh" ? "；" : "; "),
-  },
-  {
-    matches: () => true,
-    format: (value) => String(value),
-  },
-];
 
 export function buildToolBlockViewModel({
   toolUse,
@@ -164,7 +112,6 @@ export function buildToolBlockViewModel({
   status = "success",
   startTime,
   endTime,
-  permissionRequest,
   interactionDisabled = false,
   interactionDisabledReason,
   localization,
@@ -174,7 +121,6 @@ export function buildToolBlockViewModel({
   | "interactionDisabled"
   | "interactionDisabledReason"
   | "liveProgress"
-  | "permissionRequest"
   | "startTime"
   | "status"
   | "toolResult"
@@ -183,7 +129,6 @@ export function buildToolBlockViewModel({
   const { t } = localization;
   const finalStatus = resolveFinalStatus(toolResult, status);
   const statusMeta = STATUS_META[finalStatus];
-  const permission = buildPermissionProjection(localization, permissionRequest);
   const collapsedInputSummary = getCompactToolInputSummary(toolUse.input);
   const expandedInputSummary = getToolInputSummary(toolUse.input);
   const resultSummary = projectOptional(
@@ -194,9 +139,6 @@ export function buildToolBlockViewModel({
     toolUse.input,
     localization,
   );
-  const waitingDetail = finalStatus === "waiting_permission"
-    ? permission.fieldSummary
-    : null;
   const terminalDetail = ["rejected", "superseded"].includes(finalStatus)
     ? resultSummary
     : null;
@@ -212,7 +154,6 @@ export function buildToolBlockViewModel({
 
   return {
     collapsedDetailText: omitRepeatedToolIdentity(firstText([
-      waitingDetail,
       terminalDetail,
       collapsedInputSummary,
       resultSummary,
@@ -224,8 +165,6 @@ export function buildToolBlockViewModel({
       : expandedInputText,
     hasResult: Boolean(toolResult),
     liveStatusText: formatLiveProgress(liveProgress, localization),
-    primaryInputDetail: permission.primaryInputDetail,
-    readableSuggestions: permission.readableSuggestions,
     status: finalStatus,
     statusText: t(statusMeta.labelKey),
     statusTone: statusMeta.tone,
@@ -234,7 +173,6 @@ export function buildToolBlockViewModel({
     waitingActionHint: formatWaitingActionHint(
       interactionDisabled,
       interactionDisabledReason,
-      permissionRequest?.expires_at,
       localization,
     ),
   };
@@ -272,15 +210,6 @@ function resolveFinalStatus(
   return outcome === "rejected" || outcome === "superseded"
     ? outcome
     : status;
-}
-
-function formatPermissionValue(
-  value: unknown,
-  localization: ToolBlockLocalization,
-): string {
-  return PERMISSION_VALUE_FORMATTERS
-    .find((formatter) => formatter.matches(value))!
-    .format(value, localization);
 }
 
 export function getReadablePermissionSuggestions(
@@ -389,40 +318,6 @@ function matchesToolResultText(
   );
 }
 
-function buildPermissionProjection(
-  localization: ToolBlockLocalization,
-  permissionRequest?: ToolPermissionRequest,
-): PermissionProjection {
-  if (!permissionRequest) {
-    return {
-      fieldSummary: null,
-      primaryInputDetail: null,
-      readableSuggestions: [],
-    };
-  }
-  const primaryInputDetail = getPrimaryToolInputDetail(
-    permissionRequest.tool_input,
-    localization,
-  );
-  const fields = Object.entries(permissionRequest.tool_input)
-    .filter(([key]) => key !== primaryInputDetail?.key)
-    .map(([key, value]) => ({
-      label: getFieldLabel(key, localization),
-      value: formatPermissionValue(value, localization),
-    }));
-  return {
-    fieldSummary: firstText([
-      fields.map((field) => localization.t("message.tool_field_pair", field))
-        .join(" · "),
-    ]),
-    primaryInputDetail,
-    readableSuggestions: getReadablePermissionSuggestions(
-      permissionRequest.suggestions,
-      localization,
-    ),
-  };
-}
-
 function formatDuration(startTime?: number, endTime?: number): string {
   if (!startTime) {
     return "";
@@ -482,35 +377,13 @@ function formatLiveTokenCount(totalTokens: unknown): string | null {
 function formatWaitingActionHint(
   interactionDisabled: boolean,
   interactionDisabledReason: string | undefined,
-  expiresAt: string | undefined,
   localization: ToolBlockLocalization,
 ): string {
-  const rules = [
-    {
-      matches: interactionDisabled,
-      value: firstText([
-        interactionDisabledReason,
-        localization.t("message.tool_unavailable"),
-      ])!,
-    },
-    {
-      matches: true,
-      value: formatPermissionDeadline(expiresAt, localization),
-    },
-  ];
-  return rules.find((rule) => rule.matches)!.value;
-}
-
-function formatPermissionDeadline(
-  expiresAt: string | undefined,
-  localization: ToolBlockLocalization,
-): string {
-  return expiresAt
-    ? localization.t("message.tool_confirm_before", {
-      time: new Date(expiresAt).toLocaleTimeString(
-        getIntlLocale(localization.locale),
-      ),
-    })
+  return interactionDisabled
+    ? firstText([
+      interactionDisabledReason,
+      localization.t("message.tool_unavailable"),
+    ])!
     : localization.t("message.tool_continue_after_confirmation");
 }
 

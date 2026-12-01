@@ -1,10 +1,8 @@
-// INPUT: Gallery locale, controlled choice values and two isolated permission views.
-// OUTPUT: Real shared size/variant/disabled fixtures and instance-scoped permission keyboard targets.
-// POS: Development-only UI evidence; callbacks update local state and never authorize tools.
+// INPUT: Gallery locale and controlled choice values.
+// OUTPUT: Real shared size/variant/disabled choice fixtures.
+// POS: Development-only UI evidence; callbacks update local state only.
 
 import { useId, useState } from "react";
-import { ToolBlockPermission } from "@/features/conversation/shared/message/blocks/tool/tool-block-permission";
-import type { ToolBlockViewModel } from "@/features/conversation/shared/message/blocks/tool/tool-block-types";
 import type { Locale } from "@/shared/i18n/messages";
 import { UiCheckboxRow } from "@/shared/ui/form/checkbox-row";
 import { UiChoiceButton, UiRadioChoice } from "@/shared/ui/form/choice";
@@ -32,26 +30,5 @@ export function ChoiceGallery({ locale }: { locale: Locale }) {
         </UiRadioChoice>
       </div>)}
     </fieldset>
-    <div className="grid min-w-0 gap-4 sm:grid-cols-2" data-gallery-permission-instances>
-      <PermissionInstance label="First permission view" locale={locale} />
-      <PermissionInstance label="Second permission view" locale={locale} />
-    </div>
   </div>;
-}
-
-function PermissionInstance({ label, locale }: { label: string; locale: Locale }) {
-  const [selected, setSelected] = useState(3);
-  const model: ToolBlockViewModel = {
-    collapsedDetailText: null, durationText: "", expandedInputText: null, hasResult: false,
-    liveStatusText: null, primaryInputDetail: null,
-    readableSuggestions: [
-      { index: 3, label: galleryText(locale, "当前会话", "Current session") },
-      { index: 7, label: galleryText(locale, "当前工作区", "Current workspace") },
-    ],
-    status: "waiting_permission", statusText: "", statusTone: "waiting", toolTitle: "Shell",
-    toolVisualKind: "terminal", waitingActionHint: "",
-  };
-  return <section aria-label={label}>
-    <ToolBlockPermission interactionDisabled={false} model={model} onSelectedSuggestionIndexChange={setSelected} selectedSuggestionIndex={selected} />
-  </section>;
 }

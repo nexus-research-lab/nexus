@@ -1,16 +1,12 @@
 /**
- * INPUT: tool block、精确匹配请求、execution terminal fallback 与 pending interaction owner。
+ * INPUT: tool block、精确匹配请求、execution terminal fallback 与只读交互原因。
  * OUTPUT: 可由 stopped/error 收口的只读工具执行证据；结构化问答与权限操作统一由 Composer 持有。
  * POS: StructuredContent 中禁止消息上下文重新挂载人工交互选项的工具展示边界。
  */
 import type { ReactNode } from "react";
 
 import { isGenerativeUIWidgetToolName } from "@/lib/conversation/generative-ui";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-  PermissionUpdate,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 import type {
   ToolResultContent,
   ToolUseContent,
@@ -18,9 +14,7 @@ import type {
 
 import { GenerativeUIBlock } from "../../../blocks/tool/generative-ui-block";
 import { ToolBlock } from "../../../blocks/tool/tool-block";
-import type { ToolPermissionRequest } from "../../../blocks/tool/tool-block-types";
 import { isRejectedToolResult } from "../../../tool-result-semantic-model";
-import type { PendingInteractionOwner } from "../../message-item-projection";
 import type { UnresolvedToolStatus } from "./content-renderer-contract";
 import {
   resolveToolBlockStatus,
@@ -35,8 +29,6 @@ interface ContentToolBlockContext {
     hostAgentId?: string | null,
   ) => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  onPermissionResponse?: (payload: PermissionDecisionPayload) => boolean;
-  pendingInteractionOwner: PendingInteractionOwner;
   pendingPermission?: PendingPermission;
   permissionReadOnlyReason?: string;
   projection: StructuredContentProjection;
@@ -89,7 +81,6 @@ function renderStandardToolBlock(
         liveProgress={context.projection.taskProgressByToolUseId.get(block.id) ?? null}
         onOpenSubagentTask={context.onOpenSubagentTask}
         onOpenWorkspaceFile={context.onOpenWorkspaceFile}
-        permissionRequest={resolvePermissionRequest(context, state)}
         status={resolveToolBlockStatus(
           state.toolUse,
           state.waitingForPermission,
@@ -113,50 +104,5 @@ function resolveContentToolBlockState(
     result: toolUse?.result,
     toolUse,
     waitingForPermission: Boolean(pendingPermission) && !toolUse?.result,
-  };
-}
-
-function resolvePermissionRequest(
-  context: ContentToolBlockContext,
-  state: ContentToolBlockState,
-): ToolPermissionRequest | undefined {
-  if (
-    context.pendingInteractionOwner !== "content"
-    || !context.pendingPermission
-    || !state.waitingForPermission
-  ) {
-    return undefined;
-  }
-  return createPermissionRequest(
-    context.pendingPermission,
-    context.onPermissionResponse,
-  );
-}
-
-function createPermissionRequest(
-  permission: PendingPermission,
-  onPermissionResponse?: (payload: PermissionDecisionPayload) => boolean,
-): ToolPermissionRequest {
-  const respond = (
-    decision: PermissionDecisionPayload["decision"],
-    updatedPermissions?: PermissionUpdate[],
-  ) => {
-    onPermissionResponse?.({
-      decision,
-      request_id: permission.request_id,
-      updated_permissions: updatedPermissions,
-    });
-  };
-
-  return {
-    expires_at: permission.expires_at,
-    on_allow: (updatedPermissions) => respond("allow", updatedPermissions),
-    on_deny: (updatedPermissions) => respond("deny", updatedPermissions),
-    request_id: permission.request_id,
-    risk_label: permission.risk_label,
-    risk_level: permission.risk_level,
-    suggestions: permission.suggestions,
-    summary: permission.summary,
-    tool_input: permission.tool_input,
   };
 }

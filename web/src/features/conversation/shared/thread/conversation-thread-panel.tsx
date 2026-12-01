@@ -15,10 +15,7 @@ import {
   buildConversationScrollTopologyKey,
 } from "@/features/conversation/shared/timeline/scroll/follow-scroll-model";
 import { useFollowScroll } from "@/features/conversation/shared/timeline/scroll/use-follow-scroll";
-import type {
-  PendingPermission,
-  PermissionDecisionPayload,
-} from "@/types/conversation/interaction/permission";
+import type { PendingPermission } from "@/types/conversation/interaction/permission";
 import type { Message } from "@/types/conversation/message/entity";
 import type { UnresolvedToolStatus } from "@/features/conversation/shared/message/item/view/content/content-renderer-contract";
 
@@ -44,7 +41,6 @@ interface ConversationThreadPanelProps {
   /** 子智能体可在同一个 Thread 中连续产生多轮消息。 */
   rounds?: ConversationThreadRound[];
   pendingPermissions?: PendingPermission[];
-  onPermissionResponse?: (payload: PermissionDecisionPayload) => boolean;
   onClose: () => void;
   onStopMessage?: (msgId: string) => void;
   onOpenWorkspaceFile?: WorkspaceFileOpenHandler;
@@ -81,7 +77,6 @@ export function ConversationThreadPanel({
   messages,
   rounds,
   pendingPermissions,
-  onPermissionResponse,
   onClose,
   onStopMessage,
   onOpenWorkspaceFile,
@@ -168,7 +163,6 @@ export function ConversationThreadPanel({
     agentAvatar: resolvedAgentAvatar,
     agentName,
     onOpenWorkspaceFile,
-    onPermissionResponse,
     onStopMessage,
     unresolvedToolStatus,
     workspaceAgentId: model.workspaceAgentId,

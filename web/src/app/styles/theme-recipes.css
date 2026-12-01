@@ -1612,6 +1612,17 @@
       );
   }
 
+  /*
+   * 权限/问答确认卡叠在常驻输入壳上方：与输入壳同圆角、同边界和同投影，读作同一工作栈的两层；
+   * 它本身不是输入框，不跟随 hover/focus 改变边框或底色，焦点由卡内控件自己表达。
+   */
+  .nexus-chat-composer-interaction-card {
+    border: 1px solid color-mix(in srgb, var(--input-shell-border) 88%, transparent);
+    border-radius: var(--radius-surface-lg);
+    background: var(--input-shell-background);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.035);
+  }
+
   .nexus-chat-composer-footer {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
