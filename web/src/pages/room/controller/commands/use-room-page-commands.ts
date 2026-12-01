@@ -9,7 +9,6 @@ import {
 } from "@/lib/api/conversation/room-command-api";
 import type { RoomDialogSubmission } from "@/features/conversation/room/members/create-room-dialog";
 import { notifyRoomDirectoryUpdated } from "@/lib/conversation/room-directory-events";
-import type { AgentIdentityDraft, AgentOptions } from "@/types/agent/agent";
 import type { RoomContextAggregate } from "@/types/conversation/room";
 
 import { saveRoomManagement } from "./room-management-command";
@@ -21,12 +20,6 @@ interface UseRoomPageCommandsOptions {
     room_participation_paused?: boolean;
   }[];
   refreshRoomContexts: () => Promise<RoomContextAggregate[]>;
-  saveExistingAgentOptions: (
-    agentId: string,
-    title: string,
-    options: AgentOptions,
-    identity: AgentIdentityDraft,
-  ) => Promise<void>;
 }
 
 interface RoomCommandPolicy {
@@ -46,7 +39,6 @@ export function useRoomPageCommands({
   roomId,
   roomMembers,
   refreshRoomContexts,
-  saveExistingAgentOptions,
 }: UseRoomPageCommandsOptions) {
   const scopeRef = useRef(roomId ?? null);
   scopeRef.current = roomId ?? null;
@@ -135,18 +127,6 @@ export function useRoomPageCommands({
     );
   }, [roomMembers, runRoomCommand]);
 
-  const handleSaveExistingRoomMemberOptions = useCallback(async (
-    agentId: string,
-    title: string,
-    options: AgentOptions,
-    identity: AgentIdentityDraft,
-  ) => {
-    await saveExistingAgentOptions(agentId, title, options, identity);
-    if (roomId) {
-      await refreshRoomContexts();
-    }
-  }, [refreshRoomContexts, roomId, saveExistingAgentOptions]);
-
   const handleRefreshRoomState = useCallback(async () => {
     if (!roomId) {
       return;
@@ -165,7 +145,6 @@ export function useRoomPageCommands({
     handleCloseConversation,
     handleUpdateConversationTitle,
     handleManageRoom,
-    handleSaveExistingRoomMemberOptions,
     handleRefreshRoomState,
   };
 }

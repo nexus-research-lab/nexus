@@ -16,11 +16,10 @@ import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/home-layout"
 import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
 import type { RoomDialogSubmission } from "@/features/conversation/room/members/create-room-dialog";
-import { Agent, AgentIdentityDraft, AgentNameValidationResult, AgentOptions } from "@/types/agent/agent";
+import { Agent } from "@/types/agent/agent";
 import { AgentConversationIdentity } from "@/types/agent/agent-conversation";
 import { ConversationSnapshotPayload, RoomConversationView } from "@/types/conversation/conversation";
 import { normalizeAgentRuntimeKind } from "@/types/settings/preferences";
-import type { RoomSurfaceTabKey } from "@/features/conversation/room/surface/header/room-header-tabs";
 
 import { RoomMobileSurface } from "./mobile/room-mobile-surface";
 import { RoomSurfaceLayout } from "./layout/room-surface-layout";
@@ -58,9 +57,8 @@ interface RoomSurfaceShellProps {
     roundId: string,
   ) => Promise<string | null>;
   onManageRoom: (submission: RoomDialogSubmission) => Promise<void>;
+  onOpenAgentContact?: (agentId: string) => void;
   onOpenMemberManager: () => Promise<void>;
-  onSaveAgentOptions: (agentId: string, title: string, options: AgentOptions, identity: AgentIdentityDraft) => Promise<void>;
-  onValidateAgentName: (name: string, agentId?: string) => Promise<AgentNameValidationResult>;
   onUpdateConversationTitle: (conversationId: string, title: string) => Promise<void>;
   onOpenWorkspaceFile: (path: string | null, workspaceAgentId?: string | null) => void;
   onSidePanelWidthChange: (percent: number) => void;
@@ -97,9 +95,8 @@ export function RoomSurfaceShell({
   onDeleteConversation,
   onForkConversation,
   onManageRoom,
+  onOpenAgentContact,
   onOpenMemberManager,
-  onSaveAgentOptions,
-  onValidateAgentName,
   onUpdateConversationTitle,
   onOpenWorkspaceFile,
   onSidePanelWidthChange,
@@ -122,7 +119,6 @@ export function RoomSurfaceShell({
     return () => window.clearTimeout(timer);
   }, [isConversationFocusMode, stableConversationFocusMode]);
   const defaultRuntimeKind = useDefaultAgentRuntimeKind();
-  const [activeSurfaceTab, setActiveSurfaceTab] = useState<RoomSurfaceTabKey>("chat");
   const [executionEventRevision, setExecutionEventRevision] = useState(0);
   const handleRoomEvent = useCallback<NonNullable<RoomSurfaceShellProps["onRoomEvent"]>>(
     (eventType, data) => {
@@ -163,23 +159,6 @@ export function RoomSurfaceShell({
     return () => { navigationGeneration.current += 1; };
   }, [roomId, conversationId, currentAgent.agent_id]);
 
-  const handleCreateConversationInShell = useCallback(async (title?: string) => {
-    const nextConversationId = await onCreateConversation(title);
-    if (nextConversationId) setActiveSurfaceTab("chat");
-    return nextConversationId;
-  }, [onCreateConversation]);
-
-  const handleReplaceFinalConversationInShell = useCallback<FinalConversationReplacementHandler>((
-    conversation,
-    commitConversation,
-  ) => onReplaceFinalConversation(
-    conversation,
-    (conversationId) => {
-      setActiveSurfaceTab("chat");
-      commitConversation(conversationId);
-    },
-  ), [onReplaceFinalConversation]);
-
   const handleForkConversationInShell = useCallback(async (roundId: string) => {
     if (!conversationId) {
       return;
@@ -189,16 +168,8 @@ export function RoomSurfaceShell({
     if (!nextConversationId || generation !== navigationGeneration.current) {
       return;
     }
-    setActiveSurfaceTab("chat");
     onSelectConversation(nextConversationId);
   }, [conversationId, onForkConversation, onSelectConversation]);
-
-  const handleOpenWorkspaceFileInShell = useCallback((path: string | null, workspaceAgentId?: string | null) => {
-    onOpenWorkspaceFile(path, workspaceAgentId);
-    if (path) {
-      setActiveSurfaceTab("workspace");
-    }
-  }, [onOpenWorkspaceFile]);
 
   if (stableConversationFocusMode) {
     return (
@@ -225,18 +196,17 @@ export function RoomSurfaceShell({
         onExecutionTaskRunsChange={handleExecutionTaskRunsChange}
         onInitialDraftConsumed={onInitialDraftConsumed}
         onManageRoom={onManageRoom}
+        onOpenAgentContact={onOpenAgentContact}
         onOpenMemberManager={onOpenMemberManager}
         onBackToDirectory={onBackToDirectory}
         onConversationSnapshotChange={onConversationSnapshotChange}
-        onCreateConversation={handleCreateConversationInShell}
+        onCreateConversation={onCreateConversation}
         onDeleteConversation={onDeleteConversation}
         onForkConversation={handleForkConversationInShell}
         onOpenWorkspaceFile={onOpenWorkspaceFile}
         onRoomEvent={handleRoomEvent}
-        onSaveAgentOptions={onSaveAgentOptions}
         onSelectConversation={onSelectConversation}
         onUpdateConversationTitle={onUpdateConversationTitle}
-        onValidateAgentName={onValidateAgentName}
         roomAvatar={roomAvatar}
         roomPrivateMessagesEnabled={roomPrivateMessagesEnabled}
         roomSkillNames={roomSkillNames}
@@ -247,7 +217,6 @@ export function RoomSurfaceShell({
   return (
     <ExecutionContinuationProvider resource={executionResource}><RoomSurfaceLayout
       activeWorkspacePath={activeWorkspacePath}
-      activeSurfaceTab={activeSurfaceTab}
       availableRoomAgents={availableRoomAgents}
       currentAgent={currentAgent}
       currentRoomType={currentRoomType}
@@ -271,17 +240,15 @@ export function RoomSurfaceShell({
       onInitialDraftConsumed={onInitialDraftConsumed}
       sidePanelWidthPercent={sidePanelWidthPercent}
       onManageRoom={onManageRoom}
+      onOpenAgentContact={onOpenAgentContact}
       onOpenMemberManager={onOpenMemberManager}
-      onSaveAgentOptions={onSaveAgentOptions}
-      onValidateAgentName={onValidateAgentName}
-      onChangeSurfaceTab={setActiveSurfaceTab}
       onConversationSnapshotChange={onConversationSnapshotChange}
-      onCreateConversation={handleCreateConversationInShell}
-      onReplaceFinalConversation={handleReplaceFinalConversationInShell}
+      onCreateConversation={onCreateConversation}
+      onReplaceFinalConversation={onReplaceFinalConversation}
       onCloseConversation={onCloseConversation}
       onDeleteConversation={onDeleteConversation}
       onForkConversation={handleForkConversationInShell}
-      onOpenWorkspaceFile={handleOpenWorkspaceFileInShell}
+      onOpenWorkspaceFile={onOpenWorkspaceFile}
       onUpdateConversationTitle={onUpdateConversationTitle}
       onSelectConversation={onSelectConversation}
       onSidePanelWidthChange={onSidePanelWidthChange}

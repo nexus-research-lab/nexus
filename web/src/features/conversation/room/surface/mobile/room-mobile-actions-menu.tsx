@@ -78,7 +78,7 @@ export function RoomMobileActionsMenu({
             return;
           }
           if (value === "subagents" && canOpenSubagents) onOpenAuxiliaryTab(value);
-          if (value === "about" || value === "workgraph" || value === "workspace") {
+          if (value === "workgraph" || value === "workspace") {
             onOpenAuxiliaryTab(value);
           }
         }}

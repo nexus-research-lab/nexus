@@ -18,12 +18,7 @@ import { isMainAgent } from "@/config/runtime-options";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { RoomDialogSubmission } from "@/features/conversation/room/members/create-room-dialog";
 import { RoomMemberManagerDialog } from "@/features/conversation/room/members/room-member-manager-dialog";
-import type {
-  Agent,
-  AgentIdentityDraft,
-  AgentNameValidationResult,
-  AgentOptions,
-} from "@/types/agent/agent";
+import type { Agent } from "@/types/agent/agent";
 import type {
   AgentConversationIdentity,
   RoomEventPayload,
@@ -74,27 +69,18 @@ interface RoomMobileSurfaceProps {
   onForkConversation: (roundId: string) => Promise<void>;
   onInitialDraftConsumed?: () => void;
   onManageRoom: (submission: RoomDialogSubmission) => Promise<void>;
+  onOpenAgentContact?: (agentId: string) => void;
   onOpenMemberManager: () => Promise<void>;
   onOpenWorkspaceFile: (
     path: string | null,
     workspaceAgentId?: string | null,
   ) => void;
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
-  onSaveAgentOptions: (
-    agentId: string,
-    title: string,
-    options: AgentOptions,
-    identity: AgentIdentityDraft,
-  ) => Promise<void>;
   onSelectConversation: (conversationId: string) => void;
   onUpdateConversationTitle: (
     conversationId: string,
     title: string,
   ) => Promise<void>;
-  onValidateAgentName: (
-    name: string,
-    agentId?: string,
-  ) => Promise<AgentNameValidationResult>;
   roomHostAgentId: string | null;
   roomHostAutoReplyEnabled: boolean;
   roomAvatar?: string | null;
@@ -127,13 +113,12 @@ export function RoomMobileSurface({
   onForkConversation,
   onInitialDraftConsumed,
   onManageRoom,
+  onOpenAgentContact,
   onOpenMemberManager,
   onOpenWorkspaceFile,
   onRoomEvent,
-  onSaveAgentOptions,
   onSelectConversation,
   onUpdateConversationTitle,
-  onValidateAgentName,
   roomHostAgentId,
   roomHostAutoReplyEnabled,
   roomAvatar,
@@ -185,7 +170,7 @@ export function RoomMobileSurface({
   const conversationTitle = currentRoomConversation?.title?.trim()
     || t("room.new_conversation");
   const handleOpenAuxiliaryTab = (
-    tab: "about" | "subagents" | "workgraph" | "workspace",
+    tab: "subagents" | "workgraph" | "workspace",
   ) => {
     memberManager.close();
     if (tab === "subagents") {
@@ -243,6 +228,7 @@ export function RoomMobileSurface({
       onExecutionTaskRunsChange={onExecutionTaskRunsChange}
       onForkConversation={onForkConversation}
       onInitialDraftConsumed={onInitialDraftConsumed}
+      onOpenAgentContact={onOpenAgentContact}
       onOpenSubagentTask={subagentTaskSource
         ? handleOpenSubagentTask
         : undefined}
@@ -344,16 +330,12 @@ export function RoomMobileSurface({
         activeTab={activeAuxiliaryTab}
         activeWorkspacePath={activeWorkspacePath}
         composerDraftScopeKey={composerDraftScopeKey}
-        conversationId={conversationId}
         currentAgent={currentAgent}
         executionResource={executionResource}
         executionTaskRuns={executionTaskRuns}
         isDm={isDm}
         onClose={() => setActiveAuxiliaryTab(null)}
         onOpenWorkspaceFile={handleOpenWorkspaceFile}
-        onSaveAgentOptions={onSaveAgentOptions}
-        onValidateAgentName={onValidateAgentName}
-        roomId={roomId}
         roomMembers={roomMembers}
       />
 

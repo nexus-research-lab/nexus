@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * INPUT: 桌面 Room 会话、任务快照、右栏状态与页面命令。
- * OUTPUT: 将任务快照交给聊天 Bottom Dock，组合常驻右栏并转交鼠标/键盘宽度命令。
+ * INPUT: 桌面 Room 会话、任务快照、右侧工作台与页面命令。
+ * OUTPUT: 将任务快照交给聊天 Bottom Dock，组合可折叠保活的多标签右栏工作台与 Thread 面板。
  * POS: Room 桌面 Surface 的主内容装配层；对话视觉效果必须裁剪在聊天栏内。
  */
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { WorkspaceSurfaceScaffold } from "@/shared/ui/workspace/surface/workspace-surface-scaffold";
 import { buildComposerDraftScopeKey } from "@/features/conversation/shared/composer/composer-draft-scope";
@@ -16,7 +16,7 @@ import { ReadResourceReliabilityNotice } from "@/features/conversation/shared/re
 import { useHasSubagentTasks } from "@/features/conversation/shared/subagent/use-has-subagent-tasks";
 
 import { RoomChatSurface } from "../room-chat-surface";
-import { RoomSurfaceAuxiliaryPanel } from "./room-surface-auxiliary-panel";
+import { RoomWorkbenchPanel } from "../workbench/room-workbench-panel";
 import { RoomSurfaceHeader } from "./room-surface-header";
 import type { RoomSurfaceLayoutProps } from "./room-surface-layout-types";
 import { RoomThreadInlinePanel } from "./room-thread-inline-panel";
@@ -29,7 +29,6 @@ type RoomSurfaceContentProps = RoomSurfaceLayoutProps & {
 };
 
 export function RoomSurfaceContent({
-  activeSurfaceTab,
   activeWorkspacePath,
   availableRoomAgents,
   conversationId,
@@ -45,7 +44,6 @@ export function RoomSurfaceContent({
   sidePanelWidthPercent,
   initialDraft = null,
   isThreadPanelOpen,
-  onChangeSurfaceTab,
   onCloseConversation,
   onConversationSnapshotChange,
   onCreateConversation,
@@ -55,14 +53,13 @@ export function RoomSurfaceContent({
   onForkConversation,
   onInitialDraftConsumed,
   onManageRoom,
+  onOpenAgentContact,
   onOpenMemberManager,
   onOpenWorkspaceFile,
   onRoomEvent,
-  onSaveAgentOptions,
   onSelectConversation,
   onSidePanelWidthChange,
   onUpdateConversationTitle,
-  onValidateAgentName,
   roomAvatar,
   roomHostAgentId,
   roomHostAutoReplyEnabled,
@@ -84,13 +81,12 @@ export function RoomSurfaceContent({
     sessionKey: composerSessionKey,
   });
   const layout = useRoomSurfaceLayoutController({
-    activeSurfaceTab,
     conversationId,
     currentAgentId: currentAgent.agent_id,
     currentAgentSessionIdentity,
     isDm,
     isThreadPanelOpen,
-    onChangeSurfaceTab,
+    onOpenWorkspaceFile,
     roomId,
   });
   const hasSubagentTasks = useHasSubagentTasks(layout.subagentTaskSource);
@@ -100,6 +96,22 @@ export function RoomSurfaceContent({
     subagents: hasSubagentTasks !== false,
     workgraph: hasWorkGraph,
   }), [hasSubagentTasks, hasWorkGraph]);
+
+  const effectiveWidthPercent = layout.storedWidthPercent || sidePanelWidthPercent;
+  const handleWidthChange = useCallback((percent: number) => {
+    layout.setWidthPercent(percent);
+    onSidePanelWidthChange(percent);
+  }, [layout, onSidePanelWidthChange]);
+
+  const handleOpenWorkspaceFileAndFocus = useCallback((
+    path: string | null,
+    workspaceAgentId?: string | null,
+  ) => {
+    onOpenWorkspaceFile(path, workspaceAgentId);
+    if (path) {
+      layout.handleOpenFiles(path, workspaceAgentId);
+    }
+  }, [layout, onOpenWorkspaceFile]);
 
   return (
     <section
@@ -111,22 +123,25 @@ export function RoomSurfaceContent({
           header={(
             <>
               <RoomSurfaceHeader
-                activeSurfaceTab={activeSurfaceTab}
+                activeSurfaceTab={layout.activeHeaderTab}
                 availableRoomAgents={availableRoomAgents}
                 conversationId={conversationId}
                 conversations={currentRoomConversations}
                 currentAgent={currentAgent}
                 currentRoomTitle={currentRoomTitle}
                 isDm={isDm}
-                onChangeSurfaceTab={layout.handleChangeSurfaceTab}
-                onCloseAuxiliaryPanel={layout.handleCloseAuxiliaryPanel}
+                isWorkbenchOpen={layout.isWorkbenchOpen}
+                onChangeSurfaceTab={layout.handleChangeHeaderTab}
+                onCloseAuxiliaryPanel={layout.handleCloseWorkbench}
                 onCloseConversation={onCloseConversation}
                 onCreateConversation={onCreateConversation}
                 onReplaceFinalConversation={onReplaceFinalConversation}
                 onDeleteConversation={onDeleteConversation}
                 onManageRoom={onManageRoom}
+                onOpenAgentContact={onOpenAgentContact}
                 onOpenMemberManager={onOpenMemberManager}
                 onSelectConversation={onSelectConversation}
+                onToggleWorkbench={layout.handleToggleWorkbench}
                 onUpdateConversationTitle={onUpdateConversationTitle}
                 roomAvatar={roomAvatar}
                 roomHostAgentId={roomHostAgentId}
@@ -174,12 +189,12 @@ export function RoomSurfaceContent({
                   onExecutionTaskRunsChange={onExecutionTaskRunsChange}
                   onForkConversation={onForkConversation}
                   onInitialDraftConsumed={onInitialDraftConsumed}
-                  onOpenAgentContact={layout.handleOpenAgentContact}
+                  onOpenAgentContact={onOpenAgentContact}
                   onOpenSubagentTask={layout.subagentTaskSource
                     ? layout.handleOpenSubagentTask
                     : undefined}
-                  onOpenWorkGraph={() => layout.handleChangeSurfaceTab("workgraph")}
-                  onOpenWorkspaceFile={onOpenWorkspaceFile}
+                  onOpenWorkGraph={layout.handleOpenWorkGraph}
+                  onOpenWorkspaceFile={handleOpenWorkspaceFileAndFocus}
                   onRoomEvent={onRoomEvent}
                   roomHostAgentId={roomHostAgentId}
                   roomHostAutoReplyEnabled={roomHostAutoReplyEnabled}
@@ -190,33 +205,39 @@ export function RoomSurfaceContent({
               </div>
             </div>
 
-            {layout.isAuxiliaryPanelOpen ? (
-              <RoomSurfaceAuxiliaryPanel
-                aboutRequest={layout.aboutRequest}
-                activeSurfaceTab={activeSurfaceTab}
-                activeWorkspacePath={activeWorkspacePath}
-                conversationId={conversationId}
-                composerDraftScopeKey={composerDraftScopeKey}
-                currentAgent={currentAgent}
-                executionResource={executionResource}
-                executionTaskRuns={executionTaskRuns}
-                sidePanelWidthPercent={sidePanelWidthPercent}
-                isDm={isDm}
-                onClose={layout.handleCloseAuxiliaryPanel}
-                onOpenWorkspaceFile={onOpenWorkspaceFile}
-                onSaveAgentOptions={onSaveAgentOptions}
-                onSidePanelWidthChange={onSidePanelWidthChange}
-                onValidateAgentName={onValidateAgentName}
-                roomId={roomId}
-                roomMembers={roomMembers}
-                subagentRequest={layout.subagentRequest}
-                subagentTaskSource={layout.subagentTaskSource}
-              />
-            ) : !isDm ? (
+            <RoomWorkbenchPanel
+              activeWorkspacePath={activeWorkspacePath}
+              composerDraftScopeKey={composerDraftScopeKey}
+              currentAgent={currentAgent}
+              executionResource={executionResource}
+              executionTaskRuns={executionTaskRuns}
+              hasSubagentTasks={hasSubagentTasks !== false}
+              hasWorkGraph={hasWorkGraph}
+              isDm={isDm}
+              onAddLauncherTab={layout.handleAddLauncherTab}
+              onClosePanel={layout.handleCloseWorkbench}
+              onCloseTab={layout.handleCloseTab}
+              onOpenBrowser={layout.handleOpenBrowser}
+              onOpenFiles={layout.handleOpenFiles}
+              onOpenSubagents={layout.handleOpenSubagents}
+              onOpenTerminal={layout.handleOpenTerminal}
+              onOpenWorkGraph={layout.handleOpenWorkGraph}
+              onOpenWorkspaceFile={handleOpenWorkspaceFileAndFocus}
+              onSelectTab={layout.handleSelectTab}
+              onSidePanelWidthChange={handleWidthChange}
+              onToggleExpand={layout.handleToggleExpand}
+              roomMembers={roomMembers}
+              sidePanelWidthPercent={effectiveWidthPercent}
+              subagentRequest={layout.subagentRequest}
+              subagentTaskSource={layout.subagentTaskSource}
+              workbench={layout.workbench}
+            />
+
+            {!isDm && !layout.isWorkbenchOpen ? (
               <RoomThreadInlinePanel
-                activeSurfaceTab={activeSurfaceTab}
-                sidePanelWidthPercent={sidePanelWidthPercent}
-                onSidePanelWidthChange={onSidePanelWidthChange}
+                isWorkbenchOpen={layout.isWorkbenchOpen}
+                sidePanelWidthPercent={effectiveWidthPercent}
+                onSidePanelWidthChange={handleWidthChange}
               />
             ) : null}
           </div>

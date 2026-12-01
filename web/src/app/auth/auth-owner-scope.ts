@@ -29,6 +29,7 @@ import { resetComposerHistoryOwnerScope } from "@/features/conversation/shared/c
 import { resetHomeDirectoryOwnerScope } from "@/features/home/home-directory-resource";
 import { resetConversationOwnerScope } from "@/store/conversation";
 import { resetRoomNavigationOwnerScope, setRoomNavigationOwnerScope } from "@/store/room-navigation";
+import { resetWorkbenchOwnerScope } from "@/store/workbench";
 
 export const AUTH_OWNER_SCOPE_STORAGE_KEY = "nexus-auth-owner-scope";
 
@@ -88,6 +89,7 @@ function resetOwnerScopedClientState(
   resetConversationOwnerScope();
   resetRoomNavigationOwnerScope();
   resetSidebarOwnerScope();
+  resetWorkbenchOwnerScope();
   resetWorkspaceFilesOwnerScope();
   resetWorkspaceLiveOwnerScope();
   resetComposerDraftOwnerScope();
