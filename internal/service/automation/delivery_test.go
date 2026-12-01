@@ -439,16 +439,19 @@ INSERT INTO automation_task_runs (
 	if len(calls) != 1 || calls[0].To != task.Delivery.SessionKey {
 		t.Fatalf("调度 tick 应自动投递到当前目标，calls=%+v", calls)
 	}
-	events, err := service.ListTaskEvents(context.Background(), task.JobID, 20)
-	if err != nil {
-		t.Fatalf("读取自动重试事件失败: %v", err)
-	}
-	for _, event := range events {
-		if event.Action == automationdomain.TaskEventActionAutoRetryDelivery && event.RunID == runID {
-			return
+	// 审计事件在投递结果提交之后单独写入，需等待它落库，不能在状态变为成功后立即断言。
+	waitFor(t, 2*time.Second, func() bool {
+		events, listErr := service.ListTaskEvents(context.Background(), task.JobID, 20)
+		if listErr != nil {
+			return false
 		}
-	}
-	t.Fatalf("调度 tick 自动重试应写入审计事件: %+v", events)
+		for _, event := range events {
+			if event.Action == automationdomain.TaskEventActionAutoRetryDelivery && event.RunID == runID {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 func TestAutomationCommandCreateRunAndInspectDeliversToCurrentSession(t *testing.T) {
