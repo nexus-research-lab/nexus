@@ -97,6 +97,14 @@ describe("ContactsDirectory", () => {
     }
   });
 
+  it("keeps each badge number in join order while searching", async () => {
+    const user = userEvent.setup();
+    directory([agents[2], agents[0], agents[1]]);
+    await user.type(screen.getByRole("searchbox"), "writer");
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.getByText("No.002")).toBeTruthy();
+  });
+
   it("keeps creation available in an empty directory without inventing a filtering failure", async () => {
     const user = userEvent.setup();
     const actions = directory([]);

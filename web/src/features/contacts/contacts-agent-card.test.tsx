@@ -2,7 +2,7 @@
 // OUTPUT: 证明网格和列表复用共享视觉原语且动作边界互不串联。
 // POS: Contacts Agent 卡片 DOM 合同；不覆盖目录筛选或详情保存。
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { getInitialAgentOptions } from "@/config/runtime-options";
@@ -28,7 +28,7 @@ const AGENT: Agent = {
   workspace_path: "/workspace/researcher",
 };
 
-function renderCard(view: "grid" | "list", agent: Agent = AGENT) {
+function renderCard(view: "grid" | "list", agent: Agent = AGENT, serial?: number) {
   const actions = {
     onOpenProfile: vi.fn(),
     onOpenRoom: vi.fn(),
@@ -37,13 +37,23 @@ function renderCard(view: "grid" | "list", agent: Agent = AGENT) {
     <I18N_CONTEXT.Provider
       value={{ locale: "zh", setLocale: vi.fn(), t: (key) => key }}
     >
-      <ContactsAgentCard agent={agent} view={view} {...actions} />
+      <ContactsAgentCard agent={agent} serial={serial} view={view} {...actions} />
     </I18N_CONTEXT.Provider>,
   );
   return { ...result, actions };
 }
 
 describe("ContactsAgentCard", () => {
+  it("opens the profile from the badge and chats from the separate action", () => {
+    const { actions } = renderCard("grid", AGENT, 7);
+    fireEvent.click(screen.getByRole("button", { name: "common.edit Researcher" }));
+    expect(actions.onOpenProfile).toHaveBeenCalledTimes(1);
+    expect(actions.onOpenRoom).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "contacts.chat Researcher" }));
+    expect(actions.onOpenRoom).toHaveBeenCalledTimes(1);
+    expect(actions.onOpenProfile).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("No.007")).toBeTruthy();
+  });
 
   it.each(["grid", "list"] as const)("hides default permission and provider in %s view", (view) => {
     renderCard(view, {

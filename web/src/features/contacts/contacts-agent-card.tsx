@@ -1,6 +1,6 @@
 /**
  * INPUT: Agent 身份与打开详情、私聊的页面命令。
- * OUTPUT: 单一目录卡片与列表行；完整身份和元信息共享投影，整卡打开详情、唯一次动作为聊天（发起群聊留在详情页）；权限与 Provider 只在偏离默认时显示。
+ * OUTPUT: 单一目录工牌卡与列表行；完整身份和元信息共享投影，整张工牌打开详情、唯一次动作为工牌下方的聊天（发起群聊留在详情页）；权限与 Provider 只在偏离默认时显示，工牌页脚只显示入职年月与目录编号。
  * POS: 联系人管理目录卡片；正文复用共享槽位的外部布局，默认层承担 Agent 选择所需的比较信息。
  */
 "use client";
@@ -19,18 +19,20 @@ import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styl
 import type { Agent } from "@/types/agent/agent";
 import { formatProviderLabel } from "@/types/capability/provider";
 import { WorkspaceCatalogTextAction } from "@/shared/ui/workspace/catalog/workspace-catalog-actions";
-import { WorkspaceCatalogCard } from "@/shared/ui/workspace/catalog/workspace-catalog-card";
 import {
   WorkspaceCatalogBody,
   WorkspaceCatalogDescription,
-  WorkspaceCatalogFooter,
   WorkspaceCatalogTitle,
 } from "@/shared/ui/workspace/catalog/workspace-catalog-content";
+
+import { ContactsAgentBadge } from "./contacts-agent-badge";
 
 interface ContactsAgentCardProps {
   agent: Agent;
   onOpenProfile: () => void;
   onOpenRoom: () => void;
+  /** 目录内从 1 开始的稳定编号，只用于网格工牌的装饰编号。 */
+  serial?: number;
   view: "grid" | "list";
 }
 
@@ -42,12 +44,14 @@ interface ContactsAgentCardViewProps extends Omit<ContactsAgentCardProps, "view"
   permissionMode: string | null;
   /** 显式指定的 Provider；跟随默认模型时为空。 */
   provider: string | null;
+  serial: number;
 }
 
 export function ContactsAgentCard({
   agent,
   onOpenProfile,
   onOpenRoom,
+  serial = 1,
   view,
 }: ContactsAgentCardProps) {
   const { t } = useI18n();
@@ -73,6 +77,7 @@ export function ContactsAgentCard({
     onOpenRoom,
     permissionMode: permissionMode ? t(permissionMode.labelKey) : null,
     provider,
+    serial,
   };
 
   if (view === "list") {
@@ -116,34 +121,47 @@ function ContactsAgentListRow(props: ContactsAgentCardViewProps) {
 }
 
 function ContactsAgentGridCard(props: ContactsAgentCardViewProps) {
-  const { agent, businessTags, editLabel, onOpenProfile } = props;
+  const { agent, businessTags, editLabel, onOpenProfile, serial } = props;
+  const { t } = useI18n();
+  const joined = formatBadgeJoinedMonth(agent.created_at);
   return (
-    <WorkspaceCatalogCard
-      align="center"
-      className="h-full min-w-0"
-      primaryAction={{ label: `${editLabel} ${agent.name}`, onClick: onOpenProfile }}
-      size="comfort"
+    <ContactsAgentBadge
+      action={<ContactsAgentActions {...props} />}
+      footnote={joined ? t("contacts.badge.joined", { date: joined }) : null}
+      onOpen={onOpenProfile}
+      openLabel={`${editLabel} ${agent.name}`}
+      serial={serial}
+      tiltSeed={agent.agent_id}
     >
-      <div className="flex w-full min-w-0 flex-1 flex-col items-center">
-        <UiAgentAvatar avatar={agent.avatar} name={agent.name} size="lg" />
-        <WorkspaceCatalogBody className="mt-3 w-full">
-          <WorkspaceCatalogTitle className="[overflow-wrap:anywhere]" size="lg">
-            {agent.name}
-          </WorkspaceCatalogTitle>
-          {agent.description ? (
-            <WorkspaceCatalogDescription className="mt-1.5" lines={2}>
-              {agent.description}
-            </WorkspaceCatalogDescription>
-          ) : null}
-          <ContactsAgentBusinessTags className="mt-2 justify-center" tags={businessTags} />
-          <ContactsAgentMetadata {...props} className="justify-center" />
-        </WorkspaceCatalogBody>
-      </div>
-      <WorkspaceCatalogFooter className="mt-2 w-full" justify="center">
-        <ContactsAgentActions {...props} />
-      </WorkspaceCatalogFooter>
-    </WorkspaceCatalogCard>
+      <UiAgentAvatar
+        avatar={agent.avatar}
+        className="h-24 w-24 text-lg"
+        name={agent.name}
+        size="xl"
+      />
+      <WorkspaceCatalogBody className="mt-3 w-full">
+        <WorkspaceCatalogTitle className="[overflow-wrap:anywhere]" size="lg">
+          {agent.name}
+        </WorkspaceCatalogTitle>
+        {agent.description ? (
+          <WorkspaceCatalogDescription className="mt-1" lines={2}>
+            {agent.description}
+          </WorkspaceCatalogDescription>
+        ) : null}
+        <ContactsAgentBusinessTags className="mt-2 justify-center" tags={businessTags} />
+        <ContactsAgentMetadata {...props} className="justify-center" />
+      </WorkspaceCatalogBody>
+    </ContactsAgentBadge>
   );
+}
+
+/** 工牌页脚只显示入职年月；无效时间不占位。 */
+function formatBadgeJoinedMonth(createdAt: number): string | null {
+  if (!Number.isFinite(createdAt) || createdAt <= 0) {
+    return null;
+  }
+  const date = new Date(createdAt);
+  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function ContactsAgentMetadata({ provider, permissionMode, className }:

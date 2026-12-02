@@ -72,3 +72,10 @@ function uniqueSortedValues(values: string[]): string[] {
   }
   return [...uniqueValues.values()].sort((left, right) => left.localeCompare(right));
 }
+
+/** 工牌编号按加入顺序（创建时间、再按 ID）从 1 开始，筛选与搜索不改变编号。 */
+export function getContactsAgentSerials(agents: Agent[]): Map<string, number> {
+  const ordered = [...agents].sort((left, right) =>
+    left.created_at - right.created_at || left.agent_id.localeCompare(right.agent_id));
+  return new Map(ordered.map((agent, index) => [agent.agent_id, index + 1]));
+}

@@ -30,6 +30,7 @@ import { ContactsAgentCard } from "./contacts-agent-card";
 import {
   CONTACTS_DEFAULT_PROVIDER_FILTER,
   filterContactsAgents,
+  getContactsAgentSerials,
   getContactsDirectoryBusinessTags,
   getContactsDirectoryPermissionModes,
   getContactsDirectoryProviders,
@@ -80,6 +81,7 @@ export function ContactsDirectory({
     [agents],
   );
   const providers = useMemo(() => getContactsDirectoryProviders(agents), [agents]);
+  const serials = useMemo(() => getContactsAgentSerials(agents), [agents]);
   const permissionModes = useMemo(
     () => getContactsDirectoryPermissionModes(agents),
     [agents],
@@ -195,7 +197,7 @@ export function ContactsDirectory({
           </div> : null}
           <UiPanel
             className={view === "grid"
-              ? cn(WORKSPACE_CATALOG_GRID_CLASS_NAME, "gap-3.5 md:gap-4")
+              ? cn(WORKSPACE_CATALOG_GRID_CLASS_NAME, "items-start gap-x-4 gap-y-8")
               : "divide-y divide-(--divider-subtle-color) overflow-hidden"}
             padding="none"
             radius="md"
@@ -207,6 +209,7 @@ export function ContactsDirectory({
                 agent={agent}
                 onOpenProfile={() => onOpenAgent(agent.agent_id)}
                 onOpenRoom={() => onOpenDirectRoom(agent.agent_id)}
+                serial={serials.get(agent.agent_id)}
                 view={view}
               />
             ))}
