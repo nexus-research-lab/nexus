@@ -47,6 +47,12 @@ func (s *session) install() {
 		_ = console.Set(name, s.wrap(s.print))
 	}
 	_ = s.vm.Set("console", console)
+	_ = s.vm.Set("__nexusFinish", func(goja.FunctionCall) goja.Value {
+		if s.finish != nil {
+			s.finish()
+		}
+		return goja.Undefined()
+	})
 }
 
 // installExtras 注册本次调用携带的后端专属函数；同名内建函数不会被覆盖。

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -72,6 +73,7 @@ type session struct {
 	lastUsed time.Time
 	cell     *cell
 	extras   map[string]bool
+	finish   func() // 本次调用的结果处理，由 __nexusFinish 在受保护的程序里执行
 }
 
 // cell 是一次调用的可变状态；运行时上注册的函数通过 session.cell 读取它。
@@ -117,11 +119,11 @@ func (m *Manager) Run(ctx context.Context, key string, env Env, code string, tim
 	current := &cell{ctx: ctx, env: env, page: page{host: env.Host}}
 	s.cell = current
 	s.installExtras(env.Extras)
-	value, err := s.execute(ctx, code)
+	echo, err := s.execute(ctx, code)
 	failed := err != nil
 	if err != nil {
 		current.print("Error: " + errorText(err))
-	} else if echo := s.echo(value); echo != "" && echo != current.last {
+	} else if echo != "" && echo != current.last {
 		current.print(echo)
 	}
 	// 动作之后没有再看页面时自动附上最新状态，模型不必为确认结果多一轮调用。
@@ -179,16 +181,38 @@ func newSession() *session {
 	return s
 }
 
-// execute 改写并运行代码；await 模式返回的 Promise 在运行结束时已结算（宿主函数是同步的）。
-func (s *session) execute(ctx context.Context, code string) (goja.Value, error) {
+// finishProgram 在受保护的 RunProgram 里调用 settle：结算 Promise、导出并格式化结果都可能执行模型代码
+// （getter、toJSON、Proxy trap），必须和代码本身一样可被超时打断，抛出的异常也要变成普通错误。
+var finishProgram = goja.MustCompile("finish", "__nexusFinish()", false)
+
+var promiseType = reflect.TypeOf((*goja.Promise)(nil))
+
+// execute 改写并运行代码，返回要回显的文本；await 模式返回的 Promise 在运行结束时已结算（宿主函数是同步的）。
+func (s *session) execute(ctx context.Context, code string) (string, error) {
 	prepared, err := prepareCell(code)
 	if err != nil {
-		return nil, fmt.Errorf("语法错误: %w", err)
+		return "", fmt.Errorf("语法错误: %w", err)
 	}
 	program, err := goja.Compile("cell", prepared, false)
 	if err != nil {
-		return nil, fmt.Errorf("语法错误: %w", err)
+		return "", fmt.Errorf("语法错误: %w", err)
 	}
+	value, err := s.run(ctx, program)
+	if err != nil {
+		return "", err
+	}
+	var echo string
+	var failure error
+	s.finish = func() { echo, failure = s.settle(value) }
+	defer func() { s.finish = nil }()
+	if _, err := s.run(ctx, finishProgram); err != nil {
+		return "", err
+	}
+	return echo, failure
+}
+
+// run 执行一个程序；ctx 结束时打断 JS（包括 JS 调回宿主、宿主再触发的 getter）。
+func (s *session) run(ctx context.Context, program *goja.Program) (goja.Value, error) {
 	done, watcher := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(watcher)
@@ -209,17 +233,24 @@ func (s *session) execute(ctx context.Context, code string) (goja.Value, error) 
 		}
 		return nil, err
 	}
-	if promise, ok := value.Export().(*goja.Promise); ok {
+	return value, nil
+}
+
+// settle 把代码的结果变成回显文本；只能经 finishProgram 调用。
+func (s *session) settle(value goja.Value) (string, error) {
+	// 先按导出类型识别 Promise：ExportType 不读属性，普通对象的 getter 只在格式化时执行一次。
+	if object, ok := value.(*goja.Object); ok && object.ExportType() == promiseType {
+		promise, _ := object.Export().(*goja.Promise)
 		switch promise.State() {
 		case goja.PromiseStateFulfilled:
-			return promise.Result(), nil
+			value = promise.Result()
 		case goja.PromiseStateRejected:
-			return nil, rejection(promise.Result())
+			return "", rejection(promise.Result())
 		default:
-			return nil, errors.New("代码在等待一个永远不会完成的 Promise：这里没有事件循环与定时器，浏览器函数都是同步的，不需要 await")
+			return "", errors.New("代码在等待一个永远不会完成的 Promise：这里没有事件循环与定时器，浏览器函数都是同步的，不需要 await")
 		}
 	}
-	return value, nil
+	return s.echo(value), nil
 }
 
 func (s *session) echo(value goja.Value) string {

@@ -228,7 +228,7 @@ func describeProfiles(status map[string]any) string {
 		}
 	}
 	return "当前：已连接 " + fmt.Sprint(len(profiles)) + " 个 Chrome 配置：" + strings.Join(names, "、") +
-		"。会话第一次打开或接管标签时使用用户最近在用的配置，之后固定在标签所在的配置；" +
+		"。会话第一次打开或接管标签时使用用户最近在用的配置，之后一直固定在这个配置（标签关光或扩展重启也不变）；" +
 		"用户指明要用某个配置（如工作账号）时先 chrome('use_profile', 名称)，chrome('profiles') 查看全部。\n"
 }
 

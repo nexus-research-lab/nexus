@@ -109,16 +109,18 @@ type Service struct {
 	incompatible *incompatibleExtension
 	pending      map[string]pendingCommand
 	sessions     map[string]browserSession
-	pinned       map[string]string // Session 通过 use_profile 显式选择的配置
-	sequence     atomic.Uint64
-	closed       bool
+	// bound 是 Session 绑定的配置：use_profile 显式选择，或第一次打开/接管标签时所在的配置。
+	// 它独立于标签状态：标签被关光或扩展重启后仍保留，会话不会按「最近聚焦」漂到另一个登录态。
+	bound    map[string]string
+	sequence atomic.Uint64
+	closed   bool
 }
 
 // NewService 创建 Browser 服务。
 func NewService() *Service {
 	return &Service{
 		logger: slog.Default(), clients: make(map[string]*client), generations: make(map[string]string),
-		pending: make(map[string]pendingCommand), sessions: make(map[string]browserSession), pinned: make(map[string]string),
+		pending: make(map[string]pendingCommand), sessions: make(map[string]browserSession), bound: make(map[string]string),
 	}
 }
 
@@ -147,7 +149,7 @@ func (s *Service) Attach(handshake Handshake, send func(context.Context, any) er
 		return 0, func() {}
 	}
 	previous := s.clients[handshake.Instance]
-	// 扩展进程重启后旧标签引用全部失效，只清掉这个配置上的会话状态。
+	// 扩展进程重启后旧标签引用全部失效，只清掉这个配置上的标签状态；会话绑定的配置在 bound 里保留。
 	if generation := s.generations[handshake.Instance]; generation != "" && generation != handshake.Generation {
 		for key, state := range s.sessions {
 			if state.instance == handshake.Instance {
@@ -638,7 +640,7 @@ func (s *Service) useProfile(sessionKey string, selector string) (map[string]any
 		}
 		delete(s.sessions, sessionKey)
 	}
-	s.pinned[sessionKey] = target.Instance
+	s.bound[sessionKey] = target.Instance
 	return map[string]any{"profile": displayLabel(target, ordered), "id": target.Instance}, nil
 }
 
@@ -655,11 +657,11 @@ func (s *Service) route(sessionKey string) (string, error) {
 		}
 		return state.instance, nil
 	}
-	if pinned := s.pinned[sessionKey]; pinned != "" {
-		if s.clients[pinned] == nil {
-			return "", errors.New("这个会话选择的 Chrome 配置已断开；等它重新连接，或用 chrome('use_profile', 名称) 改用其他配置")
+	if bound := s.bound[sessionKey]; bound != "" {
+		if s.clients[bound] == nil {
+			return "", errors.New("这个会话绑定的 Chrome 配置已断开；等它重新连接，或用 chrome('use_profile', 名称) 改用其他配置")
 		}
-		return pinned, nil
+		return bound, nil
 	}
 	ordered := s.orderedClientsLocked()
 	if len(ordered) == 0 {
@@ -1139,6 +1141,7 @@ func (s *Service) updateSession(receipt commandResult, sessionKey string, roundI
 		})
 		state.activeTabRef = tabRef
 		s.sessions[sessionKey] = state
+		s.bound[sessionKey] = receipt.instance // 第一次真正拿到标签时确定配置
 	case "list_tabs":
 		items, _ := result["tabs"].([]any)
 		if textutil.AnyString(result["scope"]) != "session" || items == nil {

@@ -355,11 +355,12 @@ const __nexusPage = globalThis[Symbol.for("nexus.page.v1")] ??= (() => {
     if (!rect.width || !rect.height || x < 0 || y < 0 || x >= win.innerWidth || y >= win.innerHeight) {
       return { outside: true };
     }
-    const hit = el.getRootNode().elementFromPoint(x, y);
-    const covered = !el.contains(hit) &&
+    let hit = el.getRootNode().elementFromPoint(x, y);
+    let covered = !el.contains(hit) &&
       !(hit && hit.contains(el) && hit.tagName === "LABEL") &&
       !(editableCover && textField(el) && textField(hit));
-    // 同源 iframe 内的元素要加上各级 frame 的内容区偏移，换算成顶层视口坐标。
+    // 同源 iframe 内的元素要加上各级 frame 的内容区偏移，换算成顶层视口坐标；
+    // 每上升一层都在父文档里再做一次命中检查：父页面的弹层可能盖住整个 iframe，真实点击会落到弹层上。
     let px = x;
     let py = y;
     for (let frameWin = win; frameWin && frameWin.frameElement; frameWin = frameWin.parent) {
@@ -368,6 +369,15 @@ const __nexusPage = globalThis[Symbol.for("nexus.page.v1")] ??= (() => {
       const frameStyle = getComputedStyle(frame);
       px += frameRect.x + frame.clientLeft + parseFloat(frameStyle.paddingLeft);
       py += frameRect.y + frame.clientTop + parseFloat(frameStyle.paddingTop);
+      const parentWin = frameWin.parent;
+      if (px < 0 || py < 0 || px >= parentWin.innerWidth || py >= parentWin.innerHeight) return { outside: true };
+      if (!covered) {
+        const outer = frame.getRootNode().elementFromPoint(px, py);
+        if (outer !== frame) {
+          covered = true;
+          hit = outer;
+        }
+      }
     }
     return { x: px, y: py, covered, hit };
   };

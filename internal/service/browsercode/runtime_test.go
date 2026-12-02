@@ -303,3 +303,30 @@ func TestParseKey(t *testing.T) {
 		t.Error("word accepted as key")
 	}
 }
+
+// 结果对象的 getter 是模型代码：导出与格式化同样受超时约束，抛错变成普通错误而不是 Go panic。
+func TestRunGuardsResultExport(t *testing.T) {
+	m := NewManager()
+	env := Env{Host: newFakeHost()}
+	start := time.Now()
+	got := m.Run(context.Background(), "g", env, "({ get x() { const t = Date.now(); while (Date.now() - t < 300) {} return 1 } })", 20*time.Millisecond)
+	if !got.Failed || !strings.Contains(got.Text, "超时") || time.Since(start) > 200*time.Millisecond {
+		t.Fatalf("slow getter = %+v after %v", got, time.Since(start))
+	}
+	got = m.Run(context.Background(), "g", env, "({ get x() { while (true) {} } })", 50*time.Millisecond)
+	if !got.Failed || !strings.Contains(got.Text, "超时") {
+		t.Fatalf("endless getter = %+v", got)
+	}
+	got = run(t, m, env, "({ get x() { throw new Error('boom') } })")
+	if !got.Failed || !strings.Contains(got.Text, "boom") {
+		t.Fatalf("throwing getter = %+v", got)
+	}
+	got = run(t, m, env, "const v = await Promise.resolve({ get y() { throw new Error('late') } }); v")
+	if !got.Failed || !strings.Contains(got.Text, "late") {
+		t.Fatalf("throwing getter after await = %+v", got)
+	}
+	// 运行时仍可用，Promise 结算照常。
+	if got := run(t, m, env, "await Promise.resolve(41) + 1"); got.Failed || got.Text != "42" {
+		t.Fatalf("after guarded failures = %+v", got)
+	}
+}

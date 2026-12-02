@@ -363,3 +363,41 @@ func TestSplitBinaryMovesPDFOutOfJSValue(t *testing.T) {
 		t.Fatal("plain results must pass through unchanged")
 	}
 }
+
+// 会话在工作配置里有标签、用户随后聚焦到个人配置；工作配置的扩展重启或标签被关光后，会话仍回到工作配置。
+func TestSessionKeepsProfileAfterRestartOrClosingAllTabs(t *testing.T) {
+	service := NewService()
+	workID, workCommands := attach(t, service, "work", "工作")
+	homeID, _ := attach(t, service, "home", "个人")
+	service.ObserveEvent(workID, "focus", nil)
+	if _, _, err := call(t, service, workID, workCommands, "s", "navigate", map[string]any{"url": "https://a.test"},
+		map[string]any{"tab_id": float64(1), "tab_ref": "w-1", "owned": true}); err != nil {
+		t.Fatal(err)
+	}
+	service.ObserveEvent(homeID, "focus", nil)
+
+	restartedCommands := make(chan map[string]any, 8)
+	restartedID, detach := service.Attach(Handshake{Instance: "work", Generation: "restarted", Label: "工作"}, func(_ context.Context, payload any) error {
+		restartedCommands <- payload.(map[string]any)
+		return nil
+	}, nil)
+	t.Cleanup(detach)
+	if _, ok := service.sessions["s"]; ok {
+		t.Fatal("扩展重启后旧标签引用应失效")
+	}
+	if command, _, err := call(t, service, restartedID, restartedCommands, "s", "navigate", map[string]any{"url": "https://b.test"},
+		map[string]any{"tab_id": float64(5), "tab_ref": "w-5", "owned": true}); err != nil || command == nil {
+		t.Fatalf("重启后应仍路由到工作配置: %v", err)
+	}
+
+	if !service.ObserveEvent(restartedID, "tab_removed", map[string]any{"session": "s", "tab_ref": "w-5"}) {
+		t.Fatal("tab_removed rejected")
+	}
+	if _, ok := service.sessions["s"]; ok {
+		t.Fatal("标签关光后会话标签状态应清空")
+	}
+	if command, _, err := call(t, service, restartedID, restartedCommands, "s", "navigate", map[string]any{"url": "https://c.test"},
+		map[string]any{"tab_id": float64(6), "tab_ref": "w-6", "owned": true}); err != nil || command == nil {
+		t.Fatalf("标签关光后应仍路由到工作配置: %v", err)
+	}
+}
