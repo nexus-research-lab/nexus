@@ -86,7 +86,8 @@ function buildNexusEditorTheme(isDark: boolean, readOnly: boolean): Extension {
           padding: "0 0 16px 0",
         },
         ".cm-gutters": {
-          backgroundColor: "transparent",
+          // 行号栏为 sticky 吸左，必须使用不透明表面底色，防止长行横向滚动时正文穿透重叠在行号上。
+          backgroundColor: "var(--surface-popover-background)",
           borderRight: "1px solid var(--border)",
           color: "var(--text-muted)",
           minWidth: "2.5rem",

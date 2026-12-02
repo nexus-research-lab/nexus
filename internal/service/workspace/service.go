@@ -79,6 +79,13 @@ func invalidWorkspaceMutation(err error) error {
 	return workspaceMutationInvalidError{detail: err.Error()}
 }
 
+func mapWorkspaceMutationError(err error) error {
+	if mapped := mapWorkspacePathError(err); errors.Is(mapped, ErrPathInvalid) {
+		return invalidWorkspaceMutation(mapped)
+	}
+	return err
+}
+
 // Service 提供 workspace 文件读写能力。
 type Service struct {
 	config            config.Config
