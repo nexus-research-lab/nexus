@@ -4,8 +4,9 @@
 
 import { getDesktopSystemFonts, isDesktopBridgeAvailable } from "@/lib/desktop-bridge";
 
-export const TERMINAL_SYMBOLS_FONT_FAMILY = "Nexus Nerd Symbols";
+export const TERMINAL_SYMBOLS_FONT_FAMILY = "NexusNerdSymbols";
 export const TERMINAL_SYMBOLS_FONT_URL = "/fonts/SymbolsNerdFontMono-Terminal.woff2";
+const TERMINAL_SYMBOLS_PROBE_GLYPH = "\uF179";
 
 const GENERIC_FONT_FAMILIES = new Set([
   "cursive",
@@ -186,9 +187,9 @@ export function buildTerminalFontFamily(
 
   const ordered = [
     ...primaryFonts,
+    TERMINAL_SYMBOLS_FONT_FAMILY,
     ...symbolsFonts,
     ...STATIC_NERD_SYMBOL_FONTS,
-    TERMINAL_SYMBOLS_FONT_FAMILY,
     ...nerdFonts,
     ...STATIC_NERD_FONT_FALLBACKS,
     ...STATIC_OS_SYMBOL_AND_CJK_FALLBACKS,
@@ -244,28 +245,30 @@ export function loadTerminalSystemFonts(): Promise<string[]> {
 }
 
 /**
- * 仅在终端挂载时按需加载随应用打包的 SymbolsNerdFontMono WOFF2：
- * macOS WKWebView 默认限制网页匹配 ~/Library/Fonts 用户字体，同源 FontFace 可确保 Powerlevel10k / Starship 图标稳定渲染。
+ * 主动触发 terminal-font.css 中 @font-face（NexusNerdSymbols，400/700）加载：
+ * 传入私用区探测字符（\uF179），避免默认以空格探测而跳过纯符号字体；同时规避 Safari/WKWebView
+ * 对 JS `new FontFace("含空格家族名", ...)` 的匹配差异。
  */
 export function ensureTerminalSymbolsFontLoaded(): Promise<boolean> {
   if (symbolsFontLoaded) {
     return Promise.resolve(true);
   }
-  if (typeof FontFace !== "function" || typeof document === "undefined" || !document.fonts) {
+  if (typeof document === "undefined" || !document.fonts || typeof document.fonts.load !== "function") {
     return Promise.resolve(false);
   }
   if (!symbolsFontPromise) {
-    const face = new FontFace(
-      TERMINAL_SYMBOLS_FONT_FAMILY,
-      `url("${TERMINAL_SYMBOLS_FONT_URL}") format("woff2")`,
-      { style: "normal", weight: "400" },
-    );
-    symbolsFontPromise = face
-      .load()
-      .then((loadedFace) => {
-        document.fonts.add(loadedFace);
-        symbolsFontLoaded = true;
-        return true;
+    symbolsFontPromise = Promise.all([
+      document.fonts.load(`400 13px ${TERMINAL_SYMBOLS_FONT_FAMILY}`, TERMINAL_SYMBOLS_PROBE_GLYPH),
+      document.fonts.load(`700 13px ${TERMINAL_SYMBOLS_FONT_FAMILY}`, TERMINAL_SYMBOLS_PROBE_GLYPH),
+    ])
+      .then((results) => {
+        const loaded = results.some((faces) => faces.length > 0);
+        if (loaded) {
+          symbolsFontLoaded = true;
+        } else {
+          symbolsFontPromise = null;
+        }
+        return loaded;
       })
       .catch(() => {
         symbolsFontPromise = null;

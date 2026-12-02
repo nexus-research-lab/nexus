@@ -1,0 +1,19 @@
+/* 终端专用精简 Nerd Font 符号子集；随 WorkbenchTerminalView 懒加载，不进入应用首屏。 */
+/* 同时声明 400 与 700 字重并使用单标识符家族名，避免 macOS WKWebView 在粗体提示符与 FontFace 空格家族名下的匹配失败。 */
+@font-face {
+  font-family: "NexusNerdSymbols";
+  src: url("/fonts/SymbolsNerdFontMono-Terminal.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+  unicode-range: U+23FB-23FE, U+2665, U+26A1, U+276F, U+2B58, U+E000-F8FF, U+F0000-FFFFD;
+}
+
+@font-face {
+  font-family: "NexusNerdSymbols";
+  src: url("/fonts/SymbolsNerdFontMono-Terminal.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 700;
+  unicode-range: U+23FB-23FE, U+2665, U+26A1, U+276F, U+2B58, U+E000-F8FF, U+F0000-FFFFD;
+}
