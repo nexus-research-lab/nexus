@@ -167,6 +167,7 @@ export function useComposerController({
     prepareAttachments: attachments.prepareAttachments,
     queueItemCount: inputQueueItems.length,
     queueWhenSessionBusy,
+    quote: draftState.quote ?? null,
     recordHistory: history.record,
     resetTextareaHeight,
     restoreFailedDraftSubmission: draft.restoreFailedMessageSubmission,
@@ -195,7 +196,7 @@ export function useComposerController({
     inputQueueItems, onSendMessage, onGuideQueuedMessage,
   });
   const shouldContinue = continuation.available && draftState.inputMode === "message"
-    && !draftState.input.trim() && attachments.attachments.length === 0
+    && !draftState.input.trim() && attachments.attachments.length === 0 && !draftState.quote
     && !isLoading && (!runtimePhase || runtimePhase === "idle");
   const handleSend = useCallback(async () => {
     if (sessionSettingsController.saving || localDirectories.saving) {
@@ -259,7 +260,8 @@ export function useComposerController({
   }, [localDirectories, setActionMenuOpen]);
 
   const state = buildComposerViewState({
-    attachmentCount: attachments.attachments.length,
+    // 引用片段与附件一样可单独发送。
+    attachmentCount: attachments.attachments.length + (draftState.quote ? 1 : 0),
     attachmentError,
     canCreateGoal: goal.canCreateGoal,
     copy: {
@@ -295,6 +297,10 @@ export function useComposerController({
     },
     sessionSettings: sessionSettingsController,
     localDirectories,
+    quote: {
+      clear: () => draft.setQuote(null),
+      text: draftState.quote ?? null,
+    },
     state: {
       ...state,
       shouldContinue,

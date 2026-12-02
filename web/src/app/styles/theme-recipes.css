@@ -1642,15 +1642,6 @@
     justify-content: center;
   }
 
-  /* 空输入仍保留中性动作，避免发送入口在可用性变化时消失。 */
-  .nexus-chat-composer-submit:disabled {
-    opacity: 1;
-    border-color: transparent;
-    background: var(--text-soft);
-    color: #fff;
-    box-shadow: none;
-  }
-
   @container nexus-chat-composer (max-width: 520px) {
     .nexus-chat-composer-footer {
       column-gap: 0.5rem;
