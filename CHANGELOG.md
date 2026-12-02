@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 桌面更新提示精简：标题直接写「Nexus x.y.z 已发布」，正文只留当前版本一行和更新内容，按钮只剩「更新 / 稍后」（无法应用内更新时为「前往下载 / 稍后」）；下载完成后提示「重启 Nexus 即可完成更新」。选「稍后」不再丢弃已校验的更新包，点一下侧栏的更新条即可直接安装。失败提示也缩成一句话。侧栏目录底部新增与头像同行的更新条：底面是一小片与品牌栏同源的天空（跟随当前天空变体，贴底露出云团），左侧「新版本 x.y.z」，右侧玻璃胶囊「更新」，下载好后变为「x.y.z 已就绪 · 重启」；关闭天空时为中性卡片。头像上的小点和账号菜单里的更新项随之移除。
 - 桌面/Web 聊天界面的阅读列收窄：消息正文最大宽度从约 820px 降到约 708px，输入框从约 832px 降到 720px，两者左缘仍对齐、居中显示，超宽屏不再拉出过长的行；窄窗与手机布局不变。
 - Composer 发送按钮去掉方形底，改为黑色回车箭头（空输入时变灰），停止改为黑色实心方块。
 - 打开工作台或子线程时不再按窗口宽度 ≤1440px 一刀切收起左侧栏：先按左侧栏保持展开计算聊天栏剩余宽度，只有低于 440px 才收起。
@@ -56,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 修复桌面 App 长时间开着时收不到新版本提示的问题：后台 4 小时复查以前发现新版本只在头像上亮一个小点、从不弹窗，现在自动检查发现新版本都会提示，同一版本点「稍后」后 24 小时内不再打扰。检查失败（开机时网络未就绪、GitHub API 匿名限流等）不再要等满 4 小时，改为 2/5/15/30/60 分钟退避重试；API 不可用时改读发布流程上传的 `nexus-release.json` 快照（新增发布步骤）。睡眠唤醒后也会及时补检查。macOS 与 Windows 同步。
 - 修复工作台标签切换、面板收起或窗口转入后台时，隐藏保活的 HTML 文件预览 `<iframe>` 与内置浏览器回退 `<iframe>` 仍在后台持续运行 `requestAnimationFrame`/动画导致 WebKit GPU 占用偏高的问题：新增 `SurfaceVisibilityProvider` 联动面板可见态与 `document.visibilityState`，隐藏时自动卸载 `<iframe>`、重新可见时从内存状态即时恢复。
 - 修复对话底部栏在回合运行期间切换会话权限模式（如从「请求批准」切到「帮我批准」）后仅落盘未热同步到正在运行的 runtime、导致当前回合仍持续弹人工确认框的问题：`PUT /sessions/{session_key}/runtime-settings` 现会在权限模式变更时通过 `SetPermissionModeForSession` 即时同步至存活中的 DM / Room runtime（清空覆盖时同步回落到 Agent 默认模式，跨桌面沙箱边界时按已有策略安全收口旧 runtime）。
 - 修复符号链接 / Windows NTFS Junction 在 `PUT /workspace/file`、`POST /workspace/entry` 与文件上传路径上返回 HTTP 500 而非 `400` 的问题（统一将 `confinedfs` 路径越界/符号链接错误与非普通文件目标映射为 400）；修复 CodeMirror 源码预览/编辑器的 sticky 行号栏透明底导致大文件长行横向滚动时正文穿透重叠在行号上的显示瑕疵。

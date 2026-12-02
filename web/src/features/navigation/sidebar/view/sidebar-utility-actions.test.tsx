@@ -35,7 +35,6 @@ describe("SidebarPanelToggleAction", () => {
   });
 });
 
-vi.mock("./use-sidebar-update-version", () => ({ useSidebarUpdateVersion: () => null }));
 vi.mock("@/shared/i18n/i18n-context", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 

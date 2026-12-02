@@ -27,21 +27,15 @@ enum DesktopFailureCopy {
   """
 
   static let updateCheckMessage = """
-  Nexus 没有取得最新版本信息。当前安装、已有会话和文件未受影响，你可以继续使用 Nexus。
-
-  稍后从应用菜单重新检查更新。
+  暂时连不上更新服务，当前版本和已有内容不受影响。Nexus 会在后台自动重试，也可以稍后从应用菜单再检查一次。
   """
 
   static let updateIncompleteMessage = """
-  更新包没有完成下载、安全校验或安装准备，Nexus 没有切换到新版本。当前安装、已有会话和文件未受影响。
-
-  可以稍后重新检查更新，或打开官方下载页手动安装。
+  更新包没有下载完成或未通过校验，Nexus 仍是原来的版本，已有内容不受影响。可以稍后重试，或前往下载页手动安装。
   """
 
   static let automaticUpdateUnavailableMessage = """
-  这个版本暂时不能通过应用内更新。自动安装没有开始，当前 Nexus、已有会话和文件未受影响。
-
-  可以打开官方下载页手动安装，或稍后再处理。
+  这个版本需要前往下载页手动安装，当前版本和已有内容不受影响。
   """
 
   static let globalShortcutMessage = """
