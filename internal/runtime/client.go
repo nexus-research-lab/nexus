@@ -828,6 +828,26 @@ func (c *agentClient) startBridgeSessionCleanup(
 	})
 }
 
+func stripHostInternalRuntimeEnv(options bridge.Options) bridge.Options {
+	options.Env = stripHostInternalEnvMap(options.Env)
+	return options
+}
+
+func stripHostInternalEnvMap(env map[string]string) map[string]string {
+	if len(env) == 0 {
+		return env
+	}
+	_, hasOwner := env["NEXUS_RUNTIME_USER_ID"]
+	_, hasProvider := env["NEXUS_RUNTIME_PROVIDER"]
+	if !hasOwner && !hasProvider {
+		return env
+	}
+	cloned := maps.Clone(env)
+	delete(cloned, "NEXUS_RUNTIME_USER_ID")
+	delete(cloned, "NEXUS_RUNTIME_PROVIDER")
+	return cloned
+}
+
 func (c *agentClient) openSession(
 	ctx context.Context,
 	options bridge.Options,
@@ -836,7 +856,7 @@ func (c *agentClient) openSession(
 	if open == nil {
 		open = bridge.NewSession
 	}
-	session, err := open(ctx, options)
+	session, err := open(ctx, stripHostInternalRuntimeEnv(options))
 	if err != nil {
 		if message := DesktopSandboxUnavailableMessage(err.Error()); message != "" {
 			return nil, fmt.Errorf("%s: %w", message, err)
@@ -857,6 +877,7 @@ func (c *agentClient) applyBridgeSessionReconfigure(
 	session *bridge.Session,
 	options bridge.Options,
 ) error {
+	options = stripHostInternalRuntimeEnv(options)
 	if c.reconfigureSession != nil {
 		return c.reconfigureSession(ctx, session, options)
 	}
@@ -868,6 +889,7 @@ func (c *agentClient) applyBridgeSessionEnvironment(
 	session *bridge.Session,
 	environment map[string]string,
 ) error {
+	environment = stripHostInternalEnvMap(environment)
 	if c.updateSessionEnvironment != nil {
 		return c.updateSessionEnvironment(ctx, session, environment)
 	}

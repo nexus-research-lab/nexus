@@ -151,7 +151,8 @@ func runtimeIsolationEnvironment(environment map[string]string) map[string]strin
 
 func runtimeProcessEnvironmentKey(key string) bool {
 	switch key {
-	case "HOME", "PATH", "TMPDIR", "NEXUS_STATE_ROOT", "NEXUS_CONFIG_DIR",
+	case "HOME", "PATH", "TMPDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
+		"NEXUS_STATE_ROOT", "NEXUS_CONFIG_DIR",
 		"CLAUDE_CONFIG_DIR", "NEXUS_RUNTIME_USER_ID", "NEXUS_RUNTIME_LAUNCHER",
 		"NEXUS_MEMORY_DIR", "NEXUS_ENABLE_REMOTE_MEMORY", "NEXUS_REMOTE_MEMORY_DIR",
 		"NEXUS_PROVIDER_MANAGED_BY_HOST", "NEXUS_SUBPROCESS_ENV_SCRUB",

@@ -411,3 +411,69 @@ func TestManagerReplacesRuntimeForSandboxTransitions(t *testing.T) {
 		})
 	}
 }
+
+func TestRuntimeOwnerAndProviderContextWithoutChildEnvMetadata(t *testing.T) {
+	ctxOwnerA := WithRuntimeProvider(WithRuntimeOwner(t.Context(), "owner-a"), "provider-alpha")
+	ctxOwnerB := WithRuntimeProvider(WithRuntimeOwner(t.Context(), "owner-b"), "provider-beta")
+
+	opts := agentclient.Options{
+		CWD:     t.TempDir(),
+		Runtime: agentclient.RuntimeOptions{Kind: agentclient.RuntimeNXS},
+		Model:   "claude-sonnet",
+		Env: map[string]string{
+			"NEXUS_API_PROVIDER": "anthropic-compatible",
+		},
+	}
+
+	// 验证上下文中的 provider 参与 cache surface 归因，且无需写入 NEXUS_RUNTIME_PROVIDER。
+	profileA, err := cacheSurfaceProfileFromOptions(ctxOwnerA, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profileB, err := cacheSurfaceProfileFromOptions(ctxOwnerB, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profileA.ProviderFingerprint == "" || profileA.ProviderFingerprint == profileB.ProviderFingerprint {
+		t.Fatalf("context provider fingerprints did not distinguish providers: A=%q B=%q", profileA.ProviderFingerprint, profileB.ProviderFingerprint)
+	}
+
+	// 验证 Manager 通过上下文 owner 强制会话归属校验，无需 NEXUS_RUNTIME_USER_ID。
+	manager := NewManagerWithFactory(&fakeRuntimeFactory{clients: []*fakeRuntimeClient{{}, {}}})
+	if _, err := manager.GetOrCreate(ctxOwnerA, "agent:nexus:ws:dm:ctx-owner", opts); err != nil {
+		t.Fatalf("GetOrCreate(owner-a) error = %v", err)
+	}
+	if _, err := manager.GetOrCreate(ctxOwnerB, "agent:nexus:ws:dm:ctx-owner", opts); err == nil || !strings.Contains(err.Error(), "owner mismatch") {
+		t.Fatalf("GetOrCreate(owner-b) = %v, want owner mismatch", err)
+	}
+
+	// 验证 Windows 路径变量变化同样触发 process policy 指纹变更。
+	winA := opts
+	winA.Env = map[string]string{"USERPROFILE": `C:\nexus\users\owner-a\home`, "TEMP": `C:\nexus\users\owner-a\tmp`}
+	winB := opts
+	winB.Env = map[string]string{"USERPROFILE": `C:\nexus\users\owner-b\home`, "TEMP": `C:\nexus\users\owner-b\tmp`}
+	if managedRuntimeProcessPolicyFingerprint(winA) == managedRuntimeProcessPolicyFingerprint(winB) {
+		t.Fatal("Windows USERPROFILE/TEMP change did not change process policy fingerprint")
+	}
+
+	// 验证 agentClient 透传前防御性剥离宿主内部元数据键，不污染原 map。
+	legacy := opts
+	legacy.Env = map[string]string{
+		"NEXUS_RUNTIME_USER_ID":  "owner-a",
+		"NEXUS_RUNTIME_PROVIDER": "provider-alpha",
+		"NEXUS_API_PROVIDER":     "anthropic-compatible",
+	}
+	stripped := stripHostInternalRuntimeEnv(legacy)
+	if _, exists := stripped.Env["NEXUS_RUNTIME_USER_ID"]; exists {
+		t.Fatal("stripHostInternalRuntimeEnv leaked NEXUS_RUNTIME_USER_ID")
+	}
+	if _, exists := stripped.Env["NEXUS_RUNTIME_PROVIDER"]; exists {
+		t.Fatal("stripHostInternalRuntimeEnv leaked NEXUS_RUNTIME_PROVIDER")
+	}
+	if stripped.Env["NEXUS_API_PROVIDER"] != "anthropic-compatible" {
+		t.Fatalf("stripHostInternalRuntimeEnv dropped NEXUS_API_PROVIDER: %+v", stripped.Env)
+	}
+	if legacy.Env["NEXUS_RUNTIME_USER_ID"] != "owner-a" {
+		t.Fatal("stripHostInternalRuntimeEnv mutated caller Env map")
+	}
+}

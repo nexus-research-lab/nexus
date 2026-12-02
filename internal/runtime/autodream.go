@@ -13,7 +13,7 @@ import (
 
 // TryAutoDream runs an isolated maintenance client.
 func (m *Manager) TryAutoDream(ctx context.Context, sessionKey string, options bridge.Options) (bridge.AutoDreamResult, error) {
-	owner := runtimeOwnerUserID(options)
+	owner := runtimeOwnerUserID(ctx, options)
 	if m == nil || owner == "" || !strings.HasPrefix(sessionKey, "memory-maintenance:") || strings.TrimPrefix(sessionKey, "memory-maintenance:") == "" || normalizedManagedRuntimeKind(options.Runtime.Kind) != bridge.RuntimeNXS {
 		return bridge.AutoDreamResult{}, errors.New("invalid managed AutoDream identity")
 	}
@@ -41,7 +41,7 @@ func (m *Manager) TryAutoDream(ctx context.Context, sessionKey string, options b
 }
 
 func (m *Manager) runAutoDream(ctx context.Context, key string, options bridge.Options) (result bridge.AutoDreamResult, err error) {
-	startup, err := m.BeginClientStartup(ctx, key, runtimeOwnerUserID(options))
+	startup, err := m.BeginClientStartup(ctx, key, runtimeOwnerUserID(ctx, options))
 	if err != nil {
 		return result, err
 	}

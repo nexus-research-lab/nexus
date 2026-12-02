@@ -12,6 +12,45 @@ import (
 	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
 )
 
+type runtimeOwnerContextKey struct{}
+type runtimeProviderContextKey struct{}
+
+// WithRuntimeOwner 把当前会话的宿主 owner 身份绑定到上下文，避免为了进程内准入把
+// 宿主内部元数据（NEXUS_RUNTIME_USER_ID）写入子进程环境。
+func WithRuntimeOwner(ctx context.Context, ownerUserID string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, runtimeOwnerContextKey{}, strings.TrimSpace(ownerUserID))
+}
+
+// RuntimeOwnerFromContext 返回上下文携带的宿主 owner 身份。
+func RuntimeOwnerFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	owner, _ := ctx.Value(runtimeOwnerContextKey{}).(string)
+	return owner
+}
+
+// WithRuntimeProvider 把宿主解析出的 provider key 绑定到上下文，供 cache surface
+// 归因使用，不再向子进程环境注入 NEXUS_RUNTIME_PROVIDER。
+func WithRuntimeProvider(ctx context.Context, provider string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, runtimeProviderContextKey{}, strings.TrimSpace(provider))
+}
+
+// RuntimeProviderFromContext 返回上下文携带的宿主 provider key。
+func RuntimeProviderFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	provider, _ := ctx.Value(runtimeProviderContextKey{}).(string)
+	return provider
+}
+
 type ownerLifecycle struct {
 	epoch    uint64
 	startups map[*ownerStartupLease]struct{}
