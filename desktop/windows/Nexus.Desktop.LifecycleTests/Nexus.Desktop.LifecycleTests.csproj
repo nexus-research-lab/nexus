@@ -11,5 +11,6 @@
     <Compile Include="../Nexus.Desktop/Sidecar/ComputerUseForegroundBroker.cs" Link="ComputerUseForegroundBroker.cs" />
     <Compile Include="../Nexus.Desktop/Sidecar/SidecarProcessLifetime.cs" Link="SidecarProcessLifetime.cs" />
     <Compile Include="../Nexus.Desktop/Sidecar/SidecarProcessRecord.cs" Link="SidecarProcessRecord.cs" />
+    <Compile Include="../Nexus.Desktop/Update/DesktopUpdateSchedule.cs" Link="DesktopUpdateSchedule.cs" />
   </ItemGroup>
 </Project>

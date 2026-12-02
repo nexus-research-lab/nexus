@@ -16,6 +16,46 @@ struct DesktopAppVersion {
   }
 }
 
+/// 自动检查的节奏与自动提示的去重规则；纯函数，便于单测。
+enum DesktopUpdateSchedule {
+  /// 成功检查后的下一次间隔。
+  static let checkInterval: TimeInterval = 4 * 60 * 60
+  /// 调度器醒来判断是否到期的频率；短于失败重试间隔，睡眠唤醒后也能及时补检查。
+  static let tickInterval: TimeInterval = 60
+  /// 自动提示同一版本的最短间隔；“稍后”只推迟一天，不会永久沉默。
+  static let promptSnoozeInterval: TimeInterval = 24 * 60 * 60
+  /// 连续失败后的重试间隔，网络未就绪或被限流时不必等满 4 小时。
+  static let retryDelays: [TimeInterval] = [2 * 60, 5 * 60, 15 * 60, 30 * 60, 60 * 60]
+
+  static func nextCheck(after date: Date, consecutiveFailures: Int) -> Date {
+    guard consecutiveFailures > 0 else {
+      return date.addingTimeInterval(checkInterval)
+    }
+    let index = min(consecutiveFailures, retryDelays.count) - 1
+    return date.addingTimeInterval(retryDelays[index])
+  }
+
+  static func shouldPromptAutomatically(
+    version: String,
+    lastPromptedVersion: String?,
+    lastPromptedAt: Date?,
+    now: Date
+  ) -> Bool {
+    guard lastPromptedVersion == version, let lastPromptedAt else {
+      return true
+    }
+    return now.timeIntervalSince(lastPromptedAt) >= promptSnoozeInterval
+  }
+
+  /// 持久化的“有可用更新”只在仍比当前版本新时保留，避免升级后侧栏继续提示旧目标。
+  static func isStillNewer(_ storedVersion: String?, than current: DesktopAppVersion) -> Bool {
+    guard let storedVersion, !storedVersion.isEmpty else {
+      return false
+    }
+    return ComparableVersion(storedVersion) > ComparableVersion(current.version)
+  }
+}
+
 struct DesktopReleaseInfo {
   let version: String
   let buildNumber: String?

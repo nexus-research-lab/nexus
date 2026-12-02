@@ -9,6 +9,7 @@ import {
   LogIn,
   LogOut,
   PanelLeft,
+  RotateCw,
   Settings,
   type LucideIcon,
 } from "lucide-react";
@@ -72,7 +73,7 @@ export function SidebarPanelToggleAction(
 }
 
 export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
-  const updateVersion = useSidebarUpdateVersion();
+  const update = useSidebarUpdateVersion();
   const { t } = useI18n();
   const navigate = useNavigate();
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -102,11 +103,17 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
     label: props.labels.settings,
     icon: <Settings aria-hidden="true" className="h-4 w-4" />,
     active: props.settingsActive,
-  }] : []), ...(updateVersion ? [{
+  }] : []), ...(update ? [{
     value: "update",
-    label: updateStarting ? t("sidebar.update_starting") : t("sidebar.update_available", { version: updateVersion }),
+    label: updateStarting
+      ? t("sidebar.update_starting")
+      : update.ready
+        ? t("sidebar.update_ready")
+        : t("sidebar.update_available", { version: update.version }),
     disabled: updateStarting,
-    icon: <Download aria-hidden="true" className="h-4 w-4" />,
+    icon: update.ready
+      ? <RotateCw aria-hidden="true" className="h-4 w-4" />
+      : <Download aria-hidden="true" className="h-4 w-4" />,
     tone: "primary" as const,
   }] : [])];
   const footerItems: UiActionMenuItem[] = [{
@@ -142,7 +149,7 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
         tooltip={menuOpen ? null : props.accountName}
       >
         <UiAgentAvatar aria-hidden="true" avatar={props.accountAvatar} className="rounded-full" name={props.accountName} size="sm" />
-        {updateVersion ? (
+        {update ? (
           <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-(--primary) ring-2 ring-(--surface-shell-navigation-background)" />
         ) : null}
       </UiIconButton>
