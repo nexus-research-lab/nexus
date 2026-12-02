@@ -8,9 +8,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/nexus-research-lab/nexus/internal/handler/handlertest"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
@@ -102,7 +104,11 @@ func TestTerminalServicePTYRoundTripReplayAndTeardown(t *testing.T) {
 	if err = svc.Resize(ctx, info.TerminalID, 120, 32); err != nil {
 		t.Fatalf("调整终端尺寸失败: %v", err)
 	}
-	if err = svc.Write(ctx, info.TerminalID, []byte("echo NEXUS_PTY_MARKER_OK\n")); err != nil {
+	lineEnd := "\n"
+	if runtime.GOOS == "windows" {
+		lineEnd = "\r\n"
+	}
+	if err = svc.Write(ctx, info.TerminalID, []byte("echo NEXUS_PTY_MARKER_OK"+lineEnd)); err != nil {
 		t.Fatalf("写入终端失败: %v", err)
 	}
 
@@ -202,7 +208,15 @@ func TestTerminalServiceExitWithBackgroundJobAndLimit(t *testing.T) {
 	}
 	defer att.Unsubscribe()
 	// 后台子进程继续持有 PTY 从端时，shell 退出仍必须收口为 exited。
-	if err = svc.Write(ctx, info.TerminalID, []byte("sleep 30 &\nexit 3\n")); err != nil {
+	bgAndExit := "sleep 30 &\nexit 3\n"
+	if runtime.GOOS == "windows" {
+		if strings.EqualFold(info.Shell, "cmd.exe") {
+			bgAndExit = "start /b ping -n 30 127.0.0.1 >nul\r\nexit 3\r\n"
+		} else {
+			bgAndExit = "Start-Process -NoNewWindow -FilePath cmd.exe -ArgumentList '/c ping -n 30 127.0.0.1 >nul'\r\nexit 3\r\n"
+		}
+	}
+	if err = svc.Write(ctx, info.TerminalID, []byte(bgAndExit)); err != nil {
 		t.Fatalf("写入终端失败: %v", err)
 	}
 	select {
@@ -222,6 +236,36 @@ func TestTerminalServiceExitWithBackgroundJobAndLimit(t *testing.T) {
 	}
 	if _, err = svc.Create(ctx, CreateParams{AgentID: agentID}); !errors.Is(err, ErrTerminalLimitReached) {
 		t.Fatalf("超过上限应返回 ErrTerminalLimitReached, got %v", err)
+	}
+}
+
+func TestEncodeWindowsEnvBlock(t *testing.T) {
+	block := encodeWindowsEnvBlock([]string{
+		"TERM=xterm-256color",
+		"USERPROFILE=C:\\Users\\测试",
+		"BAD=a\x00b",
+	})
+	if len(block) < 2 || block[len(block)-1] != 0 || block[len(block)-2] != 0 {
+		t.Fatalf("环境块必须以双 NUL 结尾: %v", block)
+	}
+	var entries []string
+	start := 0
+	for i := 0; i < len(block)-1; i++ {
+		if block[i] == 0 {
+			if i > start {
+				entries = append(entries, string(utf16.Decode(block[start:i])))
+			}
+			start = i + 1
+		}
+	}
+	want := []string{"TERM=xterm-256color", "USERPROFILE=C:\\Users\\测试", "BAD=ab"}
+	if strings.Join(entries, "|") != strings.Join(want, "|") {
+		t.Fatalf("decoded env = %q, want %q", entries, want)
+	}
+
+	emptyBlock := encodeWindowsEnvBlock(nil)
+	if len(emptyBlock) != 2 || emptyBlock[0] != 0 || emptyBlock[1] != 0 {
+		t.Fatalf("空环境块应返回 [0 0], got %v", emptyBlock)
 	}
 }
 

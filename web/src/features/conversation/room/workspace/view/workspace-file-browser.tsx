@@ -27,6 +27,7 @@ const SEARCH_RESULT_LIMIT = 50;
 interface WorkspaceFileBrowserController {
   agentId?: string;
   files: WorkspaceFileEntry[];
+  hasTruncatedDirectories?: boolean;
   loadingDirectories?: ReadonlySet<string>;
   isLoadingFiles: boolean;
   hasLoadError: boolean;
@@ -190,6 +191,14 @@ function WorkspaceFileList({
           onRenameEntry={controller.openRenamePrompt}
           scrollElement={scrollElement}
         />
+        {controller.hasTruncatedDirectories ? (
+          <p
+            className={cn("px-2 pt-2 pb-1", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}
+            role="status"
+          >
+            {t("room.workspace_directory_truncated_hint")}
+          </p>
+        ) : null}
       </div>
     );
   }

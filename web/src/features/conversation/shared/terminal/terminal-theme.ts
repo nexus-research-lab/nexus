@@ -19,7 +19,8 @@ const LIGHT_TERMINAL_THEME: ITheme = {
   blue: "#4355c9",
   magenta: "#8100c2",
   cyan: "#0e7490",
-  white: "#e7e6e1",
+  // 浅底终端不能把 ANSI white/brightWhite 设为近白色，否则 PowerShell PSReadLine 成员高亮会白字白底。
+  white: "#57554f",
   brightBlack: "#6d6b67",
   brightRed: "#d13f4f",
   brightGreen: "#1d8f63",
@@ -27,7 +28,7 @@ const LIGHT_TERMINAL_THEME: ITheme = {
   brightBlue: "#5b72ff",
   brightMagenta: "#9c27b0",
   brightCyan: "#0891b2",
-  brightWhite: "#ffffff",
+  brightWhite: "#383733",
 };
 
 const DARK_TERMINAL_THEME: ITheme = {

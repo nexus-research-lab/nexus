@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
@@ -26,6 +26,7 @@ import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styl
 import { isLoopbackUrl } from "./browser-url-model";
 
 interface BrowserToolbarProps {
+  autoFocusAddress?: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
   currentUrl: string;
@@ -41,6 +42,7 @@ interface BrowserToolbarProps {
 }
 
 export function BrowserToolbar({
+  autoFocusAddress = false,
   canGoBack,
   canGoForward,
   currentUrl,
@@ -55,12 +57,21 @@ export function BrowserToolbar({
   onSubmitUrl,
 }: BrowserToolbarProps) {
   const { t } = useI18n();
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [addressDraft, setAddressDraft] = useState(currentUrl);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     setAddressDraft(currentUrl);
   }, [currentUrl]);
+
+  useEffect(() => {
+    if (!autoFocusAddress) return;
+    const frame = window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoFocusAddress]);
 
   useEffect(() => {
     if (!copied) return;
@@ -156,6 +167,7 @@ export function BrowserToolbar({
             />
           )}
           <input
+            ref={inputRef}
             aria-label={t("workbench.browser_url_label")}
             className={cn(
               "min-w-0 flex-1 bg-transparent outline-none placeholder:text-(--text-muted)",

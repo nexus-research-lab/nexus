@@ -22,6 +22,7 @@ internal sealed class BrowserPaneManager : IDisposable
         public required string PaneID { get; init; }
         public required WebView2CompositionControl Control { get; init; }
         public BrowserPaneBounds Bounds { get; set; }
+        public bool HasRenderableArea { get; set; }
         public bool IsVisible { get; set; }
         public bool IsLoading { get; set; }
     }
@@ -89,7 +90,9 @@ internal sealed class BrowserPaneManager : IDisposable
         WebView2CompositionControl child = new()
         {
             DefaultBackgroundColor = System.Drawing.Color.White,
-            Visibility = Visibility.Hidden,
+            Width = 1,
+            Height = 1,
+            Visibility = Visibility.Collapsed,
         };
         overlay.Children.Add(child);
 
@@ -98,7 +101,7 @@ internal sealed class BrowserPaneManager : IDisposable
             PaneID = paneId,
             Control = child,
             Bounds = bounds,
-            IsVisible = bounds.Width > 0 && bounds.Height > 0,
+            IsVisible = bounds.Width >= 1 && bounds.Height >= 1,
             IsLoading = true,
         };
         panes[paneId] = entry;
@@ -310,6 +313,16 @@ internal sealed class BrowserPaneManager : IDisposable
         double clampedY = Math.Clamp(entry.Bounds.Y, 0, hostHeight);
         double clampedWidth = Math.Max(0, Math.Min(entry.Bounds.Width, hostWidth - clampedX));
         double clampedHeight = Math.Max(0, Math.Min(entry.Bounds.Height, hostHeight - clampedY));
+        bool hasArea = clampedWidth >= 1 && clampedHeight >= 1;
+        entry.HasRenderableArea = hasArea;
+
+        if (!hasArea)
+        {
+            // 隐藏或 0x0 矩形时绝不把 Width/Height 置 0 且必须使用 Collapsed：
+            // WebView2CompositionControl 在 Hidden + 0x0 下会触发 Direct3D11CaptureFramePool.Recreate(0, 0) 崩溃。
+            entry.Control.Visibility = Visibility.Collapsed;
+            return;
+        }
 
         Canvas.SetLeft(entry.Control, clampedX);
         Canvas.SetTop(entry.Control, clampedY);
@@ -320,8 +333,9 @@ internal sealed class BrowserPaneManager : IDisposable
 
     private static void UpdateControlVisibility(PaneEntry entry)
     {
-        bool hasArea = entry.Control.Width > 0 && entry.Control.Height > 0;
-        entry.Control.Visibility = entry.IsVisible && hasArea ? Visibility.Visible : Visibility.Hidden;
+        entry.Control.Visibility = entry.IsVisible && entry.HasRenderableArea
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void TeardownEntry(PaneEntry entry)

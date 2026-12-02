@@ -39,6 +39,7 @@ interface WorkspaceFileTreeRowProps {
   canMutate: boolean;
   depth: number;
   entry: WorkspaceTreeEntry;
+  hasChildren: boolean;
   isDirectoryTarget: boolean;
   isLoading: boolean;
   isMenuOpen: boolean;
@@ -52,6 +53,7 @@ export const WorkspaceFileTreeRow = memo(function WorkspaceFileTreeRow({
   canMutate,
   depth,
   entry,
+  hasChildren,
   isDirectoryTarget,
   isLoading,
   isMenuOpen,
@@ -96,7 +98,7 @@ export const WorkspaceFileTreeRow = memo(function WorkspaceFileTreeRow({
       >
         <button
           aria-current={presentation.isSelected ? "true" : undefined}
-          aria-expanded={entry.is_dir ? isOpen : undefined}
+          aria-expanded={entry.is_dir && hasChildren ? isOpen : undefined}
           aria-label={entry.name}
           className="inline-flex h-7 min-w-0 flex-1 items-center justify-start gap-1.25 rounded-[inherit] border-0 bg-transparent py-1 pr-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ring)]"
           onClick={handleClick}
@@ -106,6 +108,7 @@ export const WorkspaceFileTreeRow = memo(function WorkspaceFileTreeRow({
         >
           <WorkspaceTreeExpandIndicator
             className={presentation.chevronClassName}
+            hasChildren={hasChildren}
             isDirectory={entry.is_dir}
             isLoading={isLoading}
           />
@@ -141,10 +144,12 @@ export const WorkspaceFileTreeRow = memo(function WorkspaceFileTreeRow({
 
 function WorkspaceTreeExpandIndicator({
   className,
+  hasChildren,
   isDirectory,
   isLoading,
 }: {
   className: string;
+  hasChildren: boolean;
   isDirectory: boolean;
   isLoading: boolean;
 }) {
@@ -153,6 +158,9 @@ function WorkspaceTreeExpandIndicator({
   }
   if (isLoading) {
     return <LoaderCircle aria-hidden className={cn("h-3 w-3 shrink-0", getUiSpinnerClassName({ size: "sm" }))} />;
+  }
+  if (!hasChildren) {
+    return <span className="w-3 shrink-0" />;
   }
   return <ChevronRight aria-hidden className={className} />;
 }

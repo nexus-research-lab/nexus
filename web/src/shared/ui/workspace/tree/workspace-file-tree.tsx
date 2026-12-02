@@ -58,6 +58,8 @@ export function WorkspaceFileTree({
   const [expandedDirectories, setExpandedDirectories] = useState<ReadonlyMap<string, boolean>>(
     () => new Map(),
   );
+  const expandedDirectoriesRef = useRef(expandedDirectories);
+  expandedDirectoriesRef.current = expandedDirectories;
   const [activeRowMenu, setActiveRowMenu] = useState<ActiveRowMenuState | null>(null);
   const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
 
@@ -73,9 +75,14 @@ export function WorkspaceFileTree({
   // 移除已消失目录的展开偏好；同步关闭失效条目的悬浮菜单。
   useEffect(() => {
     const directories = new Set(entries.filter((entry) => entry.is_dir).map((entry) => entry.path));
-    setExpandedDirectories((current) => [...current.keys()].some((path) => !directories.has(path))
-      ? new Map([...current].filter(([path]) => directories.has(path)))
-      : current);
+    setExpandedDirectories((current) => {
+      if (![...current.keys()].some((path) => !directories.has(path))) {
+        return current;
+      }
+      const pruned = new Map([...current].filter(([path]) => directories.has(path)));
+      expandedDirectoriesRef.current = pruned;
+      return pruned;
+    });
     setActiveRowMenu((current) => {
       if (!current) return null;
       return entries.some((entry) => entry.path === current.entry.path) ? current : null;
@@ -88,12 +95,14 @@ export function WorkspaceFileTree({
   );
 
   const handleClickDirectory = useCallback((path: string) => {
-    let nextOpen = false;
-    setExpandedDirectories((current) => {
-      const wasOpen = current.get(path) ?? defaultExpandedRoots.has(path);
-      nextOpen = !wasOpen;
-      return new Map(current).set(path, nextOpen);
-    });
+    // React 19 会把 setState updater 批处理延后执行，不能依赖 updater 内部回写局部变量来触发 onExpandDirectory。
+    const current = expandedDirectoriesRef.current;
+    const wasOpen = current.get(path) ?? defaultExpandedRoots.has(path);
+    const nextOpen = !wasOpen;
+    const nextMap = new Map(current);
+    nextMap.set(path, nextOpen);
+    expandedDirectoriesRef.current = nextMap;
+    setExpandedDirectories(nextMap);
     if (nextOpen) {
       onExpandDirectory?.(path);
     }
@@ -164,7 +173,7 @@ export function WorkspaceFileTree({
           {virtualizer.getVirtualItems().map((virtualRow) => {
             const row = visibleRows[virtualRow.index];
             if (!row) return null;
-            const { depth, entry, isOpen } = row;
+            const { depth, entry, hasChildren, isOpen } = row;
             const isSelected = !entry.is_dir && entry.path === activePath;
             const isDirectoryTarget = entry.is_dir && entry.path === focusedDirectoryPath;
             return (
@@ -173,6 +182,7 @@ export function WorkspaceFileTree({
                 canMutate={canMutate}
                 depth={depth}
                 entry={entry}
+                hasChildren={hasChildren}
                 isDirectoryTarget={isDirectoryTarget}
                 isLoading={entry.is_dir && loadingDirectories.has(entry.path)}
                 isMenuOpen={activeRowMenu?.entry.path === entry.path}
@@ -193,7 +203,7 @@ export function WorkspaceFileTree({
       ) : (
         // eslint-disable-next-line jsx-a11y/no-redundant-roles -- WebKit needs an explicit role for unmarked lists: https://bugs.webkit.org/show_bug.cgi?id=170179#c1
         <ul aria-label={t("common.file_tree")} className="m-0 min-w-0 list-none p-0" role="list">
-          {visibleRows.map(({ depth, entry, isOpen }) => {
+          {visibleRows.map(({ depth, entry, hasChildren, isOpen }) => {
             const isSelected = !entry.is_dir && entry.path === activePath;
             const isDirectoryTarget = entry.is_dir && entry.path === focusedDirectoryPath;
             return (
@@ -202,6 +212,7 @@ export function WorkspaceFileTree({
                 canMutate={canMutate}
                 depth={depth}
                 entry={entry}
+                hasChildren={hasChildren}
                 isDirectoryTarget={isDirectoryTarget}
                 isLoading={entry.is_dir && loadingDirectories.has(entry.path)}
                 isMenuOpen={activeRowMenu?.entry.path === entry.path}

@@ -8,6 +8,7 @@ import { useWorkspaceFilesStore } from "@/store/workspace-files";
 import type { WorkspaceFileEntry } from "@/types/agent/agent";
 
 const EMPTY_FILES: WorkspaceFileEntry[] = [];
+const EMPTY_DIRS: Record<string, { truncated: boolean }> = {};
 const EMPTY_LOADING_DIRS: Record<string, boolean> = {};
 
 interface WorkspaceFilesResourceState {
@@ -20,6 +21,9 @@ interface WorkspaceFilesResourceState {
 export function useWorkspaceFilesResource(agentId: string) {
   const files = useWorkspaceFilesStore(
     (state) => state.files_by_agent[agentId] ?? EMPTY_FILES,
+  );
+  const dirsRecord = useWorkspaceFilesStore(
+    (state) => state.dirs_by_agent[agentId] ?? EMPTY_DIRS,
   );
   const loadingDirRecord = useWorkspaceFilesStore(
     (state) => state.loading_dirs_by_agent[agentId] ?? EMPTY_LOADING_DIRS,
@@ -41,6 +45,10 @@ export function useWorkspaceFilesResource(agentId: string) {
   const loadingDirectories = useMemo(
     () => new Set(Object.keys(loadingDirRecord).filter((dir) => loadingDirRecord[dir])),
     [loadingDirRecord],
+  );
+  const hasTruncatedDirectories = useMemo(
+    () => Object.values(dirsRecord).some((entry) => entry.truncated),
+    [dirsRecord],
   );
 
   const reload = useCallback(async (): Promise<WorkspaceFileEntry[] | null> => {
@@ -91,6 +99,7 @@ export function useWorkspaceFilesResource(agentId: string) {
 
   return {
     files,
+    hasTruncatedDirectories,
     loadingDirectories,
     hasError: currentState.hasError,
     errorFeedbackVisible: currentState.hasError && !currentState.errorDismissed,
