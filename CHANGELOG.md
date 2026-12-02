@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 精简智能体默认提示词，让智能体少说多做：主智能体与普通 Agent 基础提示新增「Working Style」（直接动手、结果先行、不寒暄、不复述请求、不预告步骤、不复盘工具输出、不在结尾追问“还需要什么”，长任务只在有实质进展/阻塞/需决策时发言）；去掉“像真人一样有情绪、幽默”等鼓励铺陈的人设措辞，情绪态只影响语气且不得拉长回复；新用户 `USER.md` 初始化模板改为有任务先干活、仅在用户只打招呼时一次性询问资料；普通 Agent 的 `AGENTS.md` 默认模板补一条简洁回复要求。身份、交付、路由、配置与安全等功能约束不变。
 - 工作台终端支持让智能体感知输出（仅桌面 App）：在单一 `nexus` MCP 下新增严格只读的 `read_terminal` 工具（与终端 HTTP/WS 路由共用 `DesktopHostAllowed` 本机桌面宿主门禁，绑定不可变 owner 与当前 Agent 身份，开启隔离/桌面沙箱时 fail closed，服务端自动剥离 ANSI/OSC/CSI K/回车进度条与退格控制序列并按行数与字节预算截取尾部纯文本）；前端终端工具条在未手动框选文本时额外提供「发送最近输出」一键按钮，直接从 `xterm.js` 活动缓冲区提取末尾可读内容附入聊天输入框。
 - 进一步精简 runtime 子进程环境变量并升级 `nexus-agent-sdk-bridge`（含 `SetEffort` 与连接生命周期/参数加固）：将 `NEXUS_RUNTIME_USER_ID` 与 `NEXUS_RUNTIME_PROVIDER` 改为宿主进程内上下文传递（透传前防御性剥离）；`NEXUS_RUNTIME_SCOPE_MODE` 仅在主智能体授权 `nexusctl` 时下发；按当前操作系统与 runtime 类型仅投影必需目录变量（Unix `nxs` 仅保留 `HOME` / `TMPDIR` / `NEXUS_CONFIG_DIR`，Windows 保留 `HOME` / `USERPROFILE` / `APPDATA` / `LOCALAPPDATA` / `TEMP` / `TMP` / `NEXUS_CONFIG_DIR` 并移除 `HOMEDRIVE` / `HOMEPATH` 以防 Git for Windows 回落宿主 `.gitconfig`，`CLAUDE_CONFIG_DIR` 仅下发给 Claude），可由 `HOME`/`CWD` 推导的 `XDG_*`、`WORKSPACE_PATH`、`NEXUS_MEMORY_DIR`、旧版 `CACHE_FILE_DIR`/`LOG_PATH`/`NEXUS_NXS_RUNTIME_CACHE_DIR` 以及冗余的 `ANTHROPIC_MODEL`/`OPENAI_MODEL`/`NEXUS_OPENAI_PROTOCOL`（改为 `NEXUS_API_PROVIDER=responses`）全部交由 `Options.UnsetEnv` 清理；典型 Unix `nxs` 会话 `Options.Env` 收敛至 7 项（Windows 11 项）。
 - 输入框里的 Slash 指令（如 `/browser`）和 @ 提及不再包一层底色描边框，改为随正文排版的主色文字，指令前导 `/` 稍淡；消息里的指令和 @ 智能体也同样去掉底框，只保留头像、主色名称和原位状态。

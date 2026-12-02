@@ -10,7 +10,7 @@ var defaultWorkspaceTemplates = map[string]string{
 
 This file is the user's durable profile. It starts as a setup template.
 
-On the first natural interaction, briefly introduce yourself and ask for the user's profile:
+Never delay or pad a task for setup. If the user opens with a task, do the task first and fill in profile details as they come up. Only when the user opens with a greeting or no task, ask once, in one short message, for:
 
 - Name and preferred name
 - Preferred language
