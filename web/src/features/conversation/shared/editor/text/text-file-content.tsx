@@ -17,6 +17,7 @@ import { HtmlFilePreview } from "../media/html-file-preview";
 import { WorkspaceFilePreviewLoading } from "../workspace-file-preview-loading";
 import {
   getWorkspaceFileCodeLanguage,
+  LARGE_PLAIN_TEXT_VIRTUALIZE_CHARS,
   type WorkspaceFilePreviewKind,
 } from "../workspace-file-preview-kind";
 
@@ -82,13 +83,14 @@ const LazyCodeMirrorSourceEditor = lazy(async () => {
 function SourceCodeContent(props: TextRendererProps) {
   const { content, fileName } = props;
   const language = getWorkspaceFileCodeLanguage(fileName);
-  if (!language) {
+  const shouldVirtualize = Boolean(language) || content.length >= LARGE_PLAIN_TEXT_VIRTUALIZE_CHARS;
+  if (!shouldVirtualize) {
     return <PlainTextContent {...props} />;
   }
   return (
     <Suspense
       fallback={(
-        <PlainTextContent {...props} />
+        <WorkspaceFilePreviewLoading className="h-full" />
       )}
     >
       <LazyCodeMirrorSourceEditor

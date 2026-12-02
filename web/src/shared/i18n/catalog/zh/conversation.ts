@@ -985,6 +985,7 @@ export const zhConversationMessages = {
   "composer.goal_attachment_unsupported": "Goal 目标不支持附件。",
   "composer.choose_attachment_file": "选择附件文件",
   "composer.remove_attachment": "移除附件",
+  "composer.remove_quote": "移除引用",
   "composer.preview_image": "预览图片：{name}",
   "composer.preview_text": "预览文本：{name}",
   "composer.close_attachment_preview": "关闭附件预览",

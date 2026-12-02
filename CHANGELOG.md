@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - 桌面/Web 聊天界面的阅读列收窄：消息正文最大宽度从约 820px 降到约 708px，输入框从约 832px 降到 720px，两者左缘仍对齐、居中显示，超宽屏不再拉出过长的行；窄窗与手机布局不变。
+- Composer 发送按钮去掉方形底，改为黑色回车箭头（空输入时变灰），停止改为黑色实心方块。
+- 打开工作台或子线程时不再按窗口宽度 ≤1440px 一刀切收起左侧栏：先按左侧栏保持展开计算聊天栏剩余宽度，只有低于 440px 才收起。
+- 工作台终端「发送到聊天」「发送最近输出」不再把整段 ```text 代码块塞进输入框：改为输入框顶部的单行引用条（回复图标 + 引号摘要，超出省略，可点 × 移除），发送时才以代码块附在正文之后，可只发引用；按钮图标同步换成空心回复箭头。
 - macOS 桌面 App 右上角的工作台开关往右挪，中心对准窗口圆角的圆心，与左上角红绿灯对称；会话顶栏和工作台顶栏的右上角按钮都按同一位置对齐。
 - 桌面内置浏览器工具栏去掉含义不清的垃圾桶按钮（清除隔离站点数据）：macOS 本就不保留站点数据，破坏性动作不再常驻工具栏。工具栏按钮的悬停提示原本向下弹出，会被盖在网页内容上方的原生浏览器视图挡住；现在提示落进原生视图区域时自动改为向上弹出，其他靠近内置浏览器的提示同样适用。
 - 输入框聚焦不再出现蓝色描边或光晕：地址栏、搜索框、对话输入框、弹窗输入、源码编辑与问答卡的自定义回答聚焦时保持原样，只靠光标表示焦点；按钮、链接、选择器和勾选框的键盘焦点环不变。新增静态检查，防止样式里再给文本输入加聚焦激活态。
@@ -49,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 修复 macOS 及通用桌面工作台（终端 / 浏览器 / 文件）稳定性与性能问题：终端后端将订阅推送改为 512 KiB 字节上限的批量合并队列，消除高频突发输出（如 `seq 1 5000`）触发 WebSocket `1013` 断连重连，关闭标签页前快照并回收会话内脱离进程组的后台任务（含 `nohup`），同步修复 macOS 默认 `/bin/zsh` 单测与补齐 Nerd Font Devicons Git 分支字形（`U+E725`）；工作台浏览器在 macOS 导航失败后保留真实失败 URL、清理数据后自动刷新并为错误横幅增加关闭按钮，非活动持久化标签页改为首次可见时再懒创建原生 `WKWebView` 且不再抹除原标题、隐藏标签页暂停 `MutationObserver` 监听，并修复桌面端 `vite` 资源路径使嵌套路由下按 `Cmd+R` 不再白屏；文件编辑器在编辑态按 `Cmd+F` 或操作 `.cm-search` 搜索栏时不再误触发失焦退出编辑，只读预览态开放 `tabindex="0"` 与容器级 `Cmd+F` 搜索，≥ 64 KiB 大体积纯文本改走 CodeMirror 视口虚拟化，同时关闭文件树虚拟滚动的 `useFlushSync` 消除 React 19 生命周期控制台报错。
 - 修复 Windows 与桌面工作台（终端 / 浏览器 / 文件）多项阻塞与体验问题：修复 Windows ConPTY 环境变量块传给 `syscall.StringToUTF16` 触发 NUL panic（改用 `unicode/utf16` 逐项编码）及漏设 `STARTF_USESTDHANDLES` 导致 PowerShell 无交互输出；修复 Windows `BrowserPaneManager` 切到第 2 个浏览器标签时向 `WebView2CompositionControl` 写入 `0×0` 且用 `Visibility.Hidden` 导致 `Direct3D11CaptureFramePool.Recreate(0, 0)` 崩溃（改为 `Visibility.Collapsed` 且绝不置 0 宽高）；修复文件树在 React 19 批处理下进入虚拟滚动后点击未加载目录无法触发 `/workspace/tree`、空目录/仅含隐藏文件目录仍显示展开箭头、首开重复发两次 `/workspace/tree` 以及大目录 2,000 项截断无提示的问题；修复 Windows 下重命名/删除含 `fsnotify` 已监听子目录的文件夹报 HTTP 500（操作前先卸载该子树监听、完成后自动重挂）及直接访问符号链接/NTFS Junction 返回 HTTP 500 而非 `400` 的问题；修复原生浏览器遮挡新手引导与拖拽工作台分隔线丢失鼠标事件的问题，并为浅色主题终端调整 ANSI `white`/`brightWhite` 对比度及 `Ctrl+Shift+B` 空白浏览器标签自动聚焦地址栏。
 - 修复工作台终端符号字体在 macOS `WKWebView` 中因 JS `new FontFace` 含空格家族名及粗体字重未匹配而仍显示缺字方块的问题：改为随终端懒加载分块引入标准 CSS `@font-face`（单标识符 `NexusNerdSymbols`，显式声明 400/700 字重与 `unicode-range`）并以私用区探测字符触发加载；同步将「发送最近输出」按钮图标更换为 `TextQuote`，并在提取终端输出发往聊天框时剥离私用区（PUA）提示符图标避免输入框出现乱码符号。
 - 工作台终端不再因 `--font-mono` 中前置的 `monospace` 泛型截断回退链及缺少 Nerd Font 符号字体而把 Powerlevel10k / Starship / Oh My Zsh 等提示符图标渲染成缺字方块：现由 `terminal-font.ts` 拆解主等宽字体并将泛型移至末尾，按需在终端挂载时通过 `FontFace` 懒加载精简后的终端专用 MIT 符号子集 `SymbolsNerdFontMono-Terminal.woff2`（约 170 KB，覆盖 Powerlevel10k / Starship / eza / lsd / Powerline / Seti-UI / Octicons / OS 图标，不影响首屏），同时通过桌面桥接自动识别本机已安装的 Nerd Font / Powerline 字体并补齐系统符号、Emoji 与 CJK 回退，就绪后自动刷新终端字形缓存。

@@ -20,6 +20,7 @@ import { UI_PREVIEW_VIEWPORT_CLASS_NAME } from "@/shared/ui/layout/preview-viewp
 
 import {
   getWorkspaceFileCodeLanguage,
+  LARGE_PLAIN_TEXT_VIRTUALIZE_CHARS,
   type WorkspaceFilePreviewKind,
 } from "../workspace-file-preview-kind";
 import { TextFileContent } from "./text-file-content";
@@ -107,6 +108,8 @@ function EditingBody({
 }: TextEditorBodyViewProps) {
   const { t } = useI18n();
   const codeLanguage = fileType === "text" ? getWorkspaceFileCodeLanguage(fileName) : null;
+  const shouldUseCodeMirror = Boolean(codeLanguage)
+    || (fileType === "text" && content.length >= LARGE_PLAIN_TEXT_VIRTUALIZE_CHARS);
   const fallbackTextarea = (
     <UiSourceEditor
       aria-label={editorLabel ?? t("workspace_file.edit_content")}
@@ -120,9 +123,9 @@ function EditingBody({
     />
   );
 
-  // 已识别的源码文件使用 CodeMirror 6（支持行号、高亮、撤销与 Cmd+F 搜索）；
-  // Markdown/纯文本及 AGENTS.md/记忆文件继续共用无边框 UiSourceEditor。
-  if (codeLanguage && !isLoading) {
+  // 已识别的源码文件及大体积纯文本（>= 64 KiB）使用 CodeMirror 6（支持行号、虚拟化、撤销与 Cmd+F 搜索）；
+  // 小型 Markdown/纯文本及 AGENTS.md/记忆文件继续共用无边框 UiSourceEditor。
+  if (shouldUseCodeMirror && !isLoading) {
     return (
       <Suspense fallback={fallbackTextarea}>
         <LazyCodeMirrorSourceEditor

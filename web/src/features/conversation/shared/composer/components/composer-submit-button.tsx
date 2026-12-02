@@ -1,9 +1,9 @@
 // INPUT: Composer 发送、继续、Goal 创建、附件准备和停止执行状态。
-// OUTPUT: 单一语义动作按钮及当前可访问名称和视觉状态。
+// OUTPUT: 无底色的单一语义动作图标按钮及当前可访问名称和视觉状态。
 // POS: Composer 提交动作投影；共享 UiButton 拥有基础 DOM 与视觉合同。
 
 import type { ReactNode } from "react";
-import { Play, Send, StopCircle, Target } from "lucide-react";
+import { CornerDownLeft, Play, Target } from "lucide-react";
 
 import { UiIconButton } from "@/shared/ui/button/button";
 import { LoadingOrb } from "@/shared/ui/feedback/loading-orb";
@@ -28,8 +28,8 @@ interface ComposerSubmitProjection {
   ariaLabel: string;
   className: string;
   disabled: boolean;
-  tone: "danger" | "primary";
-  variant: "solid" | "surface";
+  tone: "default";
+  variant: "ghost";
   visual: ComposerSubmitVisual;
 }
 
@@ -44,6 +44,10 @@ const SUBMIT_ACTION_BY_VISUAL: Record<
   stop: "stop",
 };
 
+/** 提交动作只用图标表达：回车箭头发送、实心方块停止，均为正文黑色且不画方形底；悬停只减淡，空输入时图标转为弱灰。 */
+const SUBMIT_CLASS_NAME =
+  "nexus-chat-composer-submit shrink-0 text-(--text-strong) [&:not(:disabled):hover]:bg-transparent [&:not(:disabled):hover]:text-(--text-strong) [&:not(:disabled):hover]:opacity-75 disabled:text-(--text-soft) disabled:opacity-100";
+
 export function ComposerSubmitButton(props: ComposerSubmitButtonProps) {
   const projection = projectComposerSubmitButton({
     ...props,
@@ -53,8 +57,8 @@ export function ComposerSubmitButton(props: ComposerSubmitButtonProps) {
     continue: <Play size={16} />,
     goal: <Target size={16} />,
     loading: <LoadingOrb variant="preparing" />,
-    send: <Send size={16} />,
-    stop: <StopCircle size={16} />,
+    send: <CornerDownLeft size={18} />,
+    stop: <span aria-hidden="true" className="h-3.5 w-3.5 rounded-[3px] bg-current" />,
   };
   return (
     <UiIconButton
@@ -103,17 +107,17 @@ function projectComposerSubmitButton(
   > = {
     send: {
       ariaLabel: props.sendLabel,
-      className: "nexus-chat-composer-submit shrink-0",
+      className: SUBMIT_CLASS_NAME,
       disabled: props.isDisabled,
-      tone: "primary",
-      variant: "solid",
+      tone: "default",
+      variant: "ghost",
     },
     stop: {
       ariaLabel: props.stopLabel,
-      className: "nexus-chat-composer-submit nexus-chat-composer-submit-stop shrink-0",
+      className: `${SUBMIT_CLASS_NAME} nexus-chat-composer-submit-stop`,
       disabled: false,
-      tone: "danger",
-      variant: "surface",
+      tone: "default",
+      variant: "ghost",
     },
   };
   return { action, ...behavior[action], visual };

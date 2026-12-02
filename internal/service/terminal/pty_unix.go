@@ -6,10 +6,14 @@
 package terminal
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -137,8 +141,10 @@ func (p *unixPTY) Close() error {
 	p.closeOnce.Do(func() {
 		if p.cmd.Process != nil && p.cmd.Process.Pid > 0 {
 			pid := p.cmd.Process.Pid
-			// creack/pty 已为子进程建立独立 session/pgid，先向进程组发 SIGHUP 优雅收口。
-			_ = syscall.Kill(-pid, syscall.SIGHUP)
+			// 交互式 zsh/bash 会把 `&` 后台作业放入独立 PGID；若任务带 nohup 忽略 SIGHUP，
+			// 仅杀 `-pid` 会遗留孤儿进程。在杀 shell 前先快照整棵后代 PID/PGID 与会话成员，再统一回收。
+			descendantPIDs, pgids := collectUnixSessionTargets(pid, p.ptmx)
+			signalProcessTargets(pgids, descendantPIDs, syscall.SIGHUP)
 			done := make(chan struct{})
 			go func() {
 				_, _ = p.Wait()
@@ -147,11 +153,159 @@ func (p *unixPTY) Close() error {
 			select {
 			case <-done:
 			case <-time.After(1500 * time.Millisecond):
-				_ = syscall.Kill(-pid, syscall.SIGKILL)
+				signalProcessTargets(pgids, descendantPIDs, syscall.SIGKILL)
 				<-done
 			}
+			// shell 退出后，忽略 SIGHUP 的 nohup 后台任务可能仍存活在独立 PGID 中，补发 SIGKILL 清场。
+			signalProcessTargets(pgids, descendantPIDs, syscall.SIGKILL)
 		}
 		closeErr = p.ptmx.Close()
 	})
 	return closeErr
+}
+
+func signalProcessTargets(pgids []int, pids []int, sig syscall.Signal) {
+	selfPID := os.Getpid()
+	selfPGID, _ := syscall.Getpgid(selfPID)
+	for _, pgid := range pgids {
+		if pgid <= 1 || pgid == selfPGID || pgid == selfPID {
+			continue
+		}
+		_ = syscall.Kill(-pgid, sig)
+	}
+	for _, pid := range pids {
+		if pid <= 1 || pid == selfPID {
+			continue
+		}
+		_ = syscall.Kill(pid, sig)
+	}
+}
+
+func collectUnixSessionTargets(rootPID int, ptmx *os.File) ([]int, []int) {
+	pgidSet := map[int]struct{}{rootPID: {}}
+	pidSet := map[int]struct{}{}
+
+	if ptmx != nil {
+		if conn, err := ptmx.SyscallConn(); err == nil {
+			_ = conn.Control(func(fd uintptr) {
+				if fg, ioctlErr := unix.IoctlGetInt(int(fd), unix.TIOCGPGRP); ioctlErr == nil && fg > 1 {
+					pgidSet[fg] = struct{}{}
+				}
+			})
+		}
+	}
+
+	var procRows []unixProcRow
+	if runtime.GOOS == "linux" {
+		procRows = readLinuxProcTable()
+	} else {
+		procRows = readPSProcTable()
+	}
+
+	childrenByPPID := make(map[int][]unixProcRow, len(procRows))
+	for _, row := range procRows {
+		childrenByPPID[row.ppid] = append(childrenByPPID[row.ppid], row)
+		if row.sid == rootPID && row.pid != rootPID {
+			pidSet[row.pid] = struct{}{}
+			if row.pgid > 1 {
+				pgidSet[row.pgid] = struct{}{}
+			}
+		}
+	}
+
+	queue := []int{rootPID}
+	visited := map[int]bool{rootPID: true}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		for _, child := range childrenByPPID[current] {
+			if visited[child.pid] {
+				continue
+			}
+			visited[child.pid] = true
+			pidSet[child.pid] = struct{}{}
+			if child.pgid > 1 {
+				pgidSet[child.pgid] = struct{}{}
+			}
+			queue = append(queue, child.pid)
+		}
+	}
+
+	pids := make([]int, 0, len(pidSet))
+	for pid := range pidSet {
+		pids = append(pids, pid)
+	}
+	pgids := make([]int, 0, len(pgidSet))
+	for pgid := range pgidSet {
+		pgids = append(pgids, pgid)
+	}
+	return pids, pgids
+}
+
+type unixProcRow struct {
+	pid  int
+	ppid int
+	pgid int
+	sid  int
+}
+
+func readLinuxProcTable() []unixProcRow {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	rows := make([]unixProcRow, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		pid, convErr := strconv.Atoi(entry.Name())
+		if convErr != nil || pid <= 0 {
+			continue
+		}
+		data, readErr := os.ReadFile(filepath.Join("/proc", entry.Name(), "stat"))
+		if readErr != nil {
+			continue
+		}
+		rparen := bytes.LastIndexByte(data, ')')
+		if rparen < 0 || rparen+2 >= len(data) {
+			continue
+		}
+		fields := strings.Fields(string(data[rparen+2:]))
+		// /proc/<pid>/stat 在 ')' 之后依次是 state(0), ppid(1), pgrp(2), session(3)
+		if len(fields) < 4 {
+			continue
+		}
+		ppid, err1 := strconv.Atoi(fields[1])
+		pgid, err2 := strconv.Atoi(fields[2])
+		sid, err3 := strconv.Atoi(fields[3])
+		if err1 != nil || err2 != nil || err3 != nil {
+			continue
+		}
+		rows = append(rows, unixProcRow{pid: pid, ppid: ppid, pgid: pgid, sid: sid})
+	}
+	return rows
+}
+
+func readPSProcTable() []unixProcRow {
+	out, err := exec.Command("ps", "-axo", "pid=,ppid=,pgid=").Output()
+	if err != nil {
+		return nil
+	}
+	lines := strings.Split(string(out), "\n")
+	rows := make([]unixProcRow, 0, len(lines))
+	for _, line := range lines {
+		fields := strings.Fields(line)
+		if len(fields) < 3 {
+			continue
+		}
+		pid, err1 := strconv.Atoi(fields[0])
+		ppid, err2 := strconv.Atoi(fields[1])
+		pgid, err3 := strconv.Atoi(fields[2])
+		if err1 != nil || err2 != nil || err3 != nil || pid <= 0 {
+			continue
+		}
+		rows = append(rows, unixProcRow{pid: pid, ppid: ppid, pgid: pgid})
+	}
+	return rows
 }

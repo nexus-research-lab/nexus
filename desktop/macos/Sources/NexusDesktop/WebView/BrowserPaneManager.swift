@@ -11,6 +11,7 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
     var cssBounds: CGRect
     var isVisible: Bool
+    var lastFailedURL: String?
     var observations: [NSKeyValueObservation] = []
 
     init(paneID: String, webView: WKWebView, cssBounds: CGRect, isVisible: Bool) {
@@ -71,6 +72,7 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     if let existing = panes[paneID] {
+      existing.lastFailedURL = nil
       existing.cssBounds = cssBounds
       applyFrame(for: existing, hostWebView: hostWebView)
       existing.webView.load(URLRequest(url: url))
@@ -112,6 +114,7 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     guard let entry = panes[paneID] else {
       throw BrowserPaneError.paneNotFound
     }
+    entry.lastFailedURL = nil
     entry.webView.load(URLRequest(url: url))
   }
 
@@ -136,6 +139,7 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     guard let entry = panes[paneID], entry.webView.canGoBack else {
       return
     }
+    entry.lastFailedURL = nil
     entry.webView.goBack()
   }
 
@@ -143,11 +147,16 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     guard let entry = panes[paneID], entry.webView.canGoForward else {
       return
     }
+    entry.lastFailedURL = nil
     entry.webView.goForward()
   }
 
   func reload(paneID: String) {
-    panes[paneID]?.webView.reload()
+    guard let entry = panes[paneID] else {
+      return
+    }
+    entry.lastFailedURL = nil
+    entry.webView.reload()
   }
 
   func stop(paneID: String) {
@@ -161,7 +170,11 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     entry.webView.configuration.websiteDataStore.removeData(
       ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
       modifiedSince: .distantPast
-    ) {}
+    ) { [weak entry] in
+      DispatchQueue.main.async {
+        entry?.webView.reload()
+      }
+    }
   }
 
   func destroyPane(paneID: String) {
@@ -196,6 +209,12 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
       return
     }
     decisionHandler(.cancel)
+  }
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    if let entry = panes.values.first(where: { $0.webView === webView }) {
+      entry.lastFailedURL = nil
+    }
   }
 
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -264,17 +283,23 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     guard let entry = panes.values.first(where: { $0.webView === webView }) else {
       return
     }
-    emitState(for: entry, errorMessage: error.localizedDescription)
+    let failingURL = (nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String)
+      ?? (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString
+    entry.lastFailedURL = failingURL
+    emitState(for: entry, errorMessage: error.localizedDescription, overrideURL: failingURL)
   }
 
-  private func emitState(for entry: PaneEntry, errorMessage: String? = nil) {
+  private func emitState(for entry: PaneEntry, errorMessage: String? = nil, overrideURL: String? = nil) {
     guard let hostWebView else {
       return
     }
+    // 临时导航失败后 WKWebView.url 仍停留在旧页面；优先保留失败目标地址，避免地址栏被覆盖回旧 URL。
+    let effectiveURL = overrideURL ?? entry.lastFailedURL ?? entry.webView.url?.absoluteString ?? ""
+    let effectiveTitle = (overrideURL != nil || entry.lastFailedURL != nil) ? "" : (entry.webView.title ?? "")
     var payload: [String: Any] = [
       "pane_id": entry.paneID,
-      "url": entry.webView.url?.absoluteString ?? "",
-      "title": entry.webView.title ?? "",
+      "url": effectiveURL,
+      "title": effectiveTitle,
       "can_go_back": entry.webView.canGoBack,
       "can_go_forward": entry.webView.canGoForward,
       "is_loading": entry.webView.isLoading,
