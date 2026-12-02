@@ -18,7 +18,6 @@ import {
   parseFontFamilyList,
   resetTerminalFontCachesForTest,
   TERMINAL_SYMBOLS_FONT_FAMILY,
-  TERMINAL_SYMBOLS_FONT_URL,
 } from "./terminal-font";
 
 describe("terminal-font", () => {
@@ -127,44 +126,21 @@ describe("terminal-font", () => {
     expect(desktopBridgeMock.getDesktopSystemFonts).toHaveBeenCalledTimes(2);
   });
 
-  it("lazily loads and registers bundled SymbolsNerdFontMono WOFF2 via FontFace", async () => {
-    const addSpy = vi.fn();
-    const loadSpy = vi.fn();
-    const fontFaceCalls: Array<{ family: string; source: string }> = [];
-
-    class FakeFontFace {
-      family: string;
-      source: string;
-      constructor(family: string, source: string) {
-        this.family = family;
-        this.source = source;
-        fontFaceCalls.push({ family, source });
-      }
-      load() {
-        loadSpy();
-        return Promise.resolve(this);
-      }
-    }
-
-    vi.stubGlobal("FontFace", FakeFontFace);
+  it("loads CSS @font-face NexusNerdSymbols (regular and bold) via document.fonts.load with PUA probe glyph", async () => {
+    const loadSpy = vi.fn().mockResolvedValue([{}]);
     const originalFonts = document.fonts;
     Object.defineProperty(document, "fonts", {
       configurable: true,
-      value: { add: addSpy },
+      value: { load: loadSpy },
     });
 
     try {
       expect(await ensureTerminalSymbolsFontLoaded()).toBe(true);
       expect(await ensureTerminalSymbolsFontLoaded()).toBe(true);
 
-      expect(fontFaceCalls).toEqual([
-        {
-          family: TERMINAL_SYMBOLS_FONT_FAMILY,
-          source: `url("${TERMINAL_SYMBOLS_FONT_URL}") format("woff2")`,
-        },
-      ]);
-      expect(loadSpy).toHaveBeenCalledTimes(1);
-      expect(addSpy).toHaveBeenCalledTimes(1);
+      expect(loadSpy).toHaveBeenCalledTimes(2);
+      expect(loadSpy).toHaveBeenNthCalledWith(1, `400 13px ${TERMINAL_SYMBOLS_FONT_FAMILY}`, "\uF179");
+      expect(loadSpy).toHaveBeenNthCalledWith(2, `700 13px ${TERMINAL_SYMBOLS_FONT_FAMILY}`, "\uF179");
     } finally {
       Object.defineProperty(document, "fonts", {
         configurable: true,

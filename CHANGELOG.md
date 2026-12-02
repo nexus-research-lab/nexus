@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 修复工作台终端符号字体在 macOS `WKWebView` 中因 JS `new FontFace` 含空格家族名及粗体字重未匹配而仍显示缺字方块的问题：改为随终端懒加载分块引入标准 CSS `@font-face`（单标识符 `NexusNerdSymbols`，显式声明 400/700 字重与 `unicode-range`）并以私用区探测字符触发加载；同步将「发送最近输出」按钮图标更换为 `TextQuote`，并在提取终端输出发往聊天框时剥离私用区（PUA）提示符图标避免输入框出现乱码符号。
 - 工作台终端不再因 `--font-mono` 中前置的 `monospace` 泛型截断回退链及缺少 Nerd Font 符号字体而把 Powerlevel10k / Starship / Oh My Zsh 等提示符图标渲染成缺字方块：现由 `terminal-font.ts` 拆解主等宽字体并将泛型移至末尾，按需在终端挂载时通过 `FontFace` 懒加载精简后的终端专用 MIT 符号子集 `SymbolsNerdFontMono-Terminal.woff2`（约 170 KB，覆盖 Powerlevel10k / Starship / eza / lsd / Powerline / Seti-UI / Octicons / OS 图标，不影响首屏），同时通过桌面桥接自动识别本机已安装的 Nerd Font / Powerline 字体并补齐系统符号、Emoji 与 CJK 回退，就绪后自动刷新终端字形缓存。
 - Windows 桌面端在网页界面切换为英文后，原生标题栏菜单、托盘菜单与原生弹窗不再保持硬编码中文；现根据网页语言实时切换并持久化，首次启动未记录偏好时跟随系统界面语言。
 - macOS 桌面端应用图标（`AppIcon.icns`）在 Dock 和 Finder 里不再比系统原生图标大一圈：导出脚本与生成的 `.icns` 现按 Apple macOS HIG 规范将主体居中内缩至 824×824/1024 安全区并附带柔和底阴影，同时保持母版 `AppIconSource.png` 满幅供 Windows `.ico` 与官网复用。

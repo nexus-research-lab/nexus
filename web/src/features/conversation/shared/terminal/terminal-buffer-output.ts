@@ -14,8 +14,22 @@ export interface TerminalBufferLike {
 
 const DEFAULT_RECENT_TERMINAL_LINES = 80;
 const DEFAULT_RECENT_TERMINAL_MAX_CHARS = 12_000;
+// 聊天输入框使用正文字体而非 Nerd Font；剥离私用区（PUA）提示符图标避免粘贴后显示为乱码方块。
+const PRIVATE_USE_ICON_PATTERN = /[\uE000-\uF8FF]|[\u{F0000}-\u{FFFFD}]|[\u{100000}-\u{10FFFD}]/gu;
 
-/** 从 xterm.js 活动缓冲区尾部提取最近的可读输出（自动拼接软换行，去除末尾空白行）。 */
+function sanitizeLineForChat(line: string): string {
+  if (!PRIVATE_USE_ICON_PATTERN.test(line)) {
+    return line;
+  }
+  PRIVATE_USE_ICON_PATTERN.lastIndex = 0;
+  const startedWithPua = /^[\s]*(?:[\uE000-\uF8FF]|[\u{F0000}-\u{FFFFD}]|[\u{100000}-\u{10FFFD}])/u.test(line);
+  const cleaned = line
+    .replace(PRIVATE_USE_ICON_PATTERN, "")
+    .replace(/ {2,}/g, (spaces, offset: number) => (offset === 0 && !startedWithPua ? spaces : " "));
+  return startedWithPua ? cleaned.trimStart() : cleaned;
+}
+
+/** 从 xterm.js 活动缓冲区尾部提取最近的可读输出（自动拼接软换行，去除末尾空白行与私用区图标）。 */
 export function extractRecentTerminalOutput(
   buffer: TerminalBufferLike | null | undefined,
   maxLines = DEFAULT_RECENT_TERMINAL_LINES,
@@ -41,7 +55,7 @@ export function extractRecentTerminalOutput(
     currentParts.push(text);
     if (!line.isWrapped) {
       currentParts.reverse();
-      logicalLines.push(currentParts.join("").trimEnd());
+      logicalLines.push(sanitizeLineForChat(currentParts.join("").trimEnd()).trimEnd());
       currentParts = [];
       if (logicalLines.length >= maxLines) {
         break;
@@ -51,7 +65,7 @@ export function extractRecentTerminalOutput(
 
   if (currentParts.length > 0 && logicalLines.length < maxLines) {
     currentParts.reverse();
-    logicalLines.push(currentParts.join("").trimEnd());
+    logicalLines.push(sanitizeLineForChat(currentParts.join("").trimEnd()).trimEnd());
   }
 
   logicalLines.reverse();

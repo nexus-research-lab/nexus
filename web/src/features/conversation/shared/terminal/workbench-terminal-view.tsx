@@ -9,7 +9,8 @@ import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { MessageSquarePlus, RotateCcw, Search, X } from "lucide-react";
+import "./terminal-font.css";
+import { RotateCcw, Search, TextQuote, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getDesktopWebsocketProtocols } from "@/config/desktop-runtime";
@@ -438,12 +439,12 @@ export function WorkbenchTerminalView({
         <div className="flex shrink-0 items-center gap-0.5">
           {composerDraftScopeKey && hasSelection ? (
             <UiButton onClick={handleSendSelectionToChat} size="xs" variant="ghost">
-              <MessageSquarePlus aria-hidden="true" className="h-3.5 w-3.5" />
+              <TextQuote aria-hidden="true" className="h-3.5 w-3.5" />
               {t("workbench.terminal_send_to_chat")}
             </UiButton>
           ) : composerDraftScopeKey && hasOutput ? (
             <UiButton onClick={handleSendRecentOutputToChat} size="xs" variant="ghost">
-              <MessageSquarePlus aria-hidden="true" className="h-3.5 w-3.5" />
+              <TextQuote aria-hidden="true" className="h-3.5 w-3.5" />
               {t("workbench.terminal_send_recent_to_chat")}
             </UiButton>
           ) : null}
