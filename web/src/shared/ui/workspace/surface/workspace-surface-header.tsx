@@ -1,5 +1,5 @@
 // INPUT: Workspace 身份/返回动作、标题、居中身份、会话或视图导航与业务动作插槽。
-// OUTPUT: 统一内容轴与排版的 Header；公共 Select 持有窄窗视图选择，Avatar 持有身份外形。
+// OUTPUT: 统一内容轴与排版的 Header；公共 Select 持有窄窗视图选择，Avatar 持有身份外形；macOS 下尾部动作的最右按钮中心对齐窗口右上角圆弧圆心。
 // POS: Workspace 顶部导航原语；不拥有业务标签、当前选择或动作事务。
 
 "use client";

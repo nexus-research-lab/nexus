@@ -816,7 +816,6 @@ export const zhConversationMessages = {
   "workbench.browser_url_placeholder": "输入网址或 localhost:3000",
   "workbench.browser_copy_url": "复制链接",
   "workbench.browser_copied": "已复制链接",
-  "workbench.browser_clear_data": "清除隔离站点数据",
   "workbench.browser_open_external": "在系统浏览器中打开",
   "workbench.browser_invalid_url": "仅支持 http:// 或 https:// 协议的网址。",
   "workbench.browser_iframe_embed_hint": "部分外部网站会禁止内嵌加载，若页面为空白可直接点击右侧按钮在系统浏览器中打开。",

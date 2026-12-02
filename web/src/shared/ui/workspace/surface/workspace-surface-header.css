@@ -26,6 +26,12 @@
   gap: var(--workspace-header-control-gap);
 }
 
+/* macOS 顶栏的尾部动作对齐窗口右上角圆弧圆心，见 theme-recipes 的 --desktop-window-trailing-control-inset。 */
+:root[data-desktop-platform="macos"]
+  .workspace-surface-header-inner:has(> .workspace-surface-header-trailing) {
+  padding-inline-end: var(--desktop-window-trailing-control-inset);
+}
+
 .workspace-surface-header-tool-cluster {
   height: 40px;
   gap: var(--workspace-header-control-gap);

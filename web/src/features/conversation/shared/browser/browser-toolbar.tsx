@@ -1,5 +1,5 @@
-// INPUT: 当前浏览器导航态（地址、前进/后退/加载状态、引擎模式）与交互回调。
-// OUTPUT: 40px 语义化工作台浏览器工具栏（导航控制、可编辑 Omnibox、复制、清理与系统浏览器打开）。
+// INPUT: 当前浏览器导航态（地址、前进/后退/加载状态）与交互回调。
+// OUTPUT: 40px 语义化工作台浏览器工具栏（导航控制、可编辑 Omnibox、复制与系统浏览器打开）。
 // POS: 工作台浏览器顶部控制条；只负责展示与派发命令，不持有导航栈或引擎实例。
 
 "use client";
@@ -13,7 +13,6 @@ import {
   Globe,
   Lock,
   RotateCw,
-  Trash2,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -30,9 +29,7 @@ interface BrowserToolbarProps {
   canGoBack: boolean;
   canGoForward: boolean;
   currentUrl: string;
-  engineMode: "iframe" | "native";
   isLoading: boolean;
-  onClearData?: () => void;
   onGoBack: () => void;
   onGoForward: () => void;
   onOpenExternal: () => void;
@@ -46,9 +43,7 @@ export function BrowserToolbar({
   canGoBack,
   canGoForward,
   currentUrl,
-  engineMode,
   isLoading,
-  onClearData,
   onGoBack,
   onGoForward,
   onOpenExternal,
@@ -151,7 +146,7 @@ export function BrowserToolbar({
       </div>
 
       <form className="min-w-0 flex-1" onSubmit={handleSubmit}>
-        <div className="flex h-7 items-center gap-1.5 rounded-md border border-(--surface-control-border) bg-(--surface-control-field-background) px-2 transition-colors focus-within:border-(--ring)">
+        <div className="flex h-7 items-center gap-1.5 rounded-md border border-(--surface-control-border) bg-(--surface-control-field-background) px-2">
           {isHttps ? (
             <Lock
               aria-hidden="true"
@@ -205,19 +200,6 @@ export function BrowserToolbar({
             <Copy aria-hidden="true" className="h-3.5 w-3.5" />
           )}
         </UiIconButton>
-        {engineMode === "native" && onClearData ? (
-          <UiIconButton
-            aria-label={t("workbench.browser_clear_data")}
-            disabled={!currentUrl}
-            focusInset
-            onClick={onClearData}
-            size="xs"
-            tooltip={t("workbench.browser_clear_data")}
-            variant="ghost"
-          >
-            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-          </UiIconButton>
-        ) : null}
         <UiIconButton
           aria-label={t("workbench.browser_open_external")}
           disabled={!currentUrl}

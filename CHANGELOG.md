@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.https://github.com/nexus-research-lab/nexus/pull/478/conflict?name=web%252Fsrc%252Fshared%252Flib%252FCLAUDE.md&ancestor_oid=27b350aa93e049d7c33873efdbda18606a44b2c7&base_oid=2afd16e30b8aa679d61ac5ee20d0ffe1ca65b0cc&head_oid=8fe5351136a7535466bfba3b786757243d3e001f
+All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- macOS 桌面 App 右上角的工作台开关往右挪，中心对准窗口圆角的圆心，与左上角红绿灯对称；会话顶栏和工作台顶栏的右上角按钮都按同一位置对齐。
+- 桌面内置浏览器工具栏去掉含义不清的垃圾桶按钮（清除隔离站点数据）：macOS 本就不保留站点数据，破坏性动作不再常驻工具栏。工具栏按钮的悬停提示原本向下弹出，会被盖在网页内容上方的原生浏览器视图挡住；现在提示落进原生视图区域时自动改为向上弹出，其他靠近内置浏览器的提示同样适用。
+- 输入框聚焦不再出现蓝色描边或光晕：地址栏、搜索框、对话输入框、弹窗输入、源码编辑与问答卡的自定义回答聚焦时保持原样，只靠光标表示焦点；按钮、链接、选择器和勾选框的键盘焦点环不变。新增静态检查，防止样式里再给文本输入加聚焦激活态。
 - 精简智能体默认提示词，让智能体少说多做：主智能体与普通 Agent 基础提示新增「Working Style」（直接动手、结果先行、不寒暄、不复述请求、不预告步骤、不复盘工具输出、不在结尾追问“还需要什么”，长任务只在有实质进展/阻塞/需决策时发言）；去掉“像真人一样有情绪、幽默”等鼓励铺陈的人设措辞，情绪态只影响语气且不得拉长回复；新用户 `USER.md` 初始化模板改为有任务先干活、仅在用户只打招呼时一次性询问资料；普通 Agent 的 `AGENTS.md` 默认模板补一条简洁回复要求。主智能体提示进一步按前台主控结构重排为「身份与语气 / 前台规则 / 确认策略 / 输出」：像朋友发消息一样简短口语、不说客服话术；不向用户暴露子代理、触发器、工具名、原始 ID 与报错堆栈，失败用一句人话说明；结果未返回前不脑补；只读和轻量操作直接按默认值办，破坏性或外发操作先展示目标和内容并等明确同意。两份提示整体压缩（主智能体 5.6KB→3.9KB，普通 Agent 3.2KB→2.1KB），身份、交付、路由、配置与安全等功能约束不变。
 - 工作台终端支持让智能体感知输出（仅桌面 App）：在单一 `nexus` MCP 下新增严格只读的 `read_terminal` 工具（与终端 HTTP/WS 路由共用 `DesktopHostAllowed` 本机桌面宿主门禁，绑定不可变 owner 与当前 Agent 身份，开启隔离/桌面沙箱时 fail closed，服务端自动剥离 ANSI/OSC/CSI K/回车进度条与退格控制序列并按行数与字节预算截取尾部纯文本）；前端终端工具条在未手动框选文本时额外提供「发送最近输出」一键按钮，直接从 `xterm.js` 活动缓冲区提取末尾可读内容附入聊天输入框。
 - 进一步精简 runtime 子进程环境变量并升级 `nexus-agent-sdk-bridge`（含 `SetEffort` 与连接生命周期/参数加固）：将 `NEXUS_RUNTIME_USER_ID` 与 `NEXUS_RUNTIME_PROVIDER` 改为宿主进程内上下文传递（透传前防御性剥离）；`NEXUS_RUNTIME_SCOPE_MODE` 仅在主智能体授权 `nexusctl` 时下发；按当前操作系统与 runtime 类型仅投影必需目录变量（Unix `nxs` 仅保留 `HOME` / `TMPDIR` / `NEXUS_CONFIG_DIR`，Windows 保留 `HOME` / `USERPROFILE` / `APPDATA` / `LOCALAPPDATA` / `TEMP` / `TMP` / `NEXUS_CONFIG_DIR` 并移除 `HOMEDRIVE` / `HOMEPATH` 以防 Git for Windows 回落宿主 `.gitconfig`，`CLAUDE_CONFIG_DIR` 仅下发给 Claude），可由 `HOME`/`CWD` 推导的 `XDG_*`、`WORKSPACE_PATH`、`NEXUS_MEMORY_DIR`、旧版 `CACHE_FILE_DIR`/`LOG_PATH`/`NEXUS_NXS_RUNTIME_CACHE_DIR` 以及冗余的 `ANTHROPIC_MODEL`/`OPENAI_MODEL`/`NEXUS_OPENAI_PROTOCOL`（改为 `NEXUS_API_PROVIDER=responses`）全部交由 `Options.UnsetEnv` 清理；典型 Unix `nxs` 会话 `Options.Env` 收敛至 7 项（Windows 11 项）。
