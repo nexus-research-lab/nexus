@@ -45,6 +45,8 @@ const OVERLAY_OCCLUSION_SELECTOR = [
   '[role="menu"]',
   '[role="listbox"]',
   '[data-modal-root="true"]',
+  '[data-onboarding-tour-card]',
+  '[data-onboarding-tour-backdrop="true"]',
 ].join(", ");
 
 interface WorkbenchBrowserViewProps {
@@ -58,11 +60,19 @@ function hasOverlayIntersecting(viewport: HTMLElement | null): boolean {
   if (typeof document === "undefined" || !viewport) {
     return false;
   }
+  // 拖拽工作台分隔线时临时隐藏原生子窗格，避免 WebView2/WKWebView 吞掉鼠标移动事件。
+  if (document.documentElement.hasAttribute("data-resize-cursor")) {
+    return true;
+  }
   const paneRect = viewport.getBoundingClientRect();
   for (const element of document.querySelectorAll<HTMLElement>(OVERLAY_OCCLUSION_SELECTOR)) {
     if (viewport.contains(element)) continue;
-    // 模态对话框的遮罩铺满视口，一律视为遮挡；菜单与下拉列表按自身矩形判定。
-    if (element.getAttribute("aria-modal") === "true" || element.getAttribute("role") === "alertdialog") {
+    // 模态对话框与居中导览遮罩铺满视口，一律视为遮挡；菜单、下拉列表与锚定导览卡按自身矩形判定。
+    if (
+      element.getAttribute("aria-modal") === "true"
+      || element.getAttribute("role") === "alertdialog"
+      || element.getAttribute("data-onboarding-tour-backdrop") === "true"
+    ) {
       return true;
     }
     const rect = element.getBoundingClientRect();
@@ -251,8 +261,11 @@ export function WorkbenchBrowserView({
     syncOcclusion();
     const observer = new MutationObserver(scheduleSync);
     observer.observe(document.body, { attributes: true, attributeFilter: ["data-state", "hidden", "style"], childList: true, subtree: true });
+    const resizeObserverAttr = new MutationObserver(scheduleSync);
+    resizeObserverAttr.observe(document.documentElement, { attributes: true, attributeFilter: ["data-resize-cursor"] });
     return () => {
       observer.disconnect();
+      resizeObserverAttr.disconnect();
       if (frameId !== 0) window.cancelAnimationFrame(frameId);
     };
   }, [engineMode]);
@@ -277,7 +290,10 @@ export function WorkbenchBrowserView({
           return;
         }
         nativeCreatedRef.current = true;
-        void setDesktopBrowserPaneBounds(paneId, readViewportBounds(viewportRef.current)).catch(() => undefined);
+        const bounds = readViewportBounds(viewportRef.current);
+        if (bounds.width > 0 && bounds.height > 0) {
+          void setDesktopBrowserPaneBounds(paneId, bounds).catch(() => undefined);
+        }
         void setDesktopBrowserPaneVisible(paneId, latestVisibilityRef.current).catch(() => undefined);
       })
       .catch(() => {
@@ -329,7 +345,7 @@ export function WorkbenchBrowserView({
 
   // 通过 ResizeObserver + window resize 将占位视口的 CSS 矩形实时同步给原生子窗格。
   useEffect(() => {
-    if (engineMode !== "native" || !currentUrl) {
+    if (engineMode !== "native" || !currentUrl || !effectiveNativeVisible) {
       return;
     }
     const element = viewportRef.current;
@@ -341,6 +357,7 @@ export function WorkbenchBrowserView({
       frameId = 0;
       if (!nativeCreatedRef.current) return;
       const bounds = readViewportBounds(viewportRef.current);
+      if (bounds.width <= 0 || bounds.height <= 0) return;
       void setDesktopBrowserPaneBounds(paneId, bounds).catch(() => undefined);
     };
     const scheduleSync = () => {
@@ -374,6 +391,7 @@ export function WorkbenchBrowserView({
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
       <BrowserToolbar
+        autoFocusAddress={isVisible && !currentUrl}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         currentUrl={currentUrl}

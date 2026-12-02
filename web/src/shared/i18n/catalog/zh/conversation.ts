@@ -693,6 +693,7 @@ export const zhConversationMessages = {
   "room.workspace_refresh_action": "刷新",
   "room.workspace_filter_placeholder": "筛选文件…",
   "room.workspace_filter_empty": "没有匹配的文件",
+  "room.workspace_directory_truncated_hint": "大目录仅展示前 2,000 项，可使用上方搜索快速定位文件。",
   "room.workspace_allow_new_intent_action": "允许重试",
   "room.workspace_list_failed_title": "文件列表加载失败",
   "room.workspace_list_unavailable_impact": "暂时无法显示工作区的文件目录。",

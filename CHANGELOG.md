@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 修复 Windows 与桌面工作台（终端 / 浏览器 / 文件）多项阻塞与体验问题：修复 Windows ConPTY 环境变量块传给 `syscall.StringToUTF16` 触发 NUL panic（改用 `unicode/utf16` 逐项编码）及漏设 `STARTF_USESTDHANDLES` 导致 PowerShell 无交互输出；修复 Windows `BrowserPaneManager` 切到第 2 个浏览器标签时向 `WebView2CompositionControl` 写入 `0×0` 且用 `Visibility.Hidden` 导致 `Direct3D11CaptureFramePool.Recreate(0, 0)` 崩溃（改为 `Visibility.Collapsed` 且绝不置 0 宽高）；修复文件树在 React 19 批处理下进入虚拟滚动后点击未加载目录无法触发 `/workspace/tree`、空目录/仅含隐藏文件目录仍显示展开箭头、首开重复发两次 `/workspace/tree` 以及大目录 2,000 项截断无提示的问题；修复 Windows 下重命名/删除含 `fsnotify` 已监听子目录的文件夹报 HTTP 500（操作前先卸载该子树监听、完成后自动重挂）及直接访问符号链接/NTFS Junction 返回 HTTP 500 而非 `400` 的问题；修复原生浏览器遮挡新手引导与拖拽工作台分隔线丢失鼠标事件的问题，并为浅色主题终端调整 ANSI `white`/`brightWhite` 对比度及 `Ctrl+Shift+B` 空白浏览器标签自动聚焦地址栏。
 - 工作台终端不再因 `--font-mono` 中前置的 `monospace` 泛型截断回退链及缺少 Nerd Font 符号字体而把 Powerlevel10k / Starship / Oh My Zsh 等提示符图标渲染成缺字方块：现由 `terminal-font.ts` 拆解主等宽字体并将泛型移至末尾，按需在终端挂载时通过 `FontFace` 懒加载精简后的终端专用 MIT 符号子集 `SymbolsNerdFontMono-Terminal.woff2`（约 170 KB，覆盖 Powerlevel10k / Starship / eza / lsd / Powerline / Seti-UI / Octicons / OS 图标，不影响首屏），同时通过桌面桥接自动识别本机已安装的 Nerd Font / Powerline 字体并补齐系统符号、Emoji 与 CJK 回退，就绪后自动刷新终端字形缓存。
 - Windows 桌面端在网页界面切换为英文后，原生标题栏菜单、托盘菜单与原生弹窗不再保持硬编码中文；现根据网页语言实时切换并持久化，首次启动未记录偏好时跟随系统界面语言。
 - macOS 桌面端应用图标（`AppIcon.icns`）在 Dock 和 Finder 里不再比系统原生图标大一圈：导出脚本与生成的 `.icns` 现按 Apple macOS HIG 规范将主体居中内缩至 824×824/1024 安全区并附带柔和底阴影，同时保持母版 `AppIconSource.png` 满幅供 Windows `.ico` 与官网复用。

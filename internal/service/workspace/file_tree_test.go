@@ -6,11 +6,13 @@ package workspace
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/nexus-research-lab/nexus/internal/infra/confinedfs"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
 	"github.com/nexus-research-lab/nexus/internal/storage/agentrepo"
@@ -204,5 +206,99 @@ func TestLiveWatcherDoesNotPreloadWholeRepoSnapshotsAndThrottlesDeltas(t *testin
 	}
 	if len(thirdEvents) != 1 || thirdEvents[0].Type != LiveEventFileWriteDelta {
 		t.Fatalf("超出节流窗口后应恢复 delta 广播: %+v", thirdEvents)
+	}
+}
+
+func TestLiveWatcherUnwatchSubtreeAndRenameWatchedDirectory(t *testing.T) {
+	cfg := newWorkspaceTestConfig(t)
+	migrateWorkspaceSQLite(t, cfg.DatabaseURL)
+	db, err := sql.Open("sqlite", cfg.DatabaseURL)
+	if err != nil {
+		t.Fatalf("打开测试数据库失败: %v", err)
+	}
+	defer db.Close()
+
+	agentService := agentsvc.NewService(cfg, agentrepo.NewSQLRepository("sqlite", db))
+	svc := NewService(cfg, agentService)
+	ctx := context.Background()
+	agentValue, err := agentService.CreateAgent(ctx, protocol.CreateRequest{Name: "重命名监听测试"})
+	if err != nil {
+		t.Fatalf("创建 Agent 失败: %v", err)
+	}
+
+	root := agentValue.WorkspacePath
+	for _, rel := range []string{"watched/nested/file.txt", "sibling/keep.txt"} {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err = os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("创建目录失败: %v", err)
+		}
+		if err = os.WriteFile(full, []byte("ok"), 0o644); err != nil {
+			t.Fatalf("写入文件失败: %v", err)
+		}
+	}
+
+	token, err := svc.SubscribeLive(ctx, agentValue.AgentID, func(LiveEvent) {})
+	if err != nil {
+		t.Fatalf("订阅实时事件失败: %v", err)
+	}
+	defer svc.UnsubscribeLive(token)
+
+	// 等待异步子目录挂载覆盖 watched/nested 与 sibling。
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		svc.live.mu.Lock()
+		state := svc.live.watchers[agentValue.AgentID]
+		_, hasWatched := state.WatchedDirs["watched"]
+		_, hasNested := state.WatchedDirs["watched/nested"]
+		_, hasSibling := state.WatchedDirs["sibling"]
+		svc.live.mu.Unlock()
+		if hasWatched && hasNested && hasSibling {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("等待子目录 fsnotify 挂载超时")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	if _, err = svc.RenameEntry(ctx, agentValue.AgentID, "watched", "renamed"); err != nil {
+		t.Fatalf("重命名已监听目录失败: %v", err)
+	}
+
+	// 验证旧路径已清理、兄弟目录保持监听，且新路径重新挂入监听。
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		svc.live.mu.Lock()
+		state := svc.live.watchers[agentValue.AgentID]
+		_, stillOld := state.WatchedDirs["watched"]
+		_, stillOldNested := state.WatchedDirs["watched/nested"]
+		_, hasSibling := state.WatchedDirs["sibling"]
+		_, hasRenamed := state.WatchedDirs["renamed"]
+		_, hasRenamedNested := state.WatchedDirs["renamed/nested"]
+		svc.live.mu.Unlock()
+		if !stillOld && !stillOldNested && hasSibling && hasRenamed && hasRenamedNested {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("重命名后监听状态异常: old=%v oldNested=%v sibling=%v renamed=%v renamedNested=%v",
+				stillOld, stillOldNested, hasSibling, hasRenamed, hasRenamedNested)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestMapWorkspacePathErrorToErrPathInvalid(t *testing.T) {
+	for _, rawErr := range []error{
+		confinedfs.ErrSymlink,
+		confinedfs.ErrAbsolutePath,
+		confinedfs.ErrParentTraversal,
+		confinedfs.ErrNUL,
+		confinedfs.ErrHardlink,
+		errors.New("openat link: path escapes from parent"),
+	} {
+		mapped := mapWorkspacePathError(rawErr)
+		if !errors.Is(mapped, ErrPathInvalid) {
+			t.Fatalf("mapWorkspacePathError(%v) = %v, want ErrPathInvalid", rawErr, mapped)
+		}
 	}
 }

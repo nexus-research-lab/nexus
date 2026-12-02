@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"unicode/utf16"
 )
 
 type ptyProcess interface {
@@ -87,4 +88,25 @@ func allowTerminalEnvName(upper string) bool {
 		}
 	}
 	return false
+}
+
+// encodeWindowsEnvBlock 将环境变量列表编码为 Windows CreateProcess 要求的双 NUL 结尾 UTF-16 环境块。
+// 不能把已拼接 NUL 的字符串交给 syscall.StringToUTF16（遇到 NUL 会直接 panic）。
+func encodeWindowsEnvBlock(env []string) []uint16 {
+	var block []uint16
+	for _, entry := range env {
+		if entry == "" {
+			continue
+		}
+		cleaned := strings.ReplaceAll(entry, "\x00", "")
+		if cleaned == "" {
+			continue
+		}
+		block = append(block, utf16.Encode([]rune(cleaned))...)
+		block = append(block, 0)
+	}
+	if len(block) == 0 {
+		return []uint16{0, 0}
+	}
+	return append(block, 0)
 }

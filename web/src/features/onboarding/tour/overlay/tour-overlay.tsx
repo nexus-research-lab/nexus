@@ -93,6 +93,7 @@ export function OnboardingTourOverlay({
       {!targetRect ? (
         <div
           className="absolute inset-0 bg-[rgba(11,16,24,0.42)]"
+          data-onboarding-tour-backdrop="true"
           role="presentation"
         />
       ) : null}

@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -130,10 +129,13 @@ func startPTY(cwd string, cols uint16, rows uint16) (ptyProcess, error) {
 		_ = windows.CloseHandle(outRead)
 		return nil, err
 	}
-	envBlock := buildWindowsEnvBlock(buildTerminalEnv())
+	envBlock := encodeWindowsEnvBlock(buildTerminalEnv())
 
 	var siEx windows.StartupInfoEx
 	siEx.Cb = uint32(unsafe.Sizeof(siEx))
+	// 必须显式设置 STARTF_USESTDHANDLES（标准句柄保持 0）：否则在 sidecar 管道重定向环境下，
+	// 子 shell 不会把标准输入输出绑定到 ConPTY，导致只出现初始化转义序列而无交互提示符。
+	siEx.StartupInfo.Flags = windows.STARTF_USESTDHANDLES
 	siEx.ProcThreadAttributeList = attrList.List()
 	var pi windows.ProcessInformation
 
@@ -219,16 +221,6 @@ func createKillOnCloseJob() (windows.Handle, error) {
 		return 0, err
 	}
 	return job, nil
-}
-
-func buildWindowsEnvBlock(env []string) []uint16 {
-	var builder strings.Builder
-	for _, entry := range env {
-		builder.WriteString(entry)
-		builder.WriteByte(0)
-	}
-	builder.WriteByte(0)
-	return syscall.StringToUTF16(builder.String())
 }
 
 func (p *windowsPTY) Read(buf []byte) (int, error) {

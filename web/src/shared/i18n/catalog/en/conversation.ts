@@ -696,6 +696,7 @@ export const enConversationMessages = {
   "room.workspace_refresh_action": "Refresh",
   "room.workspace_filter_placeholder": "Filter files…",
   "room.workspace_filter_empty": "No matching files",
+  "room.workspace_directory_truncated_hint": "Large directory truncated at 2,000 items. Use search to find specific files.",
   "room.workspace_allow_new_intent_action": "Allow retry",
   "room.workspace_list_failed_title": "File list could not be loaded",
   "room.workspace_list_unavailable_impact": "The workspace file list is not available yet.",

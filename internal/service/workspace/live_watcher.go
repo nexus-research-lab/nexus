@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,11 +68,71 @@ func (m *liveManager) startWatcherLocked(
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
+	state.Ctx = ctx
 	state.Cancel = cancel
 	m.watchers[agentID] = state
 	go m.runWatcher(ctx, agentID)
 	go m.attachSubdirWatchersAsync(ctx, agentID, state, root)
 	return state, nil
+}
+
+// UnwatchSubtree 在目录重命名或删除前解除该目录及其子目录的 fsnotify 监听。
+// Windows 上 fsnotify 持有每个已监听目录的句柄，不提前释放会导致 Rename/RemoveAll 返回占用错误。
+func (m *liveManager) UnwatchSubtree(agentID string, relativePath string) {
+	normalizedAgentID := strings.TrimSpace(agentID)
+	normalizedPath := normalizeLivePath(relativePath)
+	if normalizedAgentID == "" || normalizedPath == "" || normalizedPath == "." {
+		return
+	}
+	prefix := normalizedPath + "/"
+
+	m.mu.Lock()
+	state := m.watchers[normalizedAgentID]
+	if state == nil || state.Watcher == nil {
+		m.mu.Unlock()
+		return
+	}
+	watcher := state.Watcher
+	var toRemove []string
+	for dir := range state.WatchedDirs {
+		if dir == "." {
+			continue
+		}
+		if dir == normalizedPath || strings.HasPrefix(dir, prefix) {
+			delete(state.WatchedDirs, dir)
+			toRemove = append(toRemove, filepath.Join(state.Root, filepath.FromSlash(dir)))
+		}
+	}
+	m.mu.Unlock()
+
+	// 先卸载更深层的子目录句柄，再卸载父目录。
+	slices.SortFunc(toRemove, func(left, right string) int {
+		return len(right) - len(left)
+	})
+	for _, absPath := range toRemove {
+		_ = watcher.Remove(absPath)
+	}
+}
+
+// RewatchSubtree 在目录重命名完成（或操作失败回滚）后重新挂入该目录树的实时监听。
+func (m *liveManager) RewatchSubtree(agentID string, relativePath string) {
+	normalizedAgentID := strings.TrimSpace(agentID)
+	normalizedPath := normalizeLivePath(relativePath)
+	if normalizedAgentID == "" || normalizedPath == "" || normalizedPath == "." {
+		return
+	}
+
+	m.mu.Lock()
+	state := m.watchers[normalizedAgentID]
+	if state == nil || state.Ctx == nil || state.Ctx.Err() != nil {
+		m.mu.Unlock()
+		return
+	}
+	ctx := state.Ctx
+	targetDir := filepath.Join(state.Root, filepath.FromSlash(normalizedPath))
+	m.mu.Unlock()
+
+	go m.attachSubdirWatchersAsync(ctx, normalizedAgentID, state, targetDir)
 }
 
 // watchRootSyncLocked 仅同步挂载根目录与 memory 子目录（若存在），确保建连即刻可用。

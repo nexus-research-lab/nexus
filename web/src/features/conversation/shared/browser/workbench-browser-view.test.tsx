@@ -239,4 +239,76 @@ describe("WorkbenchBrowserView (native desktop bridge mode)", () => {
       fireEvent.load(iframe);
     }
   });
+
+  it("hides native pane during onboarding tour and splitter drag, and auto-focuses blank address bar", async () => {
+    const invoke = vi.fn(async () => ({ created: true, updated: true, destroyed: true }));
+    window.__NEXUS_DESKTOP_RUNTIME__ = {
+      app_mode: "desktop",
+      platform: "windows",
+    };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+
+    const blankView = renderBrowser({ initialUrl: "", isVisible: true, paneId: "wb-browser-blank" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("textbox", { name: MESSAGES.en["workbench.browser_url_label"] }),
+      );
+    });
+    blankView.unmount();
+
+    const { unmount } = renderBrowser({
+      initialUrl: "http://localhost:3000",
+      isVisible: true,
+      paneId: "wb-browser-tour",
+    });
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ kind: "browser.create" }));
+    });
+
+    const tourBackdrop = document.createElement("div");
+    tourBackdrop.setAttribute("data-onboarding-tour-backdrop", "true");
+    act(() => {
+      document.body.appendChild(tourBackdrop);
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-tour", visible: false },
+      }));
+    });
+    invoke.mockClear();
+    act(() => {
+      tourBackdrop.remove();
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-tour", visible: true },
+      }));
+    });
+
+    invoke.mockClear();
+    act(() => {
+      document.documentElement.setAttribute("data-resize-cursor", "col-resize");
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-tour", visible: false },
+      }));
+    });
+    invoke.mockClear();
+    act(() => {
+      document.documentElement.removeAttribute("data-resize-cursor");
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-tour", visible: true },
+      }));
+    });
+
+    unmount();
+  });
 });

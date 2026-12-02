@@ -85,4 +85,40 @@ describe("WorkspaceFileTree", () => {
     expect(screen.queryByRole("button", { name: "readme.md" })).toBeNull();
   });
 
+  it("triggers onExpandDirectory synchronously on click and hides expand chevrons on empty directories", async () => {
+    const user = userEvent.setup();
+    const onExpandDirectory = vi.fn();
+    const onClickDirectory = vi.fn();
+    const lazyEntries: WorkspaceTreeEntry[] = [
+      { path: "lazy-dir", name: "lazy-dir", is_dir: true, has_children: true, depth: 0, modified_at: "" },
+      { path: "empty-dir", name: "empty-dir", is_dir: true, has_children: false, depth: 0, modified_at: "" },
+    ];
+    render(
+      <I18N_CONTEXT.Provider value={{ locale: "en", setLocale: vi.fn(), t: (key) => key }}>
+        <WorkspaceFileTree
+          activePath={null}
+          entries={lazyEntries}
+          focusedDirectoryPath={null}
+          onClickDirectory={onClickDirectory}
+          onClickFile={vi.fn()}
+          onExpandDirectory={onExpandDirectory}
+        />
+      </I18N_CONTEXT.Provider>,
+    );
+
+    const lazyButton = screen.getByRole("button", { name: "lazy-dir" });
+    const emptyButton = screen.getByRole("button", { name: "empty-dir" });
+    expect(lazyButton.querySelector("svg")).not.toBeNull();
+    expect(emptyButton.querySelector("svg")).toBeNull();
+    expect(emptyButton.getAttribute("aria-expanded")).toBeNull();
+
+    await user.click(lazyButton);
+    expect(onExpandDirectory).toHaveBeenCalledTimes(1);
+    expect(onExpandDirectory).toHaveBeenCalledWith("lazy-dir");
+
+    // 再次点击收起时不应触发 onExpandDirectory。
+    await user.click(lazyButton);
+    expect(onExpandDirectory).toHaveBeenCalledTimes(1);
+  });
+
 });
