@@ -49,6 +49,26 @@ final class BrowserPaneManagerTests: XCTestCase {
     )
   }
 
+  func testKeyEventFieldsMapModifiersAndShift() {
+    let commandA = BrowserPaneManager.keyEventFields([
+      "mac_key_code": 0, "mac_chars": "a", "modifiers": ["mod"],
+    ])
+    XCTAssertEqual(commandA.keyCode, 0)
+    XCTAssertEqual(commandA.flags, [.command])
+    XCTAssertEqual(commandA.characters, "a")
+
+    let shiftTab = BrowserPaneManager.keyEventFields([
+      "mac_key_code": 48, "mac_chars": "\t", "modifiers": ["shift", "ctrl", "alt"],
+    ])
+    XCTAssertEqual(shiftTab.flags, [.shift, .control, .option])
+    XCTAssertEqual(shiftTab.keyCode, 48)
+
+    let shiftedLetter = BrowserPaneManager.keyEventFields(["mac_key_code": 0, "mac_chars": "a", "modifiers": ["shift"]])
+    XCTAssertEqual(shiftedLetter.characters, "A")
+    XCTAssertEqual(shiftedLetter.ignoringModifiers, "a")
+    XCTAssertEqual(BrowserPaneManager.keyEventFields([:]).flags, [])
+  }
+
   func testEncodeSnapshotUsesLogicalPixels() throws {
     let image = NSImage(size: NSSize(width: 40, height: 20))
     image.lockFocus()

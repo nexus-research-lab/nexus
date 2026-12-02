@@ -178,6 +178,85 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
   }
 
+  /// 在视口 CSS 坐标投递一次原生左键单击。直接把 NSEvent 交给 WKWebView，页面收到 isTrusted 事件；
+  /// 窗格隐藏或不在前台时同样有效，因此不抢用户焦点。WKWebView 是翻转坐标系，CSS 像素乘页面缩放即视图坐标。
+  func click(paneID: String, x: Double, y: Double) throws {
+    guard let entry = panes[paneID] else { throw BrowserPaneError.paneNotFound }
+    let webView = entry.webView
+    let scale = webView.pageZoom * webView.magnification
+    let location = webView.convert(NSPoint(x: x * scale, y: y * scale), to: nil)
+    // WebKit 在 mouseDown 时可能把自己设为第一响应者；Agent 的点击不应抢走用户正在输入的主界面焦点。
+    let previousResponder = webView.window?.firstResponder
+    defer {
+      if let window = webView.window, let previousResponder, window.firstResponder !== previousResponder,
+         !((previousResponder as? NSView)?.isDescendant(of: webView) ?? false) {
+        window.makeFirstResponder(previousResponder)
+      }
+    }
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      guard let event = NSEvent.mouseEvent(
+        with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: webView.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+      ) else { throw BrowserPaneError.inputFailed }
+      if type == .leftMouseDown { webView.mouseDown(with: event) } else { webView.mouseUp(with: event) }
+    }
+  }
+
+  /// 向窗格当前焦点投递一次原生按键；按键字段由服务端解析好（mac_key_code / mac_chars / modifiers）。
+  /// Cmd 组合先走 performKeyEquivalent，这样 Cmd+A/C/V 等编辑命令与真实键盘一致。
+  func key(paneID: String, spec: [String: Any]) throws {
+    guard let entry = panes[paneID] else { throw BrowserPaneError.paneNotFound }
+    let webView = entry.webView
+    let fields = Self.keyEventFields(spec)
+    var events: [NSEvent] = []
+    for type in [NSEvent.EventType.keyDown, .keyUp] {
+      guard let event = NSEvent.keyEvent(
+        with: type, location: .zero, modifierFlags: fields.flags, timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: webView.window?.windowNumber ?? 0, context: nil, characters: fields.characters,
+        charactersIgnoringModifiers: fields.ignoringModifiers, isARepeat: false, keyCode: fields.keyCode
+      ) else { throw BrowserPaneError.inputFailed }
+      events.append(event)
+    }
+    if fields.flags.contains(.command), webView.performKeyEquivalent(with: events[0]) {
+      return
+    }
+    webView.keyDown(with: events[0])
+    webView.keyUp(with: events[1])
+  }
+
+  /// 像输入法提交一样插入文本：页面收到 beforeinput/input，且不受键盘布局影响。
+  func insertText(paneID: String, text: String) throws {
+    guard let entry = panes[paneID] else { throw BrowserPaneError.paneNotFound }
+    entry.webView.insertText(text)
+  }
+
+  struct KeyEventFields: Equatable {
+    var keyCode: UInt16
+    var characters: String
+    var ignoringModifiers: String
+    var flags: NSEvent.ModifierFlags
+  }
+
+  /// mod 在 macOS 即 Cmd；Shift 改变 characters 但不改变 charactersIgnoringModifiers。
+  static func keyEventFields(_ spec: [String: Any]) -> KeyEventFields {
+    var flags: NSEvent.ModifierFlags = []
+    for modifier in spec["modifiers"] as? [String] ?? [] {
+      switch modifier {
+      case "mod", "meta": flags.insert(.command)
+      case "ctrl": flags.insert(.control)
+      case "alt": flags.insert(.option)
+      case "shift": flags.insert(.shift)
+      default: continue
+      }
+    }
+    let base = spec["mac_chars"] as? String ?? ""
+    let keyCode = (spec["mac_key_code"] as? NSNumber)?.uint16Value ?? 0
+    let characters = flags.contains(.shift) ? base.uppercased() : base
+    return KeyEventFields(
+      keyCode: keyCode, characters: characters, ignoringModifiers: base.lowercased(), flags: flags
+    )
+  }
+
   /// 截取窗格当前视口；窗格离屏时按离屏布局尺寸渲染。
   func screenshot(
     paneID: String,
@@ -470,6 +549,8 @@ enum BrowserPaneError: LocalizedError {
   case scriptResultNotString
   case script(String)
   case screenshotFailed
+  case inputFailed
+  case cdpUnsupported
 
   var errorDescription: String? {
     switch self {
@@ -479,6 +560,10 @@ enum BrowserPaneError: LocalizedError {
       return "页面脚本执行失败：\(message)"
     case .screenshotFailed:
       return "内置浏览器截图失败；窗格可能尚未完成首次渲染。"
+    case .inputFailed:
+      return "无法构造原生输入事件。"
+    case .cdpUnsupported:
+      return "macOS 内置浏览器基于 WKWebView，不支持 cdp()；需要 DevTools 协议请改用 target=extension。"
 
     case .invalidURL:
       return "仅支持 http 或 https 链接。"

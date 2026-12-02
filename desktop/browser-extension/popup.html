@@ -32,6 +32,12 @@
       <details>
         <summary>高级设置</summary>
         <div class="advanced-settings">
+          <label for="label">配置名称</label>
+          <input id="label" type="text" maxlength="40" spellcheck="false" autocomplete="off" placeholder="例如：工作、个人">
+          <p class="hint">多个 Chrome 配置都装了扩展时，Nexus 用这个名字区分它们；智能体默认使用你最近在用的那个配置。</p>
+          <div class="secondary-actions">
+            <button id="save-label">保存名称</button>
+          </div>
           <label for="url">WebSocket 地址</label>
           <input id="url" type="url" spellcheck="false" autocomplete="off">
           <p class="hint">留空时自动连接本机 Nexus Desktop。</p>

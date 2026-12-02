@@ -100,8 +100,29 @@ describe("executeWorkbenchBrowserCommand", () => {
     expect(useWorkbenchStore.getState().byRoom["room-1"]?.tabs ?? []).toHaveLength(0);
   });
 
+  it("真实输入原语原样转交宿主：点击坐标、按键规格、文本与 CDP", async () => {
+    await executeWorkbenchBrowserCommand(command("navigate", { url: "https://example.com" }));
+    const key = { code: "Enter", key: "Enter", key_code: 13, mac_chars: "\r", mac_key_code: 36, token: "Enter" };
+    expect((await executeWorkbenchBrowserCommand(command("click", { x: 10.5, y: 20 }))).error).toBeUndefined();
+    expect((await executeWorkbenchBrowserCommand(command("key", { key }))).error).toBeUndefined();
+    expect((await executeWorkbenchBrowserCommand(command("text", { text: "hello" }))).error).toBeUndefined();
+    expect((await executeWorkbenchBrowserCommand(command("cdp", { method: "Page.reload", params: {} }))).error)
+      .toBeUndefined();
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "browser.click", payload: { pane_id: PANE_ID, x: 10.5, y: 20 },
+    }));
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ kind: "browser.key", payload: { key, pane_id: PANE_ID } }));
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "browser.insert_text", payload: { pane_id: PANE_ID, text: "hello" },
+    }));
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "browser.cdp", payload: { method: "Page.reload", pane_id: PANE_ID, params: {} },
+    }));
+    expect((await executeWorkbenchBrowserCommand(command("click", { x: "a" }))).error).toContain("坐标");
+  });
+
   it("未知原语直接报错", async () => {
-    expect((await executeWorkbenchBrowserCommand(command("cdp"))).error).toContain("cdp");
+    expect((await executeWorkbenchBrowserCommand(command("bogus"))).error).toContain("bogus");
   });
 });
 
@@ -112,7 +133,7 @@ describe("startWorkbenchBrowserRelay", () => {
     const stop = startWorkbenchBrowserRelay(() => socket);
 
     socket.onopen?.(new Event("open"));
-    expect(JSON.parse(sent[0] ?? "{}")).toEqual({ protocol_version: "1", type: "workbench_browser.ready" });
+    expect(JSON.parse(sent[0] ?? "{}")).toEqual({ protocol_version: "2", type: "workbench_browser.ready" });
 
     socket.onmessage?.(new MessageEvent("message", {
       data: JSON.stringify({ ...command("state"), type: "workbench_browser.command" }),

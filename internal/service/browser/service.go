@@ -1,6 +1,9 @@
-// INPUT: 浏览器扩展握手与精确连接身份、runtime Session identity、动作参数及阶段/健康观测。
-// OUTPUT: 有界 browser.command/cancel、连接与执行诊断、精确回执及按 Session 保存的多标签页状态。
+// INPUT: 浏览器扩展握手与精确连接身份（每个 Chrome 配置一条）、runtime Session identity、动作参数及阶段/健康观测。
+// OUTPUT: 有界 browser.command/cancel、连接与执行诊断、精确回执及按 Session 保存并绑定到单个配置的多标签页状态。
 // POS: Browser 业务真相源；HTTP/WebSocket 与 MCP 只做 transport 适配。
+//
+//	多个 Chrome 配置可同时连接：会话有标签时固定走标签所在配置，没有标签时走显式选择的配置，
+//	否则走用户最近聚焦的配置；绑定的配置断开时报错，不静默换到另一个配置。
 package browser
 
 import (
@@ -21,7 +24,7 @@ import (
 
 const (
 	// ProtocolVersion 是 Nexus 宿主与浏览器扩展的线协议版本。
-	ProtocolVersion = "6"
+	ProtocolVersion = "7"
 	// WebSocketSubprotocol 防止普通网页把内部端点当作通用 WebSocket 使用。
 	WebSocketSubprotocol = "nexus.browser.v1"
 	// BrowserExtensionID 来自 Nexus 扩展 manifest 的稳定公钥。
@@ -33,24 +36,6 @@ const (
 	cleanupTimeout = 15 * time.Second
 )
 
-// MaxBatchActions 限制单次 batch 的动作数量。
-const MaxBatchActions = 20
-
-const (
-	// DefaultPageContentMaxChars 是 page_content 的默认正文预算。
-	DefaultPageContentMaxChars = 12_000
-	// MaxPageContentChars 是 page_content 可显式请求的最大正文预算。
-	MaxPageContentChars = 200_000
-	// MaxSnapshotTextBytes 是模型可见 AX 快照的最大 UTF-8 字节数。
-	MaxSnapshotTextBytes = 12_000
-)
-
-var batchActions = []string{
-	"navigate", "find_tab", "attach_active", "attach_tab", "mark_tab", "back", "forward", "reload",
-	"wait_for", "wait_for_url", "click", "fill", "check", "uncheck", "select_option", "mouse_click",
-	"double_click", "hover", "mouse_move", "drag", "scroll", "key_type", "send_keys", "press_key", "upload",
-}
-
 var (
 	// ErrNotConnected 表示 Nexus 浏览器扩展尚未连接。
 	ErrNotConnected = errors.New("Nexus Browser 扩展未连接；请安装并启用 desktop/browser-extension")
@@ -60,38 +45,35 @@ var (
 	ErrCDPDisabled = errors.New("完整 CDP 访问未启用；请先在 Browser 设置中开启")
 )
 
-// SupportedActions 返回 Browser service 接受的稳定 action 名称。
-func SupportedActions() []string {
-	return []string{
-		"status", "batch", "navigate", "find_tab", "list_tabs", "attach_active", "attach_tab", "mark_tab",
-		"back", "forward", "reload", "history", "evaluate", "page_content", "wait_for", "wait_for_url",
-		"network", "console", "dialog", "snapshot", "click", "fill", "check", "uncheck",
-		"select_option", "mouse_click", "double_click", "hover", "mouse_move", "drag", "scroll",
-		"cdp", "clipboard", "key_type", "send_keys", "press_key", "screenshot", "save_as_pdf", "upload",
-		"download", "downloads", "close_tab", "close_session", "close",
-	}
-}
-
-// BatchActions 返回 batch 可串行执行且无需消费中间结果的动作。
-func BatchActions() []string {
-	return append([]string(nil), batchActions...)
+// Handshake 是扩展 browser.ready 携带的连接身份；Instance 每个 Chrome 配置一个，Generation 每次扩展进程启动一个。
+type Handshake struct {
+	ExtensionVersion string
+	BrowserName      string
+	Instance         string
+	Generation       string
+	Label            string
 }
 
 type client struct {
-	id                uint64
-	extensionVersion  string
-	browserName       string
-	browserInstance   string
-	browserGeneration string
-	executionState    string
-	lastSeen          time.Time
-	send              func(context.Context, any) error
-	close             func()
+	Handshake
+	id             uint64
+	executionState string
+	lastSeen       time.Time
+	connectedAt    time.Time
+	focusedAt      time.Time
+	send           func(context.Context, any) error
+	close          func()
 }
 
 type commandResult struct {
 	data     map[string]any
 	clientID uint64
+	instance string
+}
+
+type pendingCommand struct {
+	waiter   chan commandResponse
+	instance string
 }
 
 type commandResponse struct {
@@ -108,6 +90,7 @@ type browserTab struct {
 }
 
 type browserSession struct {
+	instance     string // 标签所在的 Chrome 配置；会话的所有标签都在同一个配置里
 	activeTabRef string
 	tabs         map[string]browserTab
 }
@@ -117,24 +100,25 @@ type incompatibleExtension struct {
 	protocol string
 }
 
-// Service 管理唯一浏览器扩展连接和各 runtime Session 的多标签页状态。
+// Service 管理各 Chrome 配置的扩展连接和各 runtime Session 的多标签页状态。
 type Service struct {
-	logger          *slog.Logger
-	mu              sync.Mutex
-	client          *client
-	incompatible    *incompatibleExtension
-	pending         map[string]chan commandResponse
-	sessions        map[string]browserSession
-	browserIdentity string
-	sequence        atomic.Uint64
-	closed          bool
+	logger       *slog.Logger
+	mu           sync.Mutex
+	clients      map[string]*client // 按 Instance
+	generations  map[string]string  // 每个配置最近一次的扩展代次，断线期间也保留
+	incompatible *incompatibleExtension
+	pending      map[string]pendingCommand
+	sessions     map[string]browserSession
+	pinned       map[string]string // Session 通过 use_profile 显式选择的配置
+	sequence     atomic.Uint64
+	closed       bool
 }
 
 // NewService 创建 Browser 服务。
 func NewService() *Service {
 	return &Service{
-		logger: slog.Default(), pending: make(map[string]chan commandResponse),
-		sessions: make(map[string]browserSession),
+		logger: slog.Default(), clients: make(map[string]*client), generations: make(map[string]string),
+		pending: make(map[string]pendingCommand), sessions: make(map[string]browserSession), pinned: make(map[string]string),
 	}
 }
 
@@ -145,31 +129,14 @@ func (s *Service) SetLogger(logger *slog.Logger) {
 	}
 }
 
-// Attach 注册已完成握手的浏览器扩展；新连接会替换旧连接并终止旧请求。
-func (s *Service) Attach(
-	extensionVersion string,
-	browserName string,
-	browserInstance string,
-	browserGeneration string,
-	send func(context.Context, any) error,
-	closeClient func(),
-) (uint64, func()) {
-	browserInstance = strings.TrimSpace(browserInstance)
-	browserGeneration = strings.TrimSpace(browserGeneration)
-	if s == nil || send == nil || browserInstance == "" || browserGeneration == "" {
+// Attach 注册已完成握手的扩展连接；同一配置的新连接替换旧连接，不同配置并存。
+func (s *Service) Attach(handshake Handshake, send func(context.Context, any) error, closeClient func()) (uint64, func()) {
+	handshake = handshake.normalized()
+	if s == nil || send == nil || handshake.Instance == "" || handshake.Generation == "" {
 		return 0, func() {}
 	}
 	id := s.sequence.Add(1)
-	next := &client{
-		id:                id,
-		extensionVersion:  strings.TrimSpace(extensionVersion),
-		browserName:       strings.TrimSpace(browserName),
-		browserInstance:   browserInstance,
-		browserGeneration: browserGeneration,
-		send:              send,
-		close:             closeClient,
-	}
-	nextIdentity := next.browserInstance + ":" + next.browserGeneration
+	next := &client{Handshake: handshake, id: id, connectedAt: time.Now(), send: send, close: closeClient}
 
 	s.mu.Lock()
 	if s.closed {
@@ -179,14 +146,22 @@ func (s *Service) Attach(
 		}
 		return 0, func() {}
 	}
-	previous := s.client
-	if s.browserIdentity != "" && s.browserIdentity != nextIdentity {
-		clear(s.sessions)
+	previous := s.clients[handshake.Instance]
+	// 扩展进程重启后旧标签引用全部失效，只清掉这个配置上的会话状态。
+	if generation := s.generations[handshake.Instance]; generation != "" && generation != handshake.Generation {
+		for key, state := range s.sessions {
+			if state.instance == handshake.Instance {
+				delete(s.sessions, key)
+			}
+		}
 	}
-	s.browserIdentity = nextIdentity
-	s.client = next
+	if previous != nil {
+		next.focusedAt = previous.focusedAt
+	}
+	s.generations[handshake.Instance] = handshake.Generation
+	s.clients[handshake.Instance] = next
 	s.incompatible = nil
-	pending := s.takePendingLocked()
+	pending := s.takePendingLocked(handshake.Instance)
 	s.mu.Unlock()
 
 	deliverError(pending, ErrConnectionClosed)
@@ -194,6 +169,18 @@ func (s *Service) Attach(
 		previous.close()
 	}
 	return id, func() { s.Detach(id) }
+}
+
+func (h Handshake) normalized() Handshake {
+	h.ExtensionVersion = strings.TrimSpace(h.ExtensionVersion)
+	h.BrowserName = strings.TrimSpace(h.BrowserName)
+	h.Instance = strings.TrimSpace(h.Instance)
+	h.Generation = strings.TrimSpace(h.Generation)
+	h.Label = strings.TrimSpace(h.Label)
+	if runes := []rune(h.Label); len(runes) > 40 {
+		h.Label = string(runes[:40])
+	}
+	return h
 }
 
 // ObserveIncompatibleHandshake 记录可信扩展的协议不兼容状态，供设置页给出修复提示。
@@ -204,7 +191,7 @@ func (s *Service) ObserveIncompatibleHandshake(extensionVersion string, protocol
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.client != nil {
+	if s.closed || len(s.clients) > 0 {
 		return
 	}
 	s.incompatible = &incompatibleExtension{
@@ -213,20 +200,30 @@ func (s *Service) ObserveIncompatibleHandshake(extensionVersion string, protocol
 	}
 }
 
-// Detach 仅在连接仍是当前连接时注销，避免旧连接关闭误伤新连接。
+// Detach 仅在连接仍是该配置的当前连接时注销，避免旧连接关闭误伤新连接。
 func (s *Service) Detach(clientID uint64) {
 	if s == nil || clientID == 0 {
 		return
 	}
 	s.mu.Lock()
-	if s.client == nil || s.client.id != clientID {
+	current := s.clientByIDLocked(clientID)
+	if current == nil {
 		s.mu.Unlock()
 		return
 	}
-	s.client = nil
-	pending := s.takePendingLocked()
+	delete(s.clients, current.Instance)
+	pending := s.takePendingLocked(current.Instance)
 	s.mu.Unlock()
 	deliverError(pending, ErrConnectionClosed)
+}
+
+func (s *Service) clientByIDLocked(clientID uint64) *client {
+	for _, candidate := range s.clients {
+		if candidate.id == clientID {
+			return candidate
+		}
+	}
+	return nil
 }
 
 // Resolve 把扩展回执交给对应的等待调用。
@@ -236,43 +233,42 @@ func (s *Service) Resolve(clientID uint64, requestID string, data map[string]any
 	}
 	requestID = strings.TrimSpace(requestID)
 	s.mu.Lock()
-	if s.client == nil || s.client.id != clientID {
+	current := s.clientByIDLocked(clientID)
+	command, ok := s.pending[requestID]
+	if current == nil || !ok || command.instance != current.Instance {
 		s.mu.Unlock()
 		return false
 	}
-	waiter := s.pending[requestID]
 	delete(s.pending, requestID)
 	s.mu.Unlock()
-	if waiter == nil {
-		return false
-	}
 	response := commandResponse{data: data}
 	if message = strings.TrimSpace(message); message != "" {
 		response.err = errors.New(message)
 	}
-	waiter <- response
+	command.waiter <- response
 	s.logger.Debug("Browser command", "request_id", requestID, "client_id", clientID, "stage", "result_received", "failed", response.err != nil)
 	return true
 }
 
-// ObserveEvent 接收扩展主动上报的标签页生命周期事件。
+// ObserveEvent 接收扩展主动上报的窗口聚焦与标签页生命周期事件。
 func (s *Service) ObserveEvent(clientID uint64, event string, data map[string]any) bool {
 	if s == nil {
 		return false
 	}
 	event = strings.TrimSpace(event)
-	sessionKey := textutil.AnyString(data["session"])
-	if sessionKey == "" {
-		return false
-	}
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.client == nil || s.client.id != clientID {
+	current := s.clientByIDLocked(clientID)
+	if current == nil {
 		return false
 	}
+	if event == "focus" {
+		current.focusedAt = time.Now()
+		return true
+	}
+	sessionKey := textutil.AnyString(data["session"])
 	state, ok := s.sessions[sessionKey]
-	if !ok {
+	if sessionKey == "" || !ok || state.instance != current.Instance {
 		return false
 	}
 
@@ -344,124 +340,36 @@ func (s *Service) Execute(
 	if sessionKey == "" || roundID == "" {
 		return nil, errors.New("Browser 缺少 runtime Session/round identity")
 	}
-	if action == "batch" {
-		return s.executeBatch(ctx, sessionKey, roundID, sessionLabel, input, allowCDP)
+	switch action {
+	case "profiles":
+		return s.Profiles(sessionKey), nil
+	case "use_profile":
+		return s.useProfile(sessionKey, textutil.AnyString(input["profile"]))
 	}
 	params, immediate, err := s.prepareParams(sessionKey, sessionLabel, action, input)
 	if err != nil || immediate != nil {
 		return immediate, err
+	}
+	instance, err := s.route(sessionKey)
+	if err != nil {
+		return nil, err
 	}
 	params["round_id"] = roundID
 	timeout := commandTimeout
 	if milliseconds, ok := integerValue(params["timeout_ms"]); ok && milliseconds > 0 {
 		timeout = min(timeout, time.Duration(milliseconds)*time.Millisecond)
 	}
-	result, err := s.sendCommand(ctx, action, params, timeout)
+	result, err := s.sendCommand(ctx, instance, action, params, timeout)
 	if err != nil {
 		return nil, err
 	}
-	s.updateSession(result.clientID, sessionKey, roundID, action, params, result.data)
+	s.updateSession(result, sessionKey, roundID, action, params)
 	return result.data, nil
-}
-
-func (s *Service) executeBatch(
-	ctx context.Context,
-	sessionKey string,
-	roundID string,
-	sessionLabel string,
-	input map[string]any,
-	allowCDP bool,
-) (map[string]any, error) {
-	actions, names, err := parseBatchActions(input["actions"])
-	if err != nil {
-		return nil, err
-	}
-	snapshotAfter := true
-	if _, exists := input["snapshot_after"]; exists {
-		snapshotAfter, err = optionalBool(input, "snapshot_after")
-		if err != nil {
-			return nil, err
-		}
-	}
-	full, err := optionalBool(input, "full")
-	if err != nil {
-		return nil, err
-	}
-
-	batchCtx, cancel := context.WithTimeout(ctx, commandTimeout)
-	defer cancel()
-	for index, step := range actions {
-		if _, err := s.Execute(batchCtx, sessionKey, roundID, sessionLabel, names[index], step, allowCDP); err != nil {
-			return nil, fmt.Errorf(
-				"Browser batch 第 %d/%d 个动作 %s 失败；前 %d 个动作已完成: %w",
-				index+1,
-				len(actions),
-				names[index],
-				index,
-				err,
-			)
-		}
-	}
-	result := map[string]any{
-		"completed": len(actions),
-		"actions":   names,
-	}
-	if !snapshotAfter {
-		return result, nil
-	}
-	snapshot, err := s.Execute(batchCtx, sessionKey, roundID, sessionLabel, "snapshot", map[string]any{
-		"full": full,
-	}, allowCDP)
-	if err != nil {
-		result["snapshot_error"] = err.Error()
-		return result, nil
-	}
-	result["final_snapshot"] = snapshot
-	return result, nil
-}
-
-func parseBatchActions(value any) ([]map[string]any, []string, error) {
-	var actions []map[string]any
-	switch items := value.(type) {
-	case []any:
-		actions = make([]map[string]any, 0, len(items))
-		for _, item := range items {
-			action, ok := item.(map[string]any)
-			if !ok {
-				return nil, nil, errors.New("batch 的 actions 必须是对象数组")
-			}
-			actions = append(actions, action)
-		}
-	case []map[string]any:
-		actions = items
-	default:
-		return nil, nil, errors.New("batch 需要 actions 对象数组")
-	}
-	if len(actions) == 0 || len(actions) > MaxBatchActions {
-		return nil, nil, fmt.Errorf("batch 的 actions 数量必须在 1 到 %d 之间", MaxBatchActions)
-	}
-	names := make([]string, len(actions))
-	for index, action := range actions {
-		name := strings.ToLower(textutil.AnyString(action["action"]))
-		if !isBatchAction(name) {
-			return nil, nil, fmt.Errorf("batch 第 %d 个 action 不支持: %s", index+1, name)
-		}
-		names[index] = name
-	}
-	return actions, names, nil
-}
-
-func isBatchAction(action string) bool {
-	for _, candidate := range batchActions {
-		if action == candidate {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Service) sendCommand(
 	ctx context.Context,
+	instance string,
 	action string,
 	params map[string]any,
 	timeout time.Duration,
@@ -472,13 +380,14 @@ func (s *Service) sendCommand(
 	waiter := make(chan commandResponse, 1)
 
 	s.mu.Lock()
-	if s.closed || s.client == nil {
+	target := s.clients[instance]
+	if s.closed || target == nil {
 		s.mu.Unlock()
 		return commandResult{}, ErrNotConnected
 	}
-	sender := s.client.send
-	clientID := s.client.id
-	s.pending[requestID] = waiter
+	sender := target.send
+	clientID := target.id
+	s.pending[requestID] = pendingCommand{waiter: waiter, instance: instance}
 	s.mu.Unlock()
 
 	message := map[string]any{
@@ -503,7 +412,7 @@ func (s *Service) sendCommand(
 		if response.err != nil {
 			return commandResult{}, response.err
 		}
-		return commandResult{data: response.data, clientID: clientID}, nil
+		return commandResult{data: response.data, clientID: clientID, instance: instance}, nil
 	case <-callCtx.Done():
 		// A response that already claimed the waiter wins the deadline race.
 		s.mu.Lock()
@@ -512,7 +421,7 @@ func (s *Service) sendCommand(
 		s.mu.Unlock()
 		if !waiting {
 			response := <-waiter
-			return commandResult{data: response.data, clientID: clientID}, response.err
+			return commandResult{data: response.data, clientID: clientID, instance: instance}, response.err
 		}
 		s.logger.Warn("Browser command", "request_id", requestID, "client_id", clientID, "action", action, "stage", "timeout")
 		cancelCtx, cancelSend := context.WithTimeout(context.Background(), time.Second)
@@ -528,7 +437,8 @@ func deadlineOf(ctx context.Context) time.Time { deadline, _ := ctx.Deadline(); 
 func (s *Service) ObserveProgress(clientID uint64, requestID string, data map[string]any) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.client == nil || s.client.id != clientID || s.pending[requestID] == nil {
+	current := s.clientByIDLocked(clientID)
+	if current == nil || s.pending[requestID].instance != current.Instance {
 		return false
 	}
 	stage := textutil.AnyString(data["stage"])
@@ -545,9 +455,9 @@ func (s *Service) ObserveProgress(clientID uint64, requestID string, data map[st
 	if !ok || elapsed < 0 || elapsed > 120000 {
 		return false
 	}
-	s.client.lastSeen = time.Now()
+	current.lastSeen = time.Now()
 	if stage == "unknown" {
-		s.client.executionState = "recovery_required"
+		current.executionState = "recovery_required"
 		s.logger.Warn("Browser command", "request_id", requestID, "client_id", clientID, "stage", stage, "method", method, "elapsed_ms", elapsed)
 		return true
 	}
@@ -559,7 +469,8 @@ func (s *Service) ObserveProgress(clientID uint64, requestID string, data map[st
 func (s *Service) ObserveHealth(clientID uint64, data map[string]any) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.client == nil || s.client.id != clientID {
+	current := s.clientByIDLocked(clientID)
+	if current == nil {
 		return false
 	}
 	state := textutil.AnyString(data["execution_state"])
@@ -568,8 +479,8 @@ func (s *Service) ObserveHealth(clientID uint64, data map[string]any) bool {
 	default:
 		return false
 	}
-	s.client.executionState = state
-	s.client.lastSeen = time.Now()
+	current.executionState = state
+	current.lastSeen = time.Now()
 	return true
 }
 
@@ -599,7 +510,7 @@ func (s *Service) FinalizeRound(ctx context.Context, sessionKey string, roundID 
 		return nil
 	}
 	sort.Strings(refs)
-	receipt, err := s.sendCommand(ctx, "finalize_round", map[string]any{
+	receipt, err := s.sendCommand(ctx, state.instance, "finalize_round", map[string]any{
 		"session":  sessionKey,
 		"round_id": roundID,
 		"tab_refs": refs,
@@ -610,7 +521,7 @@ func (s *Service) FinalizeRound(ctx context.Context, sessionKey string, roundID 
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.client == nil || s.client.id != receipt.clientID {
+	if current := s.clients[receipt.instance]; current == nil || current.id != receipt.clientID {
 		return ErrConnectionClosed
 	}
 	state, ok = s.sessions[sessionKey]
@@ -641,7 +552,7 @@ func (s *Service) FinalizeRound(ctx context.Context, sessionKey string, roundID 
 	return nil
 }
 
-// Status 返回不包含浏览数据的连接状态。
+// Status 返回不包含浏览数据的连接状态；顶层字段描述默认配置，profiles 列出全部已连接配置。
 func (s *Service) Status() map[string]any {
 	result := map[string]any{
 		"connected":        false,
@@ -653,30 +564,189 @@ func (s *Service) Status() map[string]any {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.client != nil && !s.closed {
-		result["connected"] = true
-		result["connection_state"] = "connected"
-		result["extension_version"] = s.client.extensionVersion
-		result["browser_name"] = s.client.browserName
-		result["execution_state"] = s.client.executionState
-		if s.client.executionState == "" {
-			result["execution_state"] = "unverified"
+	if s.closed {
+		return result
+	}
+	ordered := s.orderedClientsLocked()
+	if len(ordered) == 0 {
+		if s.incompatible != nil {
+			result["connection_state"] = "incompatible"
+			result["observed_extension_version"] = s.incompatible.version
+			result["observed_protocol_version"] = s.incompatible.protocol
 		}
-		if !s.client.lastSeen.IsZero() {
-			result["last_seen_at"] = s.client.lastSeen.UTC().Format(time.RFC3339Nano)
-			if time.Since(s.client.lastSeen) > 45*time.Second {
-				result["execution_state"] = "unresponsive"
-			}
-		}
-	} else if s.incompatible != nil && !s.closed {
-		result["connection_state"] = "incompatible"
-		result["observed_extension_version"] = s.incompatible.version
-		result["observed_protocol_version"] = s.incompatible.protocol
+		return result
+	}
+	profiles := make([]map[string]any, len(ordered))
+	for index, candidate := range ordered {
+		profiles[index] = s.profileLocked(candidate, ordered)
+		profiles[index]["default"] = index == 0
+	}
+	result["connected"] = true
+	result["connection_state"] = "connected"
+	result["extension_version"] = profiles[0]["extension_version"]
+	result["browser_name"] = profiles[0]["browser_name"]
+	result["execution_state"] = profiles[0]["execution_state"]
+	if seen, ok := profiles[0]["last_seen_at"]; ok {
+		result["last_seen_at"] = seen
+	}
+	result["profiles"] = profiles
+	return result
+}
+
+// Profiles 列出已连接的 Chrome 配置，并标出该 Session 当前会使用哪一个。
+func (s *Service) Profiles(sessionKey string) map[string]any {
+	current, routeErr := s.route(sessionKey)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ordered := s.orderedClientsLocked()
+	profiles := make([]map[string]any, len(ordered))
+	for index, candidate := range ordered {
+		profiles[index] = s.profileLocked(candidate, ordered)
+		profiles[index]["default"] = index == 0
+		profiles[index]["current"] = routeErr == nil && candidate.Instance == current
+	}
+	result := map[string]any{"profiles": profiles}
+	if routeErr != nil {
+		result["error"] = routeErr.Error()
 	}
 	return result
 }
 
-// Close 关闭扩展连接并终止所有等待调用。
+// useProfile 让 Session 之后的调用改走指定配置；会话在另一个仍连接的配置里还有标签时拒绝切换。
+func (s *Service) useProfile(sessionKey string, selector string) (map[string]any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ordered := s.orderedClientsLocked()
+	target := matchProfile(ordered, selector)
+	if target == nil {
+		names := make([]string, len(ordered))
+		for index, candidate := range ordered {
+			names[index] = displayLabel(candidate, ordered)
+		}
+		return nil, fmt.Errorf("没有名为 %q 的已连接 Chrome 配置；可用：%s", selector, strings.Join(names, "、"))
+	}
+	if state, ok := s.sessions[sessionKey]; ok && state.instance != target.Instance {
+		if other := s.clients[state.instance]; other != nil && len(state.tabs) > 0 {
+			return nil, fmt.Errorf("会话在「%s」里还有标签；先 chrome('close_session') 再切换配置", displayLabel(other, ordered))
+		}
+		delete(s.sessions, sessionKey)
+	}
+	s.pinned[sessionKey] = target.Instance
+	return map[string]any{"profile": displayLabel(target, ordered), "id": target.Instance}, nil
+}
+
+// route 决定 Session 这次调用走哪个配置：标签所在配置 > 显式选择 > 最近聚焦；绑定的配置断开时报错。
+func (s *Service) route(sessionKey string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return "", ErrNotConnected
+	}
+	if state, ok := s.sessions[sessionKey]; ok && state.instance != "" {
+		if s.clients[state.instance] == nil {
+			return "", errors.New("这个会话的标签所在的 Chrome 配置已断开；等它重新连接，或用 chrome('use_profile', 名称) 改用其他配置")
+		}
+		return state.instance, nil
+	}
+	if pinned := s.pinned[sessionKey]; pinned != "" {
+		if s.clients[pinned] == nil {
+			return "", errors.New("这个会话选择的 Chrome 配置已断开；等它重新连接，或用 chrome('use_profile', 名称) 改用其他配置")
+		}
+		return pinned, nil
+	}
+	ordered := s.orderedClientsLocked()
+	if len(ordered) == 0 {
+		return "", ErrNotConnected
+	}
+	return ordered[0].Instance, nil
+}
+
+// orderedClientsLocked 按默认优先排序：最近聚焦的配置在前，没有聚焦记录时按最近连接。
+func (s *Service) orderedClientsLocked() []*client {
+	ordered := make([]*client, 0, len(s.clients))
+	for _, candidate := range s.clients {
+		ordered = append(ordered, candidate)
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		if !ordered[i].focusedAt.Equal(ordered[j].focusedAt) {
+			return ordered[i].focusedAt.After(ordered[j].focusedAt)
+		}
+		return ordered[i].connectedAt.After(ordered[j].connectedAt)
+	})
+	return ordered
+}
+
+func (s *Service) profileLocked(candidate *client, all []*client) map[string]any {
+	state := candidate.executionState
+	if state == "" {
+		state = "unverified"
+	}
+	profile := map[string]any{
+		"id":                candidate.Instance,
+		"label":             displayLabel(candidate, all),
+		"browser_name":      candidate.BrowserName,
+		"extension_version": candidate.ExtensionVersion,
+		"execution_state":   state,
+	}
+	if !candidate.lastSeen.IsZero() {
+		profile["last_seen_at"] = candidate.lastSeen.UTC().Format(time.RFC3339Nano)
+		if time.Since(candidate.lastSeen) > 45*time.Second {
+			profile["execution_state"] = "unresponsive"
+		}
+	}
+	return profile
+}
+
+// displayLabel 优先用用户在扩展里起的名字；未命名或重名时补上配置 ID 前缀以便区分。
+func displayLabel(candidate *client, all []*client) string {
+	label := candidate.Label
+	if label == "" {
+		label = candidate.BrowserName
+	}
+	if label == "" {
+		label = "Chrome"
+	}
+	duplicates := 0
+	for _, other := range all {
+		otherLabel := other.Label
+		if otherLabel == "" {
+			otherLabel = other.BrowserName
+		}
+		if otherLabel == "" {
+			otherLabel = "Chrome"
+		}
+		if otherLabel == label {
+			duplicates++
+		}
+	}
+	if duplicates > 1 {
+		label += " · " + shortID(candidate.Instance)
+	}
+	return label
+}
+
+func matchProfile(all []*client, selector string) *client {
+	selector = strings.TrimSpace(selector)
+	if selector == "" {
+		return nil
+	}
+	for _, candidate := range all {
+		if candidate.Instance == selector || strings.EqualFold(displayLabel(candidate, all), selector) ||
+			strings.EqualFold(candidate.Label, selector) || (len(selector) >= 4 && strings.HasPrefix(candidate.Instance, selector)) {
+			return candidate
+		}
+	}
+	return nil
+}
+
+func shortID(instance string) string {
+	if len(instance) > 4 {
+		return instance[:4]
+	}
+	return instance
+}
+
+// Close 关闭全部扩展连接并终止所有等待调用。
 func (s *Service) Close() {
 	if s == nil {
 		return
@@ -687,13 +757,15 @@ func (s *Service) Close() {
 		return
 	}
 	s.closed = true
-	current := s.client
-	s.client = nil
-	pending := s.takePendingLocked()
+	clients := s.clients
+	s.clients = make(map[string]*client)
+	pending := s.takePendingLocked("")
 	s.mu.Unlock()
 	deliverError(pending, ErrConnectionClosed)
-	if current != nil && current.close != nil {
-		current.close()
+	for _, current := range clients {
+		if current.close != nil {
+			current.close()
+		}
 	}
 }
 
@@ -837,7 +909,7 @@ func (s *Service) prepareParams(
 			return nil, map[string]any{"closed": 0, "tab_refs": []string{}}, nil
 		}
 		params = map[string]any{"session": sessionKey, "tab_refs": tabRefs}
-	case "close_tab", "close":
+	case "close_tab":
 		if !hasSession || state.activeTabRef == "" {
 			return nil, map[string]any{"closed": false, "reason": "session has no tab"}, nil
 		}
@@ -854,57 +926,8 @@ func (s *Service) prepareParams(
 		if textutil.AnyString(params["code"]) == "" {
 			return nil, nil, errors.New("evaluate 需要非空 code")
 		}
-		if err := optionalBoundedInteger(params, "timeout_ms", 100, 80000); err != nil {
-			return nil, nil, err
-		}
-	case "page_content":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		format := strings.ToLower(textutil.AnyString(params["page_format"]))
-		if format == "" {
-			format = "text"
-		}
-		if format != "text" && format != "html" {
-			return nil, nil, errors.New("page_content 的 page_format 必须是 text 或 html")
-		}
-		params["page_format"] = format
-		if selector := selectorValue(params); selector != "" {
-			params["selector"] = selector
-		}
-		if _, exists := params["max_chars"]; !exists {
-			params["max_chars"] = int64(DefaultPageContentMaxChars)
-		}
-		if err := optionalBoundedInteger(params, "max_chars", 1, MaxPageContentChars); err != nil {
-			return nil, nil, err
-		}
-	case "wait_for":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		if err := normalizeSelector(params, action); err != nil {
-			return nil, nil, err
-		}
-		waitState := strings.ToLower(textutil.AnyString(params["state"]))
-		if waitState == "" {
-			waitState = "visible"
-		}
-		if waitState != "attached" && waitState != "detached" && waitState != "visible" && waitState != "hidden" {
-			return nil, nil, errors.New("wait_for 的 state 无效")
-		}
-		params["state"] = waitState
-		if err := optionalString(params, "text"); err != nil {
-			return nil, nil, err
-		}
-		if err := optionalBoundedInteger(params, "timeout_ms", 100, 80000); err != nil {
-			return nil, nil, err
-		}
-	case "wait_for_url":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		if textutil.AnyString(params["url"]) == "" {
-			return nil, nil, errors.New("wait_for_url 需要非空 url")
+		if world := textutil.AnyString(params["world"]); world != "" && world != "page" && world != "isolated" {
+			return nil, nil, errors.New("evaluate 的 world 必须是 page 或 isolated")
 		}
 		if err := optionalBoundedInteger(params, "timeout_ms", 100, 80000); err != nil {
 			return nil, nil, err
@@ -953,112 +976,6 @@ func (s *Service) prepareParams(
 		if err := optionalString(params, "prompt_text"); err != nil {
 			return nil, nil, err
 		}
-	case "snapshot":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		if _, err := optionalBool(params, "full"); err != nil {
-			return nil, nil, err
-		}
-	case "click", "check", "uncheck":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		if err := normalizeSelector(params, action); err != nil {
-			return nil, nil, err
-		}
-	case "fill":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		if err := normalizeSelector(params, action); err != nil {
-			return nil, nil, err
-		}
-		if _, ok := params["value"].(string); !ok {
-			return nil, nil, errors.New("fill 的 value 必须是字符串")
-		}
-	case "select_option":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		if err := normalizeSelector(params, action); err != nil {
-			return nil, nil, err
-		}
-		if value, exists := params["values"]; exists {
-			if !validStringList(value) {
-				return nil, nil, errors.New("select_option 的 values 必须是非空字符串数组")
-			}
-		} else if _, ok := params["value"].(string); !ok {
-			return nil, nil, errors.New("select_option 需要 value 或 values")
-		}
-	case "mouse_click", "double_click":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		if err := normalizePointer(params, action, "x", "y"); err != nil {
-			return nil, nil, err
-		}
-		button := strings.ToLower(textutil.AnyString(params["button"]))
-		if button != "" && button != "left" && button != "middle" && button != "right" && button != "back" && button != "forward" {
-			return nil, nil, fmt.Errorf("%s 的 button 无效", action)
-		}
-		if button != "" {
-			params["button"] = button
-		}
-		if err := optionalBoundedInteger(params, "click_count", 1, 3); err != nil {
-			return nil, nil, err
-		}
-	case "hover", "mouse_move":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		if err := normalizePointer(params, action, "x", "y"); err != nil {
-			return nil, nil, err
-		}
-	case "drag":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		selector := selectorValue(params)
-		targetSelector := textutil.AnyString(params["target_selector"])
-		if selector != "" || targetSelector != "" {
-			if selector == "" || targetSelector == "" {
-				return nil, nil, errors.New("drag 需要同时提供 selector 和 target_selector")
-			}
-			params["selector"] = selector
-			params["target_selector"] = targetSelector
-		} else {
-			if err := requirePoint(params, "drag", "from_x", "from_y"); err != nil {
-				return nil, nil, err
-			}
-			if err := requirePoint(params, "drag", "to_x", "to_y"); err != nil {
-				return nil, nil, err
-			}
-		}
-		if err := optionalBoundedInteger(params, "steps", 1, 100); err != nil {
-			return nil, nil, err
-		}
-	case "scroll":
-		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
-			return nil, nil, err
-		}
-		if selector := selectorValue(params); selector != "" {
-			params["selector"] = selector
-		}
-		if _, err := optionalPoint(params, "x", "y"); err != nil {
-			return nil, nil, err
-		}
-		deltaProvided := false
-		for _, key := range []string{"delta_x", "delta_y"} {
-			provided, err := optionalFiniteNumber(params, key)
-			if err != nil {
-				return nil, nil, err
-			}
-			deltaProvided = deltaProvided || provided
-		}
-		if selectorValue(params) == "" && !deltaProvided {
-			return nil, nil, errors.New("scroll 需要 selector 或 delta_x/delta_y")
-		}
 	case "cdp":
 		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
 			return nil, nil, err
@@ -1085,29 +1002,39 @@ func (s *Service) prepareParams(
 				return nil, nil, errors.New("clipboard write 的 text 必须是字符串")
 			}
 		}
-	case "key_type":
+	case "click", "hover":
+		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
+			return nil, nil, err
+		}
+		if err := requirePoint(params, action, "x", "y"); err != nil {
+			return nil, nil, err
+		}
+	case "drag":
+		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
+			return nil, nil, err
+		}
+		for _, key := range []string{"from", "to"} {
+			point, _ := params[key].(map[string]any)
+			if err := requirePoint(point, "drag 的 "+key, "x", "y"); err != nil {
+				return nil, nil, errors.New("drag 需要 {from: {x, y}, to: {x, y}}，坐标可用 point(id) 取得")
+			}
+		}
+		if err := optionalBoundedInteger(params, "steps", 1, 100); err != nil {
+			return nil, nil, err
+		}
+	case "insert_text":
 		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
 			return nil, nil, err
 		}
 		if _, ok := params["text"].(string); !ok {
-			return nil, nil, errors.New("key_type 的 text 必须是字符串")
+			return nil, nil, errors.New("insert_text 的 text 必须是字符串")
 		}
-	case "send_keys", "press_key":
+	case "key":
 		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
 			return nil, nil, err
 		}
-		if action == "press_key" && textutil.AnyString(params["keys"]) == "" {
-			params["keys"] = params["key"]
-		}
-		if textutil.AnyString(params["keys"]) == "" {
-			return nil, nil, fmt.Errorf("%s 需要非空 keys", action)
-		}
-		if repeat, exists := params["repeat"]; exists {
-			value, ok := integerValue(repeat)
-			if !ok || value < 1 || value > 100 {
-				return nil, nil, errors.New("send_keys 的 repeat 必须在 1 到 100 之间")
-			}
-			params["repeat"] = value
+		if spec, ok := params["key"].(map[string]any); !ok || textutil.AnyString(spec["key"]) == "" {
+			return nil, nil, errors.New("key 需要已解析的按键描述")
 		}
 	case "screenshot":
 		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
@@ -1127,8 +1054,8 @@ func (s *Service) prepareParams(
 			}
 			params["quality"] = value
 		}
-		if selector := selectorValue(params); selector != "" {
-			params["selector"] = selector
+		if err := optionalString(params, "selector"); err != nil {
+			return nil, nil, err
 		}
 		if _, err := optionalBool(params, "full_page"); err != nil {
 			return nil, nil, err
@@ -1158,8 +1085,8 @@ func (s *Service) prepareParams(
 		if err := requireActiveTab(&params, state, hasSession, action); err != nil {
 			return nil, nil, err
 		}
-		if err := normalizeSelector(params, action); err != nil {
-			return nil, nil, err
+		if textutil.AnyString(params["selector"]) == "" {
+			return nil, nil, errors.New("upload 需要指向 input[type=file] 的 CSS selector")
 		}
 		if !validStringList(params["files"]) {
 			return nil, nil, errors.New("upload 的 files 必须是非空路径数组")
@@ -1170,22 +1097,16 @@ func (s *Service) prepareParams(
 	return params, nil, nil
 }
 
-func (s *Service) updateSession(
-	clientID uint64,
-	sessionKey string,
-	roundID string,
-	action string,
-	params map[string]any,
-	result map[string]any,
-) {
+func (s *Service) updateSession(receipt commandResult, sessionKey string, roundID string, action string, params map[string]any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.client == nil || s.client.id != clientID {
+	if current := s.clients[receipt.instance]; current == nil || current.id != receipt.clientID {
 		return
 	}
+	result := receipt.data
 	state, ok := s.sessions[sessionKey]
-	if !ok {
-		state = browserSession{tabs: make(map[string]browserTab)}
+	if !ok || state.instance != receipt.instance {
+		state = browserSession{instance: receipt.instance, tabs: make(map[string]browserTab)}
 	}
 	switch action {
 	case "attach_active", "attach_tab", "navigate", "find_tab":
@@ -1235,7 +1156,7 @@ func (s *Service) updateSession(
 			return
 		}
 		s.sessions[sessionKey] = state
-	case "close_tab", "close":
+	case "close_tab":
 		tabRef := textutil.AnyString(params["tab_ref"])
 		delete(state.tabs, tabRef)
 		remaining := orderedTabs(state.tabs)
@@ -1314,22 +1235,6 @@ func eventTab(value any) (browserTab, bool) {
 	tabID, valid := integerValue(tabValue["tab_id"])
 	tabRef := textutil.AnyString(tabValue["tab_ref"])
 	return browserTab{id: tabID, ref: tabRef}, valid && tabID > 0 && tabRef != ""
-}
-
-func normalizeSelector(params map[string]any, action string) error {
-	selector := selectorValue(params)
-	if selector == "" {
-		return fmt.Errorf("%s 需要 CSS selector 或 snapshot ref", action)
-	}
-	params["selector"] = selector
-	return nil
-}
-
-func selectorValue(params map[string]any) string {
-	if selector := textutil.AnyString(params["selector"]); selector != "" {
-		return selector
-	}
-	return textutil.AnyString(params["ref"])
 }
 
 func optionalBool(params map[string]any, key string) (bool, error) {
@@ -1431,21 +1336,6 @@ func requirePoint(params map[string]any, action string, xKey string, yKey string
 	return nil
 }
 
-func normalizePointer(params map[string]any, action string, xKey string, yKey string) error {
-	selector := selectorValue(params)
-	pointProvided, err := optionalPoint(params, xKey, yKey)
-	if err != nil {
-		return err
-	}
-	if selector == "" && !pointProvided {
-		return fmt.Errorf("%s 需要 selector/ref 或 %s/%s", action, xKey, yKey)
-	}
-	if selector != "" {
-		params["selector"] = selector
-	}
-	return nil
-}
-
 func validStringList(value any) bool {
 	switch list := value.(type) {
 	case []string:
@@ -1499,11 +1389,14 @@ func (s *Service) removePending(requestID string) {
 	s.mu.Unlock()
 }
 
-func (s *Service) takePendingLocked() []chan commandResponse {
+// takePendingLocked 取出某个配置（空串表示全部）上仍在等待的命令。
+func (s *Service) takePendingLocked(instance string) []chan commandResponse {
 	result := make([]chan commandResponse, 0, len(s.pending))
-	for requestID, waiter := range s.pending {
-		result = append(result, waiter)
-		delete(s.pending, requestID)
+	for requestID, command := range s.pending {
+		if instance == "" || command.instance == instance {
+			result = append(result, command.waiter)
+			delete(s.pending, requestID)
+		}
 	}
 	return result
 }
@@ -1560,5 +1453,5 @@ func numberValue(value any) (float64, bool) {
 }
 
 func missingTabError(action string) error {
-	return fmt.Errorf("%s 前请先 navigate、find_tab、attach_active 或 attach_tab", action)
+	return fmt.Errorf("%s 前当前会话还没有标签页：先 goto(url)，或用 chrome('attach_active') / chrome('find_tab', {url}) 接管已有标签", action)
 }

@@ -1,4 +1,4 @@
-// INPUT: 工作台浏览器标签 ID、目标 URL、视口矩形、可见性指令与 Agent 的脚本/截图原语。
+// INPUT: 工作台浏览器标签 ID、目标 URL、视口矩形、可见性指令与 Agent 的脚本/截图/真实输入原语。
 // OUTPUT: macOS WKWebView / Windows WebView2 隔离原生子浏览器窗格桥接命令、已创建窗格登记与状态事件订阅。
 // POS: 桌面原生浏览器窗格前端协议边界；仅允许 http/https，子窗格与主窗口会话 cookie 严格隔离。
 //      窗格登记是"原生侧是否已有该窗格"的唯一事实：视图与 Agent 中继都可能先创建，后到者据此接管而非重建。
@@ -148,6 +148,42 @@ export function evaluateDesktopBrowserPane(
   world: "isolated" | "page",
 ): Promise<{ value: string }> {
   return invokeDesktopBridge("browser.evaluate", { pane_id: paneId, script, world });
+}
+
+/** 服务端解析好的按键：DOM key/code、Windows VK、macOS keyCode/characters 与修饰键（mod 由原生侧映射为 Cmd 或 Ctrl）。 */
+export interface DesktopBrowserKey {
+  code: string;
+  key: string;
+  key_code: number;
+  mac_chars: string;
+  mac_key_code: number;
+  modifiers?: string[];
+  text?: string;
+  token: string;
+}
+
+/** 在视口 CSS 像素坐标发送一次原生左键单击，页面收到的是 isTrusted 事件。 */
+export function clickDesktopBrowserPane(paneId: string, x: number, y: number): Promise<{ clicked: boolean }> {
+  return invokeDesktopBridge("browser.click", { pane_id: paneId, x, y });
+}
+
+/** 向窗格当前焦点发送一次原生按键。 */
+export function keyDesktopBrowserPane(paneId: string, key: DesktopBrowserKey): Promise<{ sent: boolean }> {
+  return invokeDesktopBridge("browser.key", { key, pane_id: paneId });
+}
+
+/** 像输入法提交一样向当前焦点插入文本。 */
+export function insertTextDesktopBrowserPane(paneId: string, text: string): Promise<{ inserted: boolean }> {
+  return invokeDesktopBridge("browser.insert_text", { pane_id: paneId, text });
+}
+
+/** 调用 DevTools 协议；只有 WebView2 支持，macOS 返回错误。 */
+export function cdpDesktopBrowserPane(
+  paneId: string,
+  method: string,
+  params: Record<string, unknown>,
+): Promise<{ result: Record<string, unknown> }> {
+  return invokeDesktopBridge("browser.cdp", { method, pane_id: paneId, params });
 }
 
 export function screenshotDesktopBrowserPane(

@@ -1,4 +1,4 @@
-const PROTOCOL_VERSION = "6";
+const PROTOCOL_VERSION = "7";
 const SUBPROTOCOL = "nexus.browser.v1";
 const DEFAULT_ENDPOINTS = [
   "ws://127.0.0.1:34343/nexus/v1/internal/browser/ws",
@@ -8,42 +8,10 @@ const RECONNECT_ALARM = "nexus-browser-reconnect";
 const STORAGE_URL = "browser_url";
 const STORAGE_ENABLED = "browser_enabled";
 const STORAGE_INSTANCE_ID = "browser_instance_id";
+const STORAGE_LABEL = "browser_label";
 const CONTEXT_MENU_ID = "ask-nexus";
 const CONTEXT_TEXT_MAX_CHARS = 2000;
 const BROWSER_GENERATION = crypto.randomUUID();
-const INTERACTIVE_ROLES = new Set([
-  "button",
-  "link",
-  "textbox",
-  "checkbox",
-  "radio",
-  "combobox",
-  "listbox",
-  "menuitem",
-  "menuitemcheckbox",
-  "menuitemradio",
-  "option",
-  "searchbox",
-  "slider",
-  "spinbutton",
-  "switch",
-  "tab",
-  "treeitem",
-]);
-const SNAPSHOT_CONTEXT_ROLES = new Set([
-  "dialog",
-  "document",
-  "form",
-  "heading",
-  "main",
-  "navigation",
-  "region",
-  "rootwebarea",
-]);
-const SNAPSHOT_MAX_NODES = 300;
-const SNAPSHOT_MAX_BYTES = 12000;
-const PAGE_CONTENT_DEFAULT_MAX_CHARS = 12000;
-const SNAPSHOT_TEXT_MAX_CHARS = 240;
 const CURSOR_MOVE_MESSAGE = "NEXUS_CURSOR_MOVE";
 const CURSOR_HIDE_MESSAGE = "NEXUS_CURSOR_HIDE";
 const CURSOR_ARRIVAL_TIMEOUT_MS = 1500;
@@ -89,11 +57,8 @@ class BrowserController {
     this.quarantinedTabs = new Set();
     this.eventCommands = new Set();
     this.attachedTabs = new Set();
-    this.refsByTab = new Map();
-    this.refByBackendByTab = new Map();
-    this.nextRefByTab = new Map();
-    this.snapshotByTab = new Map();
-    this.snapshotSequence = 0;
+    // Nexus 页面运行时所在的隔离 world（与页面 JS 全局互不可见）；导航后上下文失效，按需重建。
+    this.isolatedContexts = new Map();
     this.networkTabs = new Set();
     this.networkRequests = new Map();
     this.consoleTabs = new Set();
@@ -121,6 +86,7 @@ class BrowserController {
     });
     this.chrome.debugger.onEvent.addListener((source, method, params) => {
       if (source.tabId !== undefined) {
+        if (method === "Runtime.executionContextsCleared") this.isolatedContexts.delete(source.tabId);
         this.handleNetworkEvent(source.tabId, method, params);
         this.handleConsoleEvent(source.tabId, method, params);
         this.handleDialogEvent(source.tabId, method, params);
@@ -188,51 +154,26 @@ class BrowserController {
         return this.history(params);
       case "evaluate":
         return this.evaluate(params);
-      case "page_content":
-        return this.pageContent(params);
-      case "wait_for":
-        return this.waitForElement(params);
-      case "wait_for_url":
-        return this.waitForURL(params);
       case "network":
         return this.network(params);
       case "console":
         return this.console(params);
       case "dialog":
         return this.dialog(params);
-      case "snapshot":
-        return this.snapshot(params);
       case "click":
         return this.click(params);
-      case "fill":
-        return this.fill(params);
-      case "check":
-        return this.setChecked(params, true);
-      case "uncheck":
-        return this.setChecked(params, false);
-      case "select_option":
-        return this.selectOption(params);
-      case "mouse_click":
-        return this.mouseClick(params);
-      case "double_click":
-        return this.mouseClick({ ...params, click_count: 2 });
       case "hover":
-      case "mouse_move":
-        return this.mouseMove(params);
+        return this.hover(params);
       case "drag":
         return this.drag(params);
-      case "scroll":
-        return this.scroll(params);
       case "cdp":
         return this.rawCDP(params);
       case "clipboard":
         return this.clipboard(params);
-      case "key_type":
-        return this.keyType(params);
-      case "send_keys":
-        return this.sendKeys(params);
-      case "press_key":
-        return this.sendKeys({ ...params, keys: params.keys || params.key });
+      case "insert_text":
+        return this.insertText(params);
+      case "key":
+        return this.key(params);
       case "screenshot":
         return this.screenshot(params);
       case "save_as_pdf":
@@ -244,7 +185,6 @@ class BrowserController {
       case "downloads":
         return this.downloads(params);
       case "close_tab":
-      case "close":
         return this.closeTab(params);
       case "close_session":
         return this.closeSession(params);
@@ -406,13 +346,16 @@ class BrowserController {
 
   async evaluate(params) {
     const tab = await this.getTab(params.tab_id);
-    const response = await this.command(tab.id, "Runtime.evaluate", {
+    const request = {
       expression: this.requireText(params.code, "evaluate requires code"),
       returnByValue: true,
       awaitPromise: true,
       timeout: Number.isInteger(params.timeout_ms) ? params.timeout_ms : 80000,
       userGesture: true,
-    });
+    };
+    const response = params.world === "isolated"
+      ? await this.evaluateIsolated(tab.id, request)
+      : await this.command(tab.id, "Runtime.evaluate", request);
     this.assertRuntimeResult(response);
     return {
       tab_id: tab.id,
@@ -423,116 +366,27 @@ class BrowserController {
     };
   }
 
-  async pageContent(params) {
-    const tab = await this.getTab(params.tab_id);
-    const selector = String(params.selector || "").trim();
-    const format = String(params.page_format || "text").toLowerCase();
-    const maxChars = Number.isInteger(params.max_chars) ? params.max_chars : PAGE_CONTENT_DEFAULT_MAX_CHARS;
-    let objectId;
-    if (selector) {
-      objectId = await this.resolveElement(tab.id, selector);
-    } else {
-      const root = await this.command(tab.id, "Runtime.evaluate", {
-        expression: "document.documentElement",
-        returnByValue: false,
-      });
-      this.assertRuntimeResult(root);
-      objectId = root.result?.objectId;
-    }
-    if (!objectId) throw new Error("Unable to resolve page content root");
-    try {
-      const response = await this.command(tab.id, "Runtime.callFunctionOn", {
-        objectId,
-        functionDeclaration: [
-          "function(nextFormat, limit) {",
-          "  const content = nextFormat === 'html' ? this.outerHTML : (this.innerText || this.textContent || '');",
-          "  return { content: content.slice(0, limit), length: content.length, truncated: content.length > limit };",
-          "}",
-        ].join("\n"),
-        arguments: [{ value: format }, { value: maxChars }],
-        returnByValue: true,
-      });
-      this.assertRuntimeResult(response);
-      return {
-        tab_id: tab.id,
-        title: tab.title || "",
-        url: tab.url || "",
-        format,
-        ...(response.result?.value || { content: "", length: 0, truncated: false }),
-      };
-    } finally {
-      await this.releaseObject(tab.id, objectId);
-    }
-  }
-
-  async waitForElement(params) {
-    const tab = await this.getTab(params.tab_id);
-    const selector = this.requireText(params.selector, "wait_for requires selector");
-    const state = String(params.state || "visible").toLowerCase();
-    const expectedText = params.text === undefined ? null : String(params.text);
-    const timeout = Number.isInteger(params.timeout_ms) ? params.timeout_ms : 30000;
-    const deadline = Date.now() + timeout;
-    while (Date.now() <= deadline) {
-      const current = await this.elementState(tab.id, selector);
-      const textMatches = expectedText === null || String(current.text).includes(expectedText);
-      const matched = textMatches && (
-        (state === "attached" && current.attached) ||
-        (state === "detached" && !current.attached) ||
-        (state === "visible" && current.visible) ||
-        (state === "hidden" && (!current.attached || !current.visible))
-      );
-      if (matched) return { tab_id: tab.id, selector, state, matched: true, ...current };
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    throw new Error(`Timed out waiting for ${selector} to become ${state}`);
-  }
-
-  async waitForURL(params) {
-    const tabId = this.parseTabID(params.tab_id);
-    const pattern = this.requireText(params.url, "wait_for_url requires url");
-    const timeout = Number.isInteger(params.timeout_ms) ? params.timeout_ms : 30000;
-    const deadline = Date.now() + timeout;
-    while (Date.now() <= deadline) {
-      const tab = await this.chrome.tabs.get(tabId);
-      const currentURL = tab.url || tab.pendingUrl || "";
-      if (this.matchesURL(currentURL, pattern)) {
-        return { tab_id: tabId, url: currentURL, title: tab.title || "", matched: true };
+  // 在主框架的隔离 world 执行；缓存的上下文在导航后失效时重建一次再试。
+  async evaluateIsolated(tabId, request) {
+    for (const fresh of [false, true]) {
+      if (fresh) this.isolatedContexts.delete(tabId);
+      let contextId = this.isolatedContexts.get(tabId);
+      if (!contextId) {
+        const { frameTree } = await this.command(tabId, "Page.getFrameTree");
+        const created = await this.command(tabId, "Page.createIsolatedWorld", {
+          frameId: frameTree.frame.id,
+          worldName: "nexus-agent",
+        });
+        contextId = created.executionContextId;
+        this.isolatedContexts.set(tabId, contextId);
       }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    throw new Error(`Timed out waiting for URL ${pattern}`);
-  }
-
-  async elementState(tabId, selector) {
-    const declaration = [
-      "function() {",
-      "  const style = getComputedStyle(this);",
-      "  const rect = this.getBoundingClientRect();",
-      "  const visible = style.visibility !== 'hidden' && style.display !== 'none' && rect.width > 0 && rect.height > 0;",
-      "  return { attached: this.isConnected, visible, text: this.innerText || this.textContent || '' };",
-      "}",
-    ].join("\n");
-    let objectId;
-    try {
-      objectId = await this.resolveElement(tabId, selector);
-    } catch (error) {
-      const message = String(error?.message || "");
-      if (message.startsWith("No element matches") || message.startsWith("Unable to resolve ref")) {
-        return { attached: false, visible: false, text: "" };
+      try {
+        return await this.command(tabId, "Runtime.evaluate", { ...request, contextId });
+      } catch (error) {
+        if (fresh || !/context/i.test(String(error?.message))) throw error;
       }
-      throw error;
     }
-    try {
-      const response = await this.command(tabId, "Runtime.callFunctionOn", {
-        objectId,
-        functionDeclaration: declaration,
-        returnByValue: true,
-      });
-      this.assertRuntimeResult(response);
-      return response.result?.value || { attached: false, visible: false, text: "" };
-    } finally {
-      await this.releaseObject(tabId, objectId);
-    }
+    throw new Error("isolated world unavailable");
   }
 
   async network(params) {
@@ -745,355 +599,97 @@ class BrowserController {
     }
   }
 
-  async snapshot(params) {
-    const tab = await this.getTab(params.tab_id);
-    const response = await this.command(tab.id, "Accessibility.getFullAXTree");
-    const rendered = this.buildAccessibilitySnapshot(tab.id, response.nodes || []);
-    const revision = this.buildSnapshotRevision(tab.id, rendered.snapshot, Boolean(params.full));
-    return {
-      tab_id: tab.id,
-      title: tab.title || "",
-      url: tab.url || "",
-      ...revision,
-      nodes: rendered.nodeCount,
-      total_nodes: rendered.totalNodes,
-      refs: rendered.refCount,
-      truncated: rendered.truncated,
-    };
-  }
-
-  buildAccessibilitySnapshot(tabId, nodes) {
-    const byId = new Map(nodes.map((node) => [node.nodeId, node]));
-    const childIds = new Set(nodes.flatMap((node) => node.childIds || []));
-    const roots = nodes.filter((node) => !childIds.has(node.nodeId));
-    const visited = new Set();
-    const candidates = [];
-
-    const visit = (nodeId, depth = 0) => {
-      const node = byId.get(nodeId);
-      if (!node || visited.has(nodeId)) return;
-      visited.add(nodeId);
-      const role = this.cleanText(node.role?.value).toLowerCase();
-      const name = this.compactSnapshotText(node.name?.value);
-      const value = this.compactSnapshotText(node.value?.value);
-      const meaningful = !node.ignored && (name || value || (role && role !== "none" && role !== "generic"));
-      if (meaningful) {
-        const states = [];
-        for (const key of ["disabled", "focused", "checked", "selected", "expanded", "level"]) {
-          const property = node.properties?.find((candidate) => candidate.name === key)?.value?.value;
-          if (property === true) states.push(key);
-          else if (property !== undefined && property !== false) states.push(key + "=" + String(property));
-          else if (property === false && ["checked", "selected", "expanded"].includes(key)) states.push(key + "=false");
-        }
-        const interactive = INTERACTIVE_ROLES.has(role) && node.backendDOMNodeId !== undefined;
-        candidates.push({
-          role: role || "unknown",
-          name,
-          value,
-          description: this.compactSnapshotText(node.description?.value),
-          states,
-          interactive,
-          backendDOMNodeId: node.backendDOMNodeId,
-          depth,
-          order: candidates.length,
-          priority: interactive ? 0 : SNAPSHOT_CONTEXT_ROLES.has(role) ? 1 : name || value ? 2 : 3,
-        });
-      }
-      const childDepth = depth + (meaningful ? 1 : 0);
-      for (const childId of node.childIds || []) visit(childId, childDepth);
-    };
-
-    for (const root of roots.length ? roots : nodes.slice(0, 1)) visit(root.nodeId);
-
-    let usedBytes = 0;
-    const encoder = new TextEncoder();
-    const selected = [];
-    const prioritized = [...candidates].sort((left, right) => left.priority - right.priority || left.order - right.order);
-    for (const candidate of prioritized) {
-      if (selected.length >= SNAPSHOT_MAX_NODES) break;
-      const estimate = encoder.encode(
-        this.renderAccessibilityNode(candidate, candidate.interactive ? "@e000" : "") + "\n",
-      ).length;
-      if (usedBytes + estimate > SNAPSHOT_MAX_BYTES) continue;
-      selected.push(candidate);
-      usedBytes += estimate;
-    }
-    selected.sort((left, right) => left.order - right.order);
-
-    const refs = new Map();
-    const previousRefs = this.refByBackendByTab.get(tabId) || new Map();
-    const currentRefs = new Map();
-    let nextRef = this.nextRefByTab.get(tabId) || 1;
-    const lines = selected.map((candidate) => {
-      let ref = "";
-      if (candidate.interactive) {
-        ref = previousRefs.get(candidate.backendDOMNodeId) || "@e" + nextRef++;
-        refs.set(ref, candidate.backendDOMNodeId);
-        currentRefs.set(candidate.backendDOMNodeId, ref);
-      }
-      return this.renderAccessibilityNode(candidate, ref);
-    });
-    this.refsByTab.set(tabId, refs);
-    this.refByBackendByTab.set(tabId, currentRefs);
-    this.nextRefByTab.set(tabId, nextRef);
-    return {
-      snapshot: lines.join("\n"),
-      nodeCount: selected.length,
-      totalNodes: candidates.length,
-      refCount: refs.size,
-      truncated: selected.length < candidates.length,
-    };
-  }
-
-  buildSnapshotRevision(tabId, snapshot, forceFull) {
-    const lines = snapshot ? snapshot.split("\n") : [];
-    const previous = this.snapshotByTab.get(tabId);
-    const snapshotId = ++this.snapshotSequence;
-    this.snapshotByTab.set(tabId, { id: snapshotId, lines });
-    if (!previous || forceFull) {
-      return { snapshot, snapshot_type: "full", snapshot_id: snapshotId };
-    }
-
-    const removed = this.lineDifference(previous.lines, lines).map((line) => "- " + line);
-    const added = this.lineDifference(lines, previous.lines).map((line) => "+ " + line);
-    const diff = [...removed, ...added].join("\n");
-    if (!diff) {
-      return {
-        snapshot: "No accessibility changes.",
-        snapshot_type: "unchanged",
-        snapshot_id: snapshotId,
-        base_snapshot_id: previous.id,
-      };
-    }
-    if (new TextEncoder().encode(diff).length >= new TextEncoder().encode(snapshot).length) {
-      return { snapshot, snapshot_type: "full", snapshot_id: snapshotId };
-    }
-    return {
-      snapshot: diff,
-      snapshot_type: "diff",
-      snapshot_id: snapshotId,
-      base_snapshot_id: previous.id,
-    };
-  }
-
-  lineDifference(left, right) {
-    const counts = new Map();
-    for (const line of right) counts.set(line, (counts.get(line) || 0) + 1);
-    return left.filter((line) => {
-      const count = counts.get(line) || 0;
-      if (!count) return true;
-      counts.set(line, count - 1);
-      return false;
-    });
-  }
-
-  renderAccessibilityNode(node, ref) {
-    const parts = ["  ".repeat(Math.min(node.depth, 8)) + "-", ref, node.role].filter(Boolean);
-    if (node.name) parts.push(JSON.stringify(node.name));
-    if (node.value && node.value !== node.name) parts.push("value=" + JSON.stringify(node.value));
-    if (node.description && node.description !== node.name) {
-      parts.push("description=" + JSON.stringify(node.description));
-    }
-    if (node.states.length) parts.push("[" + node.states.join(", ") + "]");
-    return parts.join(" ");
-  }
-
-  async click(params) {
-    return this.mouseClick({ ...params, button: "left", click_count: 1 });
-  }
-
-  async fill(params) {
-    const tab = await this.getTab(params.tab_id);
-    const objectId = await this.resolveElement(tab.id, params.selector);
-    try {
-      const declaration = [
-        "function(nextValue) {",
-        "  this.focus();",
-        "  if (this.isContentEditable) {",
-        "    this.textContent = nextValue;",
-        "    this.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: nextValue }));",
-        "    this.dispatchEvent(new Event('change', { bubbles: true }));",
-        "    return { tag: this.tagName, mode: 'contenteditable' };",
-        "  }",
-        "  const prototypes = { INPUT: HTMLInputElement.prototype, TEXTAREA: HTMLTextAreaElement.prototype, SELECT: HTMLSelectElement.prototype };",
-        "  const prototype = prototypes[this.tagName];",
-        "  if (!prototype) throw new Error('Element does not accept text input');",
-        "  const setter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;",
-        "  if (setter) setter.call(this, nextValue); else this.value = nextValue;",
-        "  this.dispatchEvent(new Event('input', { bubbles: true }));",
-        "  this.dispatchEvent(new Event('change', { bubbles: true }));",
-        "  return { tag: this.tagName, mode: 'value' };",
-        "}",
-      ].join("\n");
-      const response = await this.command(tab.id, "Runtime.callFunctionOn", {
-        objectId,
-        functionDeclaration: declaration,
-        arguments: [{ value: String(params.value ?? "") }],
-        returnByValue: true,
-        userGesture: true,
-      });
-      this.assertRuntimeResult(response);
-      return { tab_id: tab.id, filled: true, selector: params.selector, ...(response.result?.value || {}) };
-    } finally {
-      await this.releaseObject(tab.id, objectId);
-    }
-  }
-
-  async setChecked(params, checked) {
-    const tab = await this.getTab(params.tab_id);
-    const objectId = await this.resolveElement(tab.id, params.selector);
-    try {
-      const response = await this.command(tab.id, "Runtime.callFunctionOn", {
-        objectId,
-        functionDeclaration: [
-          "function(nextChecked) {",
-          "  if (!(this instanceof HTMLInputElement) || !['checkbox', 'radio'].includes(this.type)) {",
-          "    throw new Error('Element must be a checkbox or radio input');",
-          "  }",
-          "  if (!nextChecked && this.type === 'radio') throw new Error('Radio inputs cannot be unchecked directly');",
-          "  if (this.checked !== nextChecked) {",
-          "    this.checked = nextChecked;",
-          "    this.dispatchEvent(new Event('input', { bubbles: true }));",
-          "    this.dispatchEvent(new Event('change', { bubbles: true }));",
-          "  }",
-          "  return { tag: this.tagName, type: this.type, checked: this.checked };",
-          "}",
-        ].join("\n"),
-        arguments: [{ value: checked }],
-        returnByValue: true,
-        userGesture: true,
-      });
-      this.assertRuntimeResult(response);
-      return { tab_id: tab.id, selector: params.selector, ...(response.result?.value || {}) };
-    } finally {
-      await this.releaseObject(tab.id, objectId);
-    }
-  }
-
-  async selectOption(params) {
-    const tab = await this.getTab(params.tab_id);
-    const values = Array.isArray(params.values) ? params.values.map(String) : [String(params.value ?? "")];
-    const objectId = await this.resolveElement(tab.id, params.selector);
-    try {
-      const response = await this.command(tab.id, "Runtime.callFunctionOn", {
-        objectId,
-        functionDeclaration: [
-          "function(nextValues) {",
-          "  if (!(this instanceof HTMLSelectElement)) throw new Error('Element must be a select');",
-          "  const expected = new Set(nextValues);",
-          "  for (const option of this.options) option.selected = expected.has(option.value) || expected.has(option.label);",
-          "  this.dispatchEvent(new Event('input', { bubbles: true }));",
-          "  this.dispatchEvent(new Event('change', { bubbles: true }));",
-          "  return { values: Array.from(this.selectedOptions, option => option.value) };",
-          "}",
-        ].join("\n"),
-        arguments: [{ value: values }],
-        returnByValue: true,
-        userGesture: true,
-      });
-      this.assertRuntimeResult(response);
-      return { tab_id: tab.id, selector: params.selector, ...(response.result?.value || {}) };
-    } finally {
-      await this.releaseObject(tab.id, objectId);
-    }
-  }
-
   async prepareInput(tabId) {
     // Chrome may leave mouseWheel pending for a background tab. Activate before
     // computing coordinates or cursor feedback, never retry input after timeout.
     await this.command(tabId, "Page.bringToFront");
   }
 
-  async mouseClick(params) {
+  // 坐标来自 Nexus 页面运行时（视口 CSS 像素），元素定位、遮挡检查都已在服务端完成。
+  async click(params) {
     const tab = await this.getTab(params.tab_id);
     await this.prepareInput(tab.id);
-    const point = await this.pointerPoint(tab.id, params, "selector", "x", "y");
-    const button = String(params.button || "left").toLowerCase();
-    const clickCount = Number.isInteger(params.click_count) ? params.click_count : 1;
-    const buttons = { left: 1, right: 2, middle: 4, back: 8, forward: 16 }[button];
+    const point = this.point(params);
     await this.moveCursor(tab.id, point);
-    await this.command(tab.id, "Input.dispatchMouseEvent", {
-      type: "mouseMoved", x: point.x, y: point.y, button: "none",
-    });
-    for (let count = 1; count <= clickCount; count += 1) {
-      await this.command(tab.id, "Input.dispatchMouseEvent", {
-        type: "mousePressed", x: point.x, y: point.y, button, buttons, clickCount: count,
-      });
-      await this.command(tab.id, "Input.dispatchMouseEvent", {
-        type: "mouseReleased", x: point.x, y: point.y, button, buttons: 0, clickCount: count,
-      });
-    }
-    return { tab_id: tab.id, clicked: true, button, click_count: clickCount, ...point };
+    await this.mouse(tab.id, "mouseMoved", point, { button: "none" });
+    await this.mouse(tab.id, "mousePressed", point, { button: "left", buttons: 1, clickCount: 1 });
+    await this.mouse(tab.id, "mouseReleased", point, { button: "left", buttons: 0, clickCount: 1 });
+    return { tab_id: tab.id, clicked: true, ...point };
   }
 
-  async mouseMove(params) {
+  async hover(params) {
     const tab = await this.getTab(params.tab_id);
     await this.prepareInput(tab.id);
-    const point = await this.pointerPoint(tab.id, params, "selector", "x", "y");
+    const point = this.point(params);
     await this.moveCursor(tab.id, point);
-    await this.command(tab.id, "Input.dispatchMouseEvent", {
-      type: "mouseMoved", x: point.x, y: point.y, button: "none",
-    });
-    return { tab_id: tab.id, moved: true, ...point };
+    await this.mouse(tab.id, "mouseMoved", point, { button: "none" });
+    return { tab_id: tab.id, hovered: true, ...point };
   }
 
   async drag(params) {
     const tab = await this.getTab(params.tab_id);
     await this.prepareInput(tab.id);
-    const start = params.selector
-      ? await this.pointerPoint(tab.id, params, "selector", "from_x", "from_y")
-      : { x: Number(params.from_x), y: Number(params.from_y) };
-    const target = params.target_selector
-      ? await this.pointerPoint(tab.id, params, "target_selector", "to_x", "to_y")
-      : { x: Number(params.to_x), y: Number(params.to_y) };
+    const from = this.point(params.from);
+    const to = this.point(params.to);
     const steps = Number.isInteger(params.steps) ? params.steps : 10;
-    await this.moveCursor(tab.id, start);
-    await this.command(tab.id, "Input.dispatchMouseEvent", {
-      type: "mouseMoved", x: start.x, y: start.y, button: "none",
-    });
-    await this.command(tab.id, "Input.dispatchMouseEvent", {
-      type: "mousePressed", x: start.x, y: start.y, button: "left", buttons: 1, clickCount: 1,
-    });
-    const cursorMove = this.moveCursor(tab.id, target);
+    await this.moveCursor(tab.id, from);
+    await this.mouse(tab.id, "mouseMoved", from, { button: "none" });
+    await this.mouse(tab.id, "mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
+    const cursorMove = this.moveCursor(tab.id, to);
     for (let step = 1; step <= steps; step += 1) {
       const ratio = step / steps;
-      await this.command(tab.id, "Input.dispatchMouseEvent", {
-        type: "mouseMoved",
-        x: start.x + (target.x - start.x) * ratio,
-        y: start.y + (target.y - start.y) * ratio,
-        button: "left",
-        buttons: 1,
-      });
+      const point = { x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio };
+      await this.mouse(tab.id, "mouseMoved", point, { button: "left", buttons: 1 });
     }
     await cursorMove;
-    await this.command(tab.id, "Input.dispatchMouseEvent", {
-      type: "mouseReleased", x: target.x, y: target.y, button: "left", buttons: 0, clickCount: 1,
-    });
-    return { tab_id: tab.id, dragged: true, from: start, to: target, steps };
+    await this.mouse(tab.id, "mouseReleased", to, { button: "left", buttons: 0, clickCount: 1 });
+    return { tab_id: tab.id, dragged: true, from, to, steps };
   }
 
-  async scroll(params) {
+  point(value) {
+    const x = Number(value?.x);
+    const y = Number(value?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("A valid x/y point is required");
+    return { x, y };
+  }
+
+  mouse(tabId, type, point, extra) {
+    return this.command(tabId, "Input.dispatchMouseEvent", { type, x: point.x, y: point.y, ...extra });
+  }
+
+  async insertText(params) {
     const tab = await this.getTab(params.tab_id);
     await this.prepareInput(tab.id);
-    let point;
-    if (params.selector) {
-      point = await this.pointerPoint(tab.id, params, "selector", "x", "y");
-    } else if (Number.isFinite(params.x) && Number.isFinite(params.y)) {
-      point = { x: params.x, y: params.y };
-    } else {
-      const metrics = await this.command(tab.id, "Page.getLayoutMetrics");
-      const viewport = metrics.cssVisualViewport || metrics.visualViewport || {};
-      point = { x: (viewport.clientWidth || 0) / 2, y: (viewport.clientHeight || 0) / 2 };
+    const text = String(params.text ?? "");
+    await this.command(tab.id, "Input.insertText", { text });
+    return { tab_id: tab.id, inserted: true, text_length: [...text].length };
+  }
+
+  // 按键已由 Nexus 解析（DOM key/code、Windows VK、字符）；这里只把 mod 映射为当前平台的 Cmd/Ctrl。
+  async key(params) {
+    const tab = await this.getTab(params.tab_id);
+    await this.prepareInput(tab.id);
+    const spec = params.key || {};
+    if (!this.platform) this.platform = (await this.chrome.runtime.getPlatformInfo()).os;
+    const bits = { alt: 1, ctrl: 2, meta: 4, shift: 8, mod: this.platform === "mac" ? 4 : 2 };
+    let modifiers = 0;
+    for (const name of spec.modifiers || []) {
+      if (!(name in bits)) throw new Error("Unsupported modifier: " + name);
+      modifiers |= bits[name];
     }
-    const deltaX = Number(params.delta_x || 0);
-    const deltaY = Number(params.delta_y || 0);
-    await this.moveCursor(tab.id, point);
-    if (deltaX || deltaY) {
-      await this.command(tab.id, "Input.dispatchMouseEvent", {
-        type: "mouseWheel", x: point.x, y: point.y, deltaX, deltaY,
-      });
-    }
-    return { tab_id: tab.id, scrolled: true, x: point.x, y: point.y, delta_x: deltaX, delta_y: deltaY };
+    const event = {
+      modifiers,
+      key: spec.key,
+      code: spec.code || "",
+      windowsVirtualKeyCode: spec.key_code || 0,
+      nativeVirtualKeyCode: spec.key_code || 0,
+    };
+    // 没有文本的键用 rawKeyDown，避免 Chrome 把 Enter/Tab 之外的控制键当作字符输入。
+    await this.command(tab.id, "Input.dispatchKeyEvent", spec.text
+      ? { ...event, type: "keyDown", text: spec.text, unmodifiedText: spec.text }
+      : { ...event, type: "rawKeyDown" });
+    await this.command(tab.id, "Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+    return { tab_id: tab.id, key: spec.key, modifiers };
   }
 
   async moveCursor(tabId, point) {
@@ -1152,35 +748,6 @@ class BrowserController {
     }
   }
 
-  async pointerPoint(tabId, params, selectorKey, xKey, yKey) {
-    const selector = String(params[selectorKey] || "").trim();
-    if (selector) return this.elementPoint(tabId, selector);
-    const x = Number(params[xKey]);
-    const y = Number(params[yKey]);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`A valid ${xKey}/${yKey} point is required`);
-    return { x, y };
-  }
-
-  async elementPoint(tabId, selector) {
-    const objectId = await this.resolveElement(tabId, selector);
-    try {
-      await this.command(tabId, "Runtime.callFunctionOn", {
-        objectId,
-        functionDeclaration: "function() { this.scrollIntoView({ block: 'center', inline: 'center' }); }",
-      });
-      const box = await this.command(tabId, "DOM.getBoxModel", { objectId });
-      const quad = box.model?.border || box.model?.content;
-      if (!Array.isArray(quad) || quad.length < 8) throw new Error("Element has no layout box");
-      return {
-        selector,
-        x: (quad[0] + quad[2] + quad[4] + quad[6]) / 4,
-        y: (quad[1] + quad[3] + quad[5] + quad[7]) / 4,
-      };
-    } finally {
-      await this.releaseObject(tabId, objectId);
-    }
-  }
-
   async rawCDP(params) {
     const tab = await this.getTab(params.tab_id);
     const method = this.requireText(params.method, "cdp requires method");
@@ -1223,122 +790,6 @@ class BrowserController {
     } catch (error) {
       if (!String(error?.message || "").includes("single offscreen document")) throw error;
     }
-  }
-
-  async keyType(params) {
-    const tab = await this.getTab(params.tab_id);
-    await this.prepareInput(tab.id);
-    const text = String(params.text ?? "");
-    await this.command(tab.id, "Input.insertText", { text });
-    return { tab_id: tab.id, typed: true, text_length: [...text].length };
-  }
-
-  async sendKeys(params) {
-    const tab = await this.getTab(params.tab_id);
-    await this.prepareInput(tab.id);
-    const keys = this.requireText(params.keys, "send_keys requires keys").split(/\s+/);
-    const repeat = Number.isInteger(params.repeat) ? params.repeat : 1;
-    if (repeat < 1 || repeat > 100) throw new Error("repeat must be between 1 and 100");
-    for (let count = 0; count < repeat; count += 1) {
-      for (const token of keys) {
-        await this.dispatchKey(tab.id, await this.keySpec(token));
-      }
-    }
-    return { tab_id: tab.id, sent: true, keys: params.keys, repeat };
-  }
-
-  async dispatchKey(tabId, spec) {
-    await this.command(tabId, "Input.dispatchKeyEvent", {
-      type: "keyDown",
-      modifiers: spec.modifiers,
-      key: spec.key,
-      code: spec.code,
-      windowsVirtualKeyCode: spec.keyCode,
-      nativeVirtualKeyCode: spec.keyCode,
-      ...(spec.text ? { text: spec.text } : {}),
-    });
-    await this.command(tabId, "Input.dispatchKeyEvent", {
-      type: "keyUp",
-      modifiers: spec.modifiers,
-      key: spec.key,
-      code: spec.code,
-      windowsVirtualKeyCode: spec.keyCode,
-      nativeVirtualKeyCode: spec.keyCode,
-    });
-  }
-
-  async keySpec(rawToken) {
-    const parts = String(rawToken || "").split("+").filter(Boolean);
-    const rawKey = parts.pop();
-    if (!rawKey) throw new Error("Empty key token");
-    if (!this.platform) this.platform = (await this.chrome.runtime.getPlatformInfo()).os;
-
-    let modifiers = 0;
-    for (const modifier of parts) {
-      switch (modifier.toLowerCase()) {
-        case "alt":
-          modifiers |= 1;
-          break;
-        case "ctrl":
-        case "control":
-          modifiers |= 2;
-          break;
-        case "cmd":
-        case "command":
-        case "meta":
-          modifiers |= 4;
-          break;
-        case "shift":
-          modifiers |= 8;
-          break;
-        case "mod":
-          modifiers |= this.platform === "mac" ? 4 : 2;
-          break;
-        default:
-          throw new Error("Unsupported modifier: " + modifier);
-      }
-    }
-
-    const keyName = rawKey.toLowerCase();
-    const special = {
-      enter: ["Enter", "Enter", 13, "\r"],
-      escape: ["Escape", "Escape", 27],
-      esc: ["Escape", "Escape", 27],
-      tab: ["Tab", "Tab", 9],
-      backspace: ["Backspace", "Backspace", 8],
-      delete: ["Delete", "Delete", 46],
-      space: [" ", "Space", 32, " "],
-      arrowup: ["ArrowUp", "ArrowUp", 38],
-      arrowdown: ["ArrowDown", "ArrowDown", 40],
-      arrowleft: ["ArrowLeft", "ArrowLeft", 37],
-      arrowright: ["ArrowRight", "ArrowRight", 39],
-      home: ["Home", "Home", 36],
-      end: ["End", "End", 35],
-      pageup: ["PageUp", "PageUp", 33],
-      pagedown: ["PageDown", "PageDown", 34],
-    };
-    if (special[keyName]) {
-      const [key, code, keyCode, rawText] = special[keyName];
-      const text = modifiers & (1 | 2 | 4) ? "" : rawText;
-      return { key, code, keyCode, text, modifiers };
-    }
-    if (/^f([1-9]|1[0-2])$/.test(keyName)) {
-      const number = Number(keyName.slice(1));
-      return { key: "F" + number, code: "F" + number, keyCode: 111 + number, modifiers };
-    }
-    if ([...rawKey].length === 1) {
-      const lower = rawKey.toLowerCase();
-      const upper = rawKey.toUpperCase();
-      const shifted = Boolean(modifiers & 8);
-      const key = shifted ? upper : lower;
-      const isLetter = /[a-z]/i.test(rawKey);
-      const isDigit = /[0-9]/.test(rawKey);
-      const code = isLetter ? "Key" + upper : isDigit ? "Digit" + rawKey : "Unidentified";
-      const keyCode = upper.charCodeAt(0);
-      const text = modifiers & (1 | 2 | 4) ? "" : key;
-      return { key, code, keyCode, text, modifiers };
-    }
-    throw new Error("Unsupported key: " + rawKey);
   }
 
   async screenshot(params) {
@@ -1588,15 +1039,6 @@ class BrowserController {
 
   async resolveElement(tabId, rawSelector) {
     const selector = this.requireText(rawSelector, "selector is required");
-    const ref = selector.match(/^@?e\d+$/i) ? "@" + selector.replace(/^@/, "").toLowerCase() : "";
-    if (ref) {
-      const backendNodeId = this.refsByTab.get(tabId)?.get(ref);
-      if (backendNodeId === undefined) throw new Error("Unknown ref " + selector + "; run snapshot again");
-      const response = await this.command(tabId, "DOM.resolveNode", { backendNodeId });
-      if (!response.object?.objectId) throw new Error("Unable to resolve ref " + selector);
-      return response.object.objectId;
-    }
-
     const response = await this.command(tabId, "Runtime.evaluate", {
       expression: "document.querySelector(" + JSON.stringify(selector) + ")",
       returnByValue: false,
@@ -1710,7 +1152,6 @@ class BrowserController {
   }
 
   async handleTabUpdated(tabId, change, tab) {
-    if (change.url || change.status === "loading") this.invalidateTabSnapshot(tabId);
     const lease = this.leaseByTab.get(tabId);
     if (!lease || !(change.url || change.title || change.status)) return;
     try {
@@ -1907,16 +1348,6 @@ class BrowserController {
     return result;
   }
 
-  cleanText(value) {
-    return String(value ?? "").replace(/\s+/g, " ").trim();
-  }
-
-  compactSnapshotText(value) {
-    const text = this.cleanText(value);
-    if (text.length <= SNAPSHOT_TEXT_MAX_CHARS) return text;
-    return text.slice(0, SNAPSHOT_TEXT_MAX_CHARS - 1) + "…";
-  }
-
   safeFileName(value, preserveExtension = false) {
     const cleaned = String(value || "page").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").trim();
     const result = cleaned || "page";
@@ -1967,16 +1398,9 @@ class BrowserController {
     });
   }
 
-  invalidateTabSnapshot(tabId) {
-    this.refsByTab.delete(tabId);
-    this.refByBackendByTab.delete(tabId);
-    this.nextRefByTab.delete(tabId);
-    this.snapshotByTab.delete(tabId);
-  }
-
   clearTab(tabId) {
     this.attachedTabs.delete(tabId);
-    this.invalidateTabSnapshot(tabId);
+    this.isolatedContexts.delete(tabId);
     this.networkTabs.delete(tabId);
     this.networkRequests.delete(tabId);
     this.consoleTabs.delete(tabId);
@@ -2163,6 +1587,12 @@ class BrowserClient {
       await chrome.storage.local.set({ [STORAGE_INSTANCE_ID]: instanceID });
     }
     this.controller.setIdentity(instanceID, BROWSER_GENERATION);
+    // 同一台机器上的多个 Chrome 配置各自连接 Nexus；聚焦事件告诉宿主用户此刻在用哪个配置。
+    chrome.windows.onFocusChanged.addListener((windowId) => {
+      if (windowId !== chrome.windows.WINDOW_ID_NONE && this.socket) {
+        this.send(this.socket, { type: "browser.event", event: "focus", data: {} });
+      }
+    });
     chrome.alarms.create(RECONNECT_ALARM, { periodInMinutes: 0.5 });
     chrome.alarms.onAlarm.addListener((alarm) => {
       if (alarm.name === RECONNECT_ALARM) void this.reconcile();
@@ -2191,6 +1621,10 @@ class BrowserClient {
       case "TEST_CONNECTION":
         await this.testConnection(message.url || DEFAULT_ENDPOINTS[0]);
         return { ok: true };
+      case "SET_LABEL":
+        await chrome.storage.local.set({ [STORAGE_LABEL]: String(message.label || "").trim().slice(0, 40) });
+        await this.configure(undefined, true);
+        return { ok: true, ...await this.status() };
       case "RESET_URL":
         await chrome.storage.local.remove(STORAGE_URL);
         await this.configure(undefined, true);
@@ -2223,7 +1657,7 @@ class BrowserClient {
   }
 
   async status() {
-    const config = await chrome.storage.local.get([STORAGE_URL, STORAGE_ENABLED]);
+    const config = await chrome.storage.local.get([STORAGE_URL, STORAGE_ENABLED, STORAGE_LABEL]);
     const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const activeURL = String(activeTab?.url || "");
     return {
@@ -2231,6 +1665,7 @@ class BrowserClient {
       enabled: config[STORAGE_ENABLED] !== false,
       extension_version: chrome.runtime.getManifest().version,
       configured_url: config[STORAGE_URL] || "",
+      label: config[STORAGE_LABEL] || "",
       current_url: this.currentURL,
       default_url: DEFAULT_ENDPOINTS[0],
       active_tab: activeTab?.id === undefined ? null : {
@@ -2276,7 +1711,8 @@ class BrowserClient {
     }
   }
 
-  tryEndpoint(endpoint, generation) {
+  async tryEndpoint(endpoint, generation) {
+    const label = String((await chrome.storage.local.get(STORAGE_LABEL))[STORAGE_LABEL] || "");
     return new Promise((resolve) => {
       const socket = new WebSocket(endpoint, SUBPROTOCOL);
       this.pendingSocket = socket;
@@ -2302,6 +1738,7 @@ class BrowserClient {
           browser_name: browserNameFromUserAgent(globalThis.navigator?.userAgent),
           browser_instance_id: this.controller.browserInstanceID,
           browser_generation: this.controller.browserGeneration,
+          browser_label: label,
         }));
       });
       socket.addEventListener("message", (event) => {
@@ -2321,6 +1758,9 @@ class BrowserClient {
           this.socket = socket;
           this.currentURL = endpoint;
           this.handleMessage(socket, { type: "browser.ping" });
+          void chrome.windows.getLastFocused().then((window) => {
+            if (window?.focused) this.send(socket, { type: "browser.event", event: "focus", data: {} });
+          }, () => {});
           void this.setBadge("ON", "#16a34a");
           finish(true);
           return;

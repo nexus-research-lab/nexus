@@ -47,7 +47,7 @@
 - `mcp/communication` 以 `list_targets` 与上下文感知的 `send_message` 统一 DM、跨会话和当前 Room 通讯；不设独立 Room MCP 工具包。
   - IM 场景用宿主数据库保存投递来源，并把人类反馈交回原 Session。
   - 好友私聊保持独立语义。
-- `mcp/browser` 通过单个 `browser` 工具提供完整浏览器操作，按 `target` 在工作台内置浏览器（`service/workbenchbrowser`）与用户 Chrome 扩展（`service/browser`）之间显式路由，后端不可用时报错而不静默切换。
+- `mcp/browser` 通过单个代码模式 `browser` 工具（`service/browsercode` 持久 JS 运行时）提供浏览器操作，按 `target` 在工作台内置浏览器（`service/workbenchbrowser`）与用户 Chrome 扩展（`service/browser`）之间显式路由，后端不可用时报错而不静默切换。
 - `mcp/visualize` 只暴露 `show_widget`；生成规范由 `skills/visualize` 承载。
 - `mcp/artifact` 通过 `deliver_files` 登记 Skill/脚本等最终文件交付，由 workspace 服务校验后随产出 Agent 的精确轮次消息持久化。
 - 第三方、用户自定义和 Connector 动态 MCP（包括独立的 `nexus_feishu_docx`）保持各自 server 身份、授权与生命周期；支持原生 MCP 的 Provider 直接挂载自身 server；不提供通用 REST 路由。

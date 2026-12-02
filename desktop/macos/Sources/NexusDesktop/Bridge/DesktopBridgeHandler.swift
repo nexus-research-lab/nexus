@@ -260,6 +260,27 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
     case "browser.destroy":
       browserPaneManager.destroyPane(paneID: request.stringPayload("pane_id"))
       return ["destroyed": true]
+    case "browser.click":
+      try browserPaneManager.click(
+        paneID: request.stringPayload("pane_id"),
+        x: (request.payload["x"] as? NSNumber)?.doubleValue ?? 0,
+        y: (request.payload["y"] as? NSNumber)?.doubleValue ?? 0
+      )
+      return ["clicked": true]
+    case "browser.key":
+      try browserPaneManager.key(
+        paneID: request.stringPayload("pane_id"),
+        spec: request.payload["key"] as? [String: Any] ?? [:]
+      )
+      return ["sent": true]
+    case "browser.insert_text":
+      try browserPaneManager.insertText(
+        paneID: request.stringPayload("pane_id"),
+        text: request.payload["text"] as? String ?? ""
+      )
+      return ["inserted": true]
+    case "browser.cdp":
+      throw BrowserPaneError.cdpUnsupported
     default:
       throw DesktopBridgeError.unsupportedKind(request.kind)
     }

@@ -1,28 +1,34 @@
 // INPUT: 服务端 /ws/workbench-browser 下发的 workbench_browser.command（room_id、agent_id、op、params、budget_ms）。
 // OUTPUT: 驱动桌面原生浏览器窗格与工作台 Agent 标签后回执 workbench_browser.result；可重连的宿主连接。
-// POS: 工作台浏览器 Agent 后端的桌面前端宿主；只执行原语（导航/历史/脚本/截图/状态/关闭），动作语义与快照差异都在服务端。
+// POS: 工作台浏览器 Agent 后端的桌面前端宿主；只执行原语（导航/历史/脚本/真实点击与按键/文本插入/CDP/截图/状态/关闭），
+//      动作语义（代码模式的 state/click/type…）都在服务端。
 
 import { getDesktopWebsocketProtocols } from "@/config/desktop-runtime";
 import { getAgentApiBaseUrl } from "@/config/runtime-endpoints";
 import {
+  cdpDesktopBrowserPane,
+  clickDesktopBrowserPane,
   createDesktopBrowserPane,
   destroyDesktopBrowserPane,
   evaluateDesktopBrowserPane,
   getDesktopBrowserPaneState,
   goBackDesktopBrowserPane,
   goForwardDesktopBrowserPane,
+  insertTextDesktopBrowserPane,
   isDesktopBrowserPaneCreated,
+  keyDesktopBrowserPane,
   navigateDesktopBrowserPane,
   reloadDesktopBrowserPane,
   screenshotDesktopBrowserPane,
   subscribeDesktopBrowserPaneState,
+  type DesktopBrowserKey,
   type DesktopBrowserPaneState,
 } from "@/lib/desktop-bridge";
 import { agentBrowserTabId, useWorkbenchStore } from "@/store/workbench";
 
 import { normalizeBrowserUrl } from "./browser-url-model";
 
-export const WORKBENCH_BROWSER_PROTOCOL_VERSION = "1";
+export const WORKBENCH_BROWSER_PROTOCOL_VERSION = "2";
 
 const ZERO_BOUNDS = { height: 0, width: 0, x: 0, y: 0 };
 // 导航后若迟迟没有加载事件（如无历史可退），按当前状态返回。
@@ -152,6 +158,29 @@ const OPS: Record<string, OpHandler> = {
     await ensurePane(target, budgetMs);
     const world = params.world === "page" ? "page" : "isolated";
     return evaluateDesktopBrowserPane(target.paneId, String(params.script ?? ""), world);
+  },
+  click: async (target, params, budgetMs) => {
+    await ensurePane(target, budgetMs);
+    const x = Number(params.x);
+    const y = Number(params.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("click 需要视口坐标 x、y");
+    return { ...(await clickDesktopBrowserPane(target.paneId, x, y)) };
+  },
+  key: async (target, params, budgetMs) => {
+    await ensurePane(target, budgetMs);
+    if (!params.key || typeof params.key !== "object") throw new Error("key 需要按键规格");
+    return { ...(await keyDesktopBrowserPane(target.paneId, params.key as DesktopBrowserKey)) };
+  },
+  text: async (target, params, budgetMs) => {
+    await ensurePane(target, budgetMs);
+    return { ...(await insertTextDesktopBrowserPane(target.paneId, String(params.text ?? ""))) };
+  },
+  cdp: async (target, params, budgetMs) => {
+    await ensurePane(target, budgetMs);
+    const method = String(params.method ?? "");
+    if (!method) throw new Error("cdp 需要 method");
+    const cdpParams = params.params && typeof params.params === "object" ? params.params as Record<string, unknown> : {};
+    return { ...(await cdpDesktopBrowserPane(target.paneId, method, cdpParams)) };
   },
   screenshot: async (target, params, budgetMs) => {
     await ensurePane(target, budgetMs);

@@ -17,6 +17,7 @@ import (
 	terminalmcp "github.com/nexus-research-lab/nexus/internal/mcp/terminal"
 	visualizemcp "github.com/nexus-research-lab/nexus/internal/mcp/visualize"
 	browsersvc "github.com/nexus-research-lab/nexus/internal/service/browser"
+	"github.com/nexus-research-lab/nexus/internal/service/browsercode"
 	preferencessvc "github.com/nexus-research-lab/nexus/internal/service/preferences"
 	providercfg "github.com/nexus-research-lab/nexus/internal/service/provider"
 	terminalsvc "github.com/nexus-research-lab/nexus/internal/service/terminal"
@@ -116,6 +117,8 @@ func NewBrowserToolBuilder(
 	if extension == nil && workbench == nil {
 		return nil
 	}
+	// 代码模式的持久运行时：每个 Session（扩展）或 Agent 标签（工作台）一个，变量跨调用保留。
+	codeRuntime := browsercode.NewManager()
 	return func(_ context.Context, round nexusmcp.RoundContext) []sdktool.Tool {
 		agentValue := round.CommandContext.Agent
 		if agentValue == nil {
@@ -129,6 +132,7 @@ func NewBrowserToolBuilder(
 			return item.BrowserCDPEnabled, err
 		}
 		return browsermcp.BuildTools(browsermcp.Context{
+			Runtime:      codeRuntime,
 			Extension:    extension,
 			Workbench:    workbench,
 			SessionKey:   strings.TrimSpace(round.SessionKey),

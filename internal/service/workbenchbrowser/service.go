@@ -1,6 +1,6 @@
 // INPUT: 已认证桌面前端宿主连接（owner 维度）、宿主回执与 Agent 动作派生的原语指令。
 // OUTPUT: 按 owner 路由、带总预算与取消的指令往返结果。
-// POS: 工作台内置浏览器后端的连接与传输状态机；不解释页面内容，动作语义见 actions.go。
+// POS: 工作台内置浏览器后端的连接与传输状态机；不解释页面内容，原语适配见 host.go。
 package workbenchbrowser
 
 import (
@@ -16,7 +16,7 @@ import (
 
 const (
 	// ProtocolVersion 是桌面前端宿主与服务端之间的工作台浏览器协议版本。
-	ProtocolVersion = "1"
+	ProtocolVersion = "2"
 	// defaultCommandTimeout 是单条原语指令的默认预算。
 	defaultCommandTimeout = 30 * time.Second
 	// maxCommandTimeout 与扩展后端的显式等待上限保持一致。
@@ -37,7 +37,8 @@ type Scope struct {
 	RoomID      string
 }
 
-func (s Scope) paneKey() string {
+// Key 是该 Agent 工作台标签的稳定身份，也用作代码模式持久运行时的键。
+func (s Scope) Key() string {
 	return s.OwnerUserID + "\x00" + s.RoomID + "\x00" + s.AgentID
 }
 
@@ -61,23 +62,21 @@ type pendingCall struct {
 	reply  chan response
 }
 
-// Service 管理桌面前端宿主连接，并把 Agent 动作翻译成宿主原语。
+// Service 管理桌面前端宿主连接，并把代码模式的原语转成宿主指令。
 type Service struct {
 	logger   *slog.Logger
 	mu       sync.Mutex
 	hosts    map[string][]*host
 	pending  map[string]pendingCall
-	snapshot map[string][]string
 	sequence atomic.Uint64
 }
 
 // NewService 创建工作台浏览器服务。
 func NewService() *Service {
 	return &Service{
-		logger:   slog.Default(),
-		hosts:    make(map[string][]*host),
-		pending:  make(map[string]pendingCall),
-		snapshot: make(map[string][]string),
+		logger:  slog.Default(),
+		hosts:   make(map[string][]*host),
+		pending: make(map[string]pendingCall),
 	}
 }
 
@@ -239,21 +238,4 @@ func (s *Service) forget(requestID string) bool {
 	_, waiting := s.pending[requestID]
 	delete(s.pending, requestID)
 	return waiting
-}
-
-// rememberSnapshot 保存该窗格最近一次快照行，返回上一版（无则 nil）。
-func (s *Service) rememberSnapshot(scope Scope, lines []string) []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	key := scope.paneKey()
-	previous := s.snapshot[key]
-	s.snapshot[key] = lines
-	return previous
-}
-
-// forgetSnapshot 在导航或关闭后丢弃旧快照，下一次快照返回完整树。
-func (s *Service) forgetSnapshot(scope Scope) {
-	s.mu.Lock()
-	delete(s.snapshot, scope.paneKey())
-	s.mu.Unlock()
 }

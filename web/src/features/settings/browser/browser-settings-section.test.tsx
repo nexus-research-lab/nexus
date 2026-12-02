@@ -72,6 +72,23 @@ describe("Browser settings surface", () => {
     expect(screen.getByRole("button", { name: "settings.browser.refresh" })).toBeTruthy();
   });
 
+  it("lists every connected Chrome profile instead of a single browser", async () => {
+    mocks.getStatus.mockResolvedValue({
+      connected: true,
+      connection_state: "connected",
+      protocol_version: "7",
+      profiles: [
+        { id: "a", label: "工作", default: true },
+        { id: "b", label: "个人" },
+      ],
+    });
+
+    renderWithI18n(<BrowserSettingsSection />);
+
+    expect(await screen.findByText("settings.browser.profiles_connected")).toBeTruthy();
+    expect(screen.queryByText("settings.browser.install_success")).toBeNull();
+  });
+
 });
 
 it("does not overlap slow extension status polls and stops after unmount", async () => {
