@@ -64,7 +64,9 @@ function resolveDevTarget(mode: string, key: string, fallbackPort: string): stri
 
 export default defineConfig(({ mode }) => ({
   cacheDir: mode === "browser-test" ? "node_modules/.vite-browser-test" : undefined,
-  base: process.env.NEXUS_DESKTOP_BUILD === "1" ? "./" : "/",
+  // 桌面端由本机 HTTP sidecar 托管 web/dist（而非 file://），必须使用根路径 "/"，
+  // 否则在 /rooms/... 等嵌套路由按 Cmd+R 刷新时相对路径 ./assets/ 会解析失败并白屏。
+  base: "/",
   plugins: [react()],
   resolve: {
     alias: {

@@ -124,6 +124,11 @@ export function WorkbenchBrowserView({
   const [invalidUrlNotice, setInvalidUrlNotice] = useState(false);
   const [dismissedEmbedHint, setDismissedEmbedHint] = useState(false);
   const [modalOccluded, setModalOccluded] = useState(false);
+  // 首次可见后才创建原生 WKWebView/WebView2 或加载 iframe：避免后台持久化标签在进入房间时预占多个渲染进程。
+  const [hasBeenVisible, setHasBeenVisible] = useState(isVisible);
+  if (isVisible && !hasBeenVisible) {
+    setHasBeenVisible(true);
+  }
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const nativeCreatedRef = useRef(false);
@@ -136,12 +141,6 @@ export function WorkbenchBrowserView({
       url,
     });
   }, []);
-
-  // 初始 URL 存在时同步一次规范化的标题。
-  useEffect(() => {
-    if (!normalizedInitialUrl) return;
-    commitMeta(normalizedInitialUrl);
-  }, [commitMeta, normalizedInitialUrl]);
 
   const navigateToUrl = useCallback((rawInput: string) => {
     const normalized = normalizeBrowserUrl(rawInput);
@@ -238,8 +237,9 @@ export function WorkbenchBrowserView({
 
   // 原生子 WebView 绘制在整个 Web 内容之上，任何与窗格相交的 React 浮层（对话框、菜单、下拉列表）都会被它盖住；
   // 浮层挂载或移除时重新判定相交，仅在确有遮挡时隐藏窗格。Tooltip 不参与判定，避免悬停工具栏时窗格闪烁；它读取视口的原生占位标记自行翻到另一侧。
+  // 仅当前可见且已加载 URL 的标签页挂载观察器，避免隐藏标签页在 document.body 上累积全局 MutationObserver。
   useEffect(() => {
-    if (engineMode !== "native" || typeof document === "undefined") {
+    if (engineMode !== "native" || !isVisible || !currentUrl || typeof document === "undefined") {
       setModalOccluded(false);
       return;
     }
@@ -263,17 +263,23 @@ export function WorkbenchBrowserView({
       resizeObserverAttr.disconnect();
       if (frameId !== 0) window.cancelAnimationFrame(frameId);
     };
-  }, [engineMode]);
+  }, [currentUrl, engineMode, isVisible]);
 
   const latestVisibilityRef = useRef(false);
   latestVisibilityRef.current = engineMode === "native" && isVisible && !modalOccluded && Boolean(currentUrl);
   const nativeCreatingRef = useRef(false);
   const unmountedRef = useRef(false);
 
-  // 原生桌面浏览器生命周期：首次具备 URL 后只创建一次隔离窗格。
+  // 原生桌面浏览器生命周期：首次可见且具备 URL 后只创建一次隔离窗格。
   // 依赖变化不得触发销毁：窗格回传的规范化 URL 会立即改写 currentUrl，若在 cleanup 中销毁会把刚复用的窗格删掉。
   useEffect(() => {
-    if (engineMode !== "native" || !currentUrl || nativeCreatedRef.current || nativeCreatingRef.current) {
+    if (
+      engineMode !== "native"
+      || !hasBeenVisible
+      || !currentUrl
+      || nativeCreatedRef.current
+      || nativeCreatingRef.current
+    ) {
       return;
     }
     nativeCreatingRef.current = true;
@@ -298,7 +304,7 @@ export function WorkbenchBrowserView({
           setNativeFallback(true);
         }
       });
-  }, [currentUrl, engineMode, paneId]);
+  }, [currentUrl, engineMode, hasBeenVisible, paneId]);
 
   // 组件卸载时彻底销毁对应原生子窗格，释放独立进程与内存；创建仍在途时由其完成回调负责销毁。
   useEffect(() => {
@@ -325,7 +331,11 @@ export function WorkbenchBrowserView({
       setNativeCanGoBack(state.can_go_back);
       setNativeCanGoForward(state.can_go_forward);
       setIsLoading(state.is_loading);
-      setErrorMessage(state.error ?? null);
+      if (state.error) {
+        setErrorMessage(state.error);
+      } else if (state.is_loading) {
+        setErrorMessage(null);
+      }
     });
   }, [commitMeta, currentUrl, engineMode, paneId]);
 
@@ -451,10 +461,21 @@ export function WorkbenchBrowserView({
           <span className={cn("min-w-0 flex-1 truncate", getUiTypographyClassName({ role: "metadata", tone: "default" }))}>
             {errorMessage}
           </span>
-          <UiButton onClick={handleOpenExternal} size="xs" variant="outline">
-            <ExternalLink aria-hidden="true" className="h-3 w-3" />
-            {t("workbench.browser_open_external")}
-          </UiButton>
+          <div className="flex shrink-0 items-center gap-1">
+            <UiButton onClick={handleOpenExternal} size="xs" variant="outline">
+              <ExternalLink aria-hidden="true" className="h-3 w-3" />
+              {t("workbench.browser_open_external")}
+            </UiButton>
+            <UiIconButton
+              aria-label={t("common.close")}
+              focusInset
+              onClick={() => setErrorMessage(null)}
+              size="xs"
+              variant="ghost"
+            >
+              <X aria-hidden="true" className="h-3 w-3" />
+            </UiIconButton>
+          </div>
         </div>
       ) : null}
 
@@ -507,7 +528,7 @@ export function WorkbenchBrowserView({
             </span>
           ) : null}
         </div>
-      ) : (
+      ) : hasBeenVisible ? (
         <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden" data-browser-engine="iframe">
           <iframe
             key={`${reloadKey}:${currentUrl}`}
@@ -525,6 +546,8 @@ export function WorkbenchBrowserView({
             title={deriveBrowserTabTitle(currentUrl)}
           />
         </div>
+      ) : (
+        <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden" data-browser-engine="iframe" />
       )}
     </div>
   );

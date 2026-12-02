@@ -149,6 +149,8 @@ export function WorkspaceFileTree({
     estimateSize: () => ROW_HEIGHT_PX,
     getScrollElement: () => (shouldVirtualize ? scrollElement : null),
     overscan: 12,
+    // React 19 下同步 flushSync 会在渲染/提交生命周期内触发控制台报错。
+    useFlushSync: false,
   });
 
   const menuItems = useMemo(() => [
