@@ -260,10 +260,10 @@ export function ConversationPanelFloatingControls({
         anchoredToGoal
           ? isMobileLayout
             ? `pointer-events-none absolute inset-x-0 bottom-full z-30 mx-auto ${CONVERSATION_ACTIVITY_STACK_GAP_CLASS_NAME} flex min-h-11 w-full max-w-[720px] items-center justify-center px-4`
-            : `pointer-events-none absolute inset-x-0 bottom-full z-30 mx-auto ${CONVERSATION_ACTIVITY_STACK_GAP_CLASS_NAME} flex min-h-11 w-full max-w-[880px] items-center justify-center px-3 sm:px-5 xl:px-6`
+            : `pointer-events-none absolute inset-x-0 bottom-full z-30 mx-auto ${CONVERSATION_ACTIVITY_STACK_GAP_CLASS_NAME} flex min-h-11 w-full max-w-[768px] items-center justify-center px-3 sm:px-5 xl:px-6`
           : isMobileLayout
             ? `pointer-events-none absolute inset-x-0 top-0 z-30 mx-auto flex min-h-11 w-full max-w-[720px] ${CONVERSATION_ACTIVITY_STACK_OFFSET_CLASS_NAME} items-center justify-center px-4`
-            : `pointer-events-none absolute inset-x-0 top-0 z-30 mx-auto flex min-h-11 w-full max-w-[880px] ${CONVERSATION_ACTIVITY_STACK_OFFSET_CLASS_NAME} items-center justify-center px-3 sm:px-5 xl:px-6`
+            : `pointer-events-none absolute inset-x-0 top-0 z-30 mx-auto flex min-h-11 w-full max-w-[768px] ${CONVERSATION_ACTIVITY_STACK_OFFSET_CLASS_NAME} items-center justify-center px-3 sm:px-5 xl:px-6`
       }
       data-conversation-activity-dock={activity ? true : undefined}
     >
