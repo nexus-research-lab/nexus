@@ -59,8 +59,7 @@ type client struct {
 	id             uint64
 	executionState string
 	lastSeen       time.Time
-	connectedAt    time.Time
-	focusedAt      time.Time
+	focusSeq       uint64 // 单调递增的聚焦序号，0 表示尚未收到聚焦事件；避免 Windows 低精度时钟下排序退回 map 随机顺序
 	send           func(context.Context, any) error
 	close          func()
 }
@@ -138,7 +137,7 @@ func (s *Service) Attach(handshake Handshake, send func(context.Context, any) er
 		return 0, func() {}
 	}
 	id := s.sequence.Add(1)
-	next := &client{Handshake: handshake, id: id, connectedAt: time.Now(), send: send, close: closeClient}
+	next := &client{Handshake: handshake, id: id, send: send, close: closeClient}
 
 	s.mu.Lock()
 	if s.closed {
@@ -158,7 +157,7 @@ func (s *Service) Attach(handshake Handshake, send func(context.Context, any) er
 		}
 	}
 	if previous != nil {
-		next.focusedAt = previous.focusedAt
+		next.focusSeq = previous.focusSeq
 	}
 	s.generations[handshake.Instance] = handshake.Generation
 	s.clients[handshake.Instance] = next
@@ -265,7 +264,7 @@ func (s *Service) ObserveEvent(clientID uint64, event string, data map[string]an
 		return false
 	}
 	if event == "focus" {
-		current.focusedAt = time.Now()
+		current.focusSeq = s.sequence.Add(1)
 		return true
 	}
 	sessionKey := textutil.AnyString(data["session"])
@@ -677,10 +676,10 @@ func (s *Service) orderedClientsLocked() []*client {
 		ordered = append(ordered, candidate)
 	}
 	sort.Slice(ordered, func(i, j int) bool {
-		if !ordered[i].focusedAt.Equal(ordered[j].focusedAt) {
-			return ordered[i].focusedAt.After(ordered[j].focusedAt)
+		if ordered[i].focusSeq != ordered[j].focusSeq {
+			return ordered[i].focusSeq > ordered[j].focusSeq
 		}
-		return ordered[i].connectedAt.After(ordered[j].connectedAt)
+		return ordered[i].id > ordered[j].id
 	})
 	return ordered
 }

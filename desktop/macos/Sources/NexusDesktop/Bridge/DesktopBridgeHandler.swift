@@ -101,8 +101,18 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
       NSLog("[Nexus DesktopBridge] \(request.kind) failed: \(error.localizedDescription)")
       reject(
         requestID: request.requestID,
-        message: DesktopFailureCopy.bridgeMessage(for: request.kind)
+        message: Self.rejectMessage(for: request.kind, error: error)
       )
+    }
+  }
+
+  /// Agent 浏览器原语的错误原样回传（与 Windows 端对齐），便于 Agent 识别不支持 cdp/窗格缺失等原因并修正下一步。
+  static func rejectMessage(for kind: String, error: Error) -> String {
+    switch kind {
+    case "browser.evaluate", "browser.screenshot", "browser.click", "browser.key", "browser.insert_text", "browser.cdp":
+      return error.localizedDescription
+    default:
+      return DesktopFailureCopy.bridgeMessage(for: kind)
     }
   }
 

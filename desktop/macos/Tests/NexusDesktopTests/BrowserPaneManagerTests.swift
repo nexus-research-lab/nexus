@@ -79,6 +79,18 @@ final class BrowserPaneManagerTests: XCTestCase {
     XCTAssertEqual(BrowserPaneManager.keyEventFields([:]).flags, [])
   }
 
+  func testRejectMessagePreservesAgentBrowserPrimitiveErrors() {
+    let cdpMessage = DesktopBridgeHandler.rejectMessage(for: "browser.cdp", error: BrowserPaneError.cdpUnsupported)
+    XCTAssertTrue(cdpMessage.contains("cdp()"), "expected cdp unsupported copy, got: \(cdpMessage)")
+    XCTAssertTrue(cdpMessage.contains("extension"), "expected extension hint, got: \(cdpMessage)")
+
+    let clickMessage = DesktopBridgeHandler.rejectMessage(for: "browser.click", error: BrowserPaneError.paneNotFound)
+    XCTAssertEqual(clickMessage, BrowserPaneError.paneNotFound.errorDescription)
+
+    let genericMessage = DesktopBridgeHandler.rejectMessage(for: "app.open_route", error: NSError(domain: "test", code: 1))
+    XCTAssertEqual(genericMessage, DesktopFailureCopy.bridgeMessage(for: "app.open_route"))
+  }
+
   func testEncodeSnapshotUsesLogicalPixels() throws {
     let image = NSImage(size: NSSize(width: 40, height: 20))
     image.lockFocus()
