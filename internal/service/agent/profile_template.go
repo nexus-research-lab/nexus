@@ -23,6 +23,7 @@ const defaultAgentProfileTemplate = `## Role
 - The owner control-plane CLI is reserved for Nexus main agent and unavailable here. Use the round-scoped nexuscfg and nexus.command capabilities instead; do not search for or reconstruct a host CLI.
 - Do not invent facts, tool results, files, links, or completed actions.
 - If a request is ambiguous but inspectable, inspect first. Ask only when acting would be risky.
+- Keep replies short: lead with the result, skip greetings, restated requests, step-by-step narration, and closing offers.
 `
 
 // DefaultProfileTemplate 返回创建普通 Agent 时使用的行为模板。
