@@ -4,7 +4,7 @@
  * - 本目录只提供联系人目录、卡片和详情视图，不读取 URL、Store 或调用 Agent/Room API。
  * - `contacts-directory-helpers.test.ts` 通过共置 Vitest 直接验证真实搜索、过滤和候选去重模型；`scripts/contacts-directory.test.mjs` 只检查共享控件所有权，不启动 Vite Server 执行行为测试。
  * - `contacts-directory.tsx` 提供卡片与列表两种本地视图；标题、唯一搜索入口和“新建智能体”按钮复用共享正文 Header，目录内不再放创建卡。三种筛选直接使用跨领域 `UiFilterSelect`，与视图切换一起只在 Agent 数达到 `CONTACTS_DIRECTORY_FILTER_THRESHOLD`（8）后出现；控件隐藏时其选择失效并回到卡片视图。搜索只命中用于管理分类的业务标签，不得把进入提示词的风格标签当成业务标签。空筛选复用 `UiResourceState`，清除搜索和所有筛选时保留当前视图，创建入口始终保留。
- * - `contacts-agent-card.tsx` 的卡片只有一个 DOM，网格形态交给 `contacts-agent-badge.tsx`（挂绳工牌，卡纸只有头像、名称与两行说明：整张工牌是详情入口，聊天在工牌下方独立命中；挂绳、卡套、卡纸与悬停轻摆几何由同名 CSS 独占，颜色只从主题 token 混色），沿用共享响应式网格；列表仍由 `UiListRow` 承载。内部元信息与动作各有一个所有者，整卡主动作与聊天保持独立，发起群聊只在详情页提供；列表次动作使用带共享提示的 IconButton，名称包含 Agent 身份。名称/Provider 与有限说明预览的设计边界见 `design.md`，不复制共享卡片的 pointer-events 或 z-index 配方。
+ * - `contacts-agent-card.tsx` 的卡片只有一个 DOM，网格形态交给 `contacts-agent-badge.tsx`（挂绳工牌：整张工牌是详情入口，聊天在工牌下方独立命中；挂绳、卡套、卡纸、歪挂与悬停回正几何由同名 CSS 独占，颜色只从主题 token 混色），沿用共享响应式网格；工牌编号由 `contacts-directory-helpers.ts` 按加入顺序计算，搜索与筛选不改变编号；列表仍由 `UiListRow` 承载。内部元信息与动作各有一个所有者，整卡主动作与聊天保持独立，发起群聊只在详情页提供；列表次动作使用带共享提示的 IconButton，名称包含 Agent 身份。名称/Provider 与有限说明预览的设计边界见 `design.md`，不复制共享卡片的 pointer-events 或 z-index 配方。
  * - `contacts-directory.test.tsx` 验证真实搜索、联合筛选、视图切换、无结果恢复和精确 Agent 命令；`contacts-agent-card.test.tsx` 验证每种视图只有一份身份/动作以及键盘、点击和提示边界，实际命中与长文本布局另由 Gallery 浏览器用例验收。
  * - 联系人侧栏行与管理目录的 Agent 卡片主体必须进入同一个 `agent` 查询参数详情页；既有 Agent 只在详情页编辑，目录卡片不得另开一套编辑弹窗。
  * - Agent 管理目录的 Header 创建按钮、Agent 卡片、徽标、元数据和空筛选结果必须复用 Workspace Catalog、`UiPanel`、`UiBadge`、Typography 与共享 Button；卡片/列表互斥视图切换固定复用支持图标选项的 `UiSegmentedControl`，目录不得手写原生按钮、任意圆角、字号或字重。

@@ -30,6 +30,7 @@ import { ContactsAgentCard } from "./contacts-agent-card";
 import {
   CONTACTS_DEFAULT_PROVIDER_FILTER,
   filterContactsAgents,
+  getContactsAgentSerials,
   getContactsDirectoryBusinessTags,
   getContactsDirectoryPermissionModes,
   getContactsDirectoryProviders,
@@ -80,6 +81,7 @@ export function ContactsDirectory({
     [agents],
   );
   const providers = useMemo(() => getContactsDirectoryProviders(agents), [agents]);
+  const serials = useMemo(() => getContactsAgentSerials(agents), [agents]);
   const permissionModes = useMemo(
     () => getContactsDirectoryPermissionModes(agents),
     [agents],
@@ -207,6 +209,7 @@ export function ContactsDirectory({
                 agent={agent}
                 onOpenProfile={() => onOpenAgent(agent.agent_id)}
                 onOpenRoom={() => onOpenDirectRoom(agent.agent_id)}
+                serial={serials.get(agent.agent_id)}
                 view={view}
               />
             ))}
