@@ -10,7 +10,7 @@ import (
 
 func TestStatusDoesNotClaimRetainedConnectionIsHealthy(t *testing.T) {
 	service := NewService()
-	id, detach := service.Attach("0.8.5", "Chrome", "browser", "generation", func(context.Context, any) error { return nil }, nil)
+	id, detach := service.Attach(Handshake{ExtensionVersion: "0.8.5", BrowserName: "Chrome", Instance: "browser", Generation: "generation"}, func(context.Context, any) error { return nil }, nil)
 	defer detach()
 	if service.Status()["execution_state"] != "unverified" {
 		t.Fatal("connection falsely marked healthy")
@@ -23,10 +23,11 @@ func TestStatusDoesNotClaimRetainedConnectionIsHealthy(t *testing.T) {
 
 func TestResolvedOldConnectionCannotRepopulateSessionAfterReplacement(t *testing.T) {
 	service := NewService()
-	oldID, _ := service.Attach("0.8.5", "Chrome", "browser", "old", func(context.Context, any) error { return nil }, nil)
-	_, detach := service.Attach("0.8.5", "Chrome", "browser", "new", func(context.Context, any) error { return nil }, nil)
+	oldID, _ := service.Attach(Handshake{ExtensionVersion: "0.8.5", BrowserName: "Chrome", Instance: "browser", Generation: "old"}, func(context.Context, any) error { return nil }, nil)
+	_, detach := service.Attach(Handshake{ExtensionVersion: "0.8.5", BrowserName: "Chrome", Instance: "browser", Generation: "new"}, func(context.Context, any) error { return nil }, nil)
 	defer detach()
-	service.updateSession(oldID, "s", "r", "navigate", nil, map[string]any{"tab_id": 42, "tab_ref": "old-ref"})
+	receipt := commandResult{clientID: oldID, instance: "browser", data: map[string]any{"tab_id": 42, "tab_ref": "old-ref"}}
+	service.updateSession(receipt, "s", "r", "navigate", nil)
 	if _, exists := service.sessions["s"]; exists {
 		t.Fatal("old command repopulated replacement session")
 	}
@@ -36,9 +37,9 @@ func TestCommandProgressUsesConfiguredLoggerWithoutArguments(t *testing.T) {
 	var output bytes.Buffer
 	service := NewService()
 	service.SetLogger(slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	id, detach := service.Attach("0.8.6", "Chrome", "browser", "generation", func(context.Context, any) error { return nil }, nil)
+	id, detach := service.Attach(Handshake{ExtensionVersion: "0.8.6", BrowserName: "Chrome", Instance: "browser", Generation: "generation"}, func(context.Context, any) error { return nil }, nil)
 	defer detach()
-	service.pending["test"] = make(chan commandResponse, 1)
+	service.pending["test"] = pendingCommand{waiter: make(chan commandResponse, 1), instance: "browser"}
 	if !service.ObserveProgress(id, "test", map[string]any{"stage": "api_start", "method": "Input.dispatchMouseEvent", "elapsed_ms": 1, "params": "private-script"}) {
 		t.Fatal("progress rejected")
 	}

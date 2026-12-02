@@ -9,6 +9,7 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using Microsoft.Web.WebView2.Core;
@@ -141,6 +142,20 @@ internal sealed class DesktopBridgeHandler
                     StringPayload(payload, "pane_id"),
                     StringPayload(payload, "format"),
                     NumberPayload(payload, "quality")),
+                "browser.click" => await browserPaneManager.ClickAsync(
+                    StringPayload(payload, "pane_id"),
+                    NumberPayload(payload, "x") ?? throw new InvalidOperationException("click 需要视口坐标 x、y。"),
+                    NumberPayload(payload, "y") ?? throw new InvalidOperationException("click 需要视口坐标 x、y。")),
+                "browser.key" => await browserPaneManager.KeyAsync(
+                    StringPayload(payload, "pane_id"),
+                    NodePayload(payload, "key")),
+                "browser.insert_text" => await browserPaneManager.InsertTextAsync(
+                    StringPayload(payload, "pane_id"),
+                    StringPayload(payload, "text")),
+                "browser.cdp" => await browserPaneManager.CdpAsync(
+                    StringPayload(payload, "pane_id"),
+                    StringPayload(payload, "method"),
+                    NodePayload(payload, "params")),
                 _ => throw new NotSupportedException($"不支持的桌面桥接请求：{kind}"),
             };
             await ResolveAsync(requestID, result);
@@ -159,7 +174,8 @@ internal sealed class DesktopBridgeHandler
             });
             Trace.WriteLine($"[Nexus DesktopBridge] {kind} failed: {exception.Message}");
             // Agent 浏览器原语的页面脚本错误原样回传，Agent 需要据此修正下一步。
-            string message = kind is "browser.evaluate" or "browser.screenshot"
+            string message = kind is "browser.evaluate" or "browser.screenshot" or "browser.click" or "browser.key"
+                or "browser.insert_text" or "browser.cdp"
                 ? exception.Message
                 : DesktopFailureCopy.BridgeMessage(kind);
             await RejectAsync(requestID, message);
@@ -706,6 +722,14 @@ internal sealed class DesktopBridgeHandler
             && payloadElement.TryGetProperty(name, out JsonElement valueElement)
             ? valueElement.GetString() ?? string.Empty
             : string.Empty;
+    }
+
+    private static JsonNode? NodePayload(JsonElement payload, string name)
+    {
+        return payload.TryGetProperty("payload", out JsonElement payloadElement)
+            && payloadElement.TryGetProperty(name, out JsonElement valueElement)
+            ? JsonNode.Parse(valueElement.GetRawText())
+            : null;
     }
 
     private static double? NumberPayload(JsonElement payload, string name)

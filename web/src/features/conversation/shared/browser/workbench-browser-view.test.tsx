@@ -495,4 +495,47 @@ describe("WorkbenchBrowserView (native desktop bridge mode)", () => {
     expect(invoke).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "browser.destroy" }));
     await destroyDesktopBrowserPane("wb-browser-agent");
   });
+
+  it("caches initial state emitted during browser.create and hydrates remounted Agent pane", async () => {
+    const invoke = vi.fn(async (request: { kind: string }) => {
+      if (request.kind === "browser.create") {
+        // 模拟原生 createPane 在返回前同步派发初始状态事件。
+        window.dispatchEvent(new CustomEvent(DESKTOP_BROWSER_STATE_EVENT, {
+          detail: {
+            can_go_back: true,
+            can_go_forward: false,
+            is_loading: false,
+            pane_id: "wb-browser-agent-hydrated",
+            title: "Hydrated Page",
+            url: "https://example.com/loaded",
+          },
+        }));
+      }
+      return { created: true, updated: true, destroyed: true };
+    });
+    window.__NEXUS_DESKTOP_RUNTIME__ = { app_mode: "desktop", platform: "macos" };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+
+    await createDesktopBrowserPane("wb-browser-agent-hydrated", "https://example.com/loaded", {
+      height: 0, width: 0, x: 0, y: 0,
+    });
+
+    const onTabMetaChange = vi.fn();
+    renderBrowser({
+      initialUrl: "https://example.com/loaded",
+      isVisible: true,
+      keepNativeAlive: true,
+      onTabMetaChange,
+      paneId: "wb-browser-agent-hydrated",
+    });
+
+    // 重挂已有窗格时应立即水合缓存状态：后退按钮可用、不再卡在 loading。
+    expect((screen.getByRole("button", { name: MESSAGES.en["workbench.browser_back"] }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: MESSAGES.en["workbench.browser_stop"] })).toBeNull();
+    expect(onTabMetaChange).toHaveBeenCalledWith({
+      title: "Hydrated Page",
+      url: "https://example.com/loaded",
+    });
+    await destroyDesktopBrowserPane("wb-browser-agent-hydrated");
+  });
 });

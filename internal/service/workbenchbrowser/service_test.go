@@ -2,12 +2,13 @@ package workbenchbrowser
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/nexus-research-lab/nexus/internal/service/browsercode"
 )
 
 var testScope = Scope{OwnerUserID: "owner", AgentID: "agent-1", RoomID: "room-1"}
@@ -49,39 +50,38 @@ func (h *fakeHost) ops() []string {
 	return ops
 }
 
-func evaluated(value map[string]any) map[string]any {
-	encoded, _ := json.Marshal(value)
-	return map[string]any{"value": string(encoded)}
+func paneFor(t *testing.T, service *Service) browsercode.Host {
+	t.Helper()
+	host, err := service.Host(testScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host
 }
 
-func TestExecuteWithoutHostFailsClearly(t *testing.T) {
-	_, err := NewService().Execute(context.Background(), testScope, "navigate", map[string]any{"url": "https://example.com"})
+func TestHostWithoutDesktopFailsClearly(t *testing.T) {
+	_, err := paneFor(t, NewService()).Navigate(context.Background(), "https://example.com")
 	if !errors.Is(err, ErrHostUnavailable) {
 		t.Fatalf("expected ErrHostUnavailable, got %v", err)
 	}
-}
-
-func TestUnsupportedActionPointsToExtension(t *testing.T) {
-	service := NewService()
-	attachFake(t, service, "owner", nil)
-	_, err := service.Execute(context.Background(), testScope, "cdp", nil)
-	if err == nil || !strings.Contains(err.Error(), "target=extension") {
-		t.Fatalf("expected extension hint, got %v", err)
+	if _, err := NewService().Host(Scope{OwnerUserID: "owner"}); err == nil {
+		t.Fatal("scope without agent accepted")
 	}
 }
 
 func TestCommandCarriesScopeAndRoutesToLatestHost(t *testing.T) {
 	service := NewService()
 	older := attachFake(t, service, "owner", func(map[string]any) (map[string]any, string) {
-		return map[string]any{"from": "older"}, ""
+		return map[string]any{"url": "https://older.test/"}, ""
 	})
 	newer := attachFake(t, service, "owner", func(map[string]any) (map[string]any, string) {
-		return map[string]any{"from": "newer"}, ""
+		return map[string]any{"url": "https://example.com/", "title": "Example", "loading": true}, ""
 	})
+	pane := paneFor(t, service)
 
-	result, err := service.Execute(context.Background(), testScope, "navigate", map[string]any{"url": "https://example.com"})
-	if err != nil || result["from"] != "newer" {
-		t.Fatalf("expected newer host, got %v %v", result, err)
+	info, err := pane.Navigate(context.Background(), "https://example.com")
+	if err != nil || info != (browsercode.PageInfo{URL: "https://example.com/", Title: "Example", Loading: true}) {
+		t.Fatalf("expected newer host, got %+v %v", info, err)
 	}
 	command := newer.commands[0]
 	if command["room_id"] != "room-1" || command["agent_id"] != "agent-1" || command["op"] != "navigate" {
@@ -89,9 +89,9 @@ func TestCommandCarriesScopeAndRoutesToLatestHost(t *testing.T) {
 	}
 
 	service.Detach("owner", newer.id)
-	result, err = service.Execute(context.Background(), testScope, "reload", nil)
-	if err != nil || result["from"] != "older" || older.ops()[0] != "history" {
-		t.Fatalf("expected fallback to older host, got %v %v", result, err)
+	info, err = pane.History(context.Background(), "reload")
+	if err != nil || info.URL != "https://older.test/" || older.ops()[0] != "history" {
+		t.Fatalf("expected fallback to older host, got %+v %v", info, err)
 	}
 }
 
@@ -100,8 +100,7 @@ func TestDetachFailsPendingCall(t *testing.T) {
 	host := attachFake(t, service, "owner", nil)
 	done := make(chan error, 1)
 	go func() {
-		_, err := service.Execute(context.Background(), testScope, "list_tabs", nil)
-		done <- err
+		done <- paneFor(t, service).Click(context.Background(), 1, 2)
 	}()
 	deadline := time.Now().Add(time.Second)
 	for len(host.ops()) == 0 && time.Now().Before(deadline) {
@@ -113,130 +112,94 @@ func TestDetachFailsPendingCall(t *testing.T) {
 	}
 }
 
-func TestPageActionShipsRuntimeIntoIsolatedWorld(t *testing.T) {
+func TestPrimitivesMapToHostOps(t *testing.T) {
 	service := NewService()
 	host := attachFake(t, service, "owner", func(command map[string]any) (map[string]any, string) {
 		params := command["params"].(map[string]any)
-		script := params["script"].(string)
-		if params["world"] != "isolated" || !strings.Contains(script, "__nexusAgentRuntime.run(\"click\"") ||
-			strings.Contains(script, "\"target\"") {
-			return nil, "unexpected script"
+		switch command["op"] {
+		case "evaluate":
+			if params["world"] != "page" || params["script"] != "return '1'" {
+				return nil, "unexpected evaluate"
+			}
+			return map[string]any{"value": "1"}, ""
+		case "screenshot":
+			return map[string]any{"data": "AAAA", "mime_type": "image/png", "width": 800.0, "height": 600.0}, ""
+		case "key":
+			if params["key"].(browsercode.KeySpec).Token != "Mod+A" {
+				return nil, "unexpected key"
+			}
+		case "cdp":
+			return nil, "当前浏览器后端不支持该能力"
 		}
-		return evaluated(map[string]any{"clicked": true}), ""
+		return map[string]any{}, ""
 	})
-	result, err := service.Execute(context.Background(), testScope, "click", map[string]any{
-		"action": "click", "target": "workbench", "selector": "@e3",
-	})
-	if err != nil || result["clicked"] != true {
-		t.Fatalf("click failed: %v %v (%v)", result, err, host.commands)
+	pane := paneFor(t, service)
+	ctx := context.Background()
+	if value, err := pane.Evaluate(ctx, "return '1'", browsercode.WorldPage); err != nil || value != "1" {
+		t.Fatalf("evaluate = %q %v", value, err)
+	}
+	image, err := pane.Screenshot(ctx)
+	if err != nil || image.Width != 800 || image.Data != "AAAA" {
+		t.Fatalf("screenshot = %+v %v", image, err)
+	}
+	key, _ := browsercode.ParseKey("Mod+A")
+	if err := pane.Key(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if err := pane.InsertText(ctx, "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pane.CDP(ctx, "Page.reload", nil); err == nil || !strings.Contains(err.Error(), "不支持") {
+		t.Fatalf("cdp error = %v", err)
+	}
+	if got := strings.Join(host.ops(), ","); got != "evaluate,screenshot,key,text,cdp" {
+		t.Fatalf("ops = %s", got)
 	}
 }
 
-func TestRuntimeErrorBecomesToolError(t *testing.T) {
-	service := NewService()
-	attachFake(t, service, "owner", func(map[string]any) (map[string]any, string) {
-		return evaluated(map[string]any{"error": "引用 @e9 已失效，请重新 snapshot"}), ""
-	})
-	_, err := service.Execute(context.Background(), testScope, "fill", map[string]any{"selector": "@e9", "value": "x"})
-	if err == nil || !strings.Contains(err.Error(), "@e9") {
-		t.Fatalf("expected runtime error, got %v", err)
-	}
-}
-
-func TestSnapshotReturnsFullThenDiffThenUnchanged(t *testing.T) {
-	service := NewService()
-	trees := []string{
-		"- @e1 button \"Save\"\n- heading \"Title\"",
-		"- @e1 button \"Save\"\n- heading \"Title\"\n- text \"Saved\"",
-		"- @e1 button \"Save\"\n- heading \"Title\"\n- text \"Saved\"",
-	}
-	call := 0
-	attachFake(t, service, "owner", func(map[string]any) (map[string]any, string) {
-		tree := trees[call]
-		call++
-		return evaluated(map[string]any{"snapshot": tree, "url": "https://example.com"}), ""
-	})
-	expect := []string{"full", "diff", "unchanged"}
-	for index, want := range expect {
-		result, err := service.Execute(context.Background(), testScope, "snapshot", nil)
-		if err != nil || result["snapshot_type"] != want {
-			t.Fatalf("snapshot %d: want %s, got %v %v", index, want, result["snapshot_type"], err)
-		}
-		if want == "diff" && result["snapshot"] != "+ - text \"Saved\"" {
-			t.Fatalf("unexpected diff: %q", result["snapshot"])
-		}
-	}
-}
-
-func TestBatchReportsFailingStepAndFinalSnapshot(t *testing.T) {
+func TestLogsReadsConsoleBuffer(t *testing.T) {
 	service := NewService()
 	attachFake(t, service, "owner", func(command map[string]any) (map[string]any, string) {
-		script, _ := command["params"].(map[string]any)["script"].(string)
-		switch {
-		case strings.Contains(script, "run(\"fill\""):
-			return evaluated(map[string]any{"error": "找不到元素: #missing"}), ""
-		case strings.Contains(script, "run(\"snapshot\""):
-			return evaluated(map[string]any{"snapshot": "- text \"ok\""}), ""
+		if command["op"] == "close" {
+			return map[string]any{"closed": true}, ""
 		}
-		return evaluated(map[string]any{"clicked": true}), ""
+		script := command["params"].(map[string]any)["script"].(string)
+		if !strings.Contains(script, `const filter = "error";`) {
+			return nil, "filter not applied"
+		}
+		return map[string]any{"value": `{"entries":[{"level":"error","text":"boom"}]}`}, ""
 	})
-
-	result, err := service.Execute(context.Background(), testScope, "batch", map[string]any{
-		"actions": []any{map[string]any{"action": "click", "selector": "#a"}},
-	})
-	if err != nil || result["completed"] != 1 || result["final_snapshot"] == nil {
-		t.Fatalf("batch success path: %v %v", result, err)
+	raw, err := service.Extras(testScope)["logs"](context.Background(), []any{"Error"})
+	if err != nil {
+		t.Fatalf("logs = %v %v", raw, err)
 	}
-
-	_, err = service.Execute(context.Background(), testScope, "batch", map[string]any{
-		"actions": []any{
-			map[string]any{"action": "click", "selector": "#a"},
-			map[string]any{"action": "fill", "selector": "#missing", "value": "x"},
-		},
-	})
-	if err == nil || !strings.Contains(err.Error(), "第 2/2 个动作 fill 失败；前 1 个动作已完成") {
-		t.Fatalf("expected step failure, got %v", err)
+	if raw.MutatesPage || len(raw.Value.([]map[string]any)) != 1 {
+		t.Fatalf("logs = %#v", raw)
 	}
-
-	_, err = service.Execute(context.Background(), testScope, "batch", map[string]any{
-		"actions": []any{map[string]any{"action": "screenshot"}},
-	})
-	if err == nil || !strings.Contains(err.Error(), "不支持") {
-		t.Fatalf("expected non-batchable rejection, got %v", err)
+	closed, err := service.Extras(testScope)["close"](context.Background(), nil)
+	if err != nil {
+		t.Fatalf("close = %v", err)
+	}
+	if closed.MutatesPage {
+		t.Fatalf("close should not trigger auto-state: %#v", closed)
 	}
 }
 
-func TestWaitForURLPollsHostState(t *testing.T) {
+func TestResolveTrimsRequestIDAndCleansPending(t *testing.T) {
 	service := NewService()
-	states := []map[string]any{
-		{"url": "https://example.com/login", "loading": false},
-		{"url": "https://example.com/home", "loading": true},
-		{"url": "https://example.com/home", "loading": false},
+	var hostID uint64
+	hostID, _ = service.Attach("owner", func(_ context.Context, payload any) error {
+		cmd := payload.(map[string]any)
+		go service.Resolve(hostID, "  "+cmd["id"].(string)+"  ", map[string]any{"url": "https://example.com/"}, "")
+		return nil
+	})
+	if _, err := paneFor(t, service).Navigate(context.Background(), "https://example.com/"); err != nil {
+		t.Fatal(err)
 	}
-	call := 0
-	attachFake(t, service, "owner", func(map[string]any) (map[string]any, string) {
-		state := states[min(call, len(states)-1)]
-		call++
-		return state, ""
-	})
-	result, err := service.Execute(context.Background(), testScope, "wait_for_url", map[string]any{
-		"url": "*example.com/home", "timeout_ms": float64(5000),
-	})
-	if err != nil || result["url"] != "https://example.com/home" || call != 3 {
-		t.Fatalf("wait_for_url: %v %v after %d polls", result, err, call)
-	}
-}
-
-func TestConsoleListRunsInPageWorld(t *testing.T) {
-	service := NewService()
-	attachFake(t, service, "owner", func(command map[string]any) (map[string]any, string) {
-		if command["params"].(map[string]any)["world"] != "page" {
-			return nil, "console must read the page world"
-		}
-		return evaluated(map[string]any{"capturing": true, "count": 1}), ""
-	})
-	result, err := service.Execute(context.Background(), testScope, "console", map[string]any{"cmd": "list"})
-	if err != nil || result["capturing"] != true {
-		t.Fatalf("console list: %v %v", result, err)
+	service.mu.Lock()
+	remaining := len(service.pending)
+	service.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("expected pending map empty, got %d", remaining)
 	}
 }

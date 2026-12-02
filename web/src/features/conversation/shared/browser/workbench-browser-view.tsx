@@ -13,6 +13,7 @@ import {
   canUseDesktopBrowserPane,
   createDesktopBrowserPane,
   destroyDesktopBrowserPane,
+  getDesktopBrowserPaneState,
   goBackDesktopBrowserPane,
   goForwardDesktopBrowserPane,
   isDesktopBridgeAvailable,
@@ -119,16 +120,19 @@ export function WorkbenchBrowserView({
   const useNativeEngine = !nativeFallback && isDesktopRuntime() && canUseDesktopBrowserPane();
   const engineMode: "iframe" | "native" = useNativeEngine ? "native" : "iframe";
 
+  const cachedNativeState = useNativeEngine ? getDesktopBrowserPaneState(paneId) : null;
   const [iframeHistory, setIframeHistory] = useState<{ entries: string[]; index: number }>(() => ({
     entries: normalizedInitialUrl ? [normalizedInitialUrl] : [],
     index: normalizedInitialUrl ? 0 : -1,
   }));
   const [reloadKey, setReloadKey] = useState(0);
-  const [currentUrl, setCurrentUrl] = useState(normalizedInitialUrl);
-  const [isLoading, setIsLoading] = useState(Boolean(normalizedInitialUrl));
-  const [nativeCanGoBack, setNativeCanGoBack] = useState(false);
-  const [nativeCanGoForward, setNativeCanGoForward] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [currentUrl, setCurrentUrl] = useState(() => cachedNativeState?.url || normalizedInitialUrl);
+  const [isLoading, setIsLoading] = useState(() => (
+    cachedNativeState ? cachedNativeState.is_loading : Boolean(normalizedInitialUrl)
+  ));
+  const [nativeCanGoBack, setNativeCanGoBack] = useState(() => cachedNativeState?.can_go_back ?? false);
+  const [nativeCanGoForward, setNativeCanGoForward] = useState(() => cachedNativeState?.can_go_forward ?? false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(() => cachedNativeState?.error ?? null);
   const [invalidUrlNotice, setInvalidUrlNotice] = useState(false);
   const [dismissedEmbedHint, setDismissedEmbedHint] = useState(false);
   const [modalOccluded, setModalOccluded] = useState(false);
@@ -140,6 +144,8 @@ export function WorkbenchBrowserView({
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const nativeCreatedRef = useRef(isDesktopBrowserPaneCreated(paneId));
+  const currentUrlRef = useRef(currentUrl);
+  currentUrlRef.current = currentUrl;
   const onTabMetaChangeRef = useRef(onTabMetaChange);
   onTabMetaChangeRef.current = onTabMetaChange;
 
@@ -334,15 +340,15 @@ export function WorkbenchBrowserView({
     };
   }, [paneId]);
 
-  // 订阅原生子窗格回传的 URL / 标题 / 历史 / 加载状态。
+  // 订阅原生子窗格回传的 URL / 标题 / 历史 / 加载状态；若窗格先于视图创建，先回放最近一次缓存状态。
   useEffect(() => {
     if (engineMode !== "native") return;
-    return subscribeDesktopBrowserPaneState(paneId, (state) => {
+    const applyState = (state: NonNullable<ReturnType<typeof getDesktopBrowserPaneState>>) => {
       if (state.url) {
         setCurrentUrl(state.url);
         commitMeta(state.url, state.title);
-      } else if (state.title && currentUrl) {
-        commitMeta(currentUrl, state.title);
+      } else if (state.title && currentUrlRef.current) {
+        commitMeta(currentUrlRef.current, state.title);
       }
       setNativeCanGoBack(state.can_go_back);
       setNativeCanGoForward(state.can_go_forward);
@@ -352,8 +358,13 @@ export function WorkbenchBrowserView({
       } else if (state.is_loading) {
         setErrorMessage(null);
       }
-    });
-  }, [commitMeta, currentUrl, engineMode, paneId]);
+    };
+    const cached = getDesktopBrowserPaneState(paneId);
+    if (cached) {
+      applyState(cached);
+    }
+    return subscribeDesktopBrowserPaneState(paneId, applyState);
+  }, [commitMeta, engineMode, paneId]);
 
   // 同步原生子窗格可见态（收起面板、切标签、弹窗遮挡时隐藏）。
   const effectiveNativeVisible = engineMode === "native" && isVisible && !modalOccluded && Boolean(currentUrl);

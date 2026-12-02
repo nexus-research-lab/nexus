@@ -49,6 +49,48 @@ final class BrowserPaneManagerTests: XCTestCase {
     )
   }
 
+  func testKeyEventFieldsMapModifiersAndShift() {
+    let commandA = BrowserPaneManager.keyEventFields([
+      "mac_key_code": 0, "mac_chars": "A", "modifiers": ["mod"],
+    ])
+    XCTAssertEqual(commandA.keyCode, 0)
+    XCTAssertEqual(commandA.flags, [.command])
+    XCTAssertEqual(commandA.characters, "a")
+    XCTAssertEqual(commandA.ignoringModifiers, "a")
+
+    let commandShiftA = BrowserPaneManager.keyEventFields([
+      "mac_key_code": 0, "mac_chars": "a", "modifiers": ["mod", "shift"],
+    ])
+    XCTAssertEqual(commandShiftA.characters, "A")
+    XCTAssertEqual(commandShiftA.ignoringModifiers, "a")
+
+    let plainUpperA = BrowserPaneManager.keyEventFields(["mac_key_code": 0, "mac_chars": "A"])
+    XCTAssertEqual(plainUpperA.characters, "A")
+
+    let shiftTab = BrowserPaneManager.keyEventFields([
+      "mac_key_code": 48, "mac_chars": "\t", "modifiers": ["shift", "ctrl", "alt"],
+    ])
+    XCTAssertEqual(shiftTab.flags, [.shift, .control, .option])
+    XCTAssertEqual(shiftTab.keyCode, 48)
+
+    let shiftedLetter = BrowserPaneManager.keyEventFields(["mac_key_code": 0, "mac_chars": "a", "modifiers": ["shift"]])
+    XCTAssertEqual(shiftedLetter.characters, "A")
+    XCTAssertEqual(shiftedLetter.ignoringModifiers, "a")
+    XCTAssertEqual(BrowserPaneManager.keyEventFields([:]).flags, [])
+  }
+
+  func testRejectMessagePreservesAgentBrowserPrimitiveErrors() {
+    let cdpMessage = DesktopBridgeHandler.rejectMessage(for: "browser.cdp", error: BrowserPaneError.cdpUnsupported)
+    XCTAssertTrue(cdpMessage.contains("cdp()"), "expected cdp unsupported copy, got: \(cdpMessage)")
+    XCTAssertTrue(cdpMessage.contains("extension"), "expected extension hint, got: \(cdpMessage)")
+
+    let clickMessage = DesktopBridgeHandler.rejectMessage(for: "browser.click", error: BrowserPaneError.paneNotFound)
+    XCTAssertEqual(clickMessage, BrowserPaneError.paneNotFound.errorDescription)
+
+    let genericMessage = DesktopBridgeHandler.rejectMessage(for: "app.open_route", error: NSError(domain: "test", code: 1))
+    XCTAssertEqual(genericMessage, DesktopFailureCopy.bridgeMessage(for: "app.open_route"))
+  }
+
   func testEncodeSnapshotUsesLogicalPixels() throws {
     let image = NSImage(size: NSSize(width: 40, height: 20))
     image.lockFocus()

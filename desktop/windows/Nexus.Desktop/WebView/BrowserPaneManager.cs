@@ -1,5 +1,5 @@
-// INPUT: 主 WebView2 宿主控件、CoreWebView2 与桌面桥接发起的 browser.* 窗格命令（含 Agent 的 evaluate/screenshot 原语）。
-// OUTPUT: 使用独立 userDataFolder 的隔离 WebView2CompositionControl 子窗格集合、导航状态回传与 CDP 脚本/截图结果。
+// INPUT: 主 WebView2 宿主控件、CoreWebView2 与桌面桥接发起的 browser.* 窗格命令（含 Agent 的 evaluate/screenshot/click/key/insert_text/cdp 原语）。
+// OUTPUT: 使用独立 userDataFolder 的隔离 WebView2CompositionControl 子窗格集合、导航状态回传与 CDP 脚本/截图/真实输入结果。
 // POS: Windows 工作台内置原生浏览器窗格管理器；仅允许 http/https，子窗格不共享主窗口 cookie 或桌面桥接脚本，只注入只读控制台缓冲。
 
 using System.IO;
@@ -291,6 +291,96 @@ internal sealed class BrowserPaneManager : IDisposable
             ["width"] = frame.PixelWidth,
             ["height"] = frame.PixelHeight,
         };
+    }
+
+    /// <summary>在视口 CSS 坐标发送一次左键单击；CDP 输入事件对页面是 isTrusted，且不依赖窗格是否可见。</summary>
+    public async Task<object> ClickAsync(string paneId, double x, double y)
+    {
+        CoreWebView2 core = RequireCore(paneId, out _);
+        await CallCdpAsync(core, "Input.dispatchMouseEvent", new JsonObject { ["type"] = "mouseMoved", ["x"] = x, ["y"] = y });
+        foreach (string type in new[] { "mousePressed", "mouseReleased" })
+        {
+            await CallCdpAsync(core, "Input.dispatchMouseEvent", new JsonObject
+            {
+                ["type"] = type,
+                ["x"] = x,
+                ["y"] = y,
+                ["button"] = "left",
+                ["buttons"] = type == "mousePressed" ? 1 : 0,
+                ["clickCount"] = 1,
+            });
+        }
+        return new Dictionary<string, object?> { ["clicked"] = true };
+    }
+
+    /// <summary>发送一次按键；按键字段由服务端解析，mod 在 Windows 即 Ctrl。</summary>
+    public async Task<object> KeyAsync(string paneId, JsonNode? key)
+    {
+        CoreWebView2 core = RequireCore(paneId, out _);
+        if (key is not JsonObject spec)
+        {
+            throw new InvalidOperationException("key 需要按键规格。");
+        }
+        int modifiers = KeyModifiers(spec["modifiers"] as JsonArray);
+        string text = spec["text"]?.GetValue<string>() ?? string.Empty;
+        JsonObject KeyEvent(string type)
+        {
+            JsonObject item = new()
+            {
+                ["type"] = type,
+                ["modifiers"] = modifiers,
+                ["key"] = spec["key"]?.GetValue<string>() ?? string.Empty,
+                ["code"] = spec["code"]?.GetValue<string>() ?? string.Empty,
+                ["windowsVirtualKeyCode"] = spec["key_code"]?.GetValue<int>() ?? 0,
+            };
+            if (type == "keyDown" && text.Length > 0)
+            {
+                item["text"] = text;
+            }
+            return item;
+        }
+        // 没有文本的按键（方向键、组合键）用 rawKeyDown，避免浏览器再合成一次字符输入。
+        await CallCdpAsync(core, "Input.dispatchKeyEvent", KeyEvent(text.Length > 0 ? "keyDown" : "rawKeyDown"));
+        await CallCdpAsync(core, "Input.dispatchKeyEvent", KeyEvent("keyUp"));
+        return new Dictionary<string, object?> { ["sent"] = true };
+    }
+
+    /// <summary>CDP 修饰键位掩码：Alt=1, Ctrl=2, Meta=4, Shift=8。</summary>
+    internal static int KeyModifiers(JsonArray? names)
+    {
+        int mask = 0;
+        foreach (JsonNode? name in names ?? new JsonArray())
+        {
+            mask |= name?.GetValue<string>() switch
+            {
+                "alt" => 1,
+                "ctrl" or "mod" => 2,
+                "meta" => 4,
+                "shift" => 8,
+                _ => 0,
+            };
+        }
+        return mask;
+    }
+
+    public async Task<object> InsertTextAsync(string paneId, string text)
+    {
+        CoreWebView2 core = RequireCore(paneId, out _);
+        await CallCdpAsync(core, "Input.insertText", new JsonObject { ["text"] = text });
+        return new Dictionary<string, object?> { ["inserted"] = true };
+    }
+
+    /// <summary>直接调用 DevTools 协议，结果原样放在 result。</summary>
+    public async Task<object> CdpAsync(string paneId, string method, JsonNode? parameters)
+    {
+        CoreWebView2 core = RequireCore(paneId, out _);
+        if (string.IsNullOrWhiteSpace(method))
+        {
+            throw new InvalidOperationException("cdp 需要 method。");
+        }
+        JsonObject body = parameters as JsonObject ?? new JsonObject();
+        JsonNode? response = await CallCdpAsync(core, method, (JsonObject)body.DeepClone());
+        return new Dictionary<string, object?> { ["result"] = response };
     }
 
     private CoreWebView2 RequireCore(string paneId, out PaneEntry entry)

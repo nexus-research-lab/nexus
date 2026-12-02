@@ -71,6 +71,8 @@ export const enSettingsMessages = {
 	"settings.browser.install_step_wait_title": "Wait for automatic connection",
 	"settings.browser.install_step_wait_description": "Return here after the extension appears in the list. Nexus will detect it automatically.",
 	"settings.browser.install_success": "Nexus can now use {browser} for browser tasks.",
+	"settings.browser.profiles_connected": "{count} Chrome profiles connected: {names}. Agents use the profile you used most recently unless you name another in the conversation.",
+	"settings.browser.profile_default": "{name} (most recent)",
 	"settings.browser.incompatible_title": "The browser extension is temporarily unavailable",
 	"settings.browser.incompatible_impact": "Browser actions are paused. Update the browser, then retry.",
 	"settings.browser.incompatible_next_step": "Update the extension, reload it, then return here to check the connection.",

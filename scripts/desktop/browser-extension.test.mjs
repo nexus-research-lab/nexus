@@ -58,6 +58,7 @@ const chrome = {
     async ungroup(tabId) { ungroupedTabs.push(tabId); },
   },
   webNavigation: { onCreatedNavigationTarget: event },
+  windows: { WINDOW_ID_NONE: -1, onFocusChanged: event, async getLastFocused() { return { focused: false }; } },
 };
 class WebSocketStub {}
 WebSocketStub.OPEN = 1;
@@ -79,7 +80,7 @@ const context = vm.createContext({
   WebSocket: WebSocketStub,
 });
 vm.runInContext(
-  source + "\n;globalThis.__test = { BrowserClient, BrowserCommandContext, BrowserController, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_NODES, browserNameFromUserAgent, buildNexusContextPrompt, buildNexusLaunchURL, isControllableURL };",
+  source + "\n;globalThis.__test = { BrowserClient, BrowserCommandContext, BrowserController, browserNameFromUserAgent, buildNexusContextPrompt, buildNexusLaunchURL, isControllableURL };",
   context,
   { filename: testPath },
 );
@@ -103,43 +104,9 @@ test("Browser 右键入口只交接可控网页上下文", () => {
   assert.equal(isControllableURL("chrome://settings"), false);
 });
 
-test("Browser 快照有界且 evaluate 等待 Promise", async () => {
-  const { BrowserController, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_NODES } = context.__test;
+test("Browser evaluate 等待 Promise 并使用默认超时", async () => {
+  const { BrowserController } = context.__test;
   const controller = new BrowserController();
-  const childIds = Array.from({ length: 450 }, (_, index) => String(index + 2));
-  childIds.push("button");
-  const nodes = [
-    { nodeId: "root", childIds, role: { value: "RootWebArea" }, name: { value: "Example" } },
-    ...childIds.slice(0, -1).map((nodeId, index) => ({
-      nodeId,
-      role: { value: "StaticText" },
-      name: { value: "内容 " + index + " " + "中".repeat(300) },
-    })),
-    { nodeId: "button", backendDOMNodeId: 999, role: { value: "button" }, name: { value: "发布" } },
-  ];
-
-  const snapshot = controller.buildAccessibilitySnapshot(9, nodes);
-  assert.equal(snapshot.truncated, true);
-  assert.ok(snapshot.nodeCount < SNAPSHOT_MAX_NODES);
-  assert.ok(new TextEncoder().encode(snapshot.snapshot).length <= SNAPSHOT_MAX_BYTES);
-  assert.match(snapshot.snapshot, /@e1 button "发布"/);
-  assert.equal(controller.refsByTab.get(9).get("@e1"), 999);
-
-  const firstRevision = controller.buildSnapshotRevision(9, snapshot.snapshot, false);
-  const unchanged = controller.buildAccessibilitySnapshot(9, nodes);
-  const secondRevision = controller.buildSnapshotRevision(9, unchanged.snapshot, false);
-  assert.equal(firstRevision.snapshot_type, "full");
-  assert.equal(secondRevision.snapshot_type, "unchanged");
-  assert.match(unchanged.snapshot, /@e1 button "发布"/);
-
-  nodes.at(-1).name.value = "确认发布";
-  const changed = controller.buildAccessibilitySnapshot(9, nodes);
-  const thirdRevision = controller.buildSnapshotRevision(9, changed.snapshot, false);
-  assert.equal(thirdRevision.snapshot_type, "diff");
-  assert.match(thirdRevision.snapshot, /- .*@e1 button "发布"/);
-  assert.match(thirdRevision.snapshot, /\+ .*@e1 button "确认发布"/);
-  assert.equal(controller.buildSnapshotRevision(9, changed.snapshot, true).snapshot_type, "full");
-
   let evaluateParams;
   controller.getTab = async () => ({ id: 9 });
   controller.command = async (_tabId, _method, params) => {
@@ -232,14 +199,13 @@ test("Browser round 收尾关闭临时页并释放用户页", async () => {
   assert.equal(controller.leaseByTab.get(5).roundID, "round-b");
 });
 
-test("Browser 标签页事件同步并在导航时废弃旧快照", async () => {
+test("Browser 标签页事件同步并在导航时废弃隔离上下文", async () => {
   const { BrowserController } = context.__test;
   const controller = new BrowserController();
   controller.setIdentity("browser-a", "generation-a");
   controller.claimTab(9, { session: "session-a", round_id: "round-a" }, false);
   controller.tabRef(9);
-  controller.refsByTab.set(9, new Map([["@e1", 999]]));
-  controller.snapshotByTab.set(9, { id: 1, lines: ["- @e1 button"] });
+  controller.isolatedContexts.set(9, 41);
   const events = [];
   controller.setEventSink((eventName, data) => events.push({ eventName, data }));
 
@@ -252,11 +218,10 @@ test("Browser 标签页事件同步并在导航时废弃旧快照", async () => 
     groupId: -1,
     windowId: 1,
   });
+  assert.equal(controller.isolatedContexts.has(9), false);
   await controller.handleTabActivated(9);
   controller.handleTabRemoved(9);
 
-  assert.equal(controller.refsByTab.has(9), false);
-  assert.equal(controller.snapshotByTab.has(9), false);
   assert.equal(events.map(({ eventName }) => eventName).join(","), "tab_updated,tab_activated,tab_removed");
 });
 
@@ -267,13 +232,12 @@ test("Browser 标准点击等待可见光标抵达后再发送 CDP 事件", asyn
   cursorMessages.length = 0;
   cursorReceiverAvailable = false;
   controller.getTab = async () => ({ id: 9 });
-  controller.pointerPoint = async () => ({ x: 120, y: 80 });
   controller.command = async (_tabId, method, params) => {
     actionOrder.push(method === "Page.bringToFront" ? method : method + ":" + params.type);
     return {};
   };
 
-  await controller.click({ tab_id: 9, selector: "@e1" });
+  await controller.click({ tab_id: 9, x: 120, y: 80 });
 
   assert.deepEqual(actionOrder, [
     "Page.bringToFront",
@@ -414,17 +378,17 @@ test("Browser 挂起操作有界结束，目录查询可用，排队取消不会
   let resume;
   const { client, socket, messages } = commandClient(async function(action) {
     entered.push(action);
-    if (action === "scroll") await this.commandContext.native("Page.getLayoutMetrics", () => new Promise(resolve => { resume = resolve; }));
-    if (action === "scroll") this.claimTab(99, { session: "late" }, true);
+    if (action === "hover") await this.commandContext.native("Page.getLayoutMetrics", () => new Promise(resolve => { resume = resolve; }));
+    if (action === "hover") this.claimTab(99, { session: "late" }, true);
     return {};
   });
-  submit(client, socket, "a", "scroll", { session: "a" }, 45);
+  submit(client, socket, "a", "hover", { session: "a" }, 45);
   submit(client, socket, "b", "click", { session: "b" });
   client.handleMessage(socket, { type: "browser.cancel", id: "b" });
   submit(client, socket, "c", "list_tabs", { session: "c" });
   submit(client, socket, "d", "navigate", { session: "d" });
   await until(() => messages.filter(m => m.type === "browser.result").length === 4);
-  assert.deepEqual(entered, ["scroll", "list_tabs", "navigate"]);
+  assert.deepEqual(entered, ["hover", "list_tabs", "navigate"]);
   assert.match(messages.find(m => m.type === "browser.result" && m.id === "a").error, /unknown/);
   assert.match(messages.find(m => m.type === "browser.result" && m.id === "b").error, /not started/);
   resume({});
@@ -439,12 +403,12 @@ test("Browser 断线取消旧任务，迟到返回不能继续输入或向新连
   let resume;
   const entered = [];
   const { client, socket, messages } = commandClient(async function(action) {
-    if (action === "scroll") await this.commandContext.native("Page.getLayoutMetrics", () => new Promise(resolve => { resume = resolve; }));
+    if (action === "hover") await this.commandContext.native("Page.getLayoutMetrics", () => new Promise(resolve => { resume = resolve; }));
     this.commandContext.check();
     entered.push(action);
     return {};
   });
-  submit(client, socket, "old", "scroll", { session: "old" });
+  submit(client, socket, "old", "hover", { session: "old" });
   submit(client, socket, "queued", "click", { session: "old" });
   client.closeSocket();
   const newer = { readyState: 1, send(raw) { messages.push(JSON.parse(raw)); }, close() {} };
@@ -469,7 +433,7 @@ test("Browser 回执发送异常不会把调度器永久置为 rejected", async 
   assert.equal(messages.find(m => m.type === "browser.result" && m.id === "good").error, undefined);
 });
 
-test("Browser 光标补注入永久挂起仍降级滚动，迟到注入不再发送光标", async () => {
+test("Browser 光标补注入永久挂起仍降级悬停，迟到注入不再发送光标", async () => {
   const originalInject = chrome.scripting.executeScript;
   const originalSend = chrome.tabs.sendMessage;
   let resume;
@@ -483,10 +447,10 @@ test("Browser 光标补注入永久挂起仍降级滚动，迟到注入不再发
     return { cssVisualViewport: { clientWidth: 800, clientHeight: 600 } };
   };
   try {
-    submit(client, socket, "scroll", "scroll", { tab_id: 9, session: "a", delta_y: 900 }, 2400);
+    submit(client, socket, "hover", "hover", { tab_id: 9, session: "a", x: 120, y: 80 }, 2400);
     await until(() => messages.some(m => m.type === "browser.result"));
     assert.equal(messages.find(m => m.type === "browser.result").error, undefined);
-    assert.deepEqual(dispatched, ["Page.bringToFront", "Page.getLayoutMetrics", "Input.dispatchMouseEvent"]);
+    assert.deepEqual(dispatched, ["Page.bringToFront", "Input.dispatchMouseEvent"]);
     resume([]);
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(cursorCalls, 1);
@@ -501,7 +465,7 @@ test("Browser 光标等待期间取消不得发出鼠标输入", async () => {
   const dispatched = [];
   controller.command = async (_id, method) => { dispatched.push(method); return {}; };
   try {
-    submit(client, socket, "scroll", "scroll", { tab_id: 9, x: 2, y: 2, session: "a", delta_y: 900 }, 40);
+    submit(client, socket, "click", "click", { tab_id: 9, x: 2, y: 2, session: "a" }, 40);
     await until(() => messages.some(m => m.type === "browser.result"));
     resume({});
     await new Promise(resolve => setTimeout(resolve, 10));
@@ -540,7 +504,7 @@ test("Browser 拖拽按下后取消会尝试detach，保留隔离且不继续拖
   controller.leaseByTab.set(9, { session: "a", roundID: "r", owned: false });
   const detachCount = detachedTabs.length;
   try {
-    submit(client, socket, "drag", "drag", { tab_id: 9, session: "a", from_x: 0, from_y: 0, to_x: 9, to_y: 9 }, 50);
+    submit(client, socket, "drag", "drag", { tab_id: 9, session: "a", from: { x: 0, y: 0 }, to: { x: 9, y: 9 } }, 50);
     await until(() => messages.some(m => m.type === "browser.result"));
     assert.deepEqual(events, ["mouseMoved", "mousePressed"]);
     assert.ok(detachedTabs.length > detachCount);
@@ -576,7 +540,7 @@ test("Browser 单个原生阶段期限先于命令总预算生效", async () => 
     await this.commandContext.native("Page.getLayoutMetrics", () => new Promise(() => {}), false, 20);
     return {};
   });
-  submit(client, socket, "api", "scroll", { session: "a" }, 500);
+  submit(client, socket, "api", "hover", { session: "a" }, 500);
   await until(() => messages.some(m => m.type === "browser.result"));
   assert.match(messages.find(m => m.type === "browser.result").error, /API timed out: Page.getLayoutMetrics/);
   assert.ok(messages.some(m => m.type === "browser.progress" && m.data.stage === "api_start" && m.data.method === "Page.getLayoutMetrics"));
@@ -615,29 +579,29 @@ test("Browser 阶段上报发送失败后不得进入原生副作用", async () 
 });
 
 
-test("Browser 激活后台页之后才派发滚轮，激活失败不发送输入", async () => {
+test("Browser 激活后台页之后才派发鼠标输入，激活失败不发送输入", async () => {
   const original = chrome.debugger.sendCommand;
   let active = false;
-  let wheelCalls = 0;
+  let mouseCalls = 0;
   chrome.debugger.sendCommand = async (_target, method) => {
     if (method === "Page.bringToFront") { active = true; return {}; }
-    if (method === "Input.dispatchMouseEvent") { assert.equal(active, true); wheelCalls++; }
+    if (method === "Input.dispatchMouseEvent") { assert.equal(active, true); mouseCalls++; }
     return {};
   };
   const { client, controller, socket, messages } = commandClient();
   controller.attachedTabs.add(9);
   try {
-    submit(client, socket, "scroll", "scroll", { tab_id: 9, session: "a", x: 100, y: 100, delta_y: 600 });
+    submit(client, socket, "hover", "hover", { tab_id: 9, session: "a", x: 100, y: 100 });
     await until(() => messages.some(m => m.type === "browser.result"));
     assert.equal(messages.find(m => m.type === "browser.result").error, undefined);
-    assert.equal(wheelCalls, 1);
+    assert.equal(mouseCalls, 1);
     chrome.debugger.sendCommand = async (_target, method) => {
       if (method === "Page.bringToFront") throw new Error("activation failed");
-      wheelCalls++;
+      mouseCalls++;
     };
-    submit(client, socket, "failed", "scroll", { tab_id: 9, session: "a", x: 100, y: 100, delta_y: 600 });
+    submit(client, socket, "failed", "hover", { tab_id: 9, session: "a", x: 100, y: 100 });
     await until(() => messages.some(m => m.type === "browser.result" && m.id === "failed"));
     assert.match(messages.find(m => m.type === "browser.result" && m.id === "failed").error, /activation failed/);
-    assert.equal(wheelCalls, 1);
+    assert.equal(mouseCalls, 1);
   } finally { chrome.debugger.sendCommand = original; }
 });
