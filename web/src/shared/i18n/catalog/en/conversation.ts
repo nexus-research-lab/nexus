@@ -818,7 +818,6 @@ export const enConversationMessages = {
   "workbench.browser_url_placeholder": "Enter URL or localhost:3000",
   "workbench.browser_copy_url": "Copy URL",
   "workbench.browser_copied": "URL copied",
-  "workbench.browser_clear_data": "Clear isolated site data",
   "workbench.browser_open_external": "Open in system browser",
   "workbench.browser_invalid_url": "Only http:// and https:// URLs are supported.",
   "workbench.browser_iframe_embed_hint": "Some external sites restrict embedded frames. Open in your system browser if the page stays blank.",

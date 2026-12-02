@@ -10,7 +10,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isDesktopRuntime } from "@/config/desktop-runtime";
 import {
   canUseDesktopBrowserPane,
-  clearDesktopBrowserPaneData,
   createDesktopBrowserPane,
   destroyDesktopBrowserPane,
   goBackDesktopBrowserPane,
@@ -28,6 +27,7 @@ import {
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
+import { NATIVE_SURFACE_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contract";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { BrowserToolbar } from "./browser-toolbar";
@@ -215,11 +215,6 @@ export function WorkbenchBrowserView({
     }
   }, [engineMode, paneId]);
 
-  const handleClearData = useCallback(() => {
-    if (engineMode !== "native") return;
-    void clearDesktopBrowserPaneData(paneId).catch(() => undefined);
-  }, [engineMode, paneId]);
-
   const handleOpenExternal = useCallback(() => {
     if (!currentUrl) return;
     if (isDesktopBridgeAvailable()) {
@@ -232,7 +227,7 @@ export function WorkbenchBrowserView({
   }, [currentUrl]);
 
   // 原生子 WebView 绘制在整个 Web 内容之上，任何与窗格相交的 React 浮层（对话框、菜单、下拉列表）都会被它盖住；
-  // 浮层挂载或移除时重新判定相交，仅在确有遮挡时隐藏窗格。Tooltip 不参与判定，避免悬停工具栏时窗格闪烁。
+  // 浮层挂载或移除时重新判定相交，仅在确有遮挡时隐藏窗格。Tooltip 不参与判定，避免悬停工具栏时窗格闪烁；它读取视口的原生占位标记自行翻到另一侧。
   useEffect(() => {
     if (engineMode !== "native" || typeof document === "undefined") {
       setModalOccluded(false);
@@ -377,9 +372,7 @@ export function WorkbenchBrowserView({
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         currentUrl={currentUrl}
-        engineMode={engineMode}
         isLoading={isLoading}
-        onClearData={engineMode === "native" ? handleClearData : undefined}
         onGoBack={handleGoBack}
         onGoForward={handleGoForward}
         onOpenExternal={handleOpenExternal}
@@ -484,6 +477,7 @@ export function WorkbenchBrowserView({
           className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center bg-transparent"
           data-browser-engine="native"
           data-browser-occluded={modalOccluded ? "true" : "false"}
+          {...(modalOccluded ? {} : NATIVE_SURFACE_DATA_ATTRIBUTES)}
         >
           {modalOccluded ? (
             <span className={getUiTypographyClassName({ role: "metadata", tone: "muted" })}>

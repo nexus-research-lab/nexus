@@ -58,8 +58,8 @@
   background: var(--interaction-active-background);
 }
 
-.ask-user-question-option:has(input:focus-visible),
-.ask-user-question-custom-answer:has(textarea:focus-visible) {
+/* 选项行的单选框键盘焦点显示 ring；自定义回答是文本输入，聚焦只沿用选中底色，不加 ring。 */
+.ask-user-question-option:has(input:is([type="radio"], [type="checkbox"]):focus-visible) {
   box-shadow: 0 0 0 2px var(--ring);
 }
 

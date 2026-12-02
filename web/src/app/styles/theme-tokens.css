@@ -103,7 +103,6 @@
 
   --material-input-background: #ffffff;
   --material-input-border: rgba(11, 11, 11, 0.15);
-  --material-input-focus-background: #ffffff;
   --material-input-focus-border: rgba(91, 114, 255, 0.46);
 
   --material-avatar-background: #ffffff;
@@ -221,7 +220,6 @@
 
   --material-input-background: rgba(51, 51, 56, 0.9);
   --material-input-border: rgba(255, 255, 255, 0.12);
-  --material-input-focus-background: rgba(55, 55, 60, 0.94);
   --material-input-focus-border: rgba(142, 164, 255, 0.34);
 
   --material-avatar-background:
@@ -340,7 +338,6 @@
 
   --material-input-background: rgba(47, 56, 68, 0.88);
   --material-input-border: rgba(205, 220, 240, 0.18);
-  --material-input-focus-background: rgba(52, 63, 76, 0.92);
   --material-input-focus-border: rgba(154, 183, 255, 0.34);
 
   --material-avatar-background:
@@ -570,7 +567,6 @@
   );
   --modal-input-border: color-mix(in srgb, var(--divider-subtle-color) 82%, transparent);
   --modal-input-focus-background: color-mix(in srgb, var(--primary) 4%, var(--modal-dialog-surface-background));
-  --modal-input-focus-border: var(--material-input-focus-border);
   --modal-divider-color: var(--divider-subtle-color);
   --modal-btn-secondary-background: color-mix(in srgb, var(--material-chip-background) 84%, transparent);
   --modal-btn-secondary-border: var(--material-chip-border);

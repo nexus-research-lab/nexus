@@ -5,13 +5,14 @@
  * - 生产 TS/TSX 文件必须在首条代码前保留真实、非空的 `INPUT / OUTPUT / POS` 合同；`scripts/frontend-file-contract.mjs` 递归检查本所有者，新文件同样受约束。
  * - 这里只处理通用输入语义，不维护业务草稿或提交事务。
  * - `source-text-styles.ts` 是源码编辑、流式写入与无高亮纯文本/分段预览共用的字体、字号和行高所有者；预览不复制测量字体常量。滚动/内嵌焦点配方由 `layout/preview-viewport-styles.ts` 统一拥有；消费者负责具名 region、键盘可聚焦语义和外层空间，不把 HTML iframe 包进第二个滚动面。
- * - `UiSourceEditor` 是工作区、AGENTS.md 和记忆源码的无边框文本编辑原语，统一等宽 14px/24px、内部滚动、只读/禁用及内嵌键盘焦点；它保留 native textarea 的值、选区、IME 和 Tab 行为，不接管草稿、自动保存、快捷键或退出编辑。Field 关联复用内部 accessibility owner，源码控件不得从业务覆盖字体或焦点。
+ * - `UiSourceEditor` 是工作区、AGENTS.md 和记忆源码的无边框文本编辑原语，统一等宽 14px/24px、内部滚动与只读/禁用，聚焦不加 ring；它保留 native textarea 的值、选区、IME 和 Tab 行为，不接管草稿、自动保存、快捷键或退出编辑。Field 关联复用内部 accessibility owner，源码控件不得从业务覆盖字体或焦点。
  * - `UiField.labelAction` 将字段操作放在 label 的兄弟节点，窄宽度允许换行；可见 label 不得包裹按钮。预览等非输入内容使用具名 group，进入编辑后再绑定 exact 控件 ID。
  * - `UiField` 的精确标签、说明与错误关联合同归 `docs/specs/frontend-engineering-spec.md`；`field-accessibility.ts` 是 Field、原生输入与 Select trigger 共用的内部上下文，不允许业务自行导入后写第二套属性投影。
  * - 默认字段与搜索文字使用 App `control` 角色、常规字重；紧凑尺寸是有意保留的密度档位，不由消费者覆盖字号。尺寸和行高只在 `form-control-styles.ts` 投影。
  * - 普通字段与搜索字段的占位文字统一使用 `--text-muted`；空白可用状态必须保持可读，不能用装饰性的 soft tone 代替。Gallery 的空白字段矩阵验证实际主题表面的文字对比。
  * - Input/Textarea 的 `textRole="code"` 用于路径、命令标识与源码模板，保留共享尺寸并使用等宽字体；单行 `textRole="verification"` 拥有验证码的加大居中命中区与字距。内容角色只改变展示，不推断 `type`、`inputMode`、长度、自动填充或校验规则，不转换输入值。
  * - 公共表单调用方的 `className / inputClassName / style` 同样受静态视觉覆盖门禁约束；搜索壳与内部输入都不能私设字号、字重、颜色或焦点状态。
+ * - 文本输入（Input、Textarea、SearchInput、SourceEditor 及其外壳）聚焦不加任何激活态：不变色、不加 ring/glow/outline，光标就是焦点；`aria-invalid` 的错误边界不属于激活态。`scripts/frontend-text-field-focus-contract.test.mjs` 静态门禁 CSS 与 Tailwind 类。
  * - `UiInput / UiTextarea / UiNativeSelect` 分别拥有普通文本、多行文本和原生下拉字段；`form-control-styles.ts` 是这些 primitive 的内部投影，业务层不得导入后再手写 DOM。嵌入 Composer 等复合控件内部的无壳原生字段必须由该 pattern 明确拥有，不能假装成普通 Field。
  * - `UiSearchInput` 自己持有可本地化的共享 IconButton 清除动作，并用具名 `searchbox` 语义替代宿主语言生成的原生 search shadow 控件；`surface / dialog / menu / toolbar` 分别覆盖页面、表单、菜单首行和复合工具条，消费者不得靠 class 重做这些壳层。搜索壳不是 `<label>`，不得把清除按钮嵌入另一个 labelable control；消费者不得另造清除按钮。
  * - `search-query.ts` 是客户端搜索的唯一字符串语义：统一做 `NFKC`、去除首尾空白和稳定小写化，默认空查询直通，并允许业务选择包含或前缀匹配。业务模型必须显式声明可搜索字段、空查询结果、类别/权限/状态条件以及搜索范围，不得再手写 `trim().toLowerCase().includes(...)`。侧栏搜索默认只筛当前导航数据，不承诺下探子目录；本地、远端或未来跨域深搜由具体页面的资源 controller 决定，其 debounce、请求取消和最短长度也留在该层。

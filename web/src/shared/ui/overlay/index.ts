@@ -13,10 +13,10 @@
  * - 全局 Escape 先通过公共 isImeKeyboardEvent 排除输入法候选事件及兼容 229 键码；这些按键继续由输入框处理，不关闭浮层或移动焦点。
  * - 保持文本输入焦点、且祖先会阻止键盘冒泡的候选列表可显式使用 captureEscape；同一关闭层仍执行模态范围、最上层和 IME 仲裁，捕获成功后阻止继续传播。其他浮层继续使用原冒泡阶段。
  * - 关闭仲裁注册必须在 DOM 提交后核对真实锚点与浮层节点；初始打开但延迟挂载、同容器节点替换及 Portal 迁移都必须注册新节点，节点未变时保留原顺序，关闭和卸载幂等注销。不得只依赖布尔打开态或 Portal 容器变化，也不得用轮询等待挂载。
- * - `overlay-contract.ts` 定义打开态 DOM 契约，供嵌套 Dialog 判断 Escape 的唯一消费层。
+ * - `overlay-contract.ts` 定义打开态 DOM 契约，供嵌套 Dialog 判断 Escape 的唯一消费层；另定义原生视图占位标记 `data-ui-native-surface`：宿主原生视图（内置浏览器）绘制在 DOM 之上，占位元素可见时必须带此标记。
  * - `overlay-styles.ts` 只定义锚点浮层共用的材质与进出场；进场只动画 `opacity`/`transform`，定位层提交的 `left`/`top`/`bottom` 几何不得参与 transition；层级、尺寸和内容语义仍由消费者决定。
  * - `layer-styles.ts` 把 select/action menu、popover、dialog、嵌套交互、tooltip、tour 与系统弹窗映射到主题 layer token；消费者选择语义层，不挑选或递增 z-index 整数。
- * - `tooltip.tsx` 复用锚点定位与 Portal 生命周期，统一短延迟 hover、键盘 focus、Escape 关闭和深色轻量提示；打开和关闭都保持现有焦点，业务按钮只提供可访问标签与可选快捷键。
+ * - `tooltip.tsx` 复用锚点定位与 Portal 生命周期，统一短延迟 hover、键盘 focus、Escape 关闭和深色轻量提示；打开和关闭都保持现有焦点，业务按钮只提供可访问标签与可选快捷键。自动方向落进原生视图占位区时翻到另一侧，两侧都被盖住才保留原方向；显式方向不改写。
  *
  * 本目录不解释菜单、选择器或业务内容。消费者提供定位语义和关闭命令，浮层内容仍归消费者所有；确有新几何时先与现有 preset 比较，只有存在稳定布局差异才新增 preset，并同步补齐合同测试。
  * `anchored-overlay-layer.test.tsx` 使用真实 Portal、Tooltip、Select 与 Dialog 覆盖逐层 Escape、模态范围隔离、跨 Portal 内部点击与外部指针焦点；不得用孤立打开标记替代这组集成行为。
