@@ -32,6 +32,13 @@ const (
 // Extra 是某个后端独有的函数（如扩展的 chrome()、工作台的 logs()）；参数是 JS 实参导出后的 Go 值。
 type Extra func(ctx context.Context, args []any) (any, error)
 
+// ExtraResult 允许后端专属函数声明是否修改了页面（决定结束后是否自动附带 state），或附带截图。
+type ExtraResult struct {
+	Value       any
+	MutatesPage bool
+	Images      []Image
+}
+
 // Env 是一次调用的执行环境；Host 与 Extras 的闭包可以携带本轮身份，因此每次调用都重新传入。
 type Env struct {
 	Host   Host
@@ -59,6 +66,7 @@ func NewManager() *Manager {
 type session struct {
 	vm       *goja.Runtime
 	gate     chan struct{}
+	active   int // 正在等待或执行中的调用数，由 Manager.mu 保护
 	lastUsed time.Time
 	cell     *cell
 	extras   map[string]bool
@@ -93,6 +101,7 @@ func (m *Manager) Run(ctx context.Context, key string, env Env, code string, tim
 	defer cancel()
 
 	s := m.acquire(key)
+	defer m.release(s)
 	select {
 	case s.gate <- struct{}{}:
 	case <-ctx.Done():
@@ -100,9 +109,6 @@ func (m *Manager) Run(ctx context.Context, key string, env Env, code string, tim
 	}
 	defer func() {
 		s.cell = nil
-		m.mu.Lock()
-		s.lastUsed = time.Now()
-		m.mu.Unlock()
 		<-s.gate
 	}()
 
@@ -143,7 +149,7 @@ func (m *Manager) acquire(key string) *session {
 	defer m.mu.Unlock()
 	now := time.Now()
 	for other, s := range m.sessions {
-		if other != key && s.cell == nil && now.Sub(s.lastUsed) > idleTTL {
+		if other != key && s.active == 0 && now.Sub(s.lastUsed) > idleTTL {
 			delete(m.sessions, other)
 		}
 	}
@@ -152,8 +158,16 @@ func (m *Manager) acquire(key string) *session {
 		s = newSession()
 		m.sessions[key] = s
 	}
+	s.active++
 	s.lastUsed = now
 	return s
+}
+
+func (m *Manager) release(s *session) {
+	m.mu.Lock()
+	s.active--
+	s.lastUsed = time.Now()
+	m.mu.Unlock()
 }
 
 func newSession() *session {

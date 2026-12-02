@@ -69,6 +69,13 @@ func (s *session) installExtras(extras map[string]Extra) {
 			if err != nil {
 				return nil, err
 			}
+			if wrapped, ok := result.(ExtraResult); ok {
+				c.images = append(c.images, wrapped.Images...)
+				if wrapped.MutatesPage {
+					c.acted = true
+				}
+				return s.vm.ToValue(wrapped.Value), nil
+			}
 			c.acted = true
 			return s.vm.ToValue(result), nil
 		})

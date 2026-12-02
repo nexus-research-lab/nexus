@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nexus-research-lab/nexus/internal/service/browsercode"
 )
 
 // attach 注册一个配置的扩展连接，返回连接 ID 与它收到的命令。
@@ -298,5 +300,56 @@ func TestObserveEventInheritsChildTabInsideSourceSession(t *testing.T) {
 	}
 	if !service.ObserveEvent(id, "tab_removed", map[string]any{"session": "session-a", "tab_ref": "ref-42"}) || active() != "ref-43" {
 		t.Fatal("标签页关闭事件应移除 Session 引用")
+	}
+}
+
+func TestChromeExtraUseProfileStringAmbiguityAndScreenshot(t *testing.T) {
+	service := NewService()
+	attach(t, service, "aaa1-work", "工作")
+	attach(t, service, "bbb2-home", "个人")
+	chrome := service.Extras(Identity{SessionKey: "s1", RoundID: "r1"})["chrome"]
+
+	// chrome('use_profile', '工作') 支持直接传字符串，且不触发自动 state。
+	raw, err := chrome(context.Background(), []any{"use_profile", "工作"})
+	if err != nil {
+		t.Fatalf("use_profile string failed: %v", err)
+	}
+	extra, ok := raw.(browsercode.ExtraResult)
+	if !ok || extra.MutatesPage || extra.Value.(map[string]any)["id"] != "aaa1-work" {
+		t.Fatalf("unexpected use_profile result: %#v", raw)
+	}
+
+	// 同名配置存在歧义时报错并提示完整名称。
+	attach(t, service, "ccc3-work", "工作")
+	if _, err := chrome(context.Background(), []any{"use_profile", "工作"}); err == nil || !strings.Contains(err.Error(), "完整名称") {
+		t.Fatalf("expected ambiguity error, got %v", err)
+	}
+	if _, err := chrome(context.Background(), []any{"use_profile", "工作 · aaa1"}); err != nil {
+		t.Fatalf("disambiguated displayLabel should match: %v", err)
+	}
+
+	// chrome('screenshot') 应转为图片附件，不把 base64 文本返回给模型。
+	service.sessions["s1"] = browserSession{
+		instance:     "aaa1-work",
+		activeTabRef: "ref-1",
+		tabs:         map[string]browserTab{"ref-1": {id: 1, ref: "ref-1"}},
+	}
+	// 用带回执的连接替换 aaa1-work 以模拟 screenshot 响应。
+	var clientID uint64
+	clientID, _ = service.Attach(Handshake{Instance: "aaa1-work", Generation: "generation-aaa1-work", Label: "工作"}, func(_ context.Context, payload any) error {
+		cmd := payload.(map[string]any)
+		go service.Resolve(clientID, cmd["id"].(string), map[string]any{"data": "PNGDATA", "mime_type": "image/png", "tab_id": float64(1)}, "")
+		return nil
+	}, nil)
+	shotRaw, err := chrome(context.Background(), []any{"screenshot", map[string]any{"full_page": true}})
+	if err != nil {
+		t.Fatalf("chrome screenshot failed: %v", err)
+	}
+	shot := shotRaw.(browsercode.ExtraResult)
+	if shot.MutatesPage || len(shot.Images) != 1 || shot.Images[0].Data != "PNGDATA" {
+		t.Fatalf("expected attached image: %#v", shot)
+	}
+	if _, leaked := shot.Value.(map[string]any)["data"]; leaked {
+		t.Fatalf("base64 data should not remain in JS value: %#v", shot.Value)
 	}
 }

@@ -505,17 +505,27 @@ const __nexusPage = globalThis[Symbol.for("nexus.page.v1")] ??= (() => {
   };
 
   const query = ({ selector, text }) => {
+    const wantText = text ? fold(text) : "";
     if (selector) {
-      const el = document.querySelector(selector);
-      return { found: Boolean(el), visible: Boolean(el && visible(el)), id: el ? idFor(el) : 0 };
+      if (!wantText) {
+        const el = document.querySelector(selector);
+        return { found: Boolean(el), visible: Boolean(el && visible(el)), id: el ? idFor(el) : 0 };
+      }
+      let firstMatch = null;
+      for (const el of document.querySelectorAll(selector)) {
+        if (!fold(el.innerText || "").includes(wantText)) continue;
+        if (visible(el)) return { found: true, visible: true, id: idFor(el) };
+        if (!firstMatch) firstMatch = el;
+      }
+      return { found: Boolean(firstMatch), visible: false, id: firstMatch ? idFor(firstMatch) : 0 };
     }
-    const found = fold(document.body?.innerText || "").includes(fold(text));
+    const found = fold(document.body?.innerText || "").includes(wantText);
     return { found, visible: found };
   };
 
   const pageText = ({ max = 20000, id }) => {
     const root = id ? element(id) : document.body || document.documentElement;
-    const full = root.innerText || "";
+    const full = root?.innerText || "";
     return { text: full.slice(0, max), total: full.length };
   };
 

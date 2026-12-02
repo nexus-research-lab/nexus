@@ -131,6 +131,10 @@ func NewBrowserToolBuilder(
 			item, err := preferences.Get(ctx, agentValue.OwnerUserID)
 			return item.BrowserCDPEnabled, err
 		}
+		workbenchRoomID := strings.TrimSpace(round.WorkbenchRoomID)
+		if workbenchRoomID == "" {
+			workbenchRoomID = strings.TrimSpace(round.CommandContext.RoomID)
+		}
 		return browsermcp.BuildTools(browsermcp.Context{
 			Runtime:      codeRuntime,
 			Extension:    extension,
@@ -141,7 +145,7 @@ func NewBrowserToolBuilder(
 			WorkbenchScope: workbenchbrowsersvc.Scope{
 				OwnerUserID: strings.TrimSpace(agentValue.OwnerUserID),
 				AgentID:     strings.TrimSpace(agentValue.AgentID),
-				RoomID:      strings.TrimSpace(round.CommandContext.RoomID),
+				RoomID:      workbenchRoomID,
 			},
 			ResolveCDPAccess: resolveCDPAccess,
 		})

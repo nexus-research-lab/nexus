@@ -4,6 +4,7 @@
 package browsercode
 
 import (
+	"errors"
 	"regexp"
 	"sort"
 	"strings"
@@ -56,8 +57,25 @@ func prepareCell(src string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	call := program.Body[0].(*ast.ExpressionStatement).Expression.(*ast.CallExpression)
-	block := call.Callee.(*ast.ArrowFunctionLiteral).Body.(*ast.BlockStatement)
+	if len(program.Body) != 1 {
+		return "", errors.New("无法解析为单个代码块（括号或花括号未闭合）")
+	}
+	exprStmt, ok := program.Body[0].(*ast.ExpressionStatement)
+	if !ok {
+		return "", errors.New("无法解析为单个代码块（括号或花括号未闭合）")
+	}
+	call, ok := exprStmt.Expression.(*ast.CallExpression)
+	if !ok {
+		return "", errors.New("无法解析为单个代码块（括号或花括号未闭合）")
+	}
+	arrow, ok := call.Callee.(*ast.ArrowFunctionLiteral)
+	if !ok {
+		return "", errors.New("无法解析为单个代码块（括号或花括号未闭合）")
+	}
+	block, ok := arrow.Body.(*ast.BlockStatement)
+	if !ok {
+		return "", errors.New("无法解析为单个代码块（括号或花括号未闭合）")
+	}
 	body := block.List
 	// goja 的 AST 不保留括号，节点起止可能偏窄：语句边界取「下一条语句的真实起点」，向前越过空白与左括号。
 	trueStart := func(n ast.Node) int {

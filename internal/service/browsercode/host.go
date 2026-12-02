@@ -149,6 +149,11 @@ func ParseKey(token string) (KeySpec, error) {
 		upper := strings.ToUpper(raw)
 		spec.Code, spec.KeyCode = "Key"+upper, int(upper[0])
 		spec.MacKeyCode = macLetterCodes[upper[0]-'A']
+		// 组合键（如 Mod+A、Ctrl+C）不带 Shift 时，字母键名与 macOS characters 应为小写，避免被识别为 Shift 组合。
+		if hasCommandModifier(spec.Modifiers) && !hasModifier(spec.Modifiers, "shift") {
+			lowerKey := strings.ToLower(raw)
+			spec.Key, spec.MacChars = lowerKey, lowerKey
+		}
 	case r >= '0' && r <= '9':
 		spec.Code, spec.KeyCode = "Digit"+raw, int(raw[0])
 		spec.MacKeyCode = macDigitCodes[raw[0]-'0']
@@ -156,13 +161,28 @@ func ParseKey(token string) (KeySpec, error) {
 	return withCommandText(spec), nil
 }
 
+func hasModifier(modifiers []string, target string) bool {
+	for _, modifier := range modifiers {
+		if modifier == target {
+			return true
+		}
+	}
+	return false
+}
+
+func hasCommandModifier(modifiers []string) bool {
+	for _, modifier := range modifiers {
+		if modifier != "shift" {
+			return true
+		}
+	}
+	return false
+}
+
 // withCommandText 去掉组合键的文本：Ctrl/Cmd/Alt+键 是命令，不应插入字符。
 func withCommandText(spec KeySpec) KeySpec {
-	for _, modifier := range spec.Modifiers {
-		if modifier != "shift" {
-			spec.Text = ""
-			break
-		}
+	if hasCommandModifier(spec.Modifiers) {
+		spec.Text = ""
 	}
 	return spec
 }

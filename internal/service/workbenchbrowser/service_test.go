@@ -160,14 +160,47 @@ func TestPrimitivesMapToHostOps(t *testing.T) {
 func TestLogsReadsConsoleBuffer(t *testing.T) {
 	service := NewService()
 	attachFake(t, service, "owner", func(command map[string]any) (map[string]any, string) {
+		if command["op"] == "close" {
+			return map[string]any{"closed": true}, ""
+		}
 		script := command["params"].(map[string]any)["script"].(string)
 		if !strings.Contains(script, `const filter = "error";`) {
 			return nil, "filter not applied"
 		}
 		return map[string]any{"value": `{"entries":[{"level":"error","text":"boom"}]}`}, ""
 	})
-	entries, err := service.Extras(testScope)["logs"](context.Background(), []any{"Error"})
-	if err != nil || len(entries.([]map[string]any)) != 1 {
-		t.Fatalf("logs = %v %v", entries, err)
+	raw, err := service.Extras(testScope)["logs"](context.Background(), []any{"Error"})
+	if err != nil {
+		t.Fatalf("logs = %v %v", raw, err)
+	}
+	extra, ok := raw.(browsercode.ExtraResult)
+	if !ok || extra.MutatesPage || len(extra.Value.([]map[string]any)) != 1 {
+		t.Fatalf("logs = %#v", raw)
+	}
+	closeRaw, err := service.Extras(testScope)["close"](context.Background(), nil)
+	if err != nil {
+		t.Fatalf("close = %v", err)
+	}
+	if closeExtra, ok := closeRaw.(browsercode.ExtraResult); !ok || closeExtra.MutatesPage {
+		t.Fatalf("close should not trigger auto-state: %#v", closeRaw)
+	}
+}
+
+func TestResolveTrimsRequestIDAndCleansPending(t *testing.T) {
+	service := NewService()
+	var hostID uint64
+	hostID, _ = service.Attach("owner", func(_ context.Context, payload any) error {
+		cmd := payload.(map[string]any)
+		go service.Resolve(hostID, "  "+cmd["id"].(string)+"  ", map[string]any{"url": "https://example.com/"}, "")
+		return nil
+	})
+	if _, err := paneFor(t, service).Navigate(context.Background(), "https://example.com/"); err != nil {
+		t.Fatal(err)
+	}
+	service.mu.Lock()
+	remaining := len(service.pending)
+	service.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("expected pending map empty, got %d", remaining)
 	}
 }

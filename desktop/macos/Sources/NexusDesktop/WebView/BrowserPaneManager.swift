@@ -203,7 +203,7 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
   }
 
   /// 向窗格当前焦点投递一次原生按键；按键字段由服务端解析好（mac_key_code / mac_chars / modifiers）。
-  /// Cmd 组合先走 performKeyEquivalent，这样 Cmd+A/C/V 等编辑命令与真实键盘一致。
+  /// Cmd 组合先临时把子窗格设为第一响应者再走 performKeyEquivalent，避免编辑命令误落到用户主窗口。
   func key(paneID: String, spec: [String: Any]) throws {
     guard let entry = panes[paneID] else { throw BrowserPaneError.paneNotFound }
     let webView = entry.webView
@@ -217,17 +217,38 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
       ) else { throw BrowserPaneError.inputFailed }
       events.append(event)
     }
-    if fields.flags.contains(.command), webView.performKeyEquivalent(with: events[0]) {
-      return
+    withFocusedWebView(webView) { focused in
+      if focused, fields.flags.contains(.command), webView.performKeyEquivalent(with: events[0]) {
+        return
+      }
+      webView.keyDown(with: events[0])
+      webView.keyUp(with: events[1])
     }
-    webView.keyDown(with: events[0])
-    webView.keyUp(with: events[1])
   }
 
   /// 像输入法提交一样插入文本：页面收到 beforeinput/input，且不受键盘布局影响。
   func insertText(paneID: String, text: String) throws {
     guard let entry = panes[paneID] else { throw BrowserPaneError.paneNotFound }
-    entry.webView.insertText(text)
+    withFocusedWebView(entry.webView) { _ in
+      entry.webView.insertText(text)
+    }
+  }
+
+  /// 临时将子窗格设为第一响应者以接收编辑/输入事件，结束后恢复用户原有焦点。
+  private func withFocusedWebView(_ webView: WKWebView, _ body: (Bool) -> Void) {
+    guard let window = webView.window else {
+      body(false)
+      return
+    }
+    let previousResponder = window.firstResponder
+    let alreadyFocused = (previousResponder as? NSView)?.isDescendant(of: webView) ?? false
+    let focused = alreadyFocused || window.makeFirstResponder(webView)
+    defer {
+      if !alreadyFocused, let previousResponder, window.firstResponder !== previousResponder {
+        window.makeFirstResponder(previousResponder)
+      }
+    }
+    body(focused)
   }
 
   struct KeyEventFields: Equatable {
@@ -237,7 +258,7 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     var flags: NSEvent.ModifierFlags
   }
 
-  /// mod 在 macOS 即 Cmd；Shift 改变 characters 但不改变 charactersIgnoringModifiers。
+  /// mod 在 macOS 即 Cmd；Shift 改变 characters，非 Shift 组合键（如 Cmd+A）一律按小写字符投递。
   static func keyEventFields(_ spec: [String: Any]) -> KeyEventFields {
     var flags: NSEvent.ModifierFlags = []
     for modifier in spec["modifiers"] as? [String] ?? [] {
@@ -251,7 +272,15 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
     let base = spec["mac_chars"] as? String ?? ""
     let keyCode = (spec["mac_key_code"] as? NSNumber)?.uint16Value ?? 0
-    let characters = flags.contains(.shift) ? base.uppercased() : base
+    let hasCommandModifier = !flags.intersection([.command, .control, .option]).isEmpty
+    let characters: String
+    if flags.contains(.shift) {
+      characters = base.uppercased()
+    } else if hasCommandModifier {
+      characters = base.lowercased()
+    } else {
+      characters = base
+    }
     return KeyEventFields(
       keyCode: keyCode, characters: characters, ignoringModifiers: base.lowercased(), flags: flags
     )

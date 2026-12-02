@@ -21,6 +21,9 @@ type RoundContext struct {
 	SourceContextType  string
 	SourceContextID    string
 	SourceContextLabel string
+	// WorkbenchRoomID 是前端工作台归属的 Room ID（群聊与 Room-backed DM 均填各自 Room ID），
+	// 仅用于工作台 UI 路由，不改变 CommandContext.RoomID 的 DM/Room 执行语义。
+	WorkbenchRoomID    string
 	CommandContext     runtimectx.RuntimeCommandContext
 	CommandReceipts    *CommandReceiptState
 	CommandAttempts    *CommandAttemptState

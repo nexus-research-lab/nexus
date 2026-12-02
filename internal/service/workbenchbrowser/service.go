@@ -136,8 +136,9 @@ func (s *Service) Resolve(hostID uint64, requestID string, result map[string]any
 	if s == nil {
 		return false
 	}
+	requestID = strings.TrimSpace(requestID)
 	s.mu.Lock()
-	call, ok := s.pending[strings.TrimSpace(requestID)]
+	call, ok := s.pending[requestID]
 	if !ok || call.hostID != hostID {
 		s.mu.Unlock()
 		return false
@@ -165,9 +166,7 @@ func (s *Service) Available(owner string) bool {
 	return len(s.hosts[strings.TrimSpace(owner)]) > 0
 }
 
-func (s *Service) activeHost(owner string) *host {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Service) activeHostLocked(owner string) *host {
 	hosts := s.hosts[owner]
 	if len(hosts) == 0 {
 		return nil
@@ -183,10 +182,6 @@ func (s *Service) call(
 	params map[string]any,
 	timeout time.Duration,
 ) (map[string]any, error) {
-	target := s.activeHost(scope.OwnerUserID)
-	if target == nil {
-		return nil, ErrHostUnavailable
-	}
 	if timeout <= 0 {
 		timeout = defaultCommandTimeout
 	}
@@ -195,7 +190,13 @@ func (s *Service) call(
 
 	requestID := fmt.Sprintf("wb-browser-%d", s.sequence.Add(1))
 	reply := make(chan response, 1)
+	// 查询活动宿主与登记 pending 在同一临界区完成，避免 Detach 插在两者之间导致调用悬挂到超时。
 	s.mu.Lock()
+	target := s.activeHostLocked(strings.TrimSpace(scope.OwnerUserID))
+	if target == nil {
+		s.mu.Unlock()
+		return nil, ErrHostUnavailable
+	}
 	s.pending[requestID] = pendingCall{hostID: target.id, reply: reply}
 	s.mu.Unlock()
 

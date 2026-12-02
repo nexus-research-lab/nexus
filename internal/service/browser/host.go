@@ -20,6 +20,18 @@ var chromeActions = []string{
 	"console", "dialog", "clipboard", "drag", "hover", "screenshot",
 }
 
+// chromeMutatesPage 标记哪些 chrome() 动作会改变当前受控页，结束后应自动附带 state。
+var chromeMutatesPage = map[string]bool{
+	"attach_active": true,
+	"attach_tab":    true,
+	"find_tab":      true,
+	"navigate":      true,
+	"upload":        true,
+	"dialog":        true,
+	"drag":          true,
+	"hover":         true,
+}
+
 // Identity 是一次扩展调用的 runtime 身份。
 type Identity struct {
 	SessionKey   string
@@ -125,7 +137,7 @@ func (h tabHost) CDP(ctx context.Context, method string, params map[string]any) 
 	return inner, nil
 }
 
-// chrome('list_tabs') / chrome('find_tab', {url}) …：透传扩展动作，结果原样返回给代码。
+// chrome('list_tabs') / chrome('find_tab', {url}) / chrome('use_profile', '工作')：透传扩展动作。
 func (h tabHost) chrome(ctx context.Context, args []any) (any, error) {
 	action, _ := firstArg(args).(string)
 	action = strings.ToLower(strings.TrimSpace(action))
@@ -134,13 +146,46 @@ func (h tabHost) chrome(ctx context.Context, args []any) (any, error) {
 	}
 	params := map[string]any{}
 	if len(args) > 1 {
-		if object, ok := args[1].(map[string]any); ok {
-			params = object
-		} else if args[1] != nil {
+		switch second := args[1].(type) {
+		case nil:
+		case map[string]any:
+			params = second
+		case string:
+			if action == "use_profile" {
+				params = map[string]any{"profile": second}
+			} else {
+				return nil, errors.New("chrome() 的第二个参数必须是对象")
+			}
+		default:
 			return nil, errors.New("chrome() 的第二个参数必须是对象")
 		}
 	}
-	return h.do(ctx, action, params)
+	result, err := h.do(ctx, action, params)
+	if err != nil {
+		return nil, err
+	}
+	if action == "screenshot" {
+		data, _ := result["data"].(string)
+		mimeType, _ := result["mime_type"].(string)
+		if mimeType == "" {
+			mimeType = "image/png"
+		}
+		if data != "" {
+			summary := make(map[string]any, len(result))
+			for key, value := range result {
+				if key != "data" {
+					summary[key] = value
+				}
+			}
+			summary["attached"] = true
+			return browsercode.ExtraResult{
+				Value:       summary,
+				MutatesPage: false,
+				Images:      []browsercode.Image{{Data: data, MimeType: mimeType}},
+			}, nil
+		}
+	}
+	return browsercode.ExtraResult{Value: result, MutatesPage: chromeMutatesPage[action]}, nil
 }
 
 func firstArg(args []any) any {

@@ -81,17 +81,21 @@ func (h *Handler) HandleWebSocket(writer http.ResponseWriter, request *http.Requ
 	send := boundedSender(func(ctx context.Context, payload any) error {
 		return wsjson.Write(ctx, connection, payload)
 	})
-	hostID, detach := h.service.Attach(owner, send)
-	if hostID == 0 {
+	if owner == "" {
 		return
 	}
-	defer detach()
+	// 先回 accepted 再登记为活动宿主，保证握手响应严格先于任何业务指令。
 	if err = send(ctx, map[string]any{
 		"type":             "workbench_browser.accepted",
 		"protocol_version": workbenchsvc.ProtocolVersion,
 	}); err != nil {
 		return
 	}
+	hostID, detach := h.service.Attach(owner, send)
+	if hostID == 0 {
+		return
+	}
+	defer detach()
 	go keepAlive(ctx, cancel, connection)
 
 	for {

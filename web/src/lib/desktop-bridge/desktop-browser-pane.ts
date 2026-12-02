@@ -65,18 +65,27 @@ export async function createDesktopBrowserPane(
   bounds: DesktopBrowserBounds,
 ): Promise<{ created: boolean }> {
   ensurePaneStateListener();
-  const result = await invokeDesktopBridge<
-    { bounds: DesktopBrowserBounds; pane_id: string; url: string },
-    { created: boolean }
-  >("browser.create", {
-    bounds: normalizeBounds(bounds),
-    pane_id: paneId,
-    url,
-  });
-  if (!createdPanes.has(paneId)) {
+  // 在发起原生调用前先登记占位，确保 createPane 同步派发的初始状态事件不被丢弃，
+  // 且随后挂载的视图能识别窗格已在创建中而不再重复调用 browser.create。
+  const existed = createdPanes.has(paneId);
+  if (!existed) {
     createdPanes.set(paneId, null);
   }
-  return result;
+  try {
+    return await invokeDesktopBridge<
+      { bounds: DesktopBrowserBounds; pane_id: string; url: string },
+      { created: boolean }
+    >("browser.create", {
+      bounds: normalizeBounds(bounds),
+      pane_id: paneId,
+      url,
+    });
+  } catch (error) {
+    if (!existed && createdPanes.get(paneId) === null) {
+      createdPanes.delete(paneId);
+    }
+    throw error;
+  }
 }
 
 export function navigateDesktopBrowserPane(

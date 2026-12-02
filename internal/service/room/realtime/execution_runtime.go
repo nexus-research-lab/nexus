@@ -450,7 +450,8 @@ func (e *slotExecution) runtimeCommandRoundContext(permissionMode sdkpermission.
 		SubagentControl:   e.service.Runtime.BindSubagentControl(e.slot.RuntimeSessionKey, e.slot.AgentRoundID),
 		SourceContextType: roomCommandSourceContextTypeForSlot(e.round, e.slot),
 		SourceContextID:   e.round.RoomID, SourceContextLabel: roomSourceContextLabel(e.round),
-		CommandContext: commandContext, CommandReceipts: e.slot.ensureCommandReceiptState(),
+		WorkbenchRoomID:   e.round.RoomID,
+		CommandContext:    commandContext, CommandReceipts: e.slot.ensureCommandReceiptState(),
 	}
 }
 

@@ -145,7 +145,7 @@ return JSON.stringify({ entries: buffer.filter((entry) => !filter || entry.level
 	if result.Error != "" {
 		return nil, errors.New(result.Error)
 	}
-	return result.Entries, nil
+	return browsercode.ExtraResult{Value: result.Entries, MutatesPage: false}, nil
 }
 
 func (h paneHost) close(ctx context.Context, _ []any) (any, error) {
@@ -153,7 +153,7 @@ func (h paneHost) close(ctx context.Context, _ []any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return result, nil
+	return browsercode.ExtraResult{Value: result, MutatesPage: false}, nil
 }
 
 func pageInfo(result map[string]any) browsercode.PageInfo {

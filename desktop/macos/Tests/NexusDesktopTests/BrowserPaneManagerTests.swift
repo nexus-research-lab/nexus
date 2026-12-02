@@ -51,11 +51,21 @@ final class BrowserPaneManagerTests: XCTestCase {
 
   func testKeyEventFieldsMapModifiersAndShift() {
     let commandA = BrowserPaneManager.keyEventFields([
-      "mac_key_code": 0, "mac_chars": "a", "modifiers": ["mod"],
+      "mac_key_code": 0, "mac_chars": "A", "modifiers": ["mod"],
     ])
     XCTAssertEqual(commandA.keyCode, 0)
     XCTAssertEqual(commandA.flags, [.command])
     XCTAssertEqual(commandA.characters, "a")
+    XCTAssertEqual(commandA.ignoringModifiers, "a")
+
+    let commandShiftA = BrowserPaneManager.keyEventFields([
+      "mac_key_code": 0, "mac_chars": "a", "modifiers": ["mod", "shift"],
+    ])
+    XCTAssertEqual(commandShiftA.characters, "A")
+    XCTAssertEqual(commandShiftA.ignoringModifiers, "a")
+
+    let plainUpperA = BrowserPaneManager.keyEventFields(["mac_key_code": 0, "mac_chars": "A"])
+    XCTAssertEqual(plainUpperA.characters, "A")
 
     let shiftTab = BrowserPaneManager.keyEventFields([
       "mac_key_code": 48, "mac_chars": "\t", "modifiers": ["shift", "ctrl", "alt"],

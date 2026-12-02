@@ -53,7 +53,13 @@ func TestPrepareCellREPLSemantics(t *testing.T) {
 }
 
 func TestPrepareCellSyntaxError(t *testing.T) {
-	if _, err := prepareCell("let = ;"); err == nil {
-		t.Fatal("syntax error accepted")
+	for _, bad := range []string{
+		"let = ;",
+		"}); // await\n(() => {",
+		"}); (() => { // await",
+	} {
+		if _, err := prepareCell(bad); err == nil {
+			t.Errorf("syntax error %q accepted", bad)
+		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -219,29 +220,77 @@ func TestRunExtrasAndTimeout(t *testing.T) {
 	}
 }
 
+func TestRunExtraResultAndConcurrency(t *testing.T) {
+	m := NewManager()
+	stateCalls := 0
+	host := newFakeHost()
+	host.ops["state"] = func(map[string]any) (any, error) {
+		stateCalls++
+		return map[string]any{"url": "https://example.com/", "title": "Example", "text": `[3] button "Go"`}, nil
+	}
+	env := Env{Host: host, Extras: map[string]Extra{
+		"readonly": func(context.Context, []any) (any, error) {
+			return ExtraResult{Value: map[string]any{"ok": true}, MutatesPage: false}, nil
+		},
+		"snap": func(context.Context, []any) (any, error) {
+			return ExtraResult{
+				Value:       map[string]any{"attached": true},
+				MutatesPage: false,
+				Images:      []Image{{Data: "BBBB", MimeType: "image/png"}},
+			}, nil
+		},
+	}}
+	got := run(t, m, env, "readonly()")
+	if got.Failed || stateCalls != 0 || strings.Contains(got.Text, "[state]") {
+		t.Fatalf("readonly extra should not auto-state: %+v stateCalls=%d", got, stateCalls)
+	}
+	got = run(t, m, env, "snap()")
+	if got.Failed || len(got.Images) != 1 || got.Images[0].Data != "BBBB" || stateCalls != 0 {
+		t.Fatalf("extra image = %+v stateCalls=%d", got, stateCalls)
+	}
+
+	// 多会话并发执行不得触发数据竞争（go test -race 验证）。
+	var wg sync.WaitGroup
+	for index := range 8 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			key := "concurrent-" + string(rune('a'+i))
+			res := m.Run(context.Background(), key, Env{Host: newFakeHost()}, "1 + 2", 2*time.Second)
+			if res.Failed || res.Text != "3" {
+				t.Errorf("concurrent %s = %+v", key, res)
+			}
+		}(index)
+	}
+	wg.Wait()
+}
+
 func TestParseKey(t *testing.T) {
 	cases := []struct {
-		token string
-		key   string
-		code  string
-		text  string
-		mods  string
-		mac   int
+		token    string
+		key      string
+		code     string
+		text     string
+		mods     string
+		mac      int
+		macChars string
 	}{
-		{"Enter", "Enter", "Enter", "\r", "", 36},
-		{"Mod+A", "A", "KeyA", "", "mod", 0},
-		{"Shift+Tab", "Tab", "Tab", "", "shift", 48},
-		{"a", "a", "KeyA", "a", "", 0},
-		{"7", "7", "Digit7", "7", "", 26},
-		{"Ctrl++", "+", "", "", "ctrl", 0},
-		{"esc", "Escape", "Escape", "", "", 53},
+		{"Enter", "Enter", "Enter", "\r", "", 36, "\r"},
+		{"Mod+A", "a", "KeyA", "", "mod", 0, "a"},
+		{"Mod+Shift+A", "A", "KeyA", "", "mod+shift", 0, "A"},
+		{"Shift+Tab", "Tab", "Tab", "", "shift", 48, "\t"},
+		{"a", "a", "KeyA", "a", "", 0, "a"},
+		{"A", "A", "KeyA", "A", "", 0, "A"},
+		{"7", "7", "Digit7", "7", "", 26, "7"},
+		{"Ctrl++", "+", "", "", "ctrl", 0, "+"},
+		{"esc", "Escape", "Escape", "", "", 53, "\x1b"},
 	}
 	for _, c := range cases {
 		spec, err := ParseKey(c.token)
 		if err != nil {
 			t.Fatalf("%s: %v", c.token, err)
 		}
-		if spec.Key != c.key || spec.Code != c.code || spec.Text != c.text || strings.Join(spec.Modifiers, "+") != c.mods || spec.MacKeyCode != c.mac {
+		if spec.Key != c.key || spec.Code != c.code || spec.Text != c.text || strings.Join(spec.Modifiers, "+") != c.mods || spec.MacKeyCode != c.mac || spec.MacChars != c.macChars {
 			t.Errorf("%s = %+v", c.token, spec)
 		}
 	}

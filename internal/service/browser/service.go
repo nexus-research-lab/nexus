@@ -617,7 +617,14 @@ func (s *Service) useProfile(sessionKey string, selector string) (map[string]any
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ordered := s.orderedClientsLocked()
-	target := matchProfile(ordered, selector)
+	target, ambiguous := matchProfile(ordered, selector)
+	if len(ambiguous) > 1 {
+		names := make([]string, len(ambiguous))
+		for index, candidate := range ambiguous {
+			names[index] = displayLabel(candidate, ordered)
+		}
+		return nil, fmt.Errorf("多个已连接 Chrome 配置都匹配 %q；请改用完整名称：%s", selector, strings.Join(names, "、"))
+	}
 	if target == nil {
 		names := make([]string, len(ordered))
 		for index, candidate := range ordered {
@@ -725,18 +732,27 @@ func displayLabel(candidate *client, all []*client) string {
 	return label
 }
 
-func matchProfile(all []*client, selector string) *client {
+func matchProfile(all []*client, selector string) (*client, []*client) {
 	selector = strings.TrimSpace(selector)
 	if selector == "" {
-		return nil
+		return nil, nil
 	}
+	// 精确匹配实例 ID 或去重后的显示名时没有歧义。
 	for _, candidate := range all {
-		if candidate.Instance == selector || strings.EqualFold(displayLabel(candidate, all), selector) ||
-			strings.EqualFold(candidate.Label, selector) || (len(selector) >= 4 && strings.HasPrefix(candidate.Instance, selector)) {
-			return candidate
+		if candidate.Instance == selector || strings.EqualFold(displayLabel(candidate, all), selector) {
+			return candidate, nil
 		}
 	}
-	return nil
+	var matches []*client
+	for _, candidate := range all {
+		if strings.EqualFold(candidate.Label, selector) || (len(selector) >= 4 && strings.HasPrefix(candidate.Instance, selector)) {
+			matches = append(matches, candidate)
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	return nil, matches
 }
 
 func shortID(instance string) string {

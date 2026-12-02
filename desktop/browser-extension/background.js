@@ -1152,6 +1152,7 @@ class BrowserController {
   }
 
   async handleTabUpdated(tabId, change, tab) {
+    if (change.url || change.status === "loading") this.isolatedContexts.delete(tabId);
     const lease = this.leaseByTab.get(tabId);
     if (!lease || !(change.url || change.title || change.status)) return;
     try {
