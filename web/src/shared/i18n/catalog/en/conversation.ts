@@ -988,6 +988,7 @@ export const enConversationMessages = {
   "composer.goal_attachment_unsupported": "Goal objectives do not support attachments.",
   "composer.choose_attachment_file": "Choose attachment file",
   "composer.remove_attachment": "Remove attachment",
+  "composer.remove_quote": "Remove quote",
   "composer.preview_image": "Preview image: {name}",
   "composer.preview_text": "Preview text: {name}",
   "composer.close_attachment_preview": "Close attachment preview",

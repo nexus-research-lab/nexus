@@ -31,6 +31,7 @@ interface UseComposerMessageSubmitOptions {
   prepareAttachments: () => Promise<MessageAttachment[] | null>;
   queueItemCount: number;
   queueWhenSessionBusy: boolean;
+  quote: string | null;
   recordHistory: (value: string) => void;
   resetTextareaHeight: () => void;
   restoreFailedDraftSubmission: (
@@ -42,6 +43,7 @@ interface UseComposerMessageSubmitOptions {
 
 interface ComposerMessageSubmission {
   content: string;
+  typed: string;
   deliver: DeliverMessage;
   policy: AgentConversationDeliveryPolicy;
 }
@@ -66,6 +68,7 @@ export function useComposerMessageSubmit(
     prepareAttachments,
     queueItemCount,
     queueWhenSessionBusy,
+    quote,
     recordHistory,
     resetTextareaHeight,
     restoreFailedDraftSubmission,
@@ -87,6 +90,7 @@ export function useComposerMessageSubmit(
       prepareAttachments,
       queueItemCount,
       queueWhenSessionBusy,
+      quote,
       recordHistory,
       resetTextareaHeight,
       restoreFailedDraftSubmission,
@@ -106,6 +110,7 @@ export function useComposerMessageSubmit(
       prepareAttachments,
       queueItemCount,
       queueWhenSessionBusy,
+      quote,
       recordHistory,
       resetTextareaHeight,
       restoreFailedDraftSubmission,
@@ -140,7 +145,9 @@ async function runComposerMessageSubmission(
       options.resetTextareaHeight();
     }
     await delivery;
-    options.recordHistory(submission.content);
+    if (submission.typed) {
+      options.recordHistory(submission.typed);
+    }
   } catch (error) {
     if (submittedDraft && shouldRestoreMessageDraftAfterFailure(error)) {
       options.restoreFailedDraftSubmission(submittedDraft);
@@ -153,7 +160,8 @@ async function runComposerMessageSubmission(
 function resolveMessageSubmission(
   options: UseComposerMessageSubmitOptions,
 ): ComposerMessageSubmission | null {
-  const content = options.input.trim();
+  const typed = options.input.trim();
+  const content = appendComposerQuote(typed, options.quote);
   if (!canStartMessageSubmission(content, options)) {
     return null;
   }
@@ -171,7 +179,17 @@ function resolveMessageSubmission(
     send: options.onSendMessage,
   };
   const deliver = handlers[delivery.handler];
-  return { content, deliver, policy: delivery.policy };
+  return { content, deliver, policy: delivery.policy, typed };
+}
+
+/** 引用片段附在正文之后，保证 `/plan` 等前导指令仍位于消息开头。 */
+function appendComposerQuote(content: string, quote: string | null | undefined): string {
+  const snippet = quote?.trim();
+  if (!snippet) {
+    return content;
+  }
+  const fenced = `\`\`\`text\n${snippet}\n\`\`\``;
+  return content ? `${content}\n\n${fenced}` : fenced;
 }
 
 function canStartMessageSubmission(

@@ -18,6 +18,7 @@ import { ComposerAttachmentList } from "./attachments/composer-local-attachments
 import { ComposerFooter } from "./components/footer/composer-footer";
 import { ComposerSessionSettingsReliability } from "./components/footer/composer-session-settings-reliability";
 import { ComposerInputRow } from "./components/composer-input-row";
+import { ComposerQuoteBar } from "./components/composer-quote-bar";
 import { ComposerLocalDirectories } from "./components/composer-local-directories";
 import { ComposerPendingQueue } from "./components/pending-queue/composer-pending-queue";
 import { WorkGraphDistillationPickerDialog } from "./components/workgraph-distillation-picker/workgraph-distillation-picker-dialog";
@@ -44,6 +45,7 @@ const ComposerPanelView = memo((props: ComposerPanelProps) => {
     attachments,
     localDirectories,
     mention,
+    quote,
     refs,
     sessionSettings,
     slashCommand,
@@ -131,6 +133,8 @@ const ComposerPanelView = memo((props: ComposerPanelProps) => {
               removeLabel={t("composer.remove_attachment")}
             />
           ) : null}
+
+          <ComposerQuoteBar onClear={quote.clear} quote={quote.text} />
 
           <ComposerInputRow
             input={{

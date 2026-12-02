@@ -1,6 +1,6 @@
 /**
  * INPUT: Room/DM Session 草稿作用域、完整 Composer 草稿更新与消息/Goal 本地派发事务。
- * OUTPUT: 按 Session 保留的文字、附件、模式、Goal 负责人、Mention 目标、Goal 提交/恢复回执、失败错误与 owner reset。
+ * OUTPUT: 按 Session 保留的文字、引用片段、附件、模式、Goal 负责人、Mention 目标、Goal 提交/恢复回执、失败错误与 owner reset。
  * POS: Composer 用户输入草稿的 owner-scoped 客户端内存真相源；不持久化瞬时 UI 或浏览器刷新。
  */
 
@@ -15,6 +15,8 @@ export interface ComposerDraftContent {
   goalLeadAgentId: string | null;
   input: string;
   inputMode: ComposerInputMode;
+  /** 工作台等外部来源引用的片段；输入框上方单行展示，发送时附在正文后。 */
+  quote?: string | null;
   selectedTargetIDs: string[];
   selectedTargetNames?: Record<string, string>;
 }
@@ -114,6 +116,7 @@ function hasSameDraftContent(
   return current.goalLeadAgentId === next.goalLeadAgentId
     && current.input === next.input
     && current.inputMode === next.inputMode
+    && (current.quote ?? null) === (next.quote ?? null)
     && hasSameItems(current.attachments, next.attachments)
     && hasSameItems(current.selectedTargetIDs, next.selectedTargetIDs)
     && current.selectedTargetNames === next.selectedTargetNames;
@@ -226,6 +229,7 @@ export const useComposerDraftStore = create<ComposerDraftStoreState>()(
               goalLeadAgentId: submittedDraft.goalLeadAgentId,
               input: submittedDraft.input,
               inputMode: submittedDraft.inputMode,
+              quote: submittedDraft.quote ?? null,
               revision,
               selectedTargetIDs: [...submittedDraft.selectedTargetIDs],
               selectedTargetNames: submittedDraft.selectedTargetNames,
@@ -447,6 +451,7 @@ function cloneDraftSnapshot(
     goalLeadAgentId: draft.goalLeadAgentId,
     input: draft.input,
     inputMode: draft.inputMode,
+    quote: draft.quote ?? null,
     revision: draft.revision,
     selectedTargetIDs: [...draft.selectedTargetIDs],
     selectedTargetNames: draft.selectedTargetNames,
