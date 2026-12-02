@@ -413,4 +413,53 @@ describe("WorkbenchBrowserView (native desktop bridge mode)", () => {
     await user.click(screen.getByRole("button", { name: MESSAGES.en["common.close"] }));
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("unmounts fallback browser iframe while hidden and restores URL when visible again", () => {
+    const { rerender } = renderBrowser({
+      initialUrl: "http://localhost:5173/demo",
+      isVisible: true,
+      paneId: "wb-browser-suspend",
+    });
+
+    expect(document.querySelector("iframe")?.getAttribute("src")).toBe("http://localhost:5173/demo");
+
+    rerender(
+      <I18N_CONTEXT.Provider value={{
+        locale: "en",
+        setLocale: vi.fn(),
+        t: (key, params) => Object.entries(params ?? {}).reduce(
+          (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+          MESSAGES.en[key],
+        ),
+      }}>
+        <WorkbenchBrowserView
+          initialUrl="http://localhost:5173/demo"
+          isVisible={false}
+          paneId="wb-browser-suspend"
+        />
+      </I18N_CONTEXT.Provider>,
+    );
+
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(document.querySelector('[data-browser-iframe-suspended="true"]')).not.toBeNull();
+
+    rerender(
+      <I18N_CONTEXT.Provider value={{
+        locale: "en",
+        setLocale: vi.fn(),
+        t: (key, params) => Object.entries(params ?? {}).reduce(
+          (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+          MESSAGES.en[key],
+        ),
+      }}>
+        <WorkbenchBrowserView
+          initialUrl="http://localhost:5173/demo"
+          isVisible
+          paneId="wb-browser-suspend"
+        />
+      </I18N_CONTEXT.Provider>,
+    );
+
+    expect(document.querySelector("iframe")?.getAttribute("src")).toBe("http://localhost:5173/demo");
+  });
 });

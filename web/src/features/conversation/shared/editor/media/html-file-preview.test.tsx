@@ -4,6 +4,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SurfaceVisibilityProvider } from "@/shared/ui/layout/surface-visibility";
 import { HtmlFilePreview } from "./html-file-preview";
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(1_000); });
@@ -56,4 +57,48 @@ it("preserves the committed frame while a new head is partial and cleans up on u
   expect(vi.getTimerCount()).toBe(1);
   view.unmount();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("unmounts the iframe while its surface or document is hidden and restores it when visible again", () => {
+  const html = complete("animated");
+  const view = render(
+    <SurfaceVisibilityProvider visible>
+      <HtmlFilePreview content={html} title="report.html" />
+    </SurfaceVisibilityProvider>,
+  );
+  expect(frame().srcdoc).toContain("animated");
+
+  // 切换到其他标签或收起工作台时卸载 iframe，避免隐藏态继续执行 rAF。
+  view.rerender(
+    <SurfaceVisibilityProvider visible={false}>
+      <HtmlFilePreview content={html} title="report.html" />
+    </SurfaceVisibilityProvider>,
+  );
+  expect(screen.queryByTitle("report.html")).toBeNull();
+  expect(document.querySelector('[data-html-preview-suspended="true"]')).not.toBeNull();
+
+  // 重新可见后立即从已提交文档恢复渲染。
+  view.rerender(
+    <SurfaceVisibilityProvider visible>
+      <HtmlFilePreview content={html} title="report.html" />
+    </SurfaceVisibilityProvider>,
+  );
+  expect(frame().srcdoc).toContain("animated");
+
+  // 宿主窗口/页面隐藏（document.visibilityState === "hidden"）时同样卸载。
+  const originalVisibilityState = Object.getOwnPropertyDescriptor(document, "visibilityState");
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(screen.queryByTitle("report.html")).toBeNull();
+
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(frame().srcdoc).toContain("animated");
+  if (originalVisibilityState) {
+    Object.defineProperty(document, "visibilityState", originalVisibilityState);
+  }
 });

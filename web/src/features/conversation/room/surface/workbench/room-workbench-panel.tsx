@@ -12,6 +12,7 @@ import type { ConversationTaskRun } from "@/features/conversation/shared/todos/t
 import { isTerminalDesktopRuntime } from "@/config/desktop-runtime";
 import { closeTerminalApi } from "@/lib/api/agent/terminal-api";
 import { HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT } from "@/shared/ui/layout/home-layout";
+import { SurfaceVisibilityProvider } from "@/shared/ui/layout/surface-visibility";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { WorkspaceLoadingState } from "@/shared/ui/workspace/frame/workspace-loading-state";
@@ -269,7 +270,9 @@ export function RoomWorkbenchPanel({
               hidden={!isActive}
               role="tabpanel"
             >
-              {renderTabBody(tab, isActive)}
+              <SurfaceVisibilityProvider visible={workbench.isOpen && isActive}>
+                {renderTabBody(tab, isActive)}
+              </SurfaceVisibilityProvider>
             </div>
           );
         })}

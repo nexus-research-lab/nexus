@@ -528,6 +528,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	dmService.SetNexusMCPServerBuilder(nexusMCPBuilder)
 	roomRealtime.SetNexusMCPServerBuilder(nexusMCPBuilder)
 	core.Session.SetRuntimeSettingsPreparationScheduler(dmService)
+	core.Session.SetRoomPermissionModeSynchronizer(roomRealtime)
 
 	warnIfProviderMissing(providerService, logger)
 	if err := errors.Join(dmService.RequireWiring(), roomRealtime.RequireWiring()); err != nil {

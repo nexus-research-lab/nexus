@@ -27,6 +27,7 @@ import {
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
+import { useSurfaceVisible } from "@/shared/ui/layout/surface-visibility";
 import { NATIVE_SURFACE_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contract";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
@@ -105,6 +106,8 @@ export function WorkbenchBrowserView({
   paneId,
 }: WorkbenchBrowserViewProps) {
   const { t } = useI18n();
+  const surfaceVisible = useSurfaceVisible();
+  const effectiveIframeVisible = isVisible && surfaceVisible;
   const normalizedInitialUrl = useMemo(() => normalizeBrowserUrl(initialUrl) ?? "", [initialUrl]);
 
   const [nativeFallback, setNativeFallback] = useState(false);
@@ -528,7 +531,7 @@ export function WorkbenchBrowserView({
             </span>
           ) : null}
         </div>
-      ) : hasBeenVisible ? (
+      ) : effectiveIframeVisible ? (
         <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden" data-browser-engine="iframe">
           <iframe
             key={`${reloadKey}:${currentUrl}`}
@@ -547,7 +550,11 @@ export function WorkbenchBrowserView({
           />
         </div>
       ) : (
-        <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden" data-browser-engine="iframe" />
+        <div
+          className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
+          data-browser-engine="iframe"
+          data-browser-iframe-suspended="true"
+        />
       )}
     </div>
   );

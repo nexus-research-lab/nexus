@@ -8,6 +8,7 @@ import (
 	"errors"
 	"sync"
 
+	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	"github.com/nexus-research-lab/nexus/internal/config"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
@@ -28,6 +29,10 @@ type sessionTaskReferenceResolver interface {
 
 type runtimeSettingsPreparationScheduler interface {
 	ScheduleRuntimeSettingsPreparation(context.Context, protocol.Session)
+}
+
+type sessionPermissionModeSynchronizer interface {
+	SetPermissionModeForSession(context.Context, string, sdkpermission.Mode) error
 }
 
 // SQLRepository 定义 Room Session 视图所需的 SQL 读取能力。
@@ -75,9 +80,15 @@ type Service struct {
 	taskReferences             sessionTaskReferenceResolver
 	goalUsage                  GoalCompletionUsageProvider
 	runtimeSettingsPreparation runtimeSettingsPreparationScheduler
+	roomPermissionSync         sessionPermissionModeSynchronizer
 
 	recoveryMu      sync.Mutex
 	recoveryBlocked map[string]struct{}
+}
+
+// SetRoomPermissionModeSynchronizer 注入 Room 会话权限热同步器，在 Session 权限切换后实时生效。
+func (s *Service) SetRoomPermissionModeSynchronizer(syncer sessionPermissionModeSynchronizer) {
+	s.roomPermissionSync = syncer
 }
 
 // SetRuntimeSettingsPreparationScheduler 注入 Session 配置提交后的异步 runtime 预备器。

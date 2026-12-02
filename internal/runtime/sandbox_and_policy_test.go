@@ -376,6 +376,42 @@ func TestManagerHandlesSandboxModeReplacementAsExpectedTransition(t *testing.T) 
 	}
 }
 
+func TestManagerSetPermissionModeForSessionTargetsExactSession(t *testing.T) {
+	target := &fakeRuntimeClient{}
+	sibling := &fakeRuntimeClient{}
+	sandboxStale := &fakeRuntimeClient{permissionModeErr: ErrDesktopSandboxPolicyChanged}
+	manager := NewManagerWithFactory(&fakeRuntimeFactory{clients: []*fakeRuntimeClient{target, sibling, sandboxStale}})
+
+	targetKey := "agent:agent-a:ws:dm:sess-1"
+	siblingKey := "agent:agent-a:ws:dm:sess-2"
+	sandboxKey := "agent:agent-a:ws:dm:sess-3"
+	for _, key := range []string{targetKey, siblingKey, sandboxKey} {
+		if _, err := manager.GetOrCreate(context.Background(), key, agentclient.Options{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := manager.SetPermissionModeForSession(context.Background(), targetKey, sdkpermission.ModeAuto); err != nil {
+		t.Fatalf("SetPermissionModeForSession(target) error = %v", err)
+	}
+	if len(target.permissionModes) != 1 || target.permissionModes[0] != sdkpermission.ModeAuto {
+		t.Fatalf("target permission modes = %#v, want [auto]", target.permissionModes)
+	}
+	if len(sibling.permissionModes) != 0 {
+		t.Fatalf("sibling session should not be touched: %#v", sibling.permissionModes)
+	}
+
+	if err := manager.SetPermissionModeForSession(context.Background(), sandboxKey, sdkpermission.ModeBypassPermissions); err != nil {
+		t.Fatalf("SetPermissionModeForSession(sandbox) error = %v", err)
+	}
+	if sandboxStale.disconnectCalls != 1 || manager.HasSession(sandboxKey) {
+		t.Fatal("sandbox boundary transition did not close target session")
+	}
+	if !manager.HasSession(targetKey) || !manager.HasSession(siblingKey) {
+		t.Fatal("other sessions were closed unexpectedly")
+	}
+}
+
 func TestManagerReplacesRuntimeForSandboxTransitions(t *testing.T) {
 	for _, startRestricted := range []bool{false, true} {
 		name := "enable"
