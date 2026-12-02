@@ -51,6 +51,13 @@ func (s *Service) UpdateFileIfRevision(
 	defer confinedRoot.Close()
 	unlock := s.lockFileMutation(agentValue.AgentID, normalizedPath)
 	defer unlock()
+	if existingInfo, statErr := confinedRoot.Lstat(normalizedPath); statErr == nil {
+		if existingInfo.Mode()&os.ModeSymlink != 0 || !existingInfo.Mode().IsRegular() {
+			return nil, invalidWorkspaceMutation(errors.New("只能修改普通文件"))
+		}
+	} else if !os.IsNotExist(statErr) {
+		return nil, mapWorkspaceMutationError(statErr)
+	}
 	var expectedContent []byte
 	if expectedRevision != nil {
 		currentContent, readErr := readWorkspaceWholeFile(confinedRoot, normalizedPath)
@@ -58,7 +65,7 @@ func (s *Service) UpdateFileIfRevision(
 			return nil, ErrFileRevisionConflict
 		}
 		if readErr != nil {
-			return nil, readErr
+			return nil, mapWorkspaceMutationError(readErr)
 		}
 		if workspaceFileRevision(currentContent) != strings.TrimSpace(*expectedRevision) {
 			return nil, ErrFileRevisionConflict
@@ -66,14 +73,14 @@ func (s *Service) UpdateFileIfRevision(
 		expectedContent = currentContent
 	}
 	if err = confinedRoot.MkdirAll(filepath.Dir(normalizedPath), workspaceDirectoryMode()); err != nil {
-		return nil, err
+		return nil, mapWorkspaceMutationError(err)
 	}
 	if expectedRevision == nil {
 		if s.live != nil {
 			s.live.SuppressWatcher(agentValue.AgentID, normalizedPath)
 		}
 		if err = confinedRoot.WriteFileAtomic(normalizedPath, []byte(content), workspaceFileMode()); err != nil {
-			return nil, err
+			return nil, mapWorkspaceMutationError(err)
 		}
 	} else {
 		var committed bool
@@ -84,7 +91,7 @@ func (s *Service) UpdateFileIfRevision(
 			workspaceFileMode(),
 		)
 		if err != nil {
-			return nil, err
+			return nil, mapWorkspaceMutationError(err)
 		}
 		if !committed {
 			return nil, ErrFileRevisionConflict
@@ -127,7 +134,7 @@ func (s *Service) CreateEntry(ctx context.Context, agentID string, relativePath 
 	if _, err = confinedRoot.Lstat(normalizedPath); err == nil {
 		return nil, invalidWorkspaceMutation(errors.New("目标已存在"))
 	} else if !os.IsNotExist(err) {
-		return nil, err
+		return nil, mapWorkspaceMutationError(err)
 	}
 	switch entryType {
 	case "directory":
@@ -137,14 +144,14 @@ func (s *Service) CreateEntry(ctx context.Context, agentID string, relativePath 
 			s.live.SuppressWatcher(agentValue.AgentID, normalizedPath)
 		}
 		if err = confinedRoot.MkdirAll(filepath.Dir(normalizedPath), workspaceDirectoryMode()); err != nil {
-			return nil, err
+			return nil, mapWorkspaceMutationError(err)
 		}
 		err = confinedRoot.WriteFileAtomic(normalizedPath, []byte(content), workspaceFileMode())
 	default:
 		return nil, invalidWorkspaceMutation(errors.New("仅支持创建 file 或 directory"))
 	}
 	if err != nil {
-		return nil, err
+		return nil, mapWorkspaceMutationError(err)
 	}
 	if entryType == "file" && s.live != nil {
 		s.live.EmitAPIWrite(agentValue.AgentID, normalizedPath, content)
@@ -354,7 +361,7 @@ func (s *Service) DeleteEntry(ctx context.Context, agentID string, relativePath 
 		if s.live != nil && info != nil && info.IsDir() {
 			s.live.RewatchSubtree(agentValue.AgentID, normalizedPath)
 		}
-		return nil, err
+		return nil, mapWorkspaceMutationError(err)
 	}
 	if s.live != nil && info != nil && !info.IsDir() {
 		s.live.EmitAPIDelete(agentValue.AgentID, normalizedPath)
