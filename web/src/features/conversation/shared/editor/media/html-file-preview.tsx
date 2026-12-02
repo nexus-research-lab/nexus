@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/shared/ui/class-name";
 import { UI_SOURCE_TEXT_CLASS_NAME } from "@/shared/ui/form/source-text-styles";
 import { UI_PREVIEW_VIEWPORT_CLASS_NAME } from "@/shared/ui/layout/preview-viewport-styles";
+import { useSurfaceVisible } from "@/shared/ui/layout/surface-visibility";
 
 const HTML_PREVIEW_COMMIT_INTERVAL_MS = 250;
 
@@ -120,12 +121,16 @@ function useHtmlPreviewDocument(content: string, isStreaming: boolean) {
 export function HtmlFilePreview({
   content,
   isStreaming = false,
+  isVisible = true,
   title,
 }: {
   content: string;
   isStreaming?: boolean;
+  isVisible?: boolean;
   title: string;
 }) {
+  const surfaceVisible = useSurfaceVisible();
+  const effectiveVisible = isVisible && surfaceVisible;
   const { isWaitingForHead, previewDocument } =
     useHtmlPreviewDocument(content, isStreaming);
 
@@ -137,6 +142,17 @@ export function HtmlFilePreview({
           {content}
         </pre>
       </div>
+    );
+  }
+
+  // 面板收起、切到其他标签或窗口转入后台时卸载 iframe，避免隐藏的 rAF/SVG 动画持续占用 GPU。
+  if (!effectiveVisible) {
+    return (
+      <div
+        aria-hidden="true"
+        className="h-full min-h-0 w-full bg-(--surface-paper-background)"
+        data-html-preview-suspended="true"
+      />
     );
   }
 

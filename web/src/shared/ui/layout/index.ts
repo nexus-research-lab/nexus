@@ -12,6 +12,7 @@
  * - `panel-resize-handle.tsx` 是桌面右侧分栏的鼠标/键盘交互 owner：主键开始拖动并阻止原生选字，左右方向键按 16px 移动分隔条，Home/End 到有效最小/最大宽度；Tab 保持原生焦点顺序，平台组合键留给页面，Enter/Space 不隐式关闭面板。控件只请求像素宽度，原布局 owner 保留状态、边界和百分比换算；鼠标监听复用 `shared/lib/react/use-mouse-drag.ts`。控件不绑定视口断点，何时显示由消费者与其面板同步决定（`className`）。
  * - 分栏用具名、可聚焦的竖向 separator，通过 controls 关联右面板，暴露有效像素范围及本地化当前宽度；未测量/固定宽度不进入 Tab 顺序，键盘焦点使用共享 ring token。`divider` 只绘制 1px hairline，伪元素向两侧各扩 4px 作为命中区；`overlay` 保留原 12px 透明命中区；两者都不加拖手。
  * - [WAI-ARIA 的 separator 定义](https://www.w3.org/TR/wai-aria-1.2/#separator) 将可聚焦分隔条视为 widget，因此只在该具名可调 div 上说明 `no-noninteractive-element-interactions` 的局部例外，不放宽全局 lint。可关闭面板仍由其独立关闭动作拥有，不将 Enter 映射为业务页面关闭。
+ * - `surface-visibility.ts` 提供可嵌套组合的面板可见性上下文（并联动 `document.visibilityState`），供隐藏保活容器内的 HTML 预览与回退浏览器 iframe 在切离或收起时卸载，避免后台 `requestAnimationFrame` 持续消耗 GPU/CPU。
  * - 应用路由壳层归 `app/layout/`；通用布局不得组合业务 Feature。
  *
  * L2 | 父级: shared/ui/index.ts

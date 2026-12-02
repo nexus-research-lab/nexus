@@ -9,6 +9,7 @@ import type { ExecutionResource } from "@/features/conversation/shared/execution
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
+import { SurfaceVisibilityProvider } from "@/shared/ui/layout/surface-visibility";
 import { WorkspaceLoadingState } from "@/shared/ui/workspace/frame/workspace-loading-state";
 import type { Agent } from "@/types/agent/agent";
 import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
@@ -142,7 +143,9 @@ export function RoomAuxiliaryTabContent({
               activeTab !== panel.key && "hidden",
             )}
           >
-            {suspend(panel.content)}
+            <SurfaceVisibilityProvider visible={activeTab === panel.key}>
+              {suspend(panel.content)}
+            </SurfaceVisibilityProvider>
           </div>
         ))}
 
