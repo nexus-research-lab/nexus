@@ -209,7 +209,7 @@ export function SidebarPanel({
             >
               <ActivePanelContent />
               {desktopUpdate.state ? (
-                <div className="sidebar-panel-update shrink-0 pl-4 pr-0.5 pb-[calc(var(--sidebar-shell-leading-padding,4px)/2)] pt-2">
+                <div className="sidebar-panel-update shrink-0 pl-2 pr-0.5 pb-[calc(var(--sidebar-shell-leading-padding,4px)/2)] pt-2">
                   <SidebarUpdateCard skyVariant={skyVariant} update={desktopUpdate} />
                 </div>
               ) : null}

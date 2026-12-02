@@ -3,7 +3,7 @@
  * OUTPUT: 目录列底部的单行更新提示条：一小片与品牌栏同源的天空（星点、光晕、云），左侧版本说明，右侧动作胶囊；整条可点。
  * POS: 侧栏唯一的桌面更新入口；无更新或非桌面宿主时不渲染，天空关闭时退回中性底面。
  */
-import { Sparkles } from "lucide-react";
+import { CircleArrowUp, RotateCw } from "lucide-react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { SidebarSkyVariant } from "@/shared/theme/sidebar-sky-preference";
@@ -44,8 +44,10 @@ export function SidebarUpdateCard({
           <SidebarNightSky align="bottom" variant={skyVariant} />
         </span>
       ) : null}
-      <span className="relative flex min-w-0 flex-1 items-center gap-2">
-        <Sparkles aria-hidden="true" className="sidebar-update-card-icon h-3.5 w-3.5 shrink-0" />
+      <span className="relative flex min-w-0 flex-1 items-center gap-0.5">
+        <span aria-hidden="true" className="sidebar-update-card-icon">
+          {ready ? <RotateCw className="h-4 w-4" /> : <CircleArrowUp className="h-4 w-4" />}
+        </span>
         <span className="truncate">{label}</span>
       </span>
       <span className="sidebar-update-card-action">
