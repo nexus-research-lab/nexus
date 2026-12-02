@@ -4,7 +4,6 @@
 package server
 
 import (
-	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -14,6 +13,7 @@ import (
 
 	appruntime "github.com/nexus-research-lab/nexus/internal/app/runtime"
 	handlershared "github.com/nexus-research-lab/nexus/internal/handler/shared"
+	terminalsvc "github.com/nexus-research-lab/nexus/internal/service/terminal"
 )
 
 // mountRoutes 按功能域挂载全部 HTTP 路由。
@@ -566,28 +566,16 @@ func (s *Server) mountPlaceholderGroup(group string) {
 // 桌面宿主（macOS/Windows sidecar）总是同时设置三者；公网或容器部署误设
 // NEXUS_APP_MODE=desktop 时监听地址或 token 不满足，终端仍不挂载，并记录一条告警。
 func (s *Server) desktopTerminalAllowed() bool {
-	if !strings.EqualFold(strings.TrimSpace(s.config.AppMode), "desktop") {
-		return false
-	}
-	hasToken := strings.TrimSpace(s.config.DesktopSessionToken) != ""
-	loopback := isLoopbackListenHost(s.config.Host)
-	if hasToken && loopback {
+	if terminalsvc.DesktopHostAllowed(s.config) {
 		return true
 	}
-	s.api.BaseLogger().Warn(
-		"desktop 模式缺少本机宿主条件，不挂载交互式终端",
-		"host", s.config.Host,
-		"loopback", loopback,
-		"has_desktop_session_token", hasToken,
-	)
+	if strings.EqualFold(strings.TrimSpace(s.config.AppMode), "desktop") {
+		s.api.BaseLogger().Warn(
+			"desktop 模式缺少本机宿主条件，不挂载交互式终端",
+			"host", s.config.Host,
+			"loopback", terminalsvc.IsLoopbackHost(s.config.Host),
+			"has_desktop_session_token", strings.TrimSpace(s.config.DesktopSessionToken) != "",
+		)
+	}
 	return false
-}
-
-func isLoopbackListenHost(host string) bool {
-	host = strings.Trim(strings.TrimSpace(host), "[]")
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }

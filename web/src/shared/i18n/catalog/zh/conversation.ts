@@ -799,6 +799,7 @@ export const zhConversationMessages = {
   "workbench.terminal_exited": "已退出 ({code})",
   "workbench.terminal_reconnecting": "正在重新连接…",
   "workbench.terminal_send_to_chat": "发送到聊天",
+  "workbench.terminal_send_recent_to_chat": "发送最近输出",
   "workbench.terminal_search": "搜索终端输出",
   "workbench.terminal_search_placeholder": "在终端输出中查找…",
   "workbench.terminal_restart": "重启终端",

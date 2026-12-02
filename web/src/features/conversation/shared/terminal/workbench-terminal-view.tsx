@@ -30,6 +30,7 @@ import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiSearchInput } from "@/shared/ui/form/form-control";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
+import { extractRecentTerminalOutput } from "./terminal-buffer-output";
 import { getWorkbenchTerminalTheme } from "./terminal-theme";
 
 interface WorkbenchTerminalViewProps {
@@ -85,6 +86,7 @@ export function WorkbenchTerminalView({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [hasSelection, setHasSelection] = useState(false);
+  const [hasOutput, setHasOutput] = useState(false);
   const [connectGeneration, setConnectGeneration] = useState(0);
   // 首次可见后才挂接 PTY：隐藏标签的宿主尺寸为 0，提前回放快照会按默认列宽重排 readline 光标序列而错行。
   const [hasBeenVisible, setHasBeenVisible] = useState(isVisible);
@@ -265,7 +267,10 @@ export function WorkbenchTerminalView({
         const term = terminalRef.current;
         if (!term) return;
         if (event.data instanceof ArrayBuffer) {
-          term.write(new Uint8Array(event.data));
+          if (event.data.byteLength > 0) {
+            setHasOutput(true);
+            term.write(new Uint8Array(event.data));
+          }
           return;
         }
         if (typeof event.data !== "string") return;
@@ -277,7 +282,10 @@ export function WorkbenchTerminalView({
             setStatus("exited");
           }
         } catch {
-          term.write(event.data);
+          if (event.data.length > 0) {
+            setHasOutput(true);
+            term.write(event.data);
+          }
         }
       };
 
@@ -342,16 +350,17 @@ export function WorkbenchTerminalView({
     boundTerminalIdRef.current = null;
     onBindRef.current?.(null);
     terminalRef.current?.reset();
+    setHasOutput(false);
     setSessionInfo(null);
     setConnectGeneration((value) => value + 1);
   }, [agentId]);
 
-  const handleSendSelectionToChat = useCallback(() => {
-    const selected = terminalRef.current?.getSelection().trim();
-    if (!selected || !composerDraftScopeKey) {
+  const appendSnippetToChat = useCallback((content: string) => {
+    const trimmed = content.trim();
+    if (!trimmed || !composerDraftScopeKey) {
       return;
     }
-    const snippet = `\`\`\`text\n${selected}\n\`\`\``;
+    const snippet = `\`\`\`text\n${trimmed}\n\`\`\``;
     useComposerDraftStore.getState().update_composer_draft(
       composerDraftScopeKey,
       (current) => ({
@@ -362,6 +371,15 @@ export function WorkbenchTerminalView({
       }),
     );
   }, [composerDraftScopeKey]);
+
+  const handleSendSelectionToChat = useCallback(() => {
+    appendSnippetToChat(terminalRef.current?.getSelection() ?? "");
+  }, [appendSnippetToChat]);
+
+  const handleSendRecentOutputToChat = useCallback(() => {
+    const recent = extractRecentTerminalOutput(terminalRef.current?.buffer.active);
+    appendSnippetToChat(recent);
+  }, [appendSnippetToChat]);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchQuery(value);
@@ -390,10 +408,15 @@ export function WorkbenchTerminalView({
           {statusLabel ? ` · ${statusLabel}` : ""}
         </span>
         <div className="flex shrink-0 items-center gap-0.5">
-          {hasSelection && composerDraftScopeKey ? (
+          {composerDraftScopeKey && hasSelection ? (
             <UiButton onClick={handleSendSelectionToChat} size="xs" variant="ghost">
               <MessageSquarePlus aria-hidden="true" className="h-3.5 w-3.5" />
               {t("workbench.terminal_send_to_chat")}
+            </UiButton>
+          ) : composerDraftScopeKey && hasOutput ? (
+            <UiButton onClick={handleSendRecentOutputToChat} size="xs" variant="ghost">
+              <MessageSquarePlus aria-hidden="true" className="h-3.5 w-3.5" />
+              {t("workbench.terminal_send_recent_to_chat")}
             </UiButton>
           ) : null}
           {status === "exited" ? (

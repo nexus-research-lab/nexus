@@ -487,6 +487,13 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	dmService.SetIMDeliveryStore(imDeliveryStore, communicationService.ValidateIMReply)
 	dmService.SetIMAutomationPolicy(automationService.IMFeedbackPolicy)
 	communicationService.SetIMAutomationPolicy(automationService.IMFeedbackPolicy)
+	terminalService := terminalsvc.NewService(cfg, core.Agent, func(ctx context.Context, ownerUserID string) (bool, error) {
+		prefs, err := preferencesService.Get(ctx, ownerUserID)
+		if err != nil {
+			return false, err
+		}
+		return prefs.DesktopSandboxEnabled, nil
+	})
 	connectorBuilder := appruntime.NewConnectorBuilder(connectorService)
 	builtInTools := appruntime.CombineToolBuilders(
 		appruntime.NewCommunicationToolBuilder(
@@ -501,6 +508,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		appruntime.NewArtifactToolBuilder(workspaceService),
 		appruntime.NewImagegenToolBuilder(imagegenService, providerService),
 		appruntime.NewBrowserToolBuilder(browserService, preferencesService),
+		appruntime.NewTerminalToolBuilder(cfg, terminalService),
 	)
 	nexusMCPBuilder := appruntime.NewServerBuilder(
 		cfg,
@@ -526,14 +534,6 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		// 装配缺失是程序错误；在接受任何请求前失败，而不是让业务方法静默降级。
 		panic(err)
 	}
-
-	terminalService := terminalsvc.NewService(cfg, core.Agent, func(ctx context.Context, ownerUserID string) (bool, error) {
-		prefs, err := preferencesService.Get(ctx, ownerUserID)
-		if err != nil {
-			return false, err
-		}
-		return prefs.DesktopSandboxEnabled, nil
-	})
 
 	return &AppServices{
 		DB:                     db,
