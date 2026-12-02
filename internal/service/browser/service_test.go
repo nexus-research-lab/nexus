@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/nexus-research-lab/nexus/internal/service/browsercode"
 )
 
 // attach 注册一个配置的扩展连接，返回连接 ID 与它收到的命令。
@@ -310,13 +308,12 @@ func TestChromeExtraUseProfileStringAmbiguityAndScreenshot(t *testing.T) {
 	chrome := service.Extras(Identity{SessionKey: "s1", RoundID: "r1"})["chrome"]
 
 	// chrome('use_profile', '工作') 支持直接传字符串，且不触发自动 state。
-	raw, err := chrome(context.Background(), []any{"use_profile", "工作"})
+	extra, err := chrome(context.Background(), []any{"use_profile", "工作"})
 	if err != nil {
 		t.Fatalf("use_profile string failed: %v", err)
 	}
-	extra, ok := raw.(browsercode.ExtraResult)
-	if !ok || extra.MutatesPage || extra.Value.(map[string]any)["id"] != "aaa1-work" {
-		t.Fatalf("unexpected use_profile result: %#v", raw)
+	if extra.MutatesPage || extra.Value.(map[string]any)["id"] != "aaa1-work" {
+		t.Fatalf("unexpected use_profile result: %#v", extra)
 	}
 
 	// 同名配置存在歧义时报错并提示完整名称。
@@ -341,15 +338,28 @@ func TestChromeExtraUseProfileStringAmbiguityAndScreenshot(t *testing.T) {
 		go service.Resolve(clientID, cmd["id"].(string), map[string]any{"data": "PNGDATA", "mime_type": "image/png", "tab_id": float64(1)}, "")
 		return nil
 	}, nil)
-	shotRaw, err := chrome(context.Background(), []any{"screenshot", map[string]any{"full_page": true}})
+	shot, err := chrome(context.Background(), []any{"screenshot", map[string]any{"full_page": true}})
 	if err != nil {
 		t.Fatalf("chrome screenshot failed: %v", err)
 	}
-	shot := shotRaw.(browsercode.ExtraResult)
-	if shot.MutatesPage || len(shot.Images) != 1 || shot.Images[0].Data != "PNGDATA" {
+	if shot.MutatesPage || len(shot.Attachments) != 1 || shot.Attachments[0].Data != "PNGDATA" {
 		t.Fatalf("expected attached image: %#v", shot)
 	}
 	if _, leaked := shot.Value.(map[string]any)["data"]; leaked {
 		t.Fatalf("base64 data should not remain in JS value: %#v", shot.Value)
+	}
+}
+
+func TestSplitBinaryMovesPDFOutOfJSValue(t *testing.T) {
+	value, attachments := splitBinary(map[string]any{"data": "JVBER", "mime_type": "application/pdf", "file_name": "a.pdf"})
+	summary := value.(map[string]any)
+	if _, leaked := summary["data"]; leaked || summary["attached"] != true {
+		t.Fatalf("summary = %#v", summary)
+	}
+	if len(attachments) != 1 || attachments[0].Name != "a.pdf" || attachments[0].MimeType != "application/pdf" {
+		t.Fatalf("attachments = %#v", attachments)
+	}
+	if value, attachments := splitBinary(map[string]any{"tabs": []any{}}); attachments != nil || value.(map[string]any)["tabs"] == nil {
+		t.Fatal("plain results must pass through unchanged")
 	}
 }

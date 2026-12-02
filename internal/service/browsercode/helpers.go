@@ -69,15 +69,9 @@ func (s *session) installExtras(extras map[string]Extra) {
 			if err != nil {
 				return nil, err
 			}
-			if wrapped, ok := result.(ExtraResult); ok {
-				c.images = append(c.images, wrapped.Images...)
-				if wrapped.MutatesPage {
-					c.acted = true
-				}
-				return s.vm.ToValue(wrapped.Value), nil
-			}
-			c.acted = true
-			return s.vm.ToValue(result), nil
+			c.attachments = append(c.attachments, result.Attachments...)
+			c.acted = c.acted || result.MutatesPage
+			return s.vm.ToValue(result.Value), nil
 		})
 	}
 }
@@ -291,7 +285,7 @@ func (s *session) screenshot(c *cell, _ []goja.Value) (goja.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.images = append(c.images, image)
+	c.attachments = append(c.attachments, image)
 	text := "[ok] screenshot attached"
 	if image.Width > 0 {
 		text = fmt.Sprintf("[ok] screenshot %dx%d attached", image.Width, image.Height)

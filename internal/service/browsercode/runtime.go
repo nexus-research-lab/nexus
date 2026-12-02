@@ -30,13 +30,15 @@ const (
 )
 
 // Extra 是某个后端独有的函数（如扩展的 chrome()、工作台的 logs()）；参数是 JS 实参导出后的 Go 值。
-type Extra func(ctx context.Context, args []any) (any, error)
+// 返回值显式声明是否改动了页面，避免只读调用触发自动 state。
+type Extra func(ctx context.Context, args []any) (ExtraResult, error)
 
-// ExtraResult 允许后端专属函数声明是否修改了页面（决定结束后是否自动附带 state），或附带截图。
+// ExtraResult 是后端专属函数的结果：Value 回到 JS，MutatesPage 决定结束后是否自动附带 state，
+// Attachments 以图片/资源呈现给模型，不以 base64 文本进入输出。
 type ExtraResult struct {
 	Value       any
 	MutatesPage bool
-	Images      []Image
+	Attachments []Attachment
 }
 
 // Env 是一次调用的执行环境；Host 与 Extras 的闭包可以携带本轮身份，因此每次调用都重新传入。
@@ -47,9 +49,9 @@ type Env struct {
 
 // Result 是一次调用的模型可见结果。
 type Result struct {
-	Text   string
-	Images []Image
-	Failed bool
+	Text        string
+	Attachments []Attachment
+	Failed      bool
 }
 
 // Manager 持有全部持久运行时。
@@ -74,13 +76,13 @@ type session struct {
 
 // cell 是一次调用的可变状态；运行时上注册的函数通过 session.cell 读取它。
 type cell struct {
-	ctx    context.Context
-	env    Env
-	page   page
-	out    strings.Builder
-	images []Image
-	acted  bool
-	last   string
+	ctx         context.Context
+	env         Env
+	page        page
+	out         strings.Builder
+	attachments []Attachment
+	acted       bool
+	last        string
 }
 
 func (c *cell) print(line string) {
@@ -134,7 +136,7 @@ func (m *Manager) Run(ctx context.Context, key string, env Env, code string, tim
 	if text == "" {
 		text = "(no output)"
 	}
-	return Result{Text: clipOutput(text), Images: current.images, Failed: failed}
+	return Result{Text: clipOutput(text), Attachments: current.attachments, Failed: failed}
 }
 
 // Forget 丢弃一个运行时（例如会话结束）。

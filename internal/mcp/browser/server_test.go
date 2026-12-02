@@ -144,3 +144,17 @@ func TestDescribeProfilesListsMultipleChromeProfiles(t *testing.T) {
 		t.Fatalf("profiles = %q", got)
 	}
 }
+
+func TestRenderAttachmentsAsImageOrResource(t *testing.T) {
+	got := render(browsercode.Result{Text: "ok", Attachments: []browsercode.Attachment{
+		{Data: "PNG", MimeType: "image/png"},
+		{Data: "PDF", MimeType: "application/pdf", Name: "报告 1.pdf"},
+	}})
+	if len(got.Content) != 3 || got.Content[1]["type"] != "image" || got.Content[2]["type"] != "resource" {
+		t.Fatalf("content = %#v", got.Content)
+	}
+	resource := got.Content[2]["resource"].(map[string]any)
+	if resource["blob"] != "PDF" || !strings.HasPrefix(resource["uri"].(string), "nexus://browser/file/") {
+		t.Fatalf("resource = %#v", resource)
+	}
+}

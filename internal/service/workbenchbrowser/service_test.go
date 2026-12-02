@@ -173,16 +173,15 @@ func TestLogsReadsConsoleBuffer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("logs = %v %v", raw, err)
 	}
-	extra, ok := raw.(browsercode.ExtraResult)
-	if !ok || extra.MutatesPage || len(extra.Value.([]map[string]any)) != 1 {
+	if raw.MutatesPage || len(raw.Value.([]map[string]any)) != 1 {
 		t.Fatalf("logs = %#v", raw)
 	}
-	closeRaw, err := service.Extras(testScope)["close"](context.Background(), nil)
+	closed, err := service.Extras(testScope)["close"](context.Background(), nil)
 	if err != nil {
 		t.Fatalf("close = %v", err)
 	}
-	if closeExtra, ok := closeRaw.(browsercode.ExtraResult); !ok || closeExtra.MutatesPage {
-		t.Fatalf("close should not trigger auto-state: %#v", closeRaw)
+	if closed.MutatesPage {
+		t.Fatalf("close should not trigger auto-state: %#v", closed)
 	}
 }
 

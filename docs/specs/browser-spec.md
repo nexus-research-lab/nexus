@@ -111,7 +111,7 @@ runtime MCP browser
 - 浏览器函数是同步的 Go 函数，阻塞到宿主往返完成；`await` 可写可不写。没有事件循环与定时器，永远不结算的 Promise 直接报错。
 - 单次调用默认 60 秒、最多 170 秒；超时同时打断 JS 循环与阻塞中的宿主调用，已完成的页面动作不回滚。
 - 宿主错误是可 `try/catch` 的 JS 异常；未捕获时输出 `Error: …` 并把结果标为失败。
-- 输出：每个动作一行结果（如 `[ok] click [5] button "Search" -> page changed`）、`print`/`console.log`、截图附件；动作之后没有再看页面时自动附上最新 `state`；总文本超过 30,000 字符时截掉中段。
+- 输出：每个动作一行结果（如 `[ok] click [5] button "Search" -> page changed`）、`print`/`console.log`、截图附件；`chrome('screenshot')` / `chrome('save_as_pdf')` 的二进制内容分别作为图片与资源附件返回，JS 只拿到元数据；动作之后没有再看页面时自动附上最新 `state`（后端专属函数由 `ExtraResult.MutatesPage` 声明是否算动作，`logs()`、`close()`、`chrome('profiles')` 等只读调用不触发）；总文本超过 30,000 字符时截掉中段。
 
 | 函数 | 语义 |
 | --- | --- |

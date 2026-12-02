@@ -108,18 +108,18 @@ func (h tabHost) InsertText(ctx context.Context, text string) error {
 	return err
 }
 
-func (h tabHost) Screenshot(ctx context.Context) (browsercode.Image, error) {
+func (h tabHost) Screenshot(ctx context.Context) (browsercode.Attachment, error) {
 	result, err := h.do(ctx, "screenshot", nil)
 	if err != nil {
-		return browsercode.Image{}, err
+		return browsercode.Attachment{}, err
 	}
-	image := browsercode.Image{MimeType: "image/png"}
+	image := browsercode.Attachment{MimeType: "image/png"}
 	image.Data, _ = result["data"].(string)
 	if mime, _ := result["mime_type"].(string); mime != "" {
 		image.MimeType = mime
 	}
 	if image.Data == "" {
-		return browsercode.Image{}, errors.New("扩展没有返回截图数据")
+		return browsercode.Attachment{}, errors.New("扩展没有返回截图数据")
 	}
 	return image, nil
 }
@@ -138,54 +138,56 @@ func (h tabHost) CDP(ctx context.Context, method string, params map[string]any) 
 }
 
 // chrome('list_tabs') / chrome('find_tab', {url}) / chrome('use_profile', '工作')：透传扩展动作。
-func (h tabHost) chrome(ctx context.Context, args []any) (any, error) {
+func (h tabHost) chrome(ctx context.Context, args []any) (browsercode.ExtraResult, error) {
 	action, _ := firstArg(args).(string)
 	action = strings.ToLower(strings.TrimSpace(action))
 	if !slices.Contains(chromeActions, action) {
-		return nil, fmt.Errorf("chrome() 支持：%s", strings.Join(chromeActions, "、"))
+		return browsercode.ExtraResult{}, fmt.Errorf("chrome() 支持：%s", strings.Join(chromeActions, "、"))
 	}
-	params := map[string]any{}
-	if len(args) > 1 {
-		switch second := args[1].(type) {
-		case nil:
-		case map[string]any:
-			params = second
-		case string:
-			if action == "use_profile" {
-				params = map[string]any{"profile": second}
-			} else {
-				return nil, errors.New("chrome() 的第二个参数必须是对象")
-			}
-		default:
-			return nil, errors.New("chrome() 的第二个参数必须是对象")
-		}
+	params, err := chromeParams(action, args)
+	if err != nil {
+		return browsercode.ExtraResult{}, err
 	}
 	result, err := h.do(ctx, action, params)
 	if err != nil {
-		return nil, err
+		return browsercode.ExtraResult{}, err
 	}
-	if action == "screenshot" {
-		data, _ := result["data"].(string)
-		mimeType, _ := result["mime_type"].(string)
-		if mimeType == "" {
-			mimeType = "image/png"
-		}
-		if data != "" {
-			summary := make(map[string]any, len(result))
-			for key, value := range result {
-				if key != "data" {
-					summary[key] = value
-				}
-			}
-			summary["attached"] = true
-			return browsercode.ExtraResult{
-				Value:       summary,
-				MutatesPage: false,
-				Images:      []browsercode.Image{{Data: data, MimeType: mimeType}},
-			}, nil
+	value, attachments := splitBinary(result)
+	return browsercode.ExtraResult{Value: value, MutatesPage: chromeMutatesPage[action], Attachments: attachments}, nil
+}
+
+// chromeParams 取第二个实参：对象原样透传；use_profile 额外接受配置名字符串。
+func chromeParams(action string, args []any) (map[string]any, error) {
+	if len(args) < 2 || args[1] == nil {
+		return map[string]any{}, nil
+	}
+	switch second := args[1].(type) {
+	case map[string]any:
+		return second, nil
+	case string:
+		if action == "use_profile" {
+			return map[string]any{"profile": second}, nil
 		}
 	}
-	return browsercode.ExtraResult{Value: result, MutatesPage: chromeMutatesPage[action]}, nil
+	return nil, errors.New("chrome() 的第二个参数必须是对象")
+}
+
+// splitBinary 把扩展返回的 base64 内容（截图、PDF）拆成附件，JS 只拿到元数据，避免巨量文本进入输出。
+func splitBinary(result map[string]any) (any, []browsercode.Attachment) {
+	data, _ := result["data"].(string)
+	mimeType, _ := result["mime_type"].(string)
+	if data == "" || mimeType == "" {
+		return result, nil
+	}
+	summary := make(map[string]any, len(result))
+	for key, value := range result {
+		if key != "data" {
+			summary[key] = value
+		}
+	}
+	summary["attached"] = true
+	name, _ := result["file_name"].(string)
+	return summary, []browsercode.Attachment{{Data: data, MimeType: mimeType, Name: name}}
 }
 
 func firstArg(args []any) any {

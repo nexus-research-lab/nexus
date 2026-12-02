@@ -87,8 +87,8 @@ func (h *fakeHost) InsertText(_ context.Context, text string) error {
 	return nil
 }
 
-func (h *fakeHost) Screenshot(context.Context) (Image, error) {
-	return Image{Data: "AAAA", MimeType: "image/png", Width: 800, Height: 600}, nil
+func (h *fakeHost) Screenshot(context.Context) (Attachment, error) {
+	return Attachment{Data: "AAAA", MimeType: "image/png", Width: 800, Height: 600}, nil
 }
 
 func (h *fakeHost) CDP(context.Context, string, map[string]any) (map[string]any, error) {
@@ -189,7 +189,7 @@ func TestRunTypeAndScreenshot(t *testing.T) {
 	host.ops["selectAll"] = func(map[string]any) (any, error) { return nil, nil }
 	host.ops["typed"] = func(map[string]any) (any, error) { return map[string]any{"value": "hi 42"}, nil }
 	got := run(t, m, Env{Host: host}, "type(3, 'hi 42', {enter: true}); screenshot()")
-	if got.Failed || len(got.Images) != 1 {
+	if got.Failed || len(got.Attachments) != 1 {
 		t.Fatalf("type/screenshot = %+v", got)
 	}
 	want := []string{"click", "insert hi 4", "key 2", "key Enter"}
@@ -201,7 +201,9 @@ func TestRunTypeAndScreenshot(t *testing.T) {
 func TestRunExtrasAndTimeout(t *testing.T) {
 	m := NewManager()
 	env := Env{Host: newFakeHost(), Extras: map[string]Extra{
-		"chrome": func(_ context.Context, args []any) (any, error) { return map[string]any{"tabs": args[0]}, nil },
+		"chrome": func(_ context.Context, args []any) (ExtraResult, error) {
+			return ExtraResult{Value: map[string]any{"tabs": args[0]}}, nil
+		},
 	}}
 	if got := run(t, m, env, "chrome('list_tabs').tabs; state()"); got.Failed {
 		t.Fatalf("extra = %+v", got)
@@ -229,14 +231,14 @@ func TestRunExtraResultAndConcurrency(t *testing.T) {
 		return map[string]any{"url": "https://example.com/", "title": "Example", "text": `[3] button "Go"`}, nil
 	}
 	env := Env{Host: host, Extras: map[string]Extra{
-		"readonly": func(context.Context, []any) (any, error) {
+		"readonly": func(context.Context, []any) (ExtraResult, error) {
 			return ExtraResult{Value: map[string]any{"ok": true}, MutatesPage: false}, nil
 		},
-		"snap": func(context.Context, []any) (any, error) {
+		"snap": func(context.Context, []any) (ExtraResult, error) {
 			return ExtraResult{
 				Value:       map[string]any{"attached": true},
 				MutatesPage: false,
-				Images:      []Image{{Data: "BBBB", MimeType: "image/png"}},
+				Attachments: []Attachment{{Data: "BBBB", MimeType: "image/png"}},
 			}, nil
 		},
 	}}
@@ -245,7 +247,7 @@ func TestRunExtraResultAndConcurrency(t *testing.T) {
 		t.Fatalf("readonly extra should not auto-state: %+v stateCalls=%d", got, stateCalls)
 	}
 	got = run(t, m, env, "snap()")
-	if got.Failed || len(got.Images) != 1 || got.Images[0].Data != "BBBB" || stateCalls != 0 {
+	if got.Failed || len(got.Attachments) != 1 || got.Attachments[0].Data != "BBBB" || stateCalls != 0 {
 		t.Fatalf("extra image = %+v stateCalls=%d", got, stateCalls)
 	}
 

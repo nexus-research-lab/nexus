@@ -84,19 +84,19 @@ func (h paneHost) InsertText(ctx context.Context, text string) error {
 	return err
 }
 
-func (h paneHost) Screenshot(ctx context.Context) (browsercode.Image, error) {
+func (h paneHost) Screenshot(ctx context.Context) (browsercode.Attachment, error) {
 	result, err := h.do(ctx, "screenshot", map[string]any{"format": "png"})
 	if err != nil {
-		return browsercode.Image{}, err
+		return browsercode.Attachment{}, err
 	}
-	image := browsercode.Image{MimeType: "image/png"}
+	image := browsercode.Attachment{MimeType: "image/png"}
 	image.Data, _ = result["data"].(string)
 	if mime, _ := result["mime_type"].(string); mime != "" {
 		image.MimeType = mime
 	}
 	image.Width, image.Height = intValue(result["width"]), intValue(result["height"])
 	if image.Data == "" {
-		return browsercode.Image{}, errors.New("工作台浏览器没有返回截图数据")
+		return browsercode.Attachment{}, errors.New("工作台浏览器没有返回截图数据")
 	}
 	return image, nil
 }
@@ -112,7 +112,7 @@ func (h paneHost) CDP(ctx context.Context, method string, params map[string]any)
 }
 
 // logs 读取宿主在 document-start 注入的页面控制台缓冲：logs() / logs('error') / logs({filter, max})。
-func (h paneHost) logs(ctx context.Context, args []any) (any, error) {
+func (h paneHost) logs(ctx context.Context, args []any) (browsercode.ExtraResult, error) {
 	filter, limit := "", 100
 	if len(args) > 0 {
 		switch value := args[0].(type) {
@@ -133,27 +133,27 @@ return JSON.stringify({ entries: buffer.filter((entry) => !filter || entry.level
   entry.text.toLowerCase().includes(filter)).slice(-%d) });`, filterJSON, limit)
 	raw, err := h.Evaluate(ctx, script, browsercode.WorldPage)
 	if err != nil {
-		return nil, err
+		return browsercode.ExtraResult{}, err
 	}
 	var result struct {
 		Entries []map[string]any `json:"entries"`
 		Error   string           `json:"error"`
 	}
 	if err := json.Unmarshal([]byte(raw), &result); err != nil {
-		return nil, fmt.Errorf("控制台缓冲无法解析: %w", err)
+		return browsercode.ExtraResult{}, fmt.Errorf("控制台缓冲无法解析: %w", err)
 	}
 	if result.Error != "" {
-		return nil, errors.New(result.Error)
+		return browsercode.ExtraResult{}, errors.New(result.Error)
 	}
-	return browsercode.ExtraResult{Value: result.Entries, MutatesPage: false}, nil
+	return browsercode.ExtraResult{Value: result.Entries}, nil
 }
 
-func (h paneHost) close(ctx context.Context, _ []any) (any, error) {
+func (h paneHost) close(ctx context.Context, _ []any) (browsercode.ExtraResult, error) {
 	result, err := h.do(ctx, "close", nil)
 	if err != nil {
-		return nil, err
+		return browsercode.ExtraResult{}, err
 	}
-	return browsercode.ExtraResult{Value: result, MutatesPage: false}, nil
+	return browsercode.ExtraResult{Value: result}, nil
 }
 
 func pageInfo(result map[string]any) browsercode.PageInfo {

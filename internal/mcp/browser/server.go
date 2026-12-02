@@ -6,6 +6,7 @@ package browser
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -109,10 +110,29 @@ func (c Context) environment(ctx context.Context, target string) (string, browse
 
 func render(result browsercode.Result) sdktool.ToolResult {
 	content := []map[string]any{{"type": "text", "text": result.Text}}
-	for _, image := range result.Images {
-		content = append(content, map[string]any{"type": "image", "data": image.Data, "mimeType": image.MimeType})
+	for _, attachment := range result.Attachments {
+		content = append(content, attachmentContent(attachment))
 	}
 	return sdktool.ToolResult{Content: content, IsError: result.Failed}
+}
+
+// attachmentContent 把截图渲染为 image 块，其余二进制（如 PDF）渲染为 resource 块。
+func attachmentContent(attachment browsercode.Attachment) map[string]any {
+	if strings.HasPrefix(attachment.MimeType, "image/") {
+		return map[string]any{"type": "image", "data": attachment.Data, "mimeType": attachment.MimeType}
+	}
+	name := attachment.Name
+	if name == "" {
+		name = "attachment"
+	}
+	return map[string]any{
+		"type": "resource",
+		"resource": map[string]any{
+			"uri":      "nexus://browser/file/" + url.PathEscape(name),
+			"mimeType": attachment.MimeType,
+			"blob":     attachment.Data,
+		},
+	}
 }
 
 func browserSchema(targets []string, defaultTarget string) map[string]any {

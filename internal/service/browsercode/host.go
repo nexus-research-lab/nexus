@@ -29,10 +29,11 @@ type PageInfo struct {
 	Loading bool
 }
 
-// Image 是一张截图。
-type Image struct {
+// Attachment 是随结果返回的二进制内容（截图、PDF）：image/* 以图片呈现，其余作为资源，不进文本输出。
+type Attachment struct {
 	Data     string // base64
 	MimeType string
+	Name     string // 资源文件名；图片可为空
 	Width    int
 	Height   int
 }
@@ -50,7 +51,7 @@ type Host interface {
 	Key(ctx context.Context, key KeySpec) error
 	// InsertText 像输入法提交一样向当前焦点插入文本。
 	InsertText(ctx context.Context, text string) error
-	Screenshot(ctx context.Context) (Image, error)
+	Screenshot(ctx context.Context) (Attachment, error)
 	// CDP 直接调用 Chrome DevTools Protocol；不支持或未授权时返回错误。
 	CDP(ctx context.Context, method string, params map[string]any) (map[string]any, error)
 }
