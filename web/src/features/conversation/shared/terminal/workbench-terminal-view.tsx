@@ -31,6 +31,11 @@ import { UiSearchInput } from "@/shared/ui/form/form-control";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { extractRecentTerminalOutput } from "./terminal-buffer-output";
+import {
+  ensureTerminalSymbolsFontLoaded,
+  loadTerminalSystemFonts,
+  resolveTerminalFontFamily,
+} from "./terminal-font";
 import { getWorkbenchTerminalTheme } from "./terminal-theme";
 
 interface WorkbenchTerminalViewProps {
@@ -47,14 +52,6 @@ type TerminalStatus = "connecting" | "running" | "reconnecting" | "exited" | "er
 
 const RESIZE_DEBOUNCE_MS = 60;
 const RECONNECT_DELAYS_MS = [300, 800, 1600, 3000, 5000];
-
-const TERMINAL_FONT_FALLBACK = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
-
-/** xterm 以 Canvas 绘制字形，无法解析 CSS 变量；必须先把 --font-mono 解析成具体字体栈。 */
-function resolveTerminalFontFamily(host: HTMLElement): string {
-  const token = getComputedStyle(host).getPropertyValue("--font-mono").trim();
-  return token ? `${token}, ${TERMINAL_FONT_FALLBACK}` : TERMINAL_FONT_FALLBACK;
-}
 
 export function WorkbenchTerminalView({
   agentId,
@@ -123,10 +120,12 @@ export function WorkbenchTerminalView({
     if (!host) {
       return;
     }
+    let disposed = false;
     const term = new Terminal({
       allowProposedApi: false,
       convertEol: false,
       cursorBlink: true,
+      customGlyphs: true,
       fontFamily: resolveTerminalFontFamily(host),
       fontSize: 13,
       lineHeight: 1.35,
@@ -153,6 +152,34 @@ export function WorkbenchTerminalView({
     fitAddonRef.current = fitAddon;
     searchAddonRef.current = searchAddon;
 
+    const refreshTerminalGlyphs = () => {
+      if (disposed) {
+        return;
+      }
+      term.clearTextureAtlas();
+      if (term.rows > 0) {
+        term.refresh(0, term.rows - 1);
+      }
+      fitTerminal();
+    };
+
+    // 异步读取本机已安装的 Nerd Font 与按需加载内置符号字体；就绪后清空字形缓存并重绘当前屏幕。
+    void loadTerminalSystemFonts().then((families) => {
+      if (disposed || families.length === 0) {
+        return;
+      }
+      const nextFontFamily = resolveTerminalFontFamily(host, families);
+      if (term.options.fontFamily !== nextFontFamily) {
+        term.options.fontFamily = nextFontFamily;
+        refreshTerminalGlyphs();
+      }
+    });
+    void ensureTerminalSymbolsFontLoaded().then((loaded) => {
+      if (loaded) {
+        refreshTerminalGlyphs();
+      }
+    });
+
     const encoder = new TextEncoder();
     const dataDisposable = term.onData((data) => {
       const socket = socketRef.current;
@@ -176,6 +203,7 @@ export function WorkbenchTerminalView({
     resizeObserver.observe(host);
 
     return () => {
+      disposed = true;
       if (resizeTimer !== null) {
         window.clearTimeout(resizeTimer);
       }
