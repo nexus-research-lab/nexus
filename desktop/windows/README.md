@@ -106,7 +106,7 @@ pwsh desktop/windows/.build/app/Nexus/register-nexus-protocol.ps1
 - sidecar 凭据加密 key 优先使用 DPAPI current user 保护后保存到 `~/.nexus/app/config/connector-credentials.dpapi`，DPAPI 不可用时才降级到本地文件。
 - 桥接接口覆盖版本读取、状态根目录选择与完整迁移、外链打开、日志导出、主窗口路由打开和全局快捷键状态占位；日志导出包含宿主 `app/logs` 和本地 owner 的 `users/__system__/runtime/logs`（含嵌套 SDK 诊断）、`runtime/debug`，分别保存为 `logs`、`runtime-logs`、`runtime-debug`，并带 `diagnostics.json`；启动失败会写 `startup-failure-*.json`。
 - 启动、更新和桌面桥接失败统一说明“发生了什么、已有数据是否受影响、接下来能做什么”；底层异常、诊断路径和进程输出只进入 Trace 或诊断报告，不直接显示给用户。更新检查与下载/校验失败按实际阶段分别说明，后者在安装器启动前不会替换当前版本。
-- 应用启动后会检测一次 GitHub Release 中的 Windows metadata，并每 4 小时在后台复查；仅桌面侧栏会在宿主确认有新版本时显示更新入口，点击后通过桌面桥直接下载 `NexusSetup-*.exe` 与对应 `.sha256` 到 `~/.nexus/app/cache/updates`，校验通过后提示是否退出 Nexus 并启动安装器。新版本首次启动成功后会清理旧的更新缓存目录；用户选择“稍后”时，当前版本的已下载包会保留。可设置 `NEXUS_DESKTOP_DISABLE_UPDATE_CHECK=1` 禁用检测。
+- 应用启动后立即检测 GitHub Release 中的 Windows metadata，成功后每 4 小时复查，失败按 2/5/15/30/60 分钟退避重试；Releases API 限流或不可达时改读 `releases/latest/download/nexus-release.json`。自动检查发现新版本会弹出提示，同一版本“稍后”后 24 小时内不再自动弹出。侧栏目录底部的更新条通过桌面桥直接下载 `NexusSetup-*.exe` 与对应 `.sha256` 到 `~/.nexus/app/cache/updates`，校验通过后提示是否重启更新；选“稍后”时安装器保留在本次运行中，更新条改为“x.y.z 已就绪 · 重启”，点击即启动安装器。新版本首次启动成功后会清理旧的更新缓存目录。可设置 `NEXUS_DESKTOP_DISABLE_UPDATE_CHECK=1` 禁用检测。
 - GitHub `Publish Release` workflow 会在 `windows-latest` 上构建、烟测并上传 Windows installer exe、sha256 与 metadata；未配置 Windows 签名证书时产物会明确标记为 unsigned。托盘在后续阶段补齐。
 
 外观设置通过 `app.get_system_fonts` 读取 WPF Fonts.SystemFontFamilies 的本机字体家族目录。

@@ -1,11 +1,10 @@
 // INPUT: 侧栏展开状态、账号资料、可见系统动作、路由状态与动作命令。
-// OUTPUT: 导航轨底部唯一头像按钮及其从右侧弹出的账号菜单（身份头部、个人资料、设置、更新、引导与有效登录/退出）；品牌栏折叠动作。
-// POS: 宽侧栏系统动作视图；权限与更新状态由上层和专属 hook 决定。
+// OUTPUT: 导航轨底部唯一头像按钮及其从右侧弹出的账号菜单（身份头部、个人资料、设置、引导与有效登录/退出）；品牌栏折叠动作。
+// POS: 宽侧栏系统动作视图；权限由上层决定，桌面更新入口在目录底部的 SidebarUpdateCard。
 
 import {
   CircleHelp,
   CircleUserRound,
-  Download,
   LogIn,
   LogOut,
   PanelLeft,
@@ -21,10 +20,7 @@ import { UiIconButton } from "@/shared/ui/button/button";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import { UiActionMenu, type UiActionMenuItem } from "@/shared/ui/menu/action-menu";
 
-import { startDesktopUpdate } from "@/lib/desktop-bridge";
-import { useI18n } from "@/shared/i18n/i18n-context";
 import type { SidebarUtilityLabels } from "./sidebar-wide-panel-types";
-import { useSidebarUpdateVersion } from "./use-sidebar-update-version";
 
 export interface SidebarUtilityActionsProps {
   accountName: string;
@@ -72,27 +68,10 @@ export function SidebarPanelToggleAction(
 }
 
 export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
-  const updateVersion = useSidebarUpdateVersion();
-  const { t } = useI18n();
   const navigate = useNavigate();
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuWidth, setMenuWidth] = useState(MENU_FALLBACK_WIDTH);
-  const [updateStarting, setUpdateStarting] = useState(false);
-  const startUpdate = async () => {
-    if (updateStarting) return;
-    setUpdateStarting(true);
-    try {
-      const result = await startDesktopUpdate();
-      if (result.status === "disabled" || result.status === "unavailable") {
-        throw new Error(`Desktop update is ${result.status}`);
-      }
-    } catch (error) {
-      console.error("[DesktopUpdate] Failed to start native update:", error);
-    } finally {
-      setUpdateStarting(false);
-    }
-  };
   const items: UiActionMenuItem[] = [...(props.showSettings ? [{
     value: "personal",
     label: props.labels.profile,
@@ -102,12 +81,6 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
     label: props.labels.settings,
     icon: <Settings aria-hidden="true" className="h-4 w-4" />,
     active: props.settingsActive,
-  }] : []), ...(updateVersion ? [{
-    value: "update",
-    label: updateStarting ? t("sidebar.update_starting") : t("sidebar.update_available", { version: updateVersion }),
-    disabled: updateStarting,
-    icon: <Download aria-hidden="true" className="h-4 w-4" />,
-    tone: "primary" as const,
   }] : [])];
   const footerItems: UiActionMenuItem[] = [{
     value: "guide",
@@ -142,9 +115,6 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
         tooltip={menuOpen ? null : props.accountName}
       >
         <UiAgentAvatar aria-hidden="true" avatar={props.accountAvatar} className="rounded-full" name={props.accountName} size="sm" />
-        {updateVersion ? (
-          <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-(--primary) ring-2 ring-(--surface-shell-navigation-background)" />
-        ) : null}
       </UiIconButton>
       <UiActionMenu
         anchorRef={anchorRef}
@@ -168,7 +138,6 @@ export function SidebarAccountMenu(props: SidebarUtilityActionsProps) {
         onClose={() => setMenuOpen(false)}
         onSelect={(value) => {
           if (value === "settings") navigate(AppRouteBuilders.settings());
-          if (value === "update") void startUpdate();
           if (value === "personal") navigate(AppRouteBuilders.settings("personal"));
           if (value === "login") props.onLogin();
           if (value === "logout") props.onLogout();

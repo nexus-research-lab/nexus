@@ -20,11 +20,14 @@ namespace Nexus.Desktop.Update;
 
 internal sealed class DesktopUpdateChecker
 {
-    private static readonly TimeSpan AutomaticCheckInterval = TimeSpan.FromHours(4);
+    private const string AvailableStateKey = "desktop.update.available";
+    private const string ReadyStateKey = "desktop.update.ready";
     private static readonly TimeSpan MetadataRequestTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan DownloadRequestTimeout = TimeSpan.FromMinutes(10);
     private const int ReleaseNotesMaxCharacters = 20_000;
     private static readonly Uri LatestReleaseUrl = new("https://api.github.com/repos/nexus-research-lab/nexus/releases/latest");
+    // 发布流程上传的 Release 快照；走 release 下载 CDN，不受 API 匿名限流（60 次/小时/IP）影响。
+    private static readonly Uri LatestReleaseManifestUrl = new("https://github.com/nexus-research-lab/nexus/releases/latest/download/nexus-release.json");
     private static readonly Uri FallbackReleasePageUrl = new("https://github.com/nexus-research-lab/nexus/releases/latest");
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -32,32 +35,23 @@ internal sealed class DesktopUpdateChecker
     };
 
     private static IReadOnlyList<NexusDialogAction> BuildUpdatePromptActions(bool canDownloadInstaller) =>
+    [
+        new NexusDialogAction(
+            UpdatePromptAction.Later.ToString(),
+            DesktopStrings.UpdateLater(),
+            IsCancel: true),
         canDownloadInstaller
-            ? [
-                new NexusDialogAction(
-                    UpdatePromptAction.Later.ToString(),
-                    DesktopStrings.UpdateLater(),
-                    IsCancel: true),
-                new NexusDialogAction(
-                    UpdatePromptAction.OpenReleasePage.ToString(),
-                    DesktopStrings.OpenDownloadPage()),
-                new NexusDialogAction(
-                    UpdatePromptAction.DownloadAndInstall.ToString(),
-                    DesktopStrings.DownloadAndUpdate(),
-                    NexusDialogActionTone.Primary,
-                    IsDefault: true),
-            ]
-            : [
-                new NexusDialogAction(
-                    UpdatePromptAction.Later.ToString(),
-                    DesktopStrings.UpdateLater(),
-                    IsCancel: true),
-                new NexusDialogAction(
-                    UpdatePromptAction.OpenReleasePage.ToString(),
-                    DesktopStrings.OpenDownloadPage(),
-                    NexusDialogActionTone.Primary,
-                    IsDefault: true),
-            ];
+            ? new NexusDialogAction(
+                UpdatePromptAction.DownloadAndInstall.ToString(),
+                DesktopStrings.DownloadAndUpdate(),
+                NexusDialogActionTone.Primary,
+                IsDefault: true)
+            : new NexusDialogAction(
+                UpdatePromptAction.OpenReleasePage.ToString(),
+                DesktopStrings.OpenDownloadPage(),
+                NexusDialogActionTone.Primary,
+                IsDefault: true),
+    ];
 
     private readonly DesktopStartupTimeline startupTimeline;
     private readonly HttpClient httpClient;
@@ -66,9 +60,16 @@ internal sealed class DesktopUpdateChecker
     private readonly bool isDisabled;
     private readonly SemaphoreSlim checkLock = new(1, 1);
     private bool hasPerformedStartupCheck;
+    private bool hasCompletedAutomaticCheck;
+    private DateTimeOffset nextAutomaticCheckAt = DateTimeOffset.MinValue;
+    private int consecutiveAutomaticFailures;
+    private int isPrompting;
     private CancellationTokenSource? automaticCheckCancellation;
     private DesktopReleaseInfo? availableRelease;
+    private StagedUpdate? stagedUpdate;
     private int updateInProgress;
+
+    private sealed record StagedUpdate(DesktopReleaseInfo Release, DownloadedUpdate Download);
 
     public DesktopUpdateChecker(DesktopStartupTimeline startupTimeline, HttpClient? httpClient = null)
     {
@@ -99,7 +100,7 @@ internal sealed class DesktopUpdateChecker
         }
         hasPerformedStartupCheck = true;
 
-        _ = RunStartupCheckAsync(owner);
+        ResetPersistedUpdateState();
         StartAutomaticChecks(owner);
     }
 
@@ -137,6 +138,21 @@ internal sealed class DesktopUpdateChecker
             return "in_progress";
         }
 
+        // 侧栏“重启以完成更新”：安装器已校验过，这次点击就是确认，直接启动。
+        if (stagedUpdate is { } staged)
+        {
+            if (File.Exists(staged.Download.InstallerPath))
+            {
+                startupTimeline.Mark("update_check.staged_install_requested", new Dictionary<string, string>
+                {
+                    ["latest_version"] = staged.Release.Version,
+                });
+                _ = RunStagedInstallAsync(owner, staged);
+                return "started";
+            }
+            ClearStagedUpdate();
+        }
+
         startupTimeline.Mark("update_check.update_requested", new Dictionary<string, string>
         {
             ["source"] = source,
@@ -148,11 +164,45 @@ internal sealed class DesktopUpdateChecker
     public Task ClearStaleUpdateCacheIfNeededAsync() =>
         DesktopUpdateCacheCleaner.ClearStaleCachesIfNeededAsync(currentVersion, startupTimeline);
 
-    private async Task RunStartupCheckAsync(System.Windows.Window owner)
+    /// <summary>已暂存的更新只活在本次进程里；清掉上次运行留下的“已就绪”和已被追上的“可用版本”。</summary>
+    private void ResetPersistedUpdateState()
     {
-        await CheckWithLockAsync(owner, "startup", showsUpToDateAlert: false);
+        DesktopPersistentStateStore.Remove(ReadyStateKey);
+        if (!DesktopUpdateSchedule.IsStillNewer(DesktopPersistentStateStore.Get(AvailableStateKey), currentVersion.Version))
+        {
+            DesktopPersistentStateStore.Remove(AvailableStateKey);
+        }
     }
 
+    private void ClearStagedUpdate()
+    {
+        stagedUpdate = null;
+        DesktopPersistentStateStore.Remove(ReadyStateKey);
+    }
+
+    private async Task RunStagedInstallAsync(System.Windows.Window owner, StagedUpdate staged)
+    {
+        try
+        {
+            await LaunchInstallerAndExitAsync(owner, staged.Release, staged.Download);
+        }
+        catch (Exception exception)
+        {
+            ClearStagedUpdate();
+            startupTimeline.Mark("update_check.download_failed", new Dictionary<string, string>
+            {
+                ["latest_version"] = staged.Release.Version,
+                ["error"] = exception.Message,
+            });
+            await ShowDownloadFailedAsync(owner, staged.Release);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref updateInProgress, 0);
+        }
+    }
+
+    /// <summary>每分钟醒来判断是否到期：成功后 4 小时再查，失败按退避重试；睡眠唤醒后不必再等完整计时。</summary>
     private void StartAutomaticChecks(System.Windows.Window owner)
     {
         automaticCheckCancellation?.Cancel();
@@ -165,22 +215,38 @@ internal sealed class DesktopUpdateChecker
         System.Windows.Window owner,
         CancellationToken cancellationToken)
     {
-        using PeriodicTimer timer = new(AutomaticCheckInterval);
+        using PeriodicTimer timer = new(DesktopUpdateSchedule.TickInterval);
         try
         {
-            while (await timer.WaitForNextTickAsync(cancellationToken))
+            do
             {
                 if (owner.Dispatcher.HasShutdownStarted)
                 {
                     return;
                 }
-                await CheckWithLockAsync(owner, "periodic", showsUpToDateAlert: false);
+                await RunAutomaticCheckIfDueAsync(owner);
             }
+            while (await timer.WaitForNextTickAsync(cancellationToken));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // 应用退出或重新装配检测器时，定时检查自然结束。
         }
+    }
+
+    private async Task RunAutomaticCheckIfDueAsync(System.Windows.Window owner)
+    {
+        if (DateTimeOffset.UtcNow < nextAutomaticCheckAt ||
+            Volatile.Read(ref updateInProgress) != 0 ||
+            stagedUpdate is not null ||
+            Volatile.Read(ref isPrompting) != 0)
+        {
+            return;
+        }
+
+        string reason = hasCompletedAutomaticCheck ? "periodic" : "startup";
+        hasCompletedAutomaticCheck = true;
+        await CheckWithLockAsync(owner, reason, showsUpToDateAlert: false);
     }
 
     private async Task<DesktopUpdateCheckResult> CheckWithLockAsync(
@@ -214,18 +280,26 @@ internal sealed class DesktopUpdateChecker
         try
         {
             DesktopReleaseInfo latest = await FetchLatestReleaseAsync();
+            bool automatic = reason is "startup" or "periodic";
+            if (automatic)
+            {
+                consecutiveAutomaticFailures = 0;
+            }
+            nextAutomaticCheckAt = DesktopUpdateSchedule.NextCheck(DateTimeOffset.UtcNow, 0);
             bool hasUpdate = latest.IsNewerThan(currentVersion);
             availableRelease = hasUpdate ? latest : null;
             UpdateCheckState previousState = LoadState();
             SaveState(new UpdateCheckState
             {
-                LastAutomaticCheckAt = reason is "startup" or "periodic"
+                LastAutomaticCheckAt = automatic
                     ? DateTimeOffset.UtcNow
                     : previousState.LastAutomaticCheckAt,
                 LastResult = hasUpdate ? "update_available" : "up_to_date",
                 LastLatestVersion = latest.Version,
                 LastLatestBuildNumber = latest.BuildNumber,
                 LastErrorMessage = null,
+                LastPromptedVersion = previousState.LastPromptedVersion,
+                LastPromptedAt = previousState.LastPromptedAt,
             });
 
             startupTimeline.Mark("update_check.result", new Dictionary<string, string>
@@ -243,37 +317,57 @@ internal sealed class DesktopUpdateChecker
 
             if (hasUpdate)
             {
-                DesktopPersistentStateStore.Set("desktop.update.available", latest.Version);
-                if (reason != "periodic")
+                DesktopPersistentStateStore.Set(AvailableStateKey, latest.Version);
+                if (!automatic || DesktopUpdateSchedule.ShouldPromptAutomatically(
+                        latest.Version,
+                        previousState.LastPromptedVersion,
+                        previousState.LastPromptedAt,
+                        DateTimeOffset.UtcNow))
                 {
                     await ShowUpdateAvailableAsync(owner, latest);
                 }
-            }
-            else if (showsUpToDateAlert)
-            {
-                DesktopPersistentStateStore.Remove("desktop.update.available");
-                await ShowUpToDateAsync(owner, latest);
+                else
+                {
+                    startupTimeline.Mark("update_check.prompt_snoozed", new Dictionary<string, string>
+                    {
+                        ["latest_version"] = latest.Version,
+                    });
+                }
             }
             else
             {
-                DesktopPersistentStateStore.Remove("desktop.update.available");
+                DesktopPersistentStateStore.Remove(AvailableStateKey);
+                if (showsUpToDateAlert)
+                {
+                    await ShowUpToDateAsync(owner);
+                }
             }
 
             return DesktopUpdateCheckResult.From(currentVersion, latest, hasUpdate);
         }
         catch (Exception exception)
         {
+            if (reason is "startup" or "periodic")
+            {
+                consecutiveAutomaticFailures++;
+                nextAutomaticCheckAt = DesktopUpdateSchedule.NextCheck(
+                    DateTimeOffset.UtcNow,
+                    consecutiveAutomaticFailures);
+            }
             UpdateCheckState previousState = LoadState();
             SaveState(new UpdateCheckState
             {
                 LastAutomaticCheckAt = previousState.LastAutomaticCheckAt,
                 LastResult = "failed",
                 LastErrorMessage = DesktopFailureCopy.UpdateCheckMessage,
+                LastPromptedVersion = previousState.LastPromptedVersion,
+                LastPromptedAt = previousState.LastPromptedAt,
             });
             startupTimeline.Mark("update_check.failed", new Dictionary<string, string>
             {
                 ["reason"] = reason,
                 ["error"] = exception.Message,
+                ["consecutive_failures"] = consecutiveAutomaticFailures.ToString(System.Globalization.CultureInfo.InvariantCulture),
             });
             if (showsUpToDateAlert)
             {
@@ -286,9 +380,26 @@ internal sealed class DesktopUpdateChecker
         }
     }
 
+    /// <summary>先读 API；被限流（403/429）或不可达时改读发布流程上传的 Release 快照。</summary>
+    private async Task<GitHubRelease> FetchLatestGitHubReleaseAsync()
+    {
+        try
+        {
+            return await FetchJsonAsync<GitHubRelease>(LatestReleaseUrl);
+        }
+        catch (Exception exception)
+        {
+            startupTimeline.Mark("update_check.api_failed", new Dictionary<string, string>
+            {
+                ["error"] = exception.Message,
+            });
+            return await FetchJsonAsync<GitHubRelease>(LatestReleaseManifestUrl);
+        }
+    }
+
     private async Task<DesktopReleaseInfo> FetchLatestReleaseAsync()
     {
-        GitHubRelease release = await FetchJsonAsync<GitHubRelease>(LatestReleaseUrl);
+        GitHubRelease release = await FetchLatestGitHubReleaseAsync();
         GitHubReleaseAsset? metadataAsset = FindWindowsMetadataAsset(release.Assets);
         GitHubReleaseAsset? installerAsset = FindWindowsInstallerAsset(release.Assets);
         GitHubReleaseAsset? installerSha256Asset = FindWindowsInstallerSha256Asset(release.Assets, installerAsset);
@@ -346,13 +457,13 @@ internal sealed class DesktopUpdateChecker
             if (!latest.IsNewerThan(currentVersion))
             {
                 availableRelease = null;
-                DesktopPersistentStateStore.Remove("desktop.update.available");
-                await ShowUpToDateAsync(owner, latest);
+                DesktopPersistentStateStore.Remove(AvailableStateKey);
+                await ShowUpToDateAsync(owner);
                 return;
             }
 
             availableRelease = latest;
-            DesktopPersistentStateStore.Set("desktop.update.available", latest.Version);
+            DesktopPersistentStateStore.Set(AvailableStateKey, latest.Version);
             await DownloadAndOfferInstallAsync(owner, latest);
         }
         catch (Exception exception)
@@ -415,8 +526,29 @@ internal sealed class DesktopUpdateChecker
         {
             return;
         }
+        if (stagedUpdate is { } staged && staged.Release.Version == latest.Version)
+        {
+            if (await ConfirmInstallAsync(owner, staged.Release))
+            {
+                _ = StartAvailableUpdate(owner, staged.Release, "prompt");
+            }
+            return;
+        }
+        if (Interlocked.CompareExchange(ref isPrompting, 1, 0) != 0)
+        {
+            return;
+        }
 
-        UpdatePromptAction action = await owner.Dispatcher.InvokeAsync(() => PromptForUpdate(owner, latest));
+        UpdatePromptAction action;
+        try
+        {
+            RecordPrompted(latest);
+            action = await owner.Dispatcher.InvokeAsync(() => PromptForUpdate(owner, latest));
+        }
+        finally
+        {
+            Interlocked.Exchange(ref isPrompting, 0);
+        }
         var handlers = new Dictionary<UpdatePromptAction, Func<Task>>
         {
             [UpdatePromptAction.DownloadAndInstall] = () =>
@@ -434,7 +566,15 @@ internal sealed class DesktopUpdateChecker
         await handlers[action]();
     }
 
-    private async Task ShowUpToDateAsync(System.Windows.Window owner, DesktopReleaseInfo latest)
+    private void RecordPrompted(DesktopReleaseInfo latest)
+    {
+        UpdateCheckState state = LoadState();
+        state.LastPromptedVersion = latest.Version;
+        state.LastPromptedAt = DateTimeOffset.UtcNow;
+        SaveState(state);
+    }
+
+    private async Task ShowUpToDateAsync(System.Windows.Window owner)
     {
         if (owner.Dispatcher.HasShutdownStarted)
         {
@@ -444,10 +584,7 @@ internal sealed class DesktopUpdateChecker
         await owner.Dispatcher.InvokeAsync(() => NexusDialogWindow.ShowMessage(
             owner,
             DesktopStrings.UpdateUpToDateTitle(),
-            string.Join(
-                Environment.NewLine,
-                DesktopStrings.CurrentVersionLine(currentVersion.DisplayText),
-                DesktopStrings.LatestVersionLine(latest.DisplayText))));
+            DesktopStrings.CurrentVersionLine($"{currentVersion.Version} ({currentVersion.BuildNumber})")));
     }
 
     private async Task ShowCheckFailedAsync(System.Windows.Window owner)
@@ -474,8 +611,8 @@ internal sealed class DesktopUpdateChecker
 
         string? releaseNotes = FormatReleaseNotes(latest.ReleaseNotes);
         string? actionID = NexusDialogWindow.Show(owner, new NexusDialogOptions(
-            DesktopStrings.UpdateAvailableTitle(),
-            UpdateAvailableMessage(latest, releaseNotes),
+            DesktopStrings.UpdateAvailableTitle(latest.Version),
+            UpdateAvailableMessage(latest),
             BuildUpdatePromptActions(latest.CanDownloadInstaller),
             DetailsTitle: releaseNotes is null ? null : DesktopStrings.ReleaseNotesTitle(),
             Details: releaseNotes is null ? null : DesktopReleaseNotesRenderer.Render(releaseNotes),
@@ -668,28 +805,50 @@ internal sealed class DesktopUpdateChecker
             return;
         }
 
-        bool shouldInstall = await owner.Dispatcher.InvokeAsync(() =>
+        startupTimeline.Mark("update_check.install_prompt_shown", new Dictionary<string, string>
         {
-            startupTimeline.Mark("update_check.install_prompt_shown", new Dictionary<string, string>
-            {
-                ["latest_version"] = latest.Version,
-                ["latest_build"] = latest.BuildNumber ?? string.Empty,
-                ["installer_path"] = downloadedUpdate.InstallerPath,
-            });
+            ["latest_version"] = latest.Version,
+            ["latest_build"] = latest.BuildNumber ?? string.Empty,
+            ["installer_path"] = downloadedUpdate.InstallerPath,
+        });
+        if (!await ConfirmInstallAsync(owner, latest))
+        {
+            // “稍后”保留已校验的安装器；侧栏改为“重启以完成更新”，点一下即可安装，不再重复下载。
+            stagedUpdate = new StagedUpdate(latest, downloadedUpdate);
+            DesktopPersistentStateStore.Set(ReadyStateKey, latest.Version);
+            return;
+        }
 
-            return NexusDialogWindow.Confirm(
+        await LaunchInstallerAndExitAsync(owner, latest, downloadedUpdate);
+    }
+
+    private async Task<bool> ConfirmInstallAsync(System.Windows.Window owner, DesktopReleaseInfo latest)
+    {
+        if (owner.Dispatcher.HasShutdownStarted || Interlocked.CompareExchange(ref isPrompting, 1, 0) != 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await owner.Dispatcher.InvokeAsync(() => NexusDialogWindow.Confirm(
                 owner,
                 DesktopStrings.UpdateReadyTitle(latest.Version),
                 DesktopStrings.UpdateReadyMessage(),
                 DesktopStrings.UpdateNow(),
-                DesktopStrings.UpdateLater());
-        });
-
-        if (!shouldInstall)
-        {
-            return;
+                DesktopStrings.UpdateLater()));
         }
+        finally
+        {
+            Interlocked.Exchange(ref isPrompting, 0);
+        }
+    }
 
+    private async Task LaunchInstallerAndExitAsync(
+        System.Windows.Window owner,
+        DesktopReleaseInfo latest,
+        DownloadedUpdate downloadedUpdate)
+    {
         var installerStart = new ProcessStartInfo
         {
             FileName = downloadedUpdate.InstallerPath,
@@ -762,37 +921,16 @@ internal sealed class DesktopUpdateChecker
         });
     }
 
-    private string UpdateAvailableMessage(DesktopReleaseInfo latest, string? releaseNotes)
+    private string UpdateAvailableMessage(DesktopReleaseInfo latest)
     {
-        var lines = new List<string>
-        {
-            DesktopStrings.CurrentVersionLine(currentVersion.DisplayText),
-            DesktopStrings.LatestVersionLine(latest.DisplayText),
-        };
-        if (!string.IsNullOrWhiteSpace(latest.PublishedAt))
-        {
-            lines.Add(DesktopStrings.PublishedAtLine(latest.PublishedAt));
-        }
+        string summary = DesktopStrings.CurrentVersionLine(currentVersion.Version);
         if (latest.IsPrerelease)
         {
-            lines.Add(DesktopStrings.PrereleaseNote());
+            summary += DesktopStrings.PrereleaseSuffix();
         }
-        if (!string.IsNullOrWhiteSpace(releaseNotes))
-        {
-            lines.Add(DesktopStrings.ReleaseNotesBelowNote());
-        }
-
-        lines.Add(string.Empty);
-        if (latest.CanDownloadInstaller)
-        {
-            lines.Add(DesktopStrings.DownloadVerifyPromptNote());
-            lines.Add(DesktopStrings.ManualDownloadAlternativeNote());
-        }
-        else
-        {
-            lines.Add(DesktopStrings.ManualDownloadOnlyNote());
-        }
-        return string.Join(Environment.NewLine, lines);
+        return latest.CanDownloadInstaller
+            ? summary
+            : summary + Environment.NewLine + DesktopStrings.ManualDownloadOnlyNote();
     }
 
     private static string? FormatReleaseNotes(string? rawNotes)
@@ -817,7 +955,7 @@ internal sealed class DesktopUpdateChecker
         }
 
         string clipped = normalized[..ReleaseNotesMaxCharacters].TrimEnd();
-        return $"{clipped}{Environment.NewLine}{Environment.NewLine}...{Environment.NewLine}完整更新内容可在官方下载页查看。";
+        return $"{clipped}{Environment.NewLine}{Environment.NewLine}...{Environment.NewLine}完整内容见下载页。";
     }
 
     private UpdateCheckState LoadState()

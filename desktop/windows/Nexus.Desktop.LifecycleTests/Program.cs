@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using Nexus.Desktop.Localization;
 using Nexus.Desktop.Sidecar;
+using Nexus.Desktop.Update;
 
 static ProcessStartInfo Self(params string[] args)
 {
@@ -201,7 +202,9 @@ if (args.Length == 0 || args[0] == "identity-only")
             ("TrayRunningTooltip", l => DesktopStrings.TrayRunningTooltip(l)),
             ("VersionDisplay", l => DesktopStrings.VersionDisplay("1.0.0", "42", l)),
             ("UpdateUpToDateTitle", l => DesktopStrings.UpdateUpToDateTitle(l)),
-            ("UpdateAvailableTitle", l => DesktopStrings.UpdateAvailableTitle(l)),
+            ("UpdateAvailableTitle", l => DesktopStrings.UpdateAvailableTitle("1.0.0", l)),
+            ("UpdateReadyMessage", l => DesktopStrings.UpdateReadyMessage(l)),
+            ("UpdateCheckFailureMessage", l => DesktopStrings.UpdateCheckFailureMessage(l)),
             ("UpdateReadyTitle", l => DesktopStrings.UpdateReadyTitle("1.0.0", l)),
             ("DownloadUpdateWindowTitle", l => DesktopStrings.DownloadUpdateWindowTitle(l)),
             ("StartupFailureTitle", l => DesktopStrings.StartupFailureTitle(l)),
@@ -230,6 +233,23 @@ if (args.Length == 0 || args[0] == "identity-only")
 
     AssertLocalization();
     Console.WriteLine("PASS desktop localization catalog and locale sync (platform-neutral)");
+
+    DateTimeOffset now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+    if (DesktopUpdateSchedule.NextCheck(now, 0) != now.AddHours(4) ||
+        DesktopUpdateSchedule.NextCheck(now, 1) != now.AddMinutes(2) ||
+        DesktopUpdateSchedule.NextCheck(now, 99) != now.AddHours(1))
+        throw new Exception("Update checks must wait 4h after success and back off after failures");
+    if (!DesktopUpdateSchedule.ShouldPromptAutomatically("0.3.0", null, null, now) ||
+        !DesktopUpdateSchedule.ShouldPromptAutomatically("0.3.1", "0.3.0", now, now) ||
+        DesktopUpdateSchedule.ShouldPromptAutomatically("0.3.0", "0.3.0", now.AddHours(-1), now) ||
+        !DesktopUpdateSchedule.ShouldPromptAutomatically("0.3.0", "0.3.0", now.AddHours(-25), now))
+        throw new Exception("Automatic update prompts must show new versions and snooze a seen one for a day");
+    const string installed = "0.3.0";
+    if (!DesktopUpdateSchedule.IsStillNewer("0.3.1", installed) ||
+        DesktopUpdateSchedule.IsStillNewer("0.3.0", installed) ||
+        DesktopUpdateSchedule.IsStillNewer(null, installed))
+        throw new Exception("A stored available version must be dropped once installed");
+    Console.WriteLine("PASS desktop update schedule (platform-neutral)");
     if (args.Length > 0) return;
 }
 

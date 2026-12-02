@@ -165,68 +165,44 @@ internal static class DesktopStrings
         Pick("稍后", "Later", language);
 
     internal static string OpenDownloadPage(DesktopLanguage? language = null) =>
-        Pick("打开下载页", "Open Download Page", language);
+        Pick("前往下载", "Go to Download", language);
 
     internal static string DownloadAndUpdate(DesktopLanguage? language = null) =>
-        Pick("下载并更新", "Download and Update", language);
+        Pick("更新", "Update", language);
 
     internal static string UpdateNow(DesktopLanguage? language = null) =>
-        Pick("立即更新", "Update Now", language);
+        Pick("重启并更新", "Restart and Update", language);
 
     internal static string UpdateUpToDateTitle(DesktopLanguage? language = null) =>
         Pick("Nexus 已是最新版本", "Nexus is up to date", language);
 
-    internal static string UpdateAvailableTitle(DesktopLanguage? language = null) =>
-        Pick("发现 Nexus 新版本", "New version of Nexus available", language);
+    internal static string UpdateAvailableTitle(string version, DesktopLanguage? language = null) =>
+        IsEnglish(language) ? $"Nexus {version} is available" : $"Nexus {version} 已发布";
 
     internal static string ReleaseNotesTitle(DesktopLanguage? language = null) =>
-        Pick("更新内容", "Release Notes", language);
+        Pick("更新内容", "What's New", language);
 
-    internal static string CurrentVersionLine(string versionDisplay, DesktopLanguage? language = null) =>
-        IsEnglish(language) ? $"Current version: {versionDisplay}" : $"当前版本：{versionDisplay}";
+    internal static string CurrentVersionLine(string version, DesktopLanguage? language = null) =>
+        IsEnglish(language) ? $"Current version {version}" : $"当前版本 {version}";
 
-    internal static string LatestVersionLine(string versionDisplay, DesktopLanguage? language = null) =>
-        IsEnglish(language) ? $"Latest version: {versionDisplay}" : $"最新版本：{versionDisplay}";
-
-    internal static string PublishedAtLine(string publishedAt, DesktopLanguage? language = null) =>
-        IsEnglish(language) ? $"Published: {publishedAt}" : $"发布时间：{publishedAt}";
-
-    internal static string PrereleaseNote(DesktopLanguage? language = null) =>
-        Pick("这是一个预发布版本。", "This is a pre-release version.", language);
-
-    internal static string ReleaseNotesBelowNote(DesktopLanguage? language = null) =>
-        Pick(
-            "更新内容显示在下方，完整内容可打开官方下载页查看。",
-            "Release notes are shown below. Open the official download page for the full notes.",
-            language);
-
-    internal static string DownloadVerifyPromptNote(DesktopLanguage? language = null) =>
-        Pick(
-            "选择“下载并更新”后，Nexus 会先验证更新包安全性，再询问是否退出并安装。",
-            "Choosing \"Download and Update\" verifies the update package before asking to exit and install.",
-            language);
-
-    internal static string ManualDownloadAlternativeNote(DesktopLanguage? language = null) =>
-        Pick(
-            "也可以打开官方下载页手动安装，或稍后再处理。",
-            "You can also open the official download page to install manually, or handle this later.",
-            language);
+    internal static string PrereleaseSuffix(DesktopLanguage? language = null) =>
+        Pick(" · 预发布版本", " · Pre-release", language);
 
     internal static string ManualDownloadOnlyNote(DesktopLanguage? language = null) =>
         Pick(
-            "这个版本暂时不能通过应用内更新。可以打开官方下载页手动安装。",
-            "In-app updates are not available for this version. Open the official download page to install manually.",
+            "这个版本需要前往下载页手动安装。",
+            "This version needs to be installed manually from the download page.",
             language);
 
     internal static string UpdateReadyTitle(string version, DesktopLanguage? language = null) =>
         IsEnglish(language)
-            ? $"Nexus {version} update is ready"
-            : $"Nexus {version} 更新已就绪";
+            ? $"Nexus {version} is ready"
+            : $"Nexus {version} 已准备就绪";
 
     internal static string UpdateReadyMessage(DesktopLanguage? language = null) =>
         Pick(
-            "更新已完成安全校验。继续后应用会退出，由安装程序完成更新。",
-            "The update package passed verification. Continuing will exit Nexus and launch the installer.",
+            "重启 Nexus 即可完成更新。",
+            "Restart Nexus to finish updating.",
             language);
 
     internal static string DownloadUpdateWindowTitle(DesktopLanguage? language = null) =>
@@ -271,42 +247,24 @@ internal static class DesktopStrings
 
     internal static string UpdateCheckFailureMessage(DesktopLanguage? language = null) =>
         IsEnglish(language)
-            ? string.Join(
-                Environment.NewLine + Environment.NewLine,
-                "Nexus could not retrieve the latest version information. Your current installation, sessions, and files are unaffected, and you can continue using Nexus.",
-                "Try checking for updates again later from the application menu.")
-            : string.Join(
-                Environment.NewLine + Environment.NewLine,
-                "Nexus 没有取得最新版本信息。当前安装、已有会话和文件未受影响，你可以继续使用 Nexus。",
-                "稍后从应用菜单重新检查更新。");
+            ? "Nexus couldn't reach the update service. Your current version and existing content are unaffected. Nexus will retry in the background, or you can check again later from the app menu."
+            : "暂时连不上更新服务，当前版本和已有内容不受影响。Nexus 会在后台自动重试，也可以稍后从应用菜单再检查一次。";
 
     internal static string UpdateIncompleteTitle(DesktopLanguage? language = null) =>
         Pick("Nexus 更新未完成", "Nexus update did not complete", language);
 
     internal static string UpdateIncompleteMessage(DesktopLanguage? language = null) =>
         IsEnglish(language)
-            ? string.Join(
-                Environment.NewLine + Environment.NewLine,
-                "The update package did not finish downloading, verifying, or preparing to install, so Nexus did not switch to the new version. Your current installation, sessions, and files are unaffected.",
-                "Check for updates again later, or open the official download page to install manually.")
-            : string.Join(
-                Environment.NewLine + Environment.NewLine,
-                "更新包没有完成下载、安全校验或安装准备，Nexus 没有切换到新版本。当前安装、已有会话和文件未受影响。",
-                "可以稍后重新检查更新，或打开官方下载页手动安装。");
+            ? "The update didn't finish downloading or failed verification, so Nexus is still on its current version and your content is unaffected. Try again later, or install manually from the download page."
+            : "更新包没有下载完成或未通过校验，Nexus 仍是原来的版本，已有内容不受影响。可以稍后重试，或前往下载页手动安装。";
 
     internal static string AutomaticUpdateUnavailableTitle(DesktopLanguage? language = null) =>
         Pick("Nexus 暂时无法自动更新", "Automatic update is unavailable", language);
 
     internal static string AutomaticUpdateUnavailableMessage(DesktopLanguage? language = null) =>
         IsEnglish(language)
-            ? string.Join(
-                Environment.NewLine + Environment.NewLine,
-                "In-app updates are temporarily unavailable for this version. Automatic installation did not start, and your current Nexus installation, sessions, and files are unaffected.",
-                "Open the official download page to install manually, or handle this later.")
-            : string.Join(
-                Environment.NewLine + Environment.NewLine,
-                "这个版本暂时不能通过应用内更新。自动安装没有开始，当前 Nexus、已有会话和文件未受影响。",
-                "可以打开官方下载页手动安装，或稍后再处理。");
+            ? "This version needs to be installed manually from the download page. Your current version and existing content are unaffected."
+            : "这个版本需要前往下载页手动安装，当前版本和已有内容不受影响。";
 
     internal static string StateRootMigrationFailureMessage(DesktopLanguage? language = null) =>
         IsEnglish(language)

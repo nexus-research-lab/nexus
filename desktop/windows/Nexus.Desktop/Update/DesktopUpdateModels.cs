@@ -15,6 +15,10 @@ internal sealed class UpdateCheckState
     public string? LastLatestBuildNumber { get; set; }
 
     public string? LastErrorMessage { get; set; }
+
+    public string? LastPromptedVersion { get; set; }
+
+    public DateTimeOffset? LastPromptedAt { get; set; }
 }
 
 internal sealed record DesktopUpdateCheckResult(
@@ -115,57 +119,6 @@ internal enum UpdatePromptAction
     Later,
     OpenReleasePage,
     DownloadAndInstall,
-}
-
-internal sealed class ComparableVersion : IComparable<ComparableVersion>
-{
-    private readonly IReadOnlyList<int> parts;
-
-    public ComparableVersion(string rawValue)
-    {
-        string normalized = GitHubReleaseVersionNormalizer.VersionFrom(rawValue);
-        string baseVersion = normalized.Split(['-', '+'], 2, StringSplitOptions.TrimEntries)[0];
-        parts = baseVersion
-            .Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(part => int.TryParse(part, out int value) ? value : 0)
-            .ToList();
-    }
-
-    public static bool operator >(ComparableVersion left, ComparableVersion right) => left.CompareTo(right) > 0;
-
-    public static bool operator <(ComparableVersion left, ComparableVersion right) => left.CompareTo(right) < 0;
-
-    public int CompareTo(ComparableVersion? other)
-    {
-        if (other is null)
-        {
-            return 1;
-        }
-
-        int count = Math.Max(parts.Count, other.parts.Count);
-        for (int index = 0; index < count; index++)
-        {
-            int left = index < parts.Count ? parts[index] : 0;
-            int right = index < other.parts.Count ? other.parts[index] : 0;
-            int comparison = left.CompareTo(right);
-            if (comparison != 0)
-            {
-                return comparison;
-            }
-        }
-        return 0;
-    }
-}
-
-internal static class GitHubReleaseVersionNormalizer
-{
-    public static string VersionFrom(string rawValue)
-    {
-        string trimmed = rawValue.Trim();
-        return trimmed.StartsWith("v", StringComparison.OrdinalIgnoreCase)
-            ? trimmed[1..]
-            : trimmed;
-    }
 }
 
 internal sealed class GitHubRelease
