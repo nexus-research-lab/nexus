@@ -59,4 +59,16 @@ describe("extractRecentTerminalOutput", () => {
     expect(extractRecentTerminalOutput(null)).toBe("");
     expect(extractRecentTerminalOutput(makeBuffer([{ text: "   " }, { text: "" }]))).toBe("");
   });
+
+  it("strips Private Use Area Nerd Font prompt icons while preserving code indentation", () => {
+    const buffer = makeBuffer([
+      { text: "\uF179 \uF07C ~/.nexus/users/__system__/workspace/nexus       \uF017 10:41:19" },
+      { text: "\u276F go test ./..." },
+      { text: "    at main.go:42" },
+    ]);
+
+    expect(extractRecentTerminalOutput(buffer, 20, 4096)).toBe(
+      "~/.nexus/users/__system__/workspace/nexus 10:41:19\n\u276F go test ./...\n    at main.go:42",
+    );
+  });
 });
