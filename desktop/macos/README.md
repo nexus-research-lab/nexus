@@ -164,7 +164,7 @@ shasum -a 256 -c Nexus-macos-<architecture>-<version>-<build>.dmg.sha256
 xattr -dr com.apple.quarantine /Applications/Nexus.app
 ```
 
-应用主窗口出现后立即检测 GitHub Release 中的 macOS metadata，成功后每 4 小时复查；检查失败按 2/5/15/30/60 分钟退避重试，调度器每分钟判断一次是否到期，系统睡眠唤醒后不必等满 4 小时。Release 信息先读 Releases API，API 限流或不可达时改读发布流程上传的 `releases/latest/download/nexus-release.json`。自动检查（启动与后台）发现新版本时弹出提示，同一版本被“稍后”后 24 小时内不再自动弹出，新版本立即提示；也可以从应用菜单选择“检查更新...”。侧栏头像在有新版本时显示小点，账号菜单里的“更新到 Nexus x.y.z”通过桌面桥直接启动原生下载流程；下载校验完成后用户选“稍后”，更新包保留在本次运行中，菜单改为“重启以完成更新”，点击即安装。更新器会先按当前 CPU 架构选择 `arm64` 或 `intel` 资产，不会在两个安装包之间取任意一个。只有匹配架构的 metadata 标记 macOS 包已 Developer ID 签名并公证时，Shell 才会提供自动下载安装：下载对应 dmg 或 zip 包及 sha256 到 `~/.nexus/app/cache/updates`，校验 sha256、Bundle Identifier、`codesign --verify --deep --strict` 与 `spctl --assess --type execute` 全部通过后，才提示退出、替换当前 `.app` 并自动重新打开。新版本首次启动成功后会清理旧的更新缓存目录；更新器不会自动移除 quarantine；如果当前 App 不在可替换位置，或者更新包未标记为可通过 Gatekeeper 自动安装，会退回打开下载页手动处理。
+应用主窗口出现后立即检测 GitHub Release 中的 macOS metadata，成功后每 4 小时复查；检查失败按 2/5/15/30/60 分钟退避重试，调度器每分钟判断一次是否到期，系统睡眠唤醒后不必等满 4 小时。Release 信息先读 Releases API，API 限流或不可达时改读发布流程上传的 `releases/latest/download/nexus-release.json`。自动检查（启动与后台）发现新版本时弹出提示，同一版本被“稍后”后 24 小时内不再自动弹出，新版本立即提示；也可以从应用菜单选择“检查更新...”。有新版本时侧栏目录底部出现与头像同行的更新条（“新版本 x.y.z · 更新”），点击通过桌面桥直接启动原生下载流程；下载校验完成后用户选“稍后”，更新包保留在本次运行中，更新条改为“x.y.z 已就绪 · 重启”，点击即安装。更新器会先按当前 CPU 架构选择 `arm64` 或 `intel` 资产，不会在两个安装包之间取任意一个。只有匹配架构的 metadata 标记 macOS 包已 Developer ID 签名并公证时，Shell 才会提供自动下载安装：下载对应 dmg 或 zip 包及 sha256 到 `~/.nexus/app/cache/updates`，校验 sha256、Bundle Identifier、`codesign --verify --deep --strict` 与 `spctl --assess --type execute` 全部通过后，才提示退出、替换当前 `.app` 并自动重新打开。新版本首次启动成功后会清理旧的更新缓存目录；更新器不会自动移除 quarantine；如果当前 App 不在可替换位置，或者更新包未标记为可通过 Gatekeeper 自动安装，会退回打开下载页手动处理。
 
 卸载或重置应用数据时，先退出 Nexus，再按需要删除：
 

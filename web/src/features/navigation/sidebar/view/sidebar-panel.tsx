@@ -1,6 +1,6 @@
 /**
  * INPUT: 上层已装配的一级导航、固定会话、目录内容与侧栏系统动作。
- * OUTPUT: 展开/收起共用的主侧栏壳层（含品牌栏夜空装饰层）及纯图标的唯一紧凑导航轨，轨道底部承载账号头像菜单。
+ * OUTPUT: 展开/收起共用的主侧栏壳层（含品牌栏夜空装饰层）及纯图标的唯一紧凑导航轨，轨道底部承载账号头像菜单；桌面有新版本时目录列底部出现与头像同行的更新提示条。
  * POS: 主侧栏纯视图边界，不读取路由、Store 或业务 API。
  */
 import {
@@ -24,6 +24,8 @@ import type { SidebarSkyVariant } from "@/shared/theme/sidebar-sky-preference";
 import { SidebarNightSky } from "./sidebar-night-sky";
 import { SidebarPinnedConversations } from "./sidebar-pinned-conversations";
 import { SidebarPrimaryTabs } from "./sidebar-primary-tabs";
+import { SidebarUpdateCard } from "./sidebar-update-card";
+import { useSidebarDesktopUpdate } from "./use-sidebar-update-version";
 import {
   SidebarAccountMenu,
   type SidebarUtilityActionsProps,
@@ -103,6 +105,7 @@ export function SidebarPanel({
   const ActivePanelContent = PANEL_CONTENT[activeTab];
   const width = collapsed ? 0 : expandedWidth;
   const resizeEnabled = resizable && !collapsed;
+  const desktopUpdate = useSidebarDesktopUpdate();
 
   return (
     <>
@@ -205,6 +208,11 @@ export function SidebarPanel({
               )}
             >
               <ActivePanelContent />
+              {desktopUpdate.state ? (
+                <div className="sidebar-panel-update shrink-0 pl-4 pr-0.5 pb-[calc(var(--sidebar-shell-leading-padding,4px)/2)] pt-2">
+                  <SidebarUpdateCard skyVariant={skyVariant} update={desktopUpdate} />
+                </div>
+              ) : null}
             </div>
           </div>
         )}

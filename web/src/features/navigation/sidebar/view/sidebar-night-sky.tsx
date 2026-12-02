@@ -89,7 +89,14 @@ const DAY_WISPS: ReadonlyArray<{ d: string; className: string }> = [
   },
 ];
 
-export function SidebarNightSky({ variant = "night" }: { variant?: SidebarSkyVariant }) {
+export function SidebarNightSky({
+  align = "top",
+  variant = "night",
+}: {
+  /** top 从画框顶部裁切（品牌栏）；bottom 贴底裁切，让矮条也能露出底部云团（更新提示条）。 */
+  align?: "top" | "bottom";
+  variant?: SidebarSkyVariant;
+}) {
   const prefix = useId().replaceAll(":", "");
   const ids = {
     sky: `${prefix}-sky`,
@@ -107,7 +114,7 @@ export function SidebarNightSky({ variant = "night" }: { variant?: SidebarSkyVar
     <svg
       className="sidebar-panel-sky-art"
       fill="none"
-      preserveAspectRatio="xMinYMin slice"
+      preserveAspectRatio={align === "bottom" ? "xMinYMax slice" : "xMinYMin slice"}
       viewBox={SKY_VIEW_BOX}
       xmlns="http://www.w3.org/2000/svg"
     >

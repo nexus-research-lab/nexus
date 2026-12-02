@@ -1,6 +1,6 @@
 // INPUT: 桌面运行环境、桥接可用性和宿主持久化的更新状态（可用版本、已下载待重启版本）。
-// OUTPUT: 串行轮询的更新提示；已就绪优先于可用，卸载后丢弃迟到结果。
-// POS: 侧栏更新提示读取；不启动更新或重放写入。
+// OUTPUT: 串行轮询的更新提示（已就绪优先于可用，卸载后丢弃迟到结果）与启动原生更新的动作。
+// POS: 侧栏更新状态读取与启动入口；执行、校验与错误反馈仍归原生宿主。
 
 import { useEffect, useState } from "react";
 
@@ -8,6 +8,7 @@ import { isDesktopRuntime } from "@/config/desktop-runtime";
 import {
   getDesktopPersistentState,
   isDesktopBridgeAvailable,
+  startDesktopUpdate,
 } from "@/lib/desktop-bridge";
 
 const AVAILABLE_STATE_KEY = "desktop.update.available";
@@ -68,4 +69,31 @@ export function useSidebarUpdateVersion(): SidebarUpdateState | null {
   }, []);
 
   return state;
+}
+
+export interface SidebarDesktopUpdate {
+  state: SidebarUpdateState | null;
+  starting: boolean;
+  start: () => void;
+}
+
+/** 侧栏唯一的更新入口状态：读取宿主更新状态，并通过 `app.start_update` 交给原生下载/安装链路。 */
+export function useSidebarDesktopUpdate(): SidebarDesktopUpdate {
+  const state = useSidebarUpdateVersion();
+  const [starting, setStarting] = useState(false);
+  const start = () => {
+    if (starting) return;
+    setStarting(true);
+    void startDesktopUpdate()
+      .then((result) => {
+        if (result.status === "disabled" || result.status === "unavailable") {
+          throw new Error(`Desktop update is ${result.status}`);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("[DesktopUpdate] Failed to start native update:", error);
+      })
+      .finally(() => setStarting(false));
+  };
+  return { state, starting, start };
 }
