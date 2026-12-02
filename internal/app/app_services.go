@@ -53,6 +53,7 @@ import (
 	subscriptionsvc "github.com/nexus-research-lab/nexus/internal/service/subscription"
 	terminalsvc "github.com/nexus-research-lab/nexus/internal/service/terminal"
 	usagesvc "github.com/nexus-research-lab/nexus/internal/service/usage"
+	workbenchbrowsersvc "github.com/nexus-research-lab/nexus/internal/service/workbenchbrowser"
 	workgraphworkflowsvc "github.com/nexus-research-lab/nexus/internal/service/workgraphworkflow"
 	workspacepkg "github.com/nexus-research-lab/nexus/internal/service/workspace"
 	goalstore "github.com/nexus-research-lab/nexus/internal/storage/goal"
@@ -99,6 +100,7 @@ type AppServices struct {
 	WorkGraphWorkflow      *workgraphworkflowsvc.Service
 	MemoryMaintenance      *memorymaintenancesvc.Coordinator
 	Browser                *browsersvc.Service
+	WorkbenchBrowser       *workbenchbrowsersvc.Service
 	ComputerUse            *computerusesvc.Service
 	Relay                  *relaysvc.Client
 	SlashCatalog           *slashcommandsvc.Catalog
@@ -222,6 +224,12 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	if cfg.BrowserEnabled {
 		browserService = browsersvc.NewService()
 		browserService.SetLogger(logger.With("component", "browser"))
+	}
+	// 工作台内置浏览器只存在于本机桌面宿主：与交互式终端共用同一门禁。
+	var workbenchBrowserService *workbenchbrowsersvc.Service
+	if terminalsvc.DesktopHostAllowed(cfg) {
+		workbenchBrowserService = workbenchbrowsersvc.NewService()
+		workbenchBrowserService.SetLogger(logger.With("component", "workbench-browser"))
 	}
 	computerUseService := computerusesvc.NewService(cfg)
 	computerUseService.SetLogger(logger.With("component", "computer-use"))
@@ -507,7 +515,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		appruntime.NewVisualizeToolBuilder(),
 		appruntime.NewArtifactToolBuilder(workspaceService),
 		appruntime.NewImagegenToolBuilder(imagegenService, providerService),
-		appruntime.NewBrowserToolBuilder(browserService, preferencesService),
+		appruntime.NewBrowserToolBuilder(browserService, workbenchBrowserService, preferencesService),
 		appruntime.NewTerminalToolBuilder(cfg, terminalService),
 	)
 	nexusMCPBuilder := appruntime.NewServerBuilder(
@@ -571,6 +579,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		WorkGraphWorkflow:      workGraphWorkflowService,
 		MemoryMaintenance:      memoryMaintenance,
 		Browser:                browserService,
+		WorkbenchBrowser:       workbenchBrowserService,
 		ComputerUse:            computerUseService,
 		SlashCatalog:           slashCommandCatalog,
 		SlashRegistry:          slashCommandRegistry,

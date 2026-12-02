@@ -133,6 +133,14 @@ internal sealed class DesktopBridgeHandler
                 "browser.stop" => StopBrowserPane(payload),
                 "browser.clear_data" => await ClearBrowserPaneDataAsync(payload),
                 "browser.destroy" => DestroyBrowserPane(payload),
+                "browser.evaluate" => await browserPaneManager.EvaluateAsync(
+                    StringPayload(payload, "pane_id"),
+                    StringPayload(payload, "script"),
+                    StringPayload(payload, "world")),
+                "browser.screenshot" => await browserPaneManager.ScreenshotAsync(
+                    StringPayload(payload, "pane_id"),
+                    StringPayload(payload, "format"),
+                    NumberPayload(payload, "quality")),
                 _ => throw new NotSupportedException($"不支持的桌面桥接请求：{kind}"),
             };
             await ResolveAsync(requestID, result);
@@ -150,7 +158,11 @@ internal sealed class DesktopBridgeHandler
                 ["error"] = exception.Message,
             });
             Trace.WriteLine($"[Nexus DesktopBridge] {kind} failed: {exception.Message}");
-            await RejectAsync(requestID, DesktopFailureCopy.BridgeMessage(kind));
+            // Agent 浏览器原语的页面脚本错误原样回传，Agent 需要据此修正下一步。
+            string message = kind is "browser.evaluate" or "browser.screenshot"
+                ? exception.Message
+                : DesktopFailureCopy.BridgeMessage(kind);
+            await RejectAsync(requestID, message);
         }
     }
 
@@ -694,6 +706,16 @@ internal sealed class DesktopBridgeHandler
             && payloadElement.TryGetProperty(name, out JsonElement valueElement)
             ? valueElement.GetString() ?? string.Empty
             : string.Empty;
+    }
+
+    private static double? NumberPayload(JsonElement payload, string name)
+    {
+        return payload.TryGetProperty("payload", out JsonElement payloadElement)
+            && payloadElement.TryGetProperty(name, out JsonElement valueElement)
+            && valueElement.ValueKind == JsonValueKind.Number
+            && valueElement.TryGetDouble(out double value)
+            ? value
+            : null;
     }
 
     private static bool BoolPayload(JsonElement payload, string name)

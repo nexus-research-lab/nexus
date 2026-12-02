@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DESKTOP_BROWSER_STATE_EVENT } from "@/lib/desktop-bridge";
+import { createDesktopBrowserPane, DESKTOP_BROWSER_STATE_EVENT, destroyDesktopBrowserPane } from "@/lib/desktop-bridge";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
 
@@ -20,6 +20,7 @@ import { WorkbenchBrowserView } from "./workbench-browser-view";
 function renderBrowser(props: {
   initialUrl?: string;
   isVisible?: boolean;
+  keepNativeAlive?: boolean;
   onTabMetaChange?: (patch: { title?: string; url?: string }) => void;
   paneId?: string;
 } = {}) {
@@ -35,6 +36,7 @@ function renderBrowser(props: {
       <WorkbenchBrowserView
         initialUrl={props.initialUrl ?? ""}
         isVisible={props.isVisible ?? true}
+        keepNativeAlive={props.keepNativeAlive}
         onTabMetaChange={props.onTabMetaChange}
         paneId={props.paneId ?? "wb-browser-1"}
       />
@@ -461,5 +463,36 @@ describe("WorkbenchBrowserView (native desktop bridge mode)", () => {
     );
 
     expect(document.querySelector("iframe")?.getAttribute("src")).toBe("http://localhost:5173/demo");
+  });
+
+  it("adopts an Agent-created native pane and only hides it on unmount", async () => {
+    const invoke = vi.fn(async () => ({ created: true, updated: true, destroyed: true }));
+    window.__NEXUS_DESKTOP_RUNTIME__ = { app_mode: "desktop", platform: "macos" };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+    await createDesktopBrowserPane("wb-browser-agent", "https://example.com/", { height: 0, width: 0, x: 0, y: 0 });
+    invoke.mockClear();
+
+    const { unmount } = renderBrowser({
+      initialUrl: "https://example.com/",
+      isVisible: true,
+      keepNativeAlive: true,
+      paneId: "wb-browser-agent",
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-agent", visible: true },
+      }));
+    });
+    expect(invoke).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "browser.create" }));
+
+    invoke.mockClear();
+    unmount();
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "browser.set_visible",
+      payload: { pane_id: "wb-browser-agent", visible: false },
+    }));
+    expect(invoke).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "browser.destroy" }));
+    await destroyDesktopBrowserPane("wb-browser-agent");
   });
 });

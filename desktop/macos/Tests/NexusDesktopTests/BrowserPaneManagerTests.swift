@@ -36,4 +36,32 @@ final class BrowserPaneManagerTests: XCTestCase {
     XCTAssertEqual(overflowing.size.height, 100)
     XCTAssertEqual(overflowing.origin.y, 0)
   }
+
+  func testOffscreenLayoutKeepsLastVisibleSizeOrFallsBackToHost() {
+    let hostFrame = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    XCTAssertEqual(
+      BrowserPaneManager.offscreenLayoutFrame(layoutSize: CGSize(width: 500, height: 700), hostFrame: hostFrame).size,
+      CGSize(width: 500, height: 700)
+    )
+    XCTAssertEqual(
+      BrowserPaneManager.offscreenLayoutFrame(layoutSize: nil, hostFrame: hostFrame).size,
+      CGSize(width: 1200, height: 800)
+    )
+  }
+
+  func testEncodeSnapshotUsesLogicalPixels() throws {
+    let image = NSImage(size: NSSize(width: 40, height: 20))
+    image.lockFocus()
+    NSColor.red.setFill()
+    NSRect(x: 0, y: 0, width: 40, height: 20).fill()
+    image.unlockFocus()
+
+    let png = try XCTUnwrap(BrowserPaneManager.encodeSnapshot(image, format: "png", quality: nil))
+    XCTAssertEqual(png["mime_type"] as? String, "image/png")
+    XCTAssertEqual(png["width"] as? Int, 40)
+    XCTAssertEqual(png["height"] as? Int, 20)
+    let jpeg = try XCTUnwrap(BrowserPaneManager.encodeSnapshot(image, format: "jpeg", quality: 50))
+    XCTAssertEqual(jpeg["mime_type"] as? String, "image/jpeg")
+    XCTAssertFalse((jpeg["data"] as? String ?? "").isEmpty)
+  }
 }

@@ -29,33 +29,35 @@ import (
 	teamhandler "github.com/nexus-research-lab/nexus/internal/handler/team"
 	terminalhandler "github.com/nexus-research-lab/nexus/internal/handler/terminal"
 	handlerwebsocket "github.com/nexus-research-lab/nexus/internal/handler/websocket"
+	workbenchbrowserhandler "github.com/nexus-research-lab/nexus/internal/handler/workbenchbrowser"
 	workspacehandler "github.com/nexus-research-lab/nexus/internal/handler/workspace"
 	authsvc "github.com/nexus-research-lab/nexus/internal/service/auth"
 )
 
 type handlerSet struct {
-	auth         *authhandler.Handlers
-	core         *corehandler.Handlers
-	agent        *agenthandler.Handlers
-	room         *roomhandler.Handlers
-	capability   *capabilityhandler.Handlers
-	skill        *skillhandler.Handlers
-	connector    *connectorhandler.Handlers
-	channel      *channelhandler.Handlers
-	computerUse  *computerusehandler.Handlers
-	automation   *automationhandler.Handlers
-	provider     *providerhandler.Handlers
-	subscription *subscriptionhandler.Handlers
-	goal         *goalhandler.Handlers
-	execution    *executionhandler.Handlers
-	echo         *echohandler.Handlers
-	launcher     *launcherhandler.Handlers
-	workspace    *workspacehandler.Handlers
-	terminal     *terminalhandler.Handlers
-	project      *projectpermissionhandler.Handlers
-	team         *teamhandler.Handlers
-	websocket    *handlerwebsocket.Handler
-	browser      *browserhandler.Handler
+	auth             *authhandler.Handlers
+	core             *corehandler.Handlers
+	agent            *agenthandler.Handlers
+	room             *roomhandler.Handlers
+	capability       *capabilityhandler.Handlers
+	skill            *skillhandler.Handlers
+	connector        *connectorhandler.Handlers
+	channel          *channelhandler.Handlers
+	computerUse      *computerusehandler.Handlers
+	automation       *automationhandler.Handlers
+	provider         *providerhandler.Handlers
+	subscription     *subscriptionhandler.Handlers
+	goal             *goalhandler.Handlers
+	execution        *executionhandler.Handlers
+	echo             *echohandler.Handlers
+	launcher         *launcherhandler.Handlers
+	workspace        *workspacehandler.Handlers
+	terminal         *terminalhandler.Handlers
+	project          *projectpermissionhandler.Handlers
+	team             *teamhandler.Handlers
+	websocket        *handlerwebsocket.Handler
+	browser          *browserhandler.Handler
+	workbenchBrowser *workbenchbrowserhandler.Handler
 }
 
 func newHandlerSet(
@@ -107,24 +109,25 @@ func newHandlerSet(
 			websocketHandler.RemoveRoom,
 			websocketHandler.BroadcastDirectoryChanged,
 		),
-		capability:   capabilityhandler.New(api, services.Skills, services.Connectors, services.Automation, services.ChannelControl, services.WorkGraphWorkflow),
-		skill:        skillhandler.New(api, services.Skills),
-		connector:    connectorhandler.New(api, services.Connectors),
-		channel:      channelhandler.New(api, services.Ingress, services.ChannelControl),
-		computerUse:  computerusehandler.New(api, services.ComputerUse),
-		automation:   automationhandler.New(api, services.Automation),
-		provider:     providerhandler.New(api, services.Provider, services.Preferences),
-		subscription: subscriptionhandler.New(api, services.Subscription),
-		goal:         goalhandler.New(api, services.Goal),
-		execution:    executionhandler.New(api, services.Orchestration, services.WorkGraphWorkflow),
-		echo:         echohandler.New(api, services.Echo),
-		launcher:     launcherhandler.New(api, services.Launcher),
-		workspace:    workspacehandler.New(api, services.Workspace),
-		terminal:     terminalhandler.New(api, services.Terminal, allowedWebSocketOrigins),
-		project:      projectpermissionhandler.New(api, services.ProjectPermission),
-		team:         newTeamHandler(api, services),
-		websocket:    websocketHandler,
-		browser:      browserhandler.New(api, services.Browser),
+		capability:       capabilityhandler.New(api, services.Skills, services.Connectors, services.Automation, services.ChannelControl, services.WorkGraphWorkflow),
+		skill:            skillhandler.New(api, services.Skills),
+		connector:        connectorhandler.New(api, services.Connectors),
+		channel:          channelhandler.New(api, services.Ingress, services.ChannelControl),
+		computerUse:      computerusehandler.New(api, services.ComputerUse),
+		automation:       automationhandler.New(api, services.Automation),
+		provider:         providerhandler.New(api, services.Provider, services.Preferences),
+		subscription:     subscriptionhandler.New(api, services.Subscription),
+		goal:             goalhandler.New(api, services.Goal),
+		execution:        executionhandler.New(api, services.Orchestration, services.WorkGraphWorkflow),
+		echo:             echohandler.New(api, services.Echo),
+		launcher:         launcherhandler.New(api, services.Launcher),
+		workspace:        workspacehandler.New(api, services.Workspace),
+		terminal:         terminalhandler.New(api, services.Terminal, allowedWebSocketOrigins),
+		project:          projectpermissionhandler.New(api, services.ProjectPermission),
+		team:             newTeamHandler(api, services),
+		websocket:        websocketHandler,
+		browser:          browserhandler.New(api, services.Browser),
+		workbenchBrowser: workbenchbrowserhandler.New(services.WorkbenchBrowser, allowedWebSocketOrigins),
 	}
 }
 

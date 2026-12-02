@@ -86,6 +86,10 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
       return
     }
 
+    if handleAsyncBrowser(request) {
+      return
+    }
+
     do {
       let payload = try handle(request)
       resolve(requestID: request.requestID, payload: payload)
@@ -259,6 +263,38 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
     default:
       throw DesktopBridgeError.unsupportedKind(request.kind)
     }
+  }
+
+  /// Agent 浏览器原语异步完成；页面脚本错误原样回传，Agent 需要据此修正下一步而非看到通用文案。
+  private func handleAsyncBrowser(_ request: DesktopBridgeRequest) -> Bool {
+    let requestID = request.requestID
+    let completion: (Result<[String: Any], Error>) -> Void = { [weak self] result in
+      switch result {
+      case .success(let payload):
+        self?.resolve(requestID: requestID, payload: payload)
+      case .failure(let error):
+        self?.reject(requestID: requestID, message: error.localizedDescription)
+      }
+    }
+    switch request.kind {
+    case "browser.evaluate":
+      browserPaneManager.evaluate(
+        paneID: request.stringPayload("pane_id"),
+        script: request.payload["script"] as? String ?? "",
+        world: request.stringPayload("world"),
+        completion: completion
+      )
+    case "browser.screenshot":
+      browserPaneManager.screenshot(
+        paneID: request.stringPayload("pane_id"),
+        format: request.stringPayload("format"),
+        quality: (request.payload["quality"] as? NSNumber)?.doubleValue,
+        completion: completion
+      )
+    default:
+      return false
+    }
+    return true
   }
 
   /// 通知点击：唤回窗口后交给页面路由跳转，避免整页重载；页面已经不在时退回宿主打开路由。
