@@ -1,6 +1,6 @@
 /**
  * INPUT: Agent 身份与打开详情、私聊的页面命令。
- * OUTPUT: 单一目录工牌卡与列表行；完整身份和元信息共享投影，整张工牌打开详情、唯一次动作为工牌下方的聊天（发起群聊留在详情页）；权限与 Provider 只在偏离默认时显示，工牌页脚只显示入职年月与目录编号。
+ * OUTPUT: 单一目录工牌卡与列表行；完整身份和元信息共享投影，整张工牌打开详情、唯一次动作为工牌下方的聊天（发起群聊留在详情页）；工牌只显示头像、名称、入职年月与目录编号；说明、标签与偏离默认的权限、Provider 只在列表中预览。
  * POS: 联系人管理目录卡片；正文复用共享槽位的外部布局，默认层承担 Agent 选择所需的比较信息。
  */
 "use client";
@@ -21,7 +21,6 @@ import { formatProviderLabel } from "@/types/capability/provider";
 import { WorkspaceCatalogTextAction } from "@/shared/ui/workspace/catalog/workspace-catalog-actions";
 import {
   WorkspaceCatalogBody,
-  WorkspaceCatalogDescription,
   WorkspaceCatalogTitle,
 } from "@/shared/ui/workspace/catalog/workspace-catalog-content";
 
@@ -131,7 +130,6 @@ function ContactsAgentGridCard(props: ContactsAgentCardViewProps) {
       onOpen={onOpenProfile}
       openLabel={`${editLabel} ${agent.name}`}
       serial={serial}
-      tiltSeed={agent.agent_id}
     >
       <UiAgentAvatar
         avatar={agent.avatar}
@@ -143,11 +141,6 @@ function ContactsAgentGridCard(props: ContactsAgentCardViewProps) {
         <WorkspaceCatalogTitle className="[overflow-wrap:anywhere]" size="lg">
           {agent.name}
         </WorkspaceCatalogTitle>
-        {agent.description ? (
-          <WorkspaceCatalogDescription className="mt-1" lines={2}>
-            {agent.description}
-          </WorkspaceCatalogDescription>
-        ) : null}
       </WorkspaceCatalogBody>
     </ContactsAgentBadge>
   );

@@ -1,5 +1,5 @@
-/* INPUT: Contacts badge DOM, theme tokens and the per-Agent tilt variable.
- * OUTPUT: Lanyard, sleeve, paper insert, hover/focus swing and reduced-motion fallback.
+/* INPUT: Contacts badge DOM and theme tokens.
+ * OUTPUT: Lanyard, sleeve, paper insert, hover/focus lift and reduced-motion fallback.
  * POS: Badge illustration geometry for the contacts catalog; colors derive from theme tokens,
  *      so card text keeps using the shared text roles on the paper surface.
  */
@@ -44,8 +44,6 @@
   flex-direction: column;
   align-items: center;
   padding-top: 40px;
-  transform-origin: 50% 0;
-  rotate: var(--contacts-badge-tilt, 0deg);
 }
 
 /* Woven lanyard that fades in from the top, as if hung from above the grid row. */
@@ -84,7 +82,6 @@
   isolation: isolate;
   display: flex;
   width: 100%;
-  min-height: 288px;
   flex-direction: column;
   padding: 26px 8px 8px;
   border: 1px solid var(--contacts-badge-sleeve-edge);
@@ -169,8 +166,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .contacts-agent-badge-hanger {
-    transition: rotate var(--motion-duration-spring) var(--motion-ease-spring),
-      translate var(--motion-duration-normal) var(--motion-ease-standard);
+    transition: translate var(--motion-duration-normal) var(--motion-ease-standard);
   }
 
   .contacts-agent-badge-sleeve {
@@ -178,17 +174,10 @@
   }
 
   .contacts-agent-badge-hanger:has(.contacts-agent-badge-open:is(:hover, :focus-visible)) {
-    rotate: 0deg;
     translate: 0 -3px;
   }
 
   .contacts-agent-badge-hanger:has(.contacts-agent-badge-open:is(:hover, :focus-visible)) .contacts-agent-badge-sleeve {
     box-shadow: var(--contacts-badge-shadow-lift);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .contacts-agent-badge-hanger {
-    rotate: 0deg;
   }
 }
