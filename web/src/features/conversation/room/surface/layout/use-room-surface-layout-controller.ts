@@ -1,11 +1,11 @@
 // INPUT: 当前 Room/Agent/Session 身份、Thread 开关与工作区文件打开回调。
-// OUTPUT: 多标签工作台命令、子任务来源、快捷键与宽侧栏联动的桌面布局控制器。
+// OUTPUT: 多标签工作台命令、子任务来源、快捷键与按聊天栏剩余宽度联动收起宽侧栏的桌面布局控制器。
 // POS: Room 桌面导航编排；工作台多标签状态归 useWorkbenchStore，收起时保留标签实例。
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useMediaQuery } from "@/shared/lib/react/use-media-query";
+import { HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT } from "@/shared/ui/layout/home-layout";
 import { useSidebarStore } from "@/store/sidebar";
 import {
   EMPTY_ROOM_WORKBENCH_STATE,
@@ -16,8 +16,12 @@ import type { RoomSurfaceTabKey } from "@/features/conversation/room/surface/hea
 
 import { resolveRoomSubagentTaskSource } from "../room-surface-model";
 import { useWorkbenchShortcuts } from "../workbench/use-workbench-shortcuts";
+import { getRoomSidePanelWidthRange, type RoomSidePanelKind } from "./room-side-panel-width";
 
-const RIGHT_PANEL_AUTO_COLLAPSE_SIDEBAR_QUERY = "(max-width: 1440px)";
+/** 主侧栏一级导航 Dock 的固定宽度，与 features/navigation/sidebar 的布局合同一致。 */
+const SIDEBAR_DOCK_WIDTH = 64;
+/** 右栏打开后聊天栏至少保留的可读宽度；只有保不住时才收起主侧栏目录。 */
+const MIN_CHAT_COLUMN_WIDTH = 440;
 
 interface RoomSurfaceLayoutControllerOptions {
   conversationId: string | null;
@@ -81,7 +85,11 @@ export function useRoomSurfaceLayoutController({
     [conversationId, currentAgentSessionIdentity, isDm, roomId],
   );
 
-  useWidePanelAutoCollapse(workbench.isOpen || isThreadPanelOpen);
+  useWidePanelAutoCollapse(
+    workbench.isOpen ? (workbench.isExpanded ? "auxiliary-expanded" : "auxiliary")
+      : isThreadPanelOpen ? "thread" : null,
+    storedWidthPercent || HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT,
+  );
 
   const activeTab = workbench.tabs.find((tab) => tab.id === workbench.activeTabId) ?? null;
   const activeHeaderTab: RoomSurfaceTabKey = !workbench.isOpen || !activeTab
@@ -234,10 +242,20 @@ export function useRoomSurfaceLayoutController({
   };
 }
 
-function useWidePanelAutoCollapse(isRightPanelOpen: boolean) {
-  const shouldAutoCollapse = useMediaQuery(
-    RIGHT_PANEL_AUTO_COLLAPSE_SIDEBAR_QUERY,
-  );
+/**
+ * 右栏打开时按真实几何决定是否收起主侧栏目录：先假设目录保持展开，
+ * 用与右栏相同的宽度投影算出聊天栏剩余宽度，低于可读下限才收起，空间够就不动。
+ */
+function useWidePanelAutoCollapse(
+  rightPanelKind: RoomSidePanelKind | null,
+  widthPercent: number,
+) {
+  const viewportWidth = useViewportWidth();
+  const widePanelWidth = useSidebarStore((state) => state.wide_panel_width);
+  const shouldAutoCollapse = rightPanelKind !== null
+    && resolveChatColumnWidth(rightPanelKind, widthPercent, viewportWidth - SIDEBAR_DOCK_WIDTH - widePanelWidth)
+      < MIN_CHAT_COLUMN_WIDTH;
+  const isRightPanelOpen = rightPanelKind !== null;
   const collapseWidePanel = useSidebarStore(
     (state) => state.collapse_wide_panel_for_right_panel,
   );
@@ -256,4 +274,24 @@ function useWidePanelAutoCollapse(isRightPanelOpen: boolean) {
   useEffect(() => () => {
     restoreWidePanel();
   }, [restoreWidePanel]);
+}
+
+function resolveChatColumnWidth(
+  kind: RoomSidePanelKind,
+  widthPercent: number,
+  containerWidth: number,
+): number {
+  const range = getRoomSidePanelWidthRange(kind, widthPercent, containerWidth);
+  return range ? containerWidth - range.value : 0;
+}
+
+function useViewportWidth(): number {
+  const [width, setWidth] = useState(() => (typeof window === "undefined" ? 0 : window.innerWidth));
+  useEffect(() => {
+    const update = () => setWidth(window.innerWidth);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return width;
 }
