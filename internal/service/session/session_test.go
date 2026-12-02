@@ -936,9 +936,10 @@ type subagentControlCall struct {
 }
 
 type subagentControlClient struct {
-	mu       sync.Mutex
-	stopped  []string
-	messages []subagentControlCall
+	mu              sync.Mutex
+	stopped         []string
+	messages        []subagentControlCall
+	permissionModes []sdkpermission.Mode
 }
 
 func (c *subagentControlClient) Connect(context.Context) error { return nil }
@@ -969,7 +970,10 @@ func (c *subagentControlClient) SendTaskMessage(_ context.Context, taskID string
 
 func (c *subagentControlClient) RemoveMessages(context.Context, []string) error { return nil }
 
-func (c *subagentControlClient) SetPermissionMode(context.Context, sdkpermission.Mode) error {
+func (c *subagentControlClient) SetPermissionMode(_ context.Context, mode sdkpermission.Mode) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.permissionModes = append(c.permissionModes, mode)
 	return nil
 }
 
@@ -1057,5 +1061,109 @@ func TestSessionServiceRoutesCompletedNXSTaskControlsToRoomHostRuntime(t *testin
 	}
 	if len(client.stopped) != 1 || client.stopped[0] != "task-1" {
 		t.Fatalf("stopped tasks = %+v", client.stopped)
+	}
+}
+
+type recordingRoomPermissionSync struct {
+	calls []struct {
+		sessionKey string
+		mode       sdkpermission.Mode
+	}
+}
+
+func (r *recordingRoomPermissionSync) SetPermissionModeForSession(_ context.Context, sessionKey string, mode sdkpermission.Mode) error {
+	r.calls = append(r.calls, struct {
+		sessionKey string
+		mode       sdkpermission.Mode
+	}{sessionKey: sessionKey, mode: mode})
+	return nil
+}
+
+func TestUpdateRuntimeSettingsHotSyncsDMAndRoomPermissionModes(t *testing.T) {
+	cfg := newSessionTestConfig(t)
+	migrateSessionSQLite(t, cfg.DatabaseURL)
+	agentService, db := newSessionTestAgentService(t, cfg)
+	sessionService := app.NewSessionServiceWithDB(cfg, db, agentService)
+	runtimeManager := runtimectx.NewManager()
+	sessionService.SetRuntimeManager(runtimeManager)
+	roomSync := &recordingRoomPermissionSync{}
+	sessionService.SetRoomPermissionModeSynchronizer(roomSync)
+
+	createdAgent, err := agentService.CreateAgent(context.Background(), protocol.CreateRequest{
+		Name: "AutoSyncAgent",
+		Options: &protocol.Options{
+			PermissionMode: string(sdkpermission.ModeAcceptEdits),
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateAgent() error = %v", err)
+	}
+
+	dmSessionKey := protocol.BuildAgentSessionKey(createdAgent.AgentID, "ws", "dm", "live-sync-1", "")
+	if _, err := sessionService.CreateSession(context.Background(), sessionsvc.CreateRequest{
+		SessionKey: dmSessionKey,
+	}); err != nil {
+		t.Fatalf("CreateSession() error = %v", err)
+	}
+
+	dmClient := &subagentControlClient{}
+	if _, err := runtimeManager.GetOrCreateWithFactory(
+		context.Background(),
+		dmSessionKey,
+		agentclient.Options{},
+		subagentControlFactory{client: dmClient},
+	); err != nil {
+		t.Fatalf("GetOrCreateWithFactory() error = %v", err)
+	}
+
+	// 1. 切换到 auto 必须热推送给正在运行的 DM runtime。
+	if _, err := sessionService.UpdateRuntimeSettings(context.Background(), dmSessionKey, protocol.SessionRuntimeSettings{
+		PermissionMode: string(sdkpermission.ModeAuto),
+	}); err != nil {
+		t.Fatalf("UpdateRuntimeSettings(auto) error = %v", err)
+	}
+	// 2. 仅调整 effort、权限模式未变化时，不重复触发权限热同步。
+	if _, err := sessionService.UpdateRuntimeSettings(context.Background(), dmSessionKey, protocol.SessionRuntimeSettings{
+		Effort:         "high",
+		PermissionMode: string(sdkpermission.ModeAuto),
+	}); err != nil {
+		t.Fatalf("UpdateRuntimeSettings(effort only) error = %v", err)
+	}
+	// 3. 清空 Session 覆盖后，回落到 Agent 默认权限模式（acceptEdits）并热同步。
+	if _, err := sessionService.UpdateRuntimeSettings(context.Background(), dmSessionKey, protocol.SessionRuntimeSettings{
+		Effort:         "high",
+		PermissionMode: "",
+	}); err != nil {
+		t.Fatalf("UpdateRuntimeSettings(inherit) error = %v", err)
+	}
+
+	dmClient.mu.Lock()
+	gotDMModes := append([]sdkpermission.Mode(nil), dmClient.permissionModes...)
+	dmClient.mu.Unlock()
+	if len(gotDMModes) != 2 || gotDMModes[0] != sdkpermission.ModeAuto || gotDMModes[1] != sdkpermission.ModeAcceptEdits {
+		t.Fatalf("DM hot-synced permission modes = %#v, want [auto acceptEdits]", gotDMModes)
+	}
+
+	// 4. Room 会话切换权限模式时，热同步到该对话下的成员 session。
+	roomService := app.NewRoomServiceWithDB(cfg, db, agentService)
+	roomDetail, err := roomService.CreateRoom(context.Background(), protocol.CreateRoomRequest{
+		Name:     "Perm Sync Room",
+		AgentIDs: []string{createdAgent.AgentID},
+	})
+	if err != nil {
+		t.Fatalf("CreateRoom() error = %v", err)
+	}
+	roomSessionKey := protocol.BuildRoomAgentSessionKey(
+		roomDetail.Conversation.ID,
+		createdAgent.AgentID,
+		protocol.RoomTypeGroup,
+	)
+	if _, err := sessionService.UpdateRuntimeSettings(context.Background(), roomSessionKey, protocol.SessionRuntimeSettings{
+		PermissionMode: string(sdkpermission.ModeAuto),
+	}); err != nil {
+		t.Fatalf("UpdateRuntimeSettings(room auto) error = %v", err)
+	}
+	if len(roomSync.calls) != 1 || roomSync.calls[0].sessionKey != roomSessionKey || roomSync.calls[0].mode != sdkpermission.ModeAuto {
+		t.Fatalf("Room hot-sync calls = %#v, want [{%s auto}]", roomSync.calls, roomSessionKey)
 	}
 }

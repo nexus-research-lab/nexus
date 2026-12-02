@@ -493,35 +493,66 @@ func (s *Service) CountRunningTasks(agentID string) int {
 	return count
 }
 
+type roomPermissionModeTarget struct {
+	round  *activeRoomRound
+	slot   *activeRoomSlot
+	client runtimectx.Client
+}
+
 // SetPermissionModeForAgent 将权限模式热同步到指定 agent 已存在的 Room runtime。
 func (s *Service) SetPermissionModeForAgent(ctx context.Context, agentID string, mode sdkpermission.Mode) error {
 	agentID = strings.TrimSpace(agentID)
 	if agentID == "" {
 		return nil
 	}
-	type permissionModeTarget struct {
-		round  *activeRoomRound
-		slot   *activeRoomSlot
-		client runtimectx.Client
+	targets := s.collectPermissionModeTargets(func(slot *activeRoomSlot) bool {
+		return slot.AgentID == agentID
+	})
+	return s.applyPermissionModeTargets(ctx, targets, mode)
+}
+
+// SetPermissionModeForSession 将权限模式热同步到指定 Room 成员 session；
+// 若当前有活跃 slot 则走 slot 级热同步与沙箱边界收口，否则同步到缓存中的空闲 runtime。
+func (s *Service) SetPermissionModeForSession(ctx context.Context, sessionKey string, mode sdkpermission.Mode) error {
+	sessionKey = strings.TrimSpace(sessionKey)
+	if sessionKey == "" {
+		return nil
 	}
-	targets := make([]permissionModeTarget, 0)
+	targets := s.collectPermissionModeTargets(func(slot *activeRoomSlot) bool {
+		return strings.TrimSpace(slot.RuntimeSessionKey) == sessionKey
+	})
+	if len(targets) > 0 {
+		return s.applyPermissionModeTargets(ctx, targets, mode)
+	}
+	if s.Runtime != nil {
+		return s.Runtime.SetPermissionModeForSession(ctx, sessionKey, mode)
+	}
+	return nil
+}
+
+func (s *Service) collectPermissionModeTargets(match func(*activeRoomSlot) bool) []roomPermissionModeTarget {
+	targets := make([]roomPermissionModeTarget, 0)
 	for _, roundValue := range s.rounds.snapshot() {
 		if roundValue == nil {
 			continue
 		}
 		for _, slot := range roundValue.Slots {
-			if slot == nil || slot.AgentID != agentID || slot.isTerminal() {
+			if slot == nil || slot.isTerminal() || !match(slot) {
 				continue
 			}
 			client := slot.getClient()
 			if client == nil {
 				continue
 			}
-			targets = append(targets, permissionModeTarget{
+			targets = append(targets, roomPermissionModeTarget{
 				round: roundValue, slot: slot, client: client,
 			})
 		}
 	}
+	return targets
+}
+
+func (s *Service) applyPermissionModeTargets(ctx context.Context, targets []roomPermissionModeTarget, mode sdkpermission.Mode) error {
 	errs := make([]error, 0)
 	for _, target := range targets {
 		if err := target.client.SetPermissionMode(ctx, mode); err != nil {

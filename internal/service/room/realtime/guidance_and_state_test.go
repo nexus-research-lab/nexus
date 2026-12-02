@@ -396,6 +396,70 @@ func TestSetPermissionModeForAgentInterruptsFailedSlotAndContinues(t *testing.T)
 	}
 }
 
+type roomRuntimeClientFactory struct {
+	client runtimectx.Client
+}
+
+func (f roomRuntimeClientFactory) New(agentclient.Options) runtimectx.Client { return f.client }
+
+func TestSetPermissionModeForSessionTargetsActiveSlotAndIdleFallback(t *testing.T) {
+	activeTarget := &permissionModeTestClient{}
+	otherSlotClient := &permissionModeTestClient{}
+	idleClient := &permissionModeTestClient{}
+
+	activeKey := protocol.BuildRoomAgentSessionKey("conv-1", "agent-a", protocol.RoomTypeGroup)
+	otherKey := protocol.BuildRoomAgentSessionKey("conv-2", "agent-a", protocol.RoomTypeGroup)
+	idleKey := protocol.BuildRoomAgentSessionKey("conv-3", "agent-a", protocol.RoomTypeGroup)
+
+	activeSlot := &activeRoomSlot{AgentID: "agent-a", MsgID: "m1", RuntimeSessionKey: activeKey}
+	activeSlot.setClient(activeTarget)
+	activeSlot.setStatus("running")
+
+	otherSlot := &activeRoomSlot{AgentID: "agent-a", MsgID: "m2", RuntimeSessionKey: otherKey}
+	otherSlot.setClient(otherSlotClient)
+	otherSlot.setStatus("running")
+
+	runtimeManager := runtimectx.NewManager()
+	if _, err := runtimeManager.GetOrCreateWithFactory(
+		context.Background(),
+		idleKey,
+		agentclient.Options{},
+		roomRuntimeClientFactory{client: idleClient},
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	service := &Service{
+		Host: runtimehost.Host{
+			Runtime:    runtimeManager,
+			Permission: permissionctx.NewContext(),
+		},
+		rounds: newRoomRoundRegistryFromRounds(map[string]*activeRoomRound{
+			"round-1": {
+				SessionKey: "room:conv-1", RoomID: "room-1",
+				Slots: map[string]*activeRoomSlot{"m1": activeSlot, "m2": otherSlot},
+			},
+		}),
+	}
+
+	if err := service.SetPermissionModeForSession(context.Background(), activeKey, sdkpermission.ModeAuto); err != nil {
+		t.Fatalf("SetPermissionModeForSession(active) error = %v", err)
+	}
+	if len(activeTarget.modes) != 1 || activeTarget.modes[0] != sdkpermission.ModeAuto {
+		t.Fatalf("active slot modes = %#v, want [auto]", activeTarget.modes)
+	}
+	if len(otherSlotClient.modes) != 0 {
+		t.Fatalf("other slot should not be touched: %#v", otherSlotClient.modes)
+	}
+
+	if err := service.SetPermissionModeForSession(context.Background(), idleKey, sdkpermission.ModeAcceptEdits); err != nil {
+		t.Fatalf("SetPermissionModeForSession(idle) error = %v", err)
+	}
+	if len(idleClient.modes) != 1 || idleClient.modes[0] != sdkpermission.ModeAcceptEdits {
+		t.Fatalf("idle runtime modes = %#v, want [acceptEdits]", idleClient.modes)
+	}
+}
+
 func TestRoomSlotIgnoresLocalShellTaskLifecycle(t *testing.T) {
 	slot := &activeRoomSlot{}
 	slot.rememberSubagentTaskMessage(protocol.Message{"metadata": map[string]any{

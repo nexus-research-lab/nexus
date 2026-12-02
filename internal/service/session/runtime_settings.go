@@ -63,6 +63,7 @@ func (s *Service) UpdateRuntimeSettings(
 		return protocol.SessionRuntimeSettings{}, err
 	}
 	previousOptions := item.Options
+	previousPermissionMode := protocol.SessionRuntimeSettingsFromOptions(previousOptions).PermissionMode
 	nextOptions := protocol.WithSessionRuntimeSettings(item.Options, normalized)
 	connectorSelectionChanged := s.effectiveConnectorSelectionChanged(
 		ctx,
@@ -107,7 +108,60 @@ func (s *Service) UpdateRuntimeSettings(
 			)
 		}
 	}
+	if previousPermissionMode != normalized.PermissionMode {
+		if syncErr := s.syncUpdatedPermissionModes(
+			ctx,
+			isRoomSession,
+			updatedForPreparation,
+			normalized.PermissionMode,
+		); syncErr != nil {
+			return normalized, syncErr
+		}
+	}
 	return normalized, nil
+}
+
+// syncUpdatedPermissionModes 将已持久化的 Session 权限模式热同步到存活中的 DM / Room runtime，
+// 避免运行中回合仍沿用启动时的旧权限模式持续弹窗。
+func (s *Service) syncUpdatedPermissionModes(
+	ctx context.Context,
+	isRoomSession bool,
+	sessions []protocol.Session,
+	overrideMode string,
+) error {
+	var syncer sessionPermissionModeSynchronizer
+	if isRoomSession && s.roomPermissionSync != nil {
+		syncer = s.roomPermissionSync
+	} else if s.runtime != nil {
+		syncer = s.runtime
+	}
+	if syncer == nil {
+		return nil
+	}
+	var errs []error
+	for _, updated := range sessions {
+		mode := s.resolveEffectivePermissionMode(ctx, updated.AgentID, overrideMode)
+		if err := syncer.SetPermissionModeForSession(ctx, updated.SessionKey, mode); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) resolveEffectivePermissionMode(
+	ctx context.Context,
+	agentID string,
+	overrideMode string,
+) sdkpermission.Mode {
+	if trimmed := strings.TrimSpace(overrideMode); trimmed != "" {
+		return runtimepermission.NormalizeMode(sdkpermission.Mode(trimmed))
+	}
+	if s.agentService != nil {
+		if agentValue, err := s.agentService.GetAgent(ctx, strings.TrimSpace(agentID)); err == nil && agentValue != nil {
+			return runtimepermission.NormalizeMode(sdkpermission.Mode(agentValue.Options.PermissionMode))
+		}
+	}
+	return sdkpermission.ModeDefault
 }
 
 func (s *Service) effectiveConnectorSelectionChanged(
