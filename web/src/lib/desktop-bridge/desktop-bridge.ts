@@ -32,7 +32,9 @@ type DesktopBridgeKind =
   | "browser.reload"
   | "browser.stop"
   | "browser.clear_data"
-  | "browser.destroy";
+  | "browser.destroy"
+  | "browser.evaluate"
+  | "browser.screenshot";
 
 interface DesktopBridgeRequest<TPayload = Record<string, unknown>> {
   schema_version: 1;

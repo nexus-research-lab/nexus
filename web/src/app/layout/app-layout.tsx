@@ -1,12 +1,14 @@
 /**
  * INPUT: 当前路由、视口尺寸、移动页头动作与全局聊天完成事件。
- * OUTPUT: 稳定承载侧栏、移动端页头及动作槽、子路由（内容区独立 Suspense）和聊天完成订阅的应用布局。
- * POS: 路由布局根，独占页头动作挂载点生命周期并通过中立 Context 提供；通知订阅固定在此，窄屏详情页不渲染侧栏时仍接收 Room 未读。
+ * OUTPUT: 稳定承载侧栏、移动端页头及动作槽、子路由（内容区独立 Suspense）、聊天完成订阅与桌面工作台浏览器 Agent 中继的应用布局。
+ * POS: 路由布局根，独占页头动作挂载点生命周期并通过中立 Context 提供；通知订阅固定在此，窄屏详情页不渲染侧栏时仍接收 Room 未读；
+ *      浏览器中继同样常驻，Agent 在用户未打开工作台时也能驱动内置浏览器。
  */
 
 import { Suspense, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
+import { useWorkbenchBrowserRelay } from "@/features/conversation/shared/browser/use-workbench-browser-relay";
 import { useChatCompletionNotifications } from "@/features/home/notifications/use-chat-completion-notifications";
 import { SidebarWidePanel } from "@/features/navigation/sidebar/sidebar-wide-panel";
 import { useMediaQuery } from "@/shared/lib/react/use-media-query";
@@ -41,6 +43,7 @@ export function AppLayout() {
   const [mobileHeaderActionsTarget, setMobileHeaderActionsTarget] =
     useState<HTMLElement | null>(null);
   useChatCompletionNotifications();
+  useWorkbenchBrowserRelay();
 
   return (
     <main className="desktop-window-frame relative flex h-dvh w-full overflow-hidden bg-transparent text-foreground">

@@ -1,73 +1,208 @@
-// INPUT: 当前 runtime Session/round identity、上下文名称与 browser action。
+// INPUT: 当前 runtime Session/round identity、Agent 工作台身份、两个浏览器后端与 browser action。
 // OUTPUT: 浏览器状态、标签页、页面/网络数据、交互结果、截图或 PDF MCP content。
-// POS: nexus MCP 中的完整浏览器工具组。
+// POS: nexus MCP 中的完整浏览器工具组；target 显式选择后端，任何后端失败都不静默改用另一个。
 package browser
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	sdktool "github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 	browsersvc "github.com/nexus-research-lab/nexus/internal/service/browser"
+	workbenchsvc "github.com/nexus-research-lab/nexus/internal/service/workbenchbrowser"
 )
 
-// BuildTools 为当前 runtime Session 创建浏览器控制工具定义。
-func BuildTools(
-	service *browsersvc.Service,
-	sessionKey string,
-	roundID string,
-	sessionLabel string,
-	resolveCDPAccess func(context.Context) (bool, error),
-) []sdktool.Tool {
+const (
+	// TargetWorkbench 是桌面 App 工作台内置浏览器：与用户共享可见窗格、隔离存储、无用户登录态。
+	TargetWorkbench = "workbench"
+	// TargetExtension 是用户自己的 Chrome（Nexus Browser 扩展）：真实标签页与用户登录态。
+	TargetExtension = "extension"
+)
+
+// Context 是当前 round 固化的后端与身份；任一后端为 nil 表示当前部署不提供它。
+type Context struct {
+	Extension        *browsersvc.Service
+	Workbench        *workbenchsvc.Service
+	SessionKey       string
+	RoundID          string
+	SessionLabel     string
+	WorkbenchScope   workbenchsvc.Scope
+	ResolveCDPAccess func(context.Context) (bool, error)
+}
+
+func (c Context) targets() []string {
+	var targets []string
+	if c.Workbench != nil && c.WorkbenchScope.OwnerUserID != "" && c.WorkbenchScope.AgentID != "" {
+		targets = append(targets, TargetWorkbench)
+	}
+	if c.Extension != nil && strings.TrimSpace(c.SessionKey) != "" && strings.TrimSpace(c.RoundID) != "" {
+		targets = append(targets, TargetExtension)
+	}
+	return targets
+}
+
+// BuildTools 为当前 runtime Session 创建浏览器控制工具定义；没有任何可用后端时不挂载。
+func BuildTools(scope Context) []sdktool.Tool {
+	targets := scope.targets()
+	if len(targets) == 0 {
+		return nil
+	}
+	// 默认后端按部署固定（桌面优先工作台），不随连接状态漂移，避免模型在不知情时换到语义不同的浏览器。
+	defaultTarget := targets[0]
 	return []sdktool.Tool{{
-		Name: "browser",
-		Description: "通过 Nexus Browser 完整控制 Chromium。" +
-			"支持标签页、历史、导航、页面内容、可访问性快照、CSS/ref 与坐标交互、" +
-			"JavaScript、CDP、网络、控制台、对话框、剪贴板、上传下载、截图与 PDF。" +
-			"页面点击统一使用 click，不要用 evaluate 调用 element.click() 绕过真实输入和可见指针。" +
-			"连续且无需读取中间结果的操作使用 batch，宿主会复用相同校验并在末尾返回一次快照。" +
-			"snapshot 默认返回相对上一版的增量；操作后再取新快照，不要在无变化时重复调用。",
-		SearchHint:  "browser chrome web navigate history cdp network snapshot click fill screenshot download tab 浏览器 网页 操作",
-		InputSchema: browserSchema(),
+		Name:        "browser",
+		Description: describeTool(scope, targets, defaultTarget),
+		SearchHint:  "browser chrome web navigate history cdp network snapshot click fill screenshot download tab workbench 浏览器 网页 操作 内置浏览器",
+		InputSchema: browserSchema(scope, targets, defaultTarget),
 		Annotations: &sdktool.ToolAnnotations{
 			Destructive: true,
 			OpenWorld:   true,
 		},
 		Handler: func(ctx context.Context, input map[string]any) (sdktool.ToolResult, error) {
-			if service == nil {
-				return sdktool.ErrorResult(errors.New("Nexus Browser 未启用")), nil
+			action := strings.ToLower(strings.TrimSpace(stringInput(input, "action")))
+			target := strings.ToLower(strings.TrimSpace(stringInput(input, "target")))
+			if target == "" {
+				target = defaultTarget
 			}
-			action, _ := input["action"].(string)
-			allowCDP := false
-			if strings.EqualFold(strings.TrimSpace(action), "cdp") && resolveCDPAccess != nil {
-				var err error
-				allowCDP, err = resolveCDPAccess(ctx)
-				if err != nil {
-					return sdktool.ErrorResult(err), nil
+			if !slices.Contains(targets, target) {
+				return sdktool.ErrorResult(fmt.Errorf("当前部署不提供 target=%s；可用后端: %s", target, strings.Join(targets, ", "))), nil
+			}
+			if action == "status" {
+				return sdktool.StructuredJSONResult(status(scope, targets, defaultTarget)), nil
+			}
+			params := make(map[string]any, len(input))
+			for key, value := range input {
+				if key != "target" {
+					params[key] = value
 				}
 			}
-			result, err := service.Execute(ctx, sessionKey, roundID, sessionLabel, action, input, allowCDP)
+			var (
+				result map[string]any
+				err    error
+			)
+			if target == TargetWorkbench {
+				result, err = scope.Workbench.Execute(ctx, scope.WorkbenchScope, action, params)
+			} else {
+				result, err = executeExtension(ctx, scope, action, params)
+			}
 			if err != nil {
 				return sdktool.ErrorResult(err), nil
 			}
-			return renderResult(strings.ToLower(strings.TrimSpace(action)), result), nil
+			return renderResult(action, result), nil
 		},
 	}}
 }
 
-func browserSchema() map[string]any {
-	commandValues, actionAlternatives := browserCommandConstraints()
+func executeExtension(ctx context.Context, scope Context, action string, input map[string]any) (map[string]any, error) {
+	allowCDP := false
+	if action == "cdp" && scope.ResolveCDPAccess != nil {
+		var err error
+		if allowCDP, err = scope.ResolveCDPAccess(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return scope.Extension.Execute(ctx, scope.SessionKey, scope.RoundID, scope.SessionLabel, action, input, allowCDP)
+}
+
+// status 同时报告两个后端，便于模型在所选后端不可用时如实告诉用户。
+func status(scope Context, targets []string, defaultTarget string) map[string]any {
+	result := map[string]any{"default_target": defaultTarget, "targets": targets}
+	if slices.Contains(targets, TargetWorkbench) {
+		result[TargetWorkbench] = scope.Workbench.Status(scope.WorkbenchScope.OwnerUserID)
+	}
+	if slices.Contains(targets, TargetExtension) {
+		result[TargetExtension] = scope.Extension.Status()
+	}
+	return result
+}
+
+func describeTool(scope Context, targets []string, defaultTarget string) string {
+	var builder strings.Builder
+	builder.WriteString("控制浏览器：标签页、导航、页面内容、可访问性快照、CSS/ref 与坐标交互、JavaScript、控制台、截图等。" +
+		"页面点击统一使用 click，不要用 evaluate 调用 element.click() 绕过输入。" +
+		"连续且无需读取中间结果的操作使用 batch，末尾会返回一次快照。" +
+		"snapshot 默认返回相对上一版的增量；操作后再取新快照，不要在无变化时重复调用。\n\n")
+	builder.WriteString("target 选择后端（省略时用 " + defaultTarget + "）：\n")
+	for _, target := range targets {
+		switch target {
+		case TargetWorkbench:
+			builder.WriteString("- workbench：Nexus 桌面 App 右侧工作台的内置浏览器，用户能实时看到同一窗格。隔离存储，没有用户的登录态。" +
+				"适合打开本地 dev server 或刚生成的网页做验收、读 DOM/控制台、截图。只能打开 http/https。")
+			if scope.Workbench.Available(scope.WorkbenchScope.OwnerUserID) {
+				builder.WriteString("当前：已连接。\n")
+			} else {
+				builder.WriteString("当前：未连接（用户没有打开桌面 App 主窗口）。\n")
+			}
+			if unsupported := workbenchGaps(); len(unsupported) > 0 && slices.Contains(targets, TargetExtension) {
+				builder.WriteString("  workbench 不支持：" + strings.Join(unsupported, ", ") + "。\n")
+			}
+		case TargetExtension:
+			builder.WriteString("- extension：用户自己的 Chrome（Nexus Browser 扩展），带用户登录态和真实标签页，支持 CDP/网络/下载等完整能力。" +
+				"只在用户要求用他们的 Chrome、或任务需要用户已登录的网站时使用。")
+			if connected, _ := scope.Extension.Status()["connected"].(bool); connected {
+				builder.WriteString("当前：已连接。\n")
+			} else {
+				builder.WriteString("当前：扩展未连接。\n")
+			}
+		}
+	}
+	if len(targets) > 1 {
+		builder.WriteString("所选后端不可用时会直接报错：不要自行改用另一个后端，先告诉用户并询问是否切换，因为两者的登录态与可见性不同。")
+	}
+	return builder.String()
+}
+
+// workbenchGaps 返回扩展支持而工作台不支持的 action，写进描述让模型提前选对后端。
+func workbenchGaps() []string {
+	supported := workbenchsvc.SupportedActions()
+	var gaps []string
+	for _, action := range browsersvc.SupportedActions() {
+		if action != "status" && !slices.Contains(supported, action) {
+			gaps = append(gaps, action)
+		}
+	}
+	return gaps
+}
+
+func schemaActions(targets []string) []string {
+	if slices.Contains(targets, TargetExtension) {
+		return browsersvc.SupportedActions()
+	}
+	return append([]string{"status"}, workbenchsvc.SupportedActions()...)
+}
+
+func schemaBatchActions(targets []string) []string {
+	if slices.Contains(targets, TargetExtension) {
+		return browsersvc.BatchActions()
+	}
+	return workbenchsvc.BatchActions()
+}
+
+func stringInput(input map[string]any, key string) string {
+	value, _ := input[key].(string)
+	return value
+}
+
+func browserSchema(_ Context, targets []string, defaultTarget string) map[string]any {
+	actions := schemaActions(targets)
+	commandValues, actionAlternatives := browserCommandConstraints(actions)
 	return map[string]any{
 		"type": "object",
 		"properties": map[string]any{
 			"action": map[string]any{
 				"type":        "string",
-				"enum":        browsersvc.SupportedActions(),
+				"enum":        actions,
 				"description": "执行一个 action；连续且不需要中间结果的交互用 batch。页面交互优先先用 snapshot 获取最新 @e ref，再调用固定动作；固定动作无法完成时才使用 evaluate 或 cdp。",
+			},
+			"target": map[string]any{
+				"type": "string", "enum": targets,
+				"description": "浏览器后端，省略时为 " + defaultTarget + "；见工具描述，后端不可用时先询问用户，不要自行切换。",
 			},
 			"actions": map[string]any{
 				"type": "array", "minItems": 1, "maxItems": browsersvc.MaxBatchActions,
@@ -75,7 +210,7 @@ func browserSchema() map[string]any {
 				"items": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"action": map[string]any{"type": "string", "enum": browsersvc.BatchActions()},
+						"action": map[string]any{"type": "string", "enum": schemaBatchActions(targets)},
 					},
 					"required":             []string{"action"},
 					"additionalProperties": true,
@@ -251,7 +386,7 @@ func browserSchema() map[string]any {
 	}
 }
 
-func browserCommandConstraints() ([]string, []any) {
+func browserCommandConstraints(actions []string) ([]string, []any) {
 	definitions := []struct {
 		action   string
 		commands []string
@@ -268,6 +403,9 @@ func browserCommandConstraints() ([]string, []any) {
 	alternatives := make([]any, 0, len(definitions)+1)
 	for _, definition := range definitions {
 		commandActions[definition.action] = struct{}{}
+		if !slices.Contains(actions, definition.action) {
+			continue
+		}
 		for _, command := range definition.commands {
 			if _, exists := commandSet[command]; exists {
 				continue
@@ -285,7 +423,7 @@ func browserCommandConstraints() ([]string, []any) {
 	}
 
 	plainActions := make([]string, 0)
-	for _, action := range browsersvc.SupportedActions() {
+	for _, action := range actions {
 		if _, usesCommand := commandActions[action]; !usesCommand && action != "batch" {
 			plainActions = append(plainActions, action)
 		}

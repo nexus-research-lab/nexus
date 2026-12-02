@@ -1,6 +1,7 @@
-// INPUT: 工作台浏览器标签 ID、目标 URL、视口矩形与可见性指令。
-// OUTPUT: macOS WKWebView / Windows WebView2 隔离原生子浏览器窗格桥接命令与状态事件订阅。
+// INPUT: 工作台浏览器标签 ID、目标 URL、视口矩形、可见性指令与 Agent 的脚本/截图原语。
+// OUTPUT: macOS WKWebView / Windows WebView2 隔离原生子浏览器窗格桥接命令、已创建窗格登记与状态事件订阅。
 // POS: 桌面原生浏览器窗格前端协议边界；仅允许 http/https，子窗格与主窗口会话 cookie 严格隔离。
+//      窗格登记是"原生侧是否已有该窗格"的唯一事实：视图与 Agent 中继都可能先创建，后到者据此接管而非重建。
 
 import { invokeDesktopBridge, isDesktopBridgeAvailable } from "./desktop-bridge";
 
@@ -23,20 +24,59 @@ export interface DesktopBrowserPaneState {
   url: string;
 }
 
+export interface DesktopBrowserScreenshot {
+  data: string;
+  height: number;
+  mime_type: string;
+  width: number;
+}
+
+// 已在原生侧创建的窗格及其最近一次状态；状态由全局事件监听回填。
+const createdPanes = new Map<string, DesktopBrowserPaneState | null>();
+let stateListenerInstalled = false;
+
+function ensurePaneStateListener(): void {
+  if (stateListenerInstalled || typeof window === "undefined") return;
+  stateListenerInstalled = true;
+  window.addEventListener(DESKTOP_BROWSER_STATE_EVENT, (event) => {
+    const state = parseDesktopBrowserPaneState((event as CustomEvent<unknown>).detail);
+    if (state && createdPanes.has(state.pane_id)) {
+      createdPanes.set(state.pane_id, state);
+    }
+  });
+}
+
 export function canUseDesktopBrowserPane(): boolean {
   return isDesktopBridgeAvailable();
 }
 
-export function createDesktopBrowserPane(
+export function isDesktopBrowserPaneCreated(paneId: string): boolean {
+  return createdPanes.has(paneId);
+}
+
+/** 最近一次原生回传的窗格状态；窗格未创建或尚未回传时为 null。 */
+export function getDesktopBrowserPaneState(paneId: string): DesktopBrowserPaneState | null {
+  return createdPanes.get(paneId) ?? null;
+}
+
+export async function createDesktopBrowserPane(
   paneId: string,
   url: string,
   bounds: DesktopBrowserBounds,
 ): Promise<{ created: boolean }> {
-  return invokeDesktopBridge("browser.create", {
+  ensurePaneStateListener();
+  const result = await invokeDesktopBridge<
+    { bounds: DesktopBrowserBounds; pane_id: string; url: string },
+    { created: boolean }
+  >("browser.create", {
     bounds: normalizeBounds(bounds),
     pane_id: paneId,
     url,
   });
+  if (!createdPanes.has(paneId)) {
+    createdPanes.set(paneId, null);
+  }
+  return result;
 }
 
 export function navigateDesktopBrowserPane(
@@ -90,7 +130,36 @@ export function clearDesktopBrowserPaneData(paneId: string): Promise<{ cleared: 
 }
 
 export function destroyDesktopBrowserPane(paneId: string): Promise<{ destroyed: boolean }> {
+  createdPanes.delete(paneId);
   return invokeDesktopBridge("browser.destroy", { pane_id: paneId });
+}
+
+/** 账号切换或登出时回收所有原生窗格，避免上一位用户的页面残留在内存里。 */
+export function destroyAllDesktopBrowserPanes(): void {
+  for (const paneId of [...createdPanes.keys()]) {
+    void destroyDesktopBrowserPane(paneId).catch(() => undefined);
+  }
+}
+
+/** 在页面世界或 Agent 隔离世界执行异步函数体；脚本须返回 JSON 字符串，原样放在 value。 */
+export function evaluateDesktopBrowserPane(
+  paneId: string,
+  script: string,
+  world: "isolated" | "page",
+): Promise<{ value: string }> {
+  return invokeDesktopBridge("browser.evaluate", { pane_id: paneId, script, world });
+}
+
+export function screenshotDesktopBrowserPane(
+  paneId: string,
+  format: "jpeg" | "png",
+  quality?: number,
+): Promise<DesktopBrowserScreenshot> {
+  return invokeDesktopBridge("browser.screenshot", {
+    format,
+    pane_id: paneId,
+    ...(quality === undefined ? {} : { quality }),
+  });
 }
 
 /** 订阅原生子浏览器窗格回传的导航/标题/加载状态变更。 */

@@ -1,6 +1,7 @@
-// INPUT: 浏览器标签 ID、初始 URL、面板可见态与标签元数据回调。
+// INPUT: 浏览器标签 ID、初始 URL、面板可见态、是否保活原生窗格（Agent 标签）与标签元数据回调。
 // OUTPUT: 双引擎内置浏览器视图（桌面原生隔离 WKWebView/WebView2 优先，Web 或旧版宿主自动回落安全 iframe）。
 // POS: 右侧工作台 Browser 业务面；仅在 Browser 标签打开时懒加载，原生子视图自动跟随视口矩形与弹窗遮挡。
+//      Agent 标签的原生窗格可能先由中继创建：视图挂载时接管已有窗格，卸载时只隐藏，由关闭标签回收。
 
 "use client";
 
@@ -15,6 +16,7 @@ import {
   goBackDesktopBrowserPane,
   goForwardDesktopBrowserPane,
   isDesktopBridgeAvailable,
+  isDesktopBrowserPaneCreated,
   navigateDesktopBrowserPane,
   openDesktopExternalURL,
   reloadDesktopBrowserPane,
@@ -53,6 +55,8 @@ const OVERLAY_OCCLUSION_SELECTOR = [
 interface WorkbenchBrowserViewProps {
   initialUrl: string;
   isVisible: boolean;
+  // 为真时卸载只隐藏原生窗格：Agent 在用户切走后仍需继续驱动同一页面。
+  keepNativeAlive?: boolean;
   onTabMetaChange?: (patch: { title?: string; url?: string }) => void;
   paneId: string;
 }
@@ -102,6 +106,7 @@ function readViewportBounds(element: HTMLDivElement | null): DesktopBrowserBound
 export function WorkbenchBrowserView({
   initialUrl,
   isVisible,
+  keepNativeAlive = false,
   onTabMetaChange,
   paneId,
 }: WorkbenchBrowserViewProps) {
@@ -134,7 +139,7 @@ export function WorkbenchBrowserView({
   }
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const nativeCreatedRef = useRef(false);
+  const nativeCreatedRef = useRef(isDesktopBrowserPaneCreated(paneId));
   const onTabMetaChangeRef = useRef(onTabMetaChange);
   onTabMetaChangeRef.current = onTabMetaChange;
 
@@ -290,7 +295,9 @@ export function WorkbenchBrowserView({
       .then(() => {
         nativeCreatingRef.current = false;
         if (unmountedRef.current) {
-          void destroyDesktopBrowserPane(paneId).catch(() => undefined);
+          if (!keepNativeAliveRef.current) {
+            void destroyDesktopBrowserPane(paneId).catch(() => undefined);
+          }
           return;
         }
         nativeCreatedRef.current = true;
@@ -310,14 +317,20 @@ export function WorkbenchBrowserView({
   }, [currentUrl, engineMode, hasBeenVisible, paneId]);
 
   // 组件卸载时彻底销毁对应原生子窗格，释放独立进程与内存；创建仍在途时由其完成回调负责销毁。
+  // Agent 标签只隐藏：窗格归标签所有，关闭标签时由工作台面板回收。
+  const keepNativeAliveRef = useRef(keepNativeAlive);
+  keepNativeAliveRef.current = keepNativeAlive;
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
-      if (nativeCreatedRef.current) {
-        nativeCreatedRef.current = false;
-        void destroyDesktopBrowserPane(paneId).catch(() => undefined);
+      if (!nativeCreatedRef.current) return;
+      if (keepNativeAliveRef.current) {
+        void setDesktopBrowserPaneVisible(paneId, false).catch(() => undefined);
+        return;
       }
+      nativeCreatedRef.current = false;
+      void destroyDesktopBrowserPane(paneId).catch(() => undefined);
     };
   }, [paneId]);
 

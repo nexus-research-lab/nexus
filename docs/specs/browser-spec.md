@@ -2,17 +2,34 @@
 
 Nexus Browser 的跨进程合同。Browser 是该能力在设置、MCP、后端与 Chromium 扩展中的唯一名称。
 
+## 后端与 target
+
+`browser` 工具有两个后端，由 `target` 参数显式选择：
+
+| target | 驱动对象 | 适用 |
+| --- | --- | --- |
+| `workbench` | 桌面 App 工作台里的内置浏览器（macOS `WKWebView` / Windows `WebView2`，隔离存储，用户在同一面板可见） | 默认：查资料、看本地开发页、给用户演示 |
+| `extension` | 用户自己的 Chrome（Browser 扩展，带登录态与完整 CDP） | 需要用户登录态、下载/上传、网络调试或 `cdp` |
+
+- 默认 target 按部署固定：桌面宿主允许时为 `workbench`，否则为 `extension`；只有一个后端时省略 `target` 参数。
+- 工具描述在每轮构建时写明两个后端的当前连接状态、默认值，以及 workbench 不支持的 action；`status` 同时报告两个后端。
+- **所选后端不可用或动作不受支持时直接报错，从不静默改用另一个后端**：两个后端的登录态、可见性与隐私边界不同，切换必须由模型先告诉用户并询问。
+
 ## 架构边界
 
 ```text
 runtime MCP browser
-  -> internal/mcp/browser
-  -> internal/service/browser
-  -> internal/handler/browser
-  -> desktop/browser-extension
+  -> internal/mcp/browser                 （target 路由、schema、结果渲染）
+     -> internal/service/browser          （extension）
+        -> internal/handler/browser
+        -> desktop/browser-extension
+     -> internal/service/workbenchbrowser （workbench）
+        -> internal/handler/workbenchbrowser  /ws/workbench-browser
+        -> web relay（features/conversation/shared/browser/workbench-browser-relay.ts）
+        -> desktop 原生窗格（BrowserPaneManager，macOS/Windows）
 ```
 
-- `internal/mcp/browser` 只暴露一个 `browser` 工具，并把截图与 PDF 转成 MCP content。
+- `internal/mcp/browser` 只暴露一个 `browser` 工具，按 `target` 路由，并把截图与 PDF 转成 MCP content。
 - `internal/service/browser` 是 action、输入校验、扩展连接和 Session 标签页归属的业务真相源。
 - `internal/handler/browser` 只处理状态查询、扩展身份校验和 WebSocket 消息。
 - `desktop/browser-extension` 是 Chromium Manifest V3 扩展，负责调用 Chrome API 与 Chrome DevTools Protocol。
@@ -124,5 +141,14 @@ runtime MCP browser
 ## 完整 CDP
 
 普通 action 使用扩展内部固定的 CDP 方法。用户在 Browser 设置中显式开启完整 CDP 后，模型才能通过 `cdp` action 调用任意方法；该偏好默认关闭，按用户持久化。
+
+## Workbench 后端
+
+- 连接：桌面前端在应用壳层常驻连接 `/ws/workbench-browser`（仅桌面宿主注册，子协议 `nexus.desktop.v1`，owner 只取自认证上下文）。握手 `workbench_browser.ready{protocol_version:"1"}` → `workbench_browser.accepted`；同一 owner 的最新连接为活动宿主，断开时其在途指令立即以"结果未知"失败。
+- 指令：`workbench_browser.command{id, op, room_id, agent_id, params, budget_ms}`，回执 `workbench_browser.result{id, result | error}`。宿主只实现六个原语：`navigate`、`history{back|forward|reload}`、`evaluate{script, world}`、`screenshot{format, quality}`、`state`、`close`。
+- 动作语义在服务端：页面动作把内嵌的 `agent_runtime.js` 与参数拼成异步函数体，经 `evaluate` 在隔离脚本世界执行（macOS `WKContentWorld`，Windows CDP isolated world），与页面 JS 全局互不可见但共享 DOM；`@e` ref 在同一文档内稳定、导航后失效；快照 full/diff/unchanged 由服务端按 (owner, room, agent) 计算。`evaluate` action 与 `console list` 在页面世界执行；控制台由宿主在 document-start 注入只读缓冲，捕获常开。
+- 窗格归属：每个 (Room, Agent) 一个确定 ID 的工作台浏览器标签，ID 同时是原生窗格 ID。`navigate` 会把该标签带到前台；用户切走或面板卸载时窗格只隐藏并按最近可见尺寸离屏布局，关闭标签或 `close` 才回收。
+- 不支持（报错并提示改用 `target=extension`）：多标签管理、`cdp`、`network`、`dialog`、`upload`、`download(s)`、`save_as_pdf`、`clipboard`、`drag`、整页截图等。键鼠输入是合成 DOM 事件，不等同真实系统输入。
+- 网页端与旧宿主不连接中继，workbench 后端如实报告为未连接。
 
 [PROTOCOL]: 变更 action、路由、消息类型、Session 归属或 CDP 开关时，必须同步更新本文、Browser 包 L2 头、扩展 README 与相关测试。

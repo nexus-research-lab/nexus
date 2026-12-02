@@ -1,4 +1,4 @@
-// INPUT: 当前 Agent round 与 Browser、Imagegen、Visualize、Workspace、Terminal 服务。
+// INPUT: 当前 Agent round 与 Browser（扩展/工作台）、Imagegen、Visualize、Workspace、Terminal 服务。
 // OUTPUT: 按当前配置动态可见的 Nexus 内建工具。
 // POS: nexus MCP 的通用内建工具装配入口。
 package runtime
@@ -20,6 +20,7 @@ import (
 	preferencessvc "github.com/nexus-research-lab/nexus/internal/service/preferences"
 	providercfg "github.com/nexus-research-lab/nexus/internal/service/provider"
 	terminalsvc "github.com/nexus-research-lab/nexus/internal/service/terminal"
+	workbenchbrowsersvc "github.com/nexus-research-lab/nexus/internal/service/workbenchbrowser"
 )
 
 // NewArtifactToolBuilder binds explicit file delivery to the current runtime Agent.
@@ -106,16 +107,18 @@ type ImagegenConfigResolver interface {
 	ResolveImageConfig(context.Context, string) (*providercfg.ImageConfig, error)
 }
 
-// NewBrowserToolBuilder 构建浏览器内建工具。
+// NewBrowserToolBuilder 构建浏览器内建工具；扩展与工作台两个后端都缺席时不挂载。
 func NewBrowserToolBuilder(
-	service *browsersvc.Service,
+	extension *browsersvc.Service,
+	workbench *workbenchbrowsersvc.Service,
 	preferences *preferencessvc.Service,
 ) ToolBuilder {
+	if extension == nil && workbench == nil {
+		return nil
+	}
 	return func(_ context.Context, round nexusmcp.RoundContext) []sdktool.Tool {
 		agentValue := round.CommandContext.Agent
-		sessionKey := round.SessionKey
-		roundID := round.RoundID
-		if service == nil || agentValue == nil || strings.TrimSpace(sessionKey) == "" || strings.TrimSpace(roundID) == "" {
+		if agentValue == nil {
 			return nil
 		}
 		resolveCDPAccess := func(ctx context.Context) (bool, error) {
@@ -125,13 +128,19 @@ func NewBrowserToolBuilder(
 			item, err := preferences.Get(ctx, agentValue.OwnerUserID)
 			return item.BrowserCDPEnabled, err
 		}
-		return browsermcp.BuildTools(
-			service,
-			sessionKey,
-			roundID,
-			round.SourceContextLabel,
-			resolveCDPAccess,
-		)
+		return browsermcp.BuildTools(browsermcp.Context{
+			Extension:    extension,
+			Workbench:    workbench,
+			SessionKey:   strings.TrimSpace(round.SessionKey),
+			RoundID:      strings.TrimSpace(round.RoundID),
+			SessionLabel: round.SourceContextLabel,
+			WorkbenchScope: workbenchbrowsersvc.Scope{
+				OwnerUserID: strings.TrimSpace(agentValue.OwnerUserID),
+				AgentID:     strings.TrimSpace(agentValue.AgentID),
+				RoomID:      strings.TrimSpace(round.CommandContext.RoomID),
+			},
+			ResolveCDPAccess: resolveCDPAccess,
+		})
 	}
 }
 
