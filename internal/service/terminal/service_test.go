@@ -207,8 +207,9 @@ func TestTerminalServiceExitWithBackgroundJobAndLimit(t *testing.T) {
 		t.Fatalf("挂载终端失败: %v", err)
 	}
 	defer att.Unsubscribe()
-	// 后台子进程继续持有 PTY 从端时，shell 退出仍必须收口为 exited。
-	bgAndExit := "sleep 30 &\nexit 3\n"
+	// 后台子进程继续持有 PTY 从端时，shell 退出仍必须收口为 exited；
+	// macOS 默认交互式 zsh 首次 exit 会提示 "you have running jobs."，连发两次 exit 3 兼容 bash/zsh/sh。
+	bgAndExit := "sleep 30 &\nexit 3\nexit 3\n"
 	if runtime.GOOS == "windows" {
 		if strings.EqualFold(info.Shell, "cmd.exe") {
 			bgAndExit = "start /b ping -n 30 127.0.0.1 >nul\r\nexit 3\r\n"
@@ -266,6 +267,48 @@ func TestEncodeWindowsEnvBlock(t *testing.T) {
 	emptyBlock := encodeWindowsEnvBlock(nil)
 	if len(emptyBlock) != 2 || emptyBlock[0] != 0 || emptyBlock[1] != 0 {
 		t.Fatalf("空环境块应返回 [0 0], got %v", emptyBlock)
+	}
+}
+
+func TestTerminalSubscriberCoalescesBurstAndCapsLag(t *testing.T) {
+	// 模拟 macOS 非阻塞 PTY 突发 1000 个 24B 小包（约 24KB，如 seq 1 5000）：不应触发 1013 慢消费者断连。
+	sub := newTerminalSubscriber()
+	var want bytes.Buffer
+	chunk := bytes.Repeat([]byte("a"), 24)
+	for i := 0; i < 1000; i++ {
+		if !sub.enqueue(chunk) {
+			t.Fatalf("第 %d 个 24B 小包不应触发慢消费者摘除", i)
+		}
+		want.Write(chunk)
+	}
+	sub.close(false)
+
+	var got bytes.Buffer
+	frames := 0
+	for frame := range sub.out {
+		frames++
+		got.Write(frame)
+	}
+	if !bytes.Equal(got.Bytes(), want.Bytes()) {
+		t.Fatalf("收到字节数 = %d, want %d", got.Len(), want.Len())
+	}
+	if frames >= 500 {
+		t.Fatalf("小包应当合并投递, 实际帧数 = %d", frames)
+	}
+
+	// 真正卡死且积压超过 512 KiB 的慢消费者仍必须被摘除。
+	stalled := newTerminalSubscriber()
+	defer stalled.close(true)
+	big := bytes.Repeat([]byte("x"), 64*1024)
+	rejected := false
+	for i := 0; i < 16; i++ {
+		if !stalled.enqueue(big) {
+			rejected = true
+			break
+		}
+	}
+	if !rejected {
+		t.Fatal("超过 512 KiB 积压上限的慢消费者必须被摘除")
 	}
 }
 

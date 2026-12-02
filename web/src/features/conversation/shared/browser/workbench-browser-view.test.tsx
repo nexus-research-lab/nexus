@@ -311,4 +311,106 @@ describe("WorkbenchBrowserView (native desktop bridge mode)", () => {
 
     unmount();
   });
+
+  it("defers native browser creation for hidden persisted tabs until visible and preserves title", async () => {
+    const invoke = vi.fn(async () => ({ created: true, updated: true, destroyed: true }));
+    window.__NEXUS_DESKTOP_RUNTIME__ = {
+      app_mode: "desktop",
+      platform: "macos",
+    };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+
+    const onTabMetaChange = vi.fn();
+    const { rerender } = renderBrowser({
+      initialUrl: "https://docs.example.com/guide",
+      isVisible: false,
+      onTabMetaChange,
+      paneId: "wb-browser-hidden",
+    });
+
+    // 非活动标签页挂载时不立即创建原生 WKWebView，也不覆盖已持久化的标题。
+    expect(invoke).not.toHaveBeenCalled();
+    expect(onTabMetaChange).not.toHaveBeenCalled();
+
+    rerender(
+      <I18N_CONTEXT.Provider value={{
+        locale: "en",
+        setLocale: vi.fn(),
+        t: (key, params) => Object.entries(params ?? {}).reduce(
+          (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+          MESSAGES.en[key],
+        ),
+      }}>
+        <WorkbenchBrowserView
+          initialUrl="https://docs.example.com/guide"
+          isVisible
+          onTabMetaChange={onTabMetaChange}
+          paneId="wb-browser-hidden"
+        />
+      </I18N_CONTEXT.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.create",
+        payload: expect.objectContaining({
+          pane_id: "wb-browser-hidden",
+          url: "https://docs.example.com/guide",
+        }),
+      }));
+    });
+  });
+
+  it("preserves failing URL across trailing KVO events and lets users dismiss the error banner", async () => {
+    const user = userEvent.setup();
+    const invoke = vi.fn(async () => ({ created: true, updated: true }));
+    window.__NEXUS_DESKTOP_RUNTIME__ = {
+      app_mode: "desktop",
+      platform: "macos",
+    };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+
+    renderBrowser({
+      initialUrl: "https://example.com",
+      isVisible: true,
+      paneId: "wb-browser-error",
+    });
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ kind: "browser.create" }));
+    });
+
+    // 原生导航失败后保持错误横幅，并保留失败 URL（即使紧随其后的 KVO 未携带 error）。
+    act(() => {
+      window.dispatchEvent(new CustomEvent(DESKTOP_BROWSER_STATE_EVENT, {
+        detail: {
+          can_go_back: true,
+          can_go_forward: false,
+          error: "Could not connect to the server.",
+          is_loading: false,
+          pane_id: "wb-browser-error",
+          title: "",
+          url: "http://127.0.0.1:1/",
+        },
+      }));
+      window.dispatchEvent(new CustomEvent(DESKTOP_BROWSER_STATE_EVENT, {
+        detail: {
+          can_go_back: true,
+          can_go_forward: false,
+          is_loading: false,
+          pane_id: "wb-browser-error",
+          title: "",
+          url: "http://127.0.0.1:1/",
+        },
+      }));
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain("Could not connect to the server.");
+    const addressInput = screen.getByRole("textbox", { name: MESSAGES.en["workbench.browser_url_label"] }) as HTMLInputElement;
+    expect(addressInput.value).toBe("http://127.0.0.1:1/");
+
+    // 错误横幅可手动关闭。
+    await user.click(screen.getByRole("button", { name: MESSAGES.en["common.close"] }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

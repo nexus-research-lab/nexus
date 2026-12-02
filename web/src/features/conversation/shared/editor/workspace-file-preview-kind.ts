@@ -91,6 +91,9 @@ export function getWorkspaceFilePreviewKind(
   return EXTENSION_PREVIEW_KINDS.get(ext) ?? "binary";
 }
 
+// 超过 64 KiB 的纯文本（如 2-5 MB .txt/.log）走 CodeMirror 视口虚拟化，避免整份正文塞进单个 <pre> 或 <textarea>。
+export const LARGE_PLAIN_TEXT_VIRTUALIZE_CHARS = 64 * 1024;
+
 export function getWorkspaceFileCodeLanguage(path: string): string | null {
   return TEXT_FILE_LANGUAGES.get(workspaceFileExtension(path)) ?? null;
 }
