@@ -230,7 +230,7 @@ func BuildAgentClientOptionsWithConfig(
 	runtimeEnv = mergeRuntimeEnv(runtimeEnv, buildScopedRuntimeEnv(ctx, ownerUserID, input.IsMainAgent))
 	runtimeEnv = mergeRuntimeEnv(
 		runtimeEnv,
-		managedUserRuntimeEnv(ownerUserID, input.WorkspacePath, effectiveRuntimeKind),
+		managedUserRuntimeEnv(ownerUserID, effectiveRuntimeKind),
 	)
 	if input.IsMainAgent || len(input.ConfigurationEnv) > 0 {
 		runtimeEnv = mergeRuntimeEnv(
@@ -257,11 +257,8 @@ func BuildAgentClientOptionsWithConfig(
 		if input.WebSearch.apiKey != "" {
 			runtimeEnv[nexusWebSearchAPIKeyEnvName] = input.WebSearch.apiKey
 		}
-		// Long-term memory is an nxs host-owned workspace boundary. Configuration
-		// capabilities may add their own broker keys, but cannot redirect memory or
-		// opt the runtime into a remote store.
-		runtimeEnv = mergeRuntimeEnv(runtimeEnv, managedMemoryRuntimeEnv(effectiveRuntimeKind, input.WorkspacePath))
-		// Provider 所有权归宿主，调用方环境不能在装配末尾撤销。
+		// Provider 所有权归宿主（同时阻断 settings 覆盖 memory root，使 nxs 始终从 CWD 推导长期记忆目录），
+		// 调用方环境不能在装配末尾撤销。
 		runtimeEnv = mergeRuntimeEnv(runtimeEnv, nxsHostManagedRuntimeEnv(effectiveRuntimeKind))
 	} else {
 		// Claude 仍内置 Cron，调用方不得通过 ExtraEnv 重新开启第二套调度器。

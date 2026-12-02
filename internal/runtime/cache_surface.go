@@ -73,13 +73,31 @@ type cacheToolSurfaceManifest struct {
 	SDKToolSurfaces       map[string]string `json:"sdk_tool_surfaces,omitempty"`
 }
 
+func cacheSurfaceProviderIdentity(ctx context.Context, options agentclient.Options) string {
+	if provider := RuntimeProviderFromContext(ctx); provider != "" {
+		return provider
+	}
+	if provider := strings.TrimSpace(options.Env[runtimeProviderEnvName]); provider != "" {
+		return provider
+	}
+	apiProvider := strings.TrimSpace(options.Env["NEXUS_API_PROVIDER"])
+	baseURL := strings.TrimSpace(options.Env["ANTHROPIC_BASE_URL"])
+	if baseURL == "" {
+		baseURL = strings.TrimSpace(options.Env["OPENAI_BASE_URL"])
+	}
+	if apiProvider == "" && baseURL == "" {
+		return ""
+	}
+	return apiProvider + "|" + baseURL
+}
+
 func cacheSurfaceProfileFromOptions(ctx context.Context, options agentclient.Options) (CacheSurfaceProfile, error) {
 	if err := ctx.Err(); err != nil {
 		return CacheSurfaceProfile{}, err
 	}
 	profile := CacheSurfaceProfile{
 		RuntimeKind:                string(normalizedManagedRuntimeKind(options.Runtime.Kind)),
-		ProviderFingerprint:        fingerprintCacheIdentity("provider", options.Env[runtimeProviderEnvName]),
+		ProviderFingerprint:        fingerprintCacheIdentity("provider", cacheSurfaceProviderIdentity(ctx, options)),
 		ModelFingerprint:           fingerprintCacheIdentity("model", options.Model),
 		HostToolSurfaceComplete:    true,
 		ManagedToolSurfaceComplete: true,

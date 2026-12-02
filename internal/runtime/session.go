@@ -243,7 +243,7 @@ func (s *ClientStartup) SessionKey() string {
 
 // GetOrCreate 获取或创建 client，并在复用时应用最新运行时配置。
 func (m *Manager) GetOrCreate(ctx context.Context, sessionKey string, options agentclient.Options) (Client, error) {
-	startup, err := m.BeginClientStartup(ctx, sessionKey, runtimeOwnerUserID(options))
+	startup, err := m.BeginClientStartup(ctx, sessionKey, runtimeOwnerUserID(ctx, options))
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +261,7 @@ func (m *Manager) GetOrCreateWithFactory(
 	options agentclient.Options,
 	factory Factory,
 ) (Client, error) {
-	startup, err := m.BeginClientStartup(ctx, sessionKey, runtimeOwnerUserID(options))
+	startup, err := m.BeginClientStartup(ctx, sessionKey, runtimeOwnerUserID(ctx, options))
 	if err != nil {
 		return nil, err
 	}
@@ -323,14 +323,16 @@ func (m *Manager) getOrCreateWithFactory(
 	}
 	sessionKey = strings.TrimSpace(sessionKey)
 	runtimeKind := normalizedManagedRuntimeKind(options.Runtime.Kind)
-	ownerUserID := runtimeOwnerUserID(options)
+	ownerUserID := runtimeOwnerUserID(ctx, options)
 	agentID := runtimeSessionAgentID(sessionKey)
 	processPolicyFingerprint := managedRuntimeProcessPolicyFingerprint(options)
 	startupOwnerUserID := ""
 	if startup.ownerLease != nil {
 		startupOwnerUserID = startup.ownerLease.ownerUserID
 	}
-	if startupOwnerUserID != ownerUserID {
+	if ownerUserID == "" {
+		ownerUserID = startupOwnerUserID
+	} else if startupOwnerUserID != ownerUserID {
 		return nil, nil, fmt.Errorf(
 			"runtime startup owner mismatch: startup=%s requested=%s",
 			startupOwnerUserID,
@@ -581,8 +583,11 @@ func disconnectRuntimeClientWithTimeout(client Client) error {
 	return err
 }
 
-func runtimeOwnerUserID(options agentclient.Options) string {
-	return strings.TrimSpace(options.Env["NEXUS_RUNTIME_USER_ID"])
+func runtimeOwnerUserID(ctx context.Context, options agentclient.Options) string {
+	if envOwner := strings.TrimSpace(options.Env["NEXUS_RUNTIME_USER_ID"]); envOwner != "" {
+		return envOwner
+	}
+	return RuntimeOwnerFromContext(ctx)
 }
 
 func runtimeOwnerMismatch(existing string, requested string) bool {
@@ -608,7 +613,10 @@ func (m *Manager) replaceRuntimeClient(
 	if err != nil {
 		return nil, err
 	}
-	ownerUserID := runtimeOwnerUserID(options)
+	ownerUserID := runtimeOwnerUserID(ctx, options)
+	if ownerUserID == "" && startup != nil && startup.ownerLease != nil {
+		ownerUserID = startup.ownerLease.ownerUserID
+	}
 	agentID := runtimeSessionAgentID(sessionKey)
 	m.mu.RLock()
 	admissionErr := m.runtimeAgentAdmissionErrorLocked(sessionKey, ownerUserID, agentID)
