@@ -28,7 +28,7 @@ const AGENT: Agent = {
   workspace_path: "/workspace/researcher",
 };
 
-function renderCard(view: "grid" | "list", agent: Agent = AGENT, serial?: number) {
+function renderCard(view: "grid" | "list", agent: Agent = AGENT) {
   const actions = {
     onOpenProfile: vi.fn(),
     onOpenRoom: vi.fn(),
@@ -37,7 +37,7 @@ function renderCard(view: "grid" | "list", agent: Agent = AGENT, serial?: number
     <I18N_CONTEXT.Provider
       value={{ locale: "zh", setLocale: vi.fn(), t: (key) => key }}
     >
-      <ContactsAgentCard agent={agent} serial={serial} view={view} {...actions} />
+      <ContactsAgentCard agent={agent} view={view} {...actions} />
     </I18N_CONTEXT.Provider>,
   );
   return { ...result, actions };
@@ -45,14 +45,13 @@ function renderCard(view: "grid" | "list", agent: Agent = AGENT, serial?: number
 
 describe("ContactsAgentCard", () => {
   it("opens the profile from the badge and chats from the separate action", () => {
-    const { actions } = renderCard("grid", AGENT, 7);
+    const { actions } = renderCard("grid");
     fireEvent.click(screen.getByRole("button", { name: "common.edit Researcher" }));
     expect(actions.onOpenProfile).toHaveBeenCalledTimes(1);
     expect(actions.onOpenRoom).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "contacts.chat Researcher" }));
     expect(actions.onOpenRoom).toHaveBeenCalledTimes(1);
     expect(actions.onOpenProfile).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("No.007")).toBeTruthy();
   });
 
   it.each(["grid", "list"] as const)("hides default permission and provider in %s view", (view) => {

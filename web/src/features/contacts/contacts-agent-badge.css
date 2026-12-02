@@ -1,4 +1,4 @@
-/* INPUT: Contacts badge DOM, theme tokens and the per-Agent tilt variable.
+/* INPUT: Contacts badge DOM and theme tokens.
  * OUTPUT: Lanyard, sleeve, paper insert, hover/focus swing and reduced-motion fallback.
  * POS: Badge illustration geometry for the contacts catalog; colors derive from theme tokens,
  *      so card text keeps using the shared text roles on the paper surface.
@@ -7,17 +7,10 @@
 .contacts-agent-badge {
   /* Light: a charcoal sleeve holding a warm paper insert. */
   --contacts-badge-sleeve: color-mix(in oklab, var(--foreground) 90%, var(--background));
-  --contacts-badge-sleeve-edge: color-mix(in oklab, var(--foreground) 70%, var(--background));
   --contacts-badge-paper: color-mix(in oklab, var(--background) 96%, var(--foreground));
-  --contacts-badge-paper-edge: color-mix(in oklab, var(--foreground) 12%, transparent);
-  --contacts-badge-strap: color-mix(in oklab, var(--foreground) 86%, var(--background));
-  --contacts-badge-clip: color-mix(in oklab, var(--foreground) 45%, var(--background));
-  --contacts-badge-shadow-rest:
-    0 1px 1px color-mix(in oklab, var(--shadow-color) 10%, transparent),
-    0 10px 22px -12px color-mix(in oklab, var(--shadow-color) 45%, transparent);
-  --contacts-badge-shadow-lift:
-    0 1px 1px color-mix(in oklab, var(--shadow-color) 10%, transparent),
-    0 22px 36px -16px color-mix(in oklab, var(--shadow-color) 50%, transparent);
+  --contacts-badge-strap: var(--contacts-badge-sleeve);
+  --contacts-badge-shadow-rest: 0 10px 22px -14px color-mix(in oklab, var(--shadow-color) 45%, transparent);
+  --contacts-badge-shadow-lift: 0 20px 32px -16px color-mix(in oklab, var(--shadow-color) 50%, transparent);
 
   display: flex;
   min-width: 0;
@@ -29,54 +22,30 @@
 :root[data-theme="dark"] .contacts-agent-badge,
 :root[data-theme="rain"] .contacts-agent-badge {
   --contacts-badge-sleeve: color-mix(in oklab, var(--background) 55%, var(--shadow-color));
-  --contacts-badge-sleeve-edge: color-mix(in oklab, var(--foreground) 14%, transparent);
   --contacts-badge-paper: color-mix(in oklab, var(--foreground) 9%, var(--background));
-  --contacts-badge-paper-edge: color-mix(in oklab, var(--foreground) 10%, transparent);
-  --contacts-badge-strap: color-mix(in oklab, var(--background) 45%, var(--shadow-color));
-  --contacts-badge-clip: color-mix(in oklab, var(--foreground) 38%, var(--background));
 }
 
 .contacts-agent-badge-hanger {
   position: relative;
   display: flex;
   width: 100%;
-  max-width: 236px;
+  max-width: 224px;
   flex-direction: column;
   align-items: center;
-  padding-top: 40px;
+  padding-top: 36px;
   transform-origin: 50% 0;
-  rotate: var(--contacts-badge-tilt, 0deg);
 }
 
-/* Woven lanyard that fades in from the top, as if hung from above the grid row. */
+/* Lanyard that fades in from the top, as if hung from above the grid row. */
 .contacts-agent-badge-strap {
   position: absolute;
   top: 0;
   left: 50%;
-  width: 16px;
-  height: 58px;
+  width: 14px;
+  height: 52px;
   translate: -50% 0;
-  border-radius: 0 0 var(--radius-control-xs) var(--radius-control-xs);
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 3px,
-      color-mix(in oklab, var(--background) 10%, transparent) 3px 4px
-    ),
-    var(--contacts-badge-strap);
-  mask-image: linear-gradient(to bottom, transparent, black 45%);
-}
-
-.contacts-agent-badge-clip {
-  position: absolute;
-  top: 34px;
-  left: 50%;
-  z-index: 1;
-  width: 26px;
-  height: 10px;
-  translate: -50% 0;
-  border-radius: var(--radius-control-xs);
-  background: var(--contacts-badge-clip);
+  background: var(--contacts-badge-strap);
+  mask-image: linear-gradient(to bottom, transparent, black 50%);
 }
 
 .contacts-agent-badge-sleeve {
@@ -84,10 +53,9 @@
   isolation: isolate;
   display: flex;
   width: 100%;
-  min-height: 372px;
+  min-height: 300px;
   flex-direction: column;
-  padding: 30px 9px 9px;
-  border: 1px solid var(--contacts-badge-sleeve-edge);
+  padding: 26px 7px 7px;
   border-radius: var(--radius-surface-xl);
   background: var(--contacts-badge-sleeve);
   box-shadow: var(--contacts-badge-shadow-rest);
@@ -95,14 +63,13 @@
 
 .contacts-agent-badge-slot {
   position: absolute;
-  top: 12px;
+  top: 10px;
   left: 50%;
-  width: 40px;
-  height: 8px;
+  width: 36px;
+  height: 6px;
   translate: -50% 0;
   border-radius: 999px;
   background: var(--background);
-  box-shadow: inset 0 1px 2px color-mix(in oklab, var(--shadow-color) 40%, transparent);
 }
 
 .contacts-agent-badge-paper {
@@ -110,27 +77,12 @@
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  padding: 14px 16px 12px;
-  border: 1px solid var(--contacts-badge-paper-edge);
+  align-items: center;
+  padding: 24px 16px 20px;
   border-radius: var(--radius-surface-md);
   background: var(--contacts-badge-paper);
+  text-align: center;
   pointer-events: none;
-}
-
-.contacts-agent-badge-micro {
-  font-family: var(--font-mono);
-  letter-spacing: 0.04em;
-}
-
-.contacts-agent-badge-footer {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 1px solid var(--contacts-badge-paper-edge);
 }
 
 /* The whole sleeve is one transparent detail button; its focus ring is drawn on the sleeve. */
@@ -167,10 +119,18 @@
   margin-top: 10px;
 }
 
+/* One small damped swing from the lanyard, settling level while the badge stays lifted. */
+@keyframes contacts-agent-badge-swing {
+  0% { rotate: 0deg; }
+  30% { rotate: 1.6deg; }
+  60% { rotate: -0.8deg; }
+  85% { rotate: 0.3deg; }
+  100% { rotate: 0deg; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .contacts-agent-badge-hanger {
-    transition: rotate var(--motion-duration-spring) var(--motion-ease-spring),
-      translate var(--motion-duration-normal) var(--motion-ease-standard);
+    transition: translate var(--motion-duration-normal) var(--motion-ease-standard);
   }
 
   .contacts-agent-badge-sleeve {
@@ -178,17 +138,11 @@
   }
 
   .contacts-agent-badge-hanger:has(.contacts-agent-badge-open:is(:hover, :focus-visible)) {
-    rotate: 0deg;
     translate: 0 -3px;
+    animation: contacts-agent-badge-swing 900ms var(--motion-ease-standard);
   }
 
   .contacts-agent-badge-hanger:has(.contacts-agent-badge-open:is(:hover, :focus-visible)) .contacts-agent-badge-sleeve {
     box-shadow: var(--contacts-badge-shadow-lift);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .contacts-agent-badge-hanger {
-    rotate: 0deg;
   }
 }

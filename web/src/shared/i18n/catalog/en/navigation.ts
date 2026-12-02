@@ -324,7 +324,6 @@ export const enNavigationMessages = {
   "contacts.description": "Create and configure agents, then start collaborating.",
   "contacts.new_agent": "New Agent",
   "contacts.agent_actions": "Actions for {name}",
-  "contacts.badge.joined": "Joined {date}",
   "contacts.chat": "Chat",
   "contacts.create_team": "Create Team",
   "contacts.no_description": "No description",
