@@ -101,7 +101,7 @@ export function ProjectsListView() {
               variant="plain"
             />
           ) : projects.length === 0 ? (
-            <ProjectsEmptyState onCreate={() => setCreating(true)} />
+            <ProjectsEmptyState />
           ) : (
             <div className="flex flex-col gap-1">
               {projects.map((project) => (

@@ -1,6 +1,6 @@
 /**
  * INPUT: 共享项目目录、当前路由与新建入口。
- * OUTPUT: 主侧栏「项目」目录：搜索、新建、未归档项目行（含状态徽标）、读取失败 / 无搜索结果引导与首次空态卡。
+ * OUTPUT: 主侧栏「项目」目录：搜索、新建、未归档项目行（含状态徽标）、读取失败 / 无搜索结果引导；没有项目时只留一行提示，新建走搜索栏的 + 按钮。
  * POS: 项目一级导航的侧栏内容；目录读取归 project-directory-resource，新建复用 ProjectCreateDialog。
  */
 import { CircleAlert, CirclePlus, SearchX } from "lucide-react";
@@ -18,6 +18,7 @@ import {
 } from "@/shared/ui/form/sidebar-search-field";
 import { UiListRow } from "@/shared/ui/list/list-row";
 import { SidebarEmptyGuide } from "@/shared/ui/sidebar/sidebar-empty-guide";
+import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { ProjectCreateDialog } from "../create/project-create-dialog";
 import { filterProjects, getWorkDirBaseName } from "../directory/project-display-model";
@@ -26,7 +27,6 @@ import {
   useProjectDirectory,
 } from "../directory/project-directory-resource";
 import { ProjectStateBadge } from "../directory/project-state-badge";
-import { ProjectsSidebarEmptyCard } from "./projects-sidebar-empty-card";
 
 export const ProjectsSidebarPanelContent = memo(function ProjectsSidebarPanelContent() {
   const { t } = useI18n();
@@ -81,7 +81,9 @@ export const ProjectsSidebarPanelContent = memo(function ProjectsSidebarPanelCon
             title={t("project.search_empty_title")}
           />
         ) : projects.length === 0 ? (
-          <ProjectsSidebarEmptyCard onCreate={() => setCreating(true)} />
+          <p className={`px-2 py-1.5 ${getUiTypographyClassName({ role: "caption", tone: "soft" })}`}>
+            {t("project.sidebar_empty")}
+          </p>
         ) : projects.map((project) => {
           const route = AppRouteBuilders.projectDetail(project.project_id);
           const active = pathname === route;
