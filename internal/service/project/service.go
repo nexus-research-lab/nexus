@@ -37,6 +37,8 @@ type Service struct {
 	mainAgents   MainAgents
 	coordinators Coordinators
 	tasks        CoordinatorTasks
+	// threadsChanged 在线程列表或某条线程的状态可能变化时通知前端重读；未注入时不通知。
+	threadsChanged func(ctx context.Context, ownerUserID string, projectID string)
 }
 
 // NewService 创建 Project 服务。

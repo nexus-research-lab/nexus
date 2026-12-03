@@ -34,11 +34,20 @@ const (
 	threadReplyMaxRunes = 8000
 )
 
-// StartThreadInput 是开线程的输入；Title 与 Task 必填。
+// StartThreadInput 是开线程的输入；Title 与 Task 必填。QuoteRoundID 非空时，宿主把用户交给协调者那一轮的原话逐字附给线程。
 type StartThreadInput struct {
-	Title     string
-	Task      string
-	CreatedBy protocol.ProjectThreadCreatedBy
+	Title        string
+	Task         string
+	CreatedBy    protocol.ProjectThreadCreatedBy
+	QuoteRoundID string
+}
+
+// ThreadMessageInput 是给线程追加的一条输入。FromThreadID 为空时来自协调者，否则来自另一条线程；
+// QuoteRoundID 只对协调者有效，含义同 StartThreadInput。
+type ThreadMessageInput struct {
+	Message      string
+	FromThreadID string
+	QuoteRoundID string
 }
 
 // ThreadCommandScope 是线程工具的调用方：协调者（ThreadID 为空）或某条线程自己。
@@ -143,6 +152,7 @@ func (s *Service) StartThread(ctx context.Context, ownerUserID string, projectID
 	if s.workingThreads(ctx, threads, mainAgentID) >= threadConcurrency(value) || hasQueued(threads) {
 		state = protocol.ProjectThreadQueued
 	}
+	quotes := s.roundUserQuotes(ctx, ownerUserID, value, mainAgentID, input.QuoteRoundID)
 	thread := projectstore.Thread{
 		ThreadID:       protocol.NewProjectThreadID(),
 		OwnerUserID:    ownerUserID,
@@ -152,12 +162,14 @@ func (s *Service) StartThread(ctx context.Context, ownerUserID string, projectID
 		State:          state,
 		CreatedBy:      input.CreatedBy,
 		Task:           task,
+		UserQuotes:     quotes,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
 	if err = s.repo.CreateThread(ctx, thread); err != nil {
 		return protocol.ProjectThreadView{}, err
 	}
+	defer s.notifyThreads(ctx, ownerUserID, projectID)
 	if state == protocol.ProjectThreadOpen {
 		if err = s.launchThread(ctx, thread, mainAgentID); err != nil {
 			return protocol.ProjectThreadView{}, err
@@ -173,10 +185,9 @@ func (s *Service) MessageThread(
 	ownerUserID string,
 	projectID string,
 	threadID string,
-	fromThreadID string,
-	message string,
+	input ThreadMessageInput,
 ) (protocol.ProjectThreadView, error) {
-	message = strings.TrimSpace(message)
+	message, fromThreadID := strings.TrimSpace(input.Message), input.FromThreadID
 	if message == "" || utf8.RuneCountInString(message) > protocol.ProjectInstructionsMaxRunes {
 		return protocol.ProjectThreadView{}, ErrInvalidInput
 	}
@@ -214,11 +225,19 @@ func (s *Service) MessageThread(
 		return protocol.ProjectThreadView{}, err
 	}
 	thread.State = protocol.ProjectThreadOpen
+	defer s.notifyThreads(ctx, ownerUserID, projectID)
 	if err = s.coordinators.SendToThread(ctx, ownerUserID, threadSessionKey(mainAgentID, thread), ThreadMessage{
 		ThreadID: thread.ThreadID,
 		Title:    thread.Title,
 		Content:  message,
 		From:     from,
+		// 只有协调者能附用户原话；线程之间的消息不带。
+		UserQuotes: func() []string {
+			if from != nil {
+				return nil
+			}
+			return s.roundUserQuotes(ctx, ownerUserID, value, mainAgentID, input.QuoteRoundID)
+		}(),
 	}); err != nil {
 		return protocol.ProjectThreadView{}, err
 	}
@@ -239,6 +258,7 @@ func (s *Service) RenameThread(ctx context.Context, ownerUserID string, projectI
 		return protocol.ProjectThreadView{}, err
 	}
 	thread.Title = title
+	s.notifyThreads(ctx, ownerUserID, projectID)
 	return s.threadView(ctx, thread, s.mainAgentID(ctx)), nil
 }
 
@@ -300,10 +320,11 @@ func (s *Service) CloseThread(ctx context.Context, ownerUserID string, projectID
 	}
 	thread.State = outcome
 	s.startQueuedThreads(ctx, ownerUserID, projectID)
+	s.notifyThreads(ctx, ownerUserID, projectID)
 	return s.threadView(ctx, thread, mainAgentID), nil
 }
 
-// ThreadRoundFinished 由 DM 在线程一轮结束时调用：记下回复、把结果交给协调者，并让排队的线程补上空位。
+// ThreadRoundFinished 由 DM 在线程一轮结束时调用（含线程自设跟进与定时任务的延迟提交轮）：记下回复、有回复时交给协调者，并让排队的线程补上空位。
 // 同一轮重复回报只会写一次协调者事件（去重键为 thread_id + round_id）。
 func (s *Service) ThreadRoundFinished(ctx context.Context, ownerUserID string, conversationID string, roundID string, reply string) {
 	logger := logx.FromContext(ctx)
@@ -326,7 +347,8 @@ func (s *Service) ThreadRoundFinished(ctx context.Context, ownerUserID string, c
 	}
 	mainAgentID := s.mainAgentID(ctx)
 	coordinatorKey := coordinatorSessionKey(mainAgentID, value)
-	if coordinatorKey != "" && s.coordinators != nil && thread.State != protocol.ProjectThreadStopped {
+	// 没有回复（线程沉默或失败）时不打扰协调者；排队的线程照样补位。
+	if reply != "" && coordinatorKey != "" && s.coordinators != nil && thread.State != protocol.ProjectThreadStopped {
 		view := s.threadView(ctx, thread, mainAgentID)
 		if err = s.coordinators.NotifyCoordinator(ctx, ownerUserID, coordinatorKey, ThreadUpdate{
 			ThreadID: thread.ThreadID,
@@ -339,6 +361,7 @@ func (s *Service) ThreadRoundFinished(ctx context.Context, ownerUserID string, c
 		}
 	}
 	s.startQueuedThreads(ctx, ownerUserID, thread.ProjectID)
+	s.notifyThreads(ctx, ownerUserID, thread.ProjectID)
 }
 
 // launchThread 建好线程会话并把任务说明交给线程。
@@ -348,11 +371,12 @@ func (s *Service) launchThread(ctx context.Context, thread projectstore.Thread, 
 		return fmt.Errorf("建线程会话: %w", err)
 	}
 	return s.coordinators.SendToThread(ctx, thread.OwnerUserID, sessionKey, ThreadMessage{
-		ThreadID:  thread.ThreadID,
-		Title:     thread.Title,
-		Content:   thread.Task,
-		Start:     true,
-		DedupeKey: "thread_start:" + thread.ThreadID,
+		ThreadID:   thread.ThreadID,
+		Title:      thread.Title,
+		Content:    thread.Task,
+		Start:      true,
+		UserQuotes: thread.UserQuotes,
+		DedupeKey:  "thread_start:" + thread.ThreadID,
 	})
 }
 
@@ -491,6 +515,20 @@ func threadIndex(threads []projectstore.Thread) string {
 		builder.String() + "</threads>"
 }
 
+// roundUserQuotes 逐字读出用户交给协调者那一轮的消息；读不到时不附，线程照常开工。
+func (s *Service) roundUserQuotes(ctx context.Context, ownerUserID string, value projectstore.Project, mainAgentID string, roundID string) []string {
+	coordinatorKey := coordinatorSessionKey(mainAgentID, value)
+	if roundID == "" || coordinatorKey == "" || s.coordinators == nil {
+		return nil
+	}
+	quotes, err := s.coordinators.RoundUserMessages(ctx, ownerUserID, coordinatorKey, roundID)
+	if err != nil {
+		logx.FromContext(ctx).Warn("读取用户原话失败，线程不附原话", "project_id", value.ProjectID, "err", err)
+		return nil
+	}
+	return quotes
+}
+
 func validThreadTitle(title string) bool {
 	return title != "" && utf8.RuneCountInString(title) <= threadTitleMaxRunes && !strings.ContainsAny(title, "\r\n")
 }
@@ -509,7 +547,30 @@ func (s *Service) ReopenThread(ctx context.Context, ownerUserID string, conversa
 	if err != nil {
 		return err
 	}
-	_, err = s.repo.TransitionThread(ctx, ownerUserID, thread.ThreadID,
+	moved, err := s.repo.TransitionThread(ctx, ownerUserID, thread.ThreadID,
 		[]protocol.ProjectThreadState{protocol.ProjectThreadDone, protocol.ProjectThreadStopped}, protocol.ProjectThreadOpen)
+	if moved {
+		s.notifyThreads(ctx, ownerUserID, thread.ProjectID)
+	}
 	return err
+}
+
+// ThreadActivityChanged 由 DM 在线程开始一轮或等用户回答的状态变化时调用，让线程列表重读状态。
+func (s *Service) ThreadActivityChanged(ctx context.Context, ownerUserID string, conversationID string) {
+	thread, err := s.repo.GetThreadByConversation(ctx, ownerUserID, conversationID)
+	if err != nil {
+		return
+	}
+	s.notifyThreads(ctx, ownerUserID, thread.ProjectID)
+}
+
+// SetThreadsChangedNotifier 注入线程变化的实时通知。
+func (s *Service) SetThreadsChangedNotifier(notify func(ctx context.Context, ownerUserID string, projectID string)) {
+	s.threadsChanged = notify
+}
+
+func (s *Service) notifyThreads(ctx context.Context, ownerUserID string, projectID string) {
+	if s.threadsChanged != nil {
+		s.threadsChanged(ctx, ownerUserID, projectID)
+	}
 }

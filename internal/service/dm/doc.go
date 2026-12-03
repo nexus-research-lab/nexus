@@ -21,7 +21,7 @@
 //   - main_inbox_timer.go：启动退回遗留 delivering，按 inbox 最近 available_at 唤醒到点的未来事件（duework）。
 //   - main_inbox_follow_up.go：agent 自设跟进的设定/列出/取消（5 分钟–7 天、至多 10 条）、到点输入与分隔条元数据，以及待触发跟进的上下文告知。
 //   - main_inbox_recovery.go：主窗口的宿主恢复（host_recovery）与 IM 回执（im_reply）——暂停闸门的停止/恢复代数、幂等入队与同类合并、续跑代数校验、起轮前陈旧与重复检查、IM 回执先 consumed 后起轮。
-//   - main_inbox_thread.go：协调者 ↔ 线程的往来——协调者或其他线程的输入写进线程 inbox 并起可见轮（coordinator_message，带发送方时是线程间消息），线程每轮结果与线程捎的话写进协调者 inbox 作宿主 run（thread_update），项目对话的运行时事实（在跑 / 等用户），线程轮末回报项目服务。
+//   - main_inbox_thread.go：协调者 ↔ 线程的往来——协调者或其他线程的输入写进线程 inbox 并起可见轮（coordinator_message，带发送方时是线程间消息），线程每轮结果与线程捎的话写进协调者 inbox 作宿主 run（thread_update），项目对话的运行时事实（在跑 / 等用户），协调者某一轮的用户原话，线程起轮与人工交互变化时通知线程列表，线程轮末（含延迟提交轮）回报项目服务。
 //   - main_inbox_echo.go：主窗口 Echo——可见用户轮成功后写入 echo 事件，到点认领后锁外跑 EchoPolicy 判断，CAS 确认后起隐藏无工具延迟提交轮，提交前遇无回复标记或待处理用户输入即丢弃。
 //   - deferred_assistant.go：延迟提交轮（DeferredAssistant）的终态收口、丢弃与广播。
 //   - goal_command.go：UI set_goal 与 `/goal` 共用的 Goal 写入、完成态控制 marker、会话 started/title 基础事实；不创建普通模型 round。

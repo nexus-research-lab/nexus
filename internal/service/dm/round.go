@@ -155,7 +155,11 @@ func (r *roundRunner) run(ctx context.Context) {
 	}
 	r.service.Runtime.MarkRoundTerminal(r.sessionKey, r.roundID)
 	r.scheduleMainWindowEcho(result)
-	r.reportThreadRound(result, finalAssistant)
+	if result.CompletedByAssistant {
+		r.reportThreadRound(finalAssistant)
+	} else {
+		r.reportThreadRound(nil)
+	}
 	r.service.broadcastEventWithTimeout(
 		context.Background(),
 		r.sessionKey,

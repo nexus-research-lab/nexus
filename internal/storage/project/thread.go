@@ -6,6 +6,7 @@ package project
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -23,6 +24,8 @@ type Thread struct {
 	CreatedBy      protocol.ProjectThreadCreatedBy
 	// Task 是开线程时的任务说明；排队的线程在启动时才把它交给线程。
 	Task string
+	// UserQuotes 是随任务附上的用户原话。
+	UserQuotes []string
 	// LastReply 是线程最近一轮给用户看的回复；LastRoundID 是那一轮的 round_id。
 	LastReply   string
 	LastRoundID string
@@ -30,7 +33,7 @@ type Thread struct {
 	UpdatedAt   time.Time
 }
 
-const threadColumns = `thread_id, owner_user_id, project_id, conversation_id, title, state, created_by, task, last_reply, last_round_id, created_at, updated_at`
+const threadColumns = `thread_id, owner_user_id, project_id, conversation_id, title, state, created_by, task, user_quotes, last_reply, last_round_id, created_at, updated_at`
 
 // CreateThread 写入新线程；项目不存在时返回 ErrNotFound。
 func (r *Repository) CreateThread(ctx context.Context, value Thread) error {
@@ -38,10 +41,14 @@ func (r *Repository) CreateThread(ctx context.Context, value Thread) error {
 		if _, err := r.get(ctx, tx, value.OwnerUserID, value.ProjectID); err != nil {
 			return err
 		}
+		quotes, err := json.Marshal(append([]string{}, value.UserQuotes...))
+		if err != nil {
+			return err
+		}
 		d := r.dialect
-		_, err := tx.ExecContext(ctx, `INSERT INTO project_threads (`+threadColumns+`) VALUES (`+d.BindList(12)+`)`,
+		_, err = tx.ExecContext(ctx, `INSERT INTO project_threads (`+threadColumns+`) VALUES (`+d.BindList(13)+`)`,
 			value.ThreadID, value.OwnerUserID, value.ProjectID, value.ConversationID, value.Title, value.State,
-			value.CreatedBy, value.Task, value.LastReply, value.LastRoundID,
+			value.CreatedBy, value.Task, string(quotes), value.LastReply, value.LastRoundID,
 			d.TimestampValue(value.CreatedAt), d.TimestampValue(value.UpdatedAt))
 		return err
 	})
@@ -148,7 +155,11 @@ func scanThreadRow(row *sql.Row) (Thread, error) {
 
 func scanThread(scanner interface{ Scan(...any) error }) (Thread, error) {
 	var value Thread
+	var quotes string
 	err := scanner.Scan(&value.ThreadID, &value.OwnerUserID, &value.ProjectID, &value.ConversationID, &value.Title,
-		&value.State, &value.CreatedBy, &value.Task, &value.LastReply, &value.LastRoundID, &value.CreatedAt, &value.UpdatedAt)
-	return value, err
+		&value.State, &value.CreatedBy, &value.Task, &quotes, &value.LastReply, &value.LastRoundID, &value.CreatedAt, &value.UpdatedAt)
+	if err != nil {
+		return value, err
+	}
+	return value, json.Unmarshal([]byte(quotes), &value.UserQuotes)
 }

@@ -510,7 +510,7 @@ func HandleThreadCommand(
 	if scope == nil {
 		return nil, errors.New("线程只能在项目对话中使用")
 	}
-	operations := threadcommand.BuildAll(svc, *scope)
+	operations := threadcommand.BuildAll(svc, *scope, actor.RoundID)
 	return command.HandleSemantic(ctx, actor, command.DomainThread, threadcommand.InspectOperation, operations, request)
 }
 

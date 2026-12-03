@@ -1,5 +1,5 @@
 // INPUT: 常驻对话收到的一条输入（用户消息、定时任务到点、agent 自设跟进、Echo、WorkGraph 宿主恢复、IM 回执，以及项目里协调者与线程之间的往来）。
-// OUTPUT: inbox 事件、可还原本轮输入的 payload、状态词汇与暂停闸门。
+// OUTPUT: inbox 事件、可还原本轮输入的 payload（含线程事件的来源与用户原话）、状态词汇与暂停闸门。
 // POS: inbox 的数据模型；payload 只在宿主数据库中，Agent 工作区不可写，因此本身即可信来源。
 package inbox
 
@@ -77,6 +77,8 @@ type ThreadSource struct {
 	FromThreadID string `json:"from_thread_id,omitempty"`
 	FromTitle    string `json:"from_title,omitempty"`
 	Message      bool   `json:"message,omitempty"`
+	// UserQuotes 是宿主从协调者那一轮逐字抄来的用户原话，线程按用户本人的话对待。
+	UserQuotes []string `json:"user_quotes,omitempty"`
 }
 
 // RecoverySource 是 WorkGraph 交给协调者的宿主恢复输入；绑定只由宿主签发，模型无法构造。

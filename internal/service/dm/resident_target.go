@@ -46,6 +46,7 @@ type coordinatorProjects interface {
 	ThreadByConversation(ctx context.Context, ownerUserID string, conversationID string) (*projectsvc.Coordinator, error)
 	ThreadRoundFinished(ctx context.Context, ownerUserID string, conversationID string, roundID string, reply string)
 	ReopenThread(ctx context.Context, ownerUserID string, conversationID string) error
+	ThreadActivityChanged(ctx context.Context, ownerUserID string, conversationID string)
 }
 
 // SetCoordinatorProjects 注入 Project 协调者事实；未注入时主智能体的 DM 都是主窗口。
