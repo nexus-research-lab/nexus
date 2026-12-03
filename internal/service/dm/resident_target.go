@@ -1,6 +1,6 @@
 // INPUT: 主智能体的 WebSocket DM 会话，以及 Project 对该会话的归属与生命周期事实。
 // OUTPUT: 常驻目标 residentTarget（主窗口或 Project 协调者）的唯一解析，协调者的生命周期闸门、运行环境覆盖、每轮项目头部，
-// 以及 Project 服务对协调者的控制（唤醒、中断、撤销待处理事件）和写进协调者 inbox 的定时任务。
+// 以及 Project 服务对协调者的控制（预建会话、唤醒、中断、撤销待处理事件）和写进协调者 inbox 的定时任务。
 // POS: 主窗口与协调者共用 inbox、安全点注入、宿主事件、跟进与恢复；两者的差别只在这里判定。
 package dm
 
@@ -204,6 +204,23 @@ func (s *Service) coordinatorTarget(ctx context.Context, ownerUserID string, ses
 		return residentTarget{}, false, err
 	}
 	return target, true, nil
+}
+
+// PrepareCoordinator 建好协调者对话的隐藏会话：项目一出现，前端就能读消息、会话设置与本机文件夹，
+// 不必等第一条输入才由 run 建会话。已建好时只做一次文件读取。
+func (s *Service) PrepareCoordinator(ctx context.Context, ownerUserID string, sessionKey string) error {
+	ctx = runtimehost.ContextWithExactOwner(ctx, ownerUserID)
+	target, ok, err := s.resolveResidentTarget(ctx, sessionKey, "")
+	if err != nil || !ok || !target.isCoordinator() {
+		return err
+	}
+	parsed := protocol.ParseSessionKey(target.sessionKey)
+	sessionItem, err := s.ensureSession(ctx, target.agent, parsed, target.sessionKey)
+	if err != nil {
+		return err
+	}
+	_, err = s.ensureCoordinatorSession(&target, sessionItem)
+	return err
 }
 
 // WakeCoordinator 在项目恢复、换目录或目录恢复后处理协调者 inbox 里积压的事件。

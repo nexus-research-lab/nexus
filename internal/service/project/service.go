@@ -101,7 +101,9 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (protocol.Proje
 		s.removeStateDir(ctx, ownerUserID, value.ProjectID)
 		return protocol.ProjectView{}, err
 	}
-	return projectView(value, s.mainAgentID(ctx)), nil
+	view := projectView(value, s.mainAgentID(ctx))
+	s.prepareCoordinator(ctx, value, view.CoordinatorSessionKey)
+	return view, nil
 }
 
 // List 返回 owner 的项目；includeArchived 为 false 时隐藏已归档的。
@@ -122,13 +124,16 @@ func (s *Service) List(ctx context.Context, includeArchived bool) ([]protocol.Pr
 	return result, nil
 }
 
-// Get 读取一个项目，并顺带探测工作目录是否还在。
+// Get 读取一个项目，顺带探测工作目录是否还在，并补建存量项目缺少的协调者会话。
 func (s *Service) Get(ctx context.Context, projectID string) (protocol.ProjectView, error) {
 	value, err := s.repo.Get(ctx, authctx.OwnerUserID(ctx), projectID)
 	if err != nil {
 		return protocol.ProjectView{}, err
 	}
-	return projectView(s.refreshWorkDirState(ctx, value), s.mainAgentID(ctx)), nil
+	value = s.refreshWorkDirState(ctx, value)
+	view := projectView(value, s.mainAgentID(ctx))
+	s.prepareCoordinator(ctx, value, view.CoordinatorSessionKey)
+	return view, nil
 }
 
 // Update 在 revision 匹配时应用 PATCH；改工作目录同样校验规则与唯一性，校验通过即恢复为 ok。

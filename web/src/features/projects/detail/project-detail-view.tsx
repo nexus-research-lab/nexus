@@ -1,24 +1,29 @@
 /**
  * INPUT: 路由 projectId 与导航。
- * OUTPUT: 项目详情页：头部（名称、状态、工作目录、概览开关、设置齿轮）、目录失效 / 暂停 / 归档提示，左侧协调者对话、右侧可开关概览面板，以及设置与重新指定目录弹窗。
- * POS: 项目详情编排层；项目资源归 use-project-detail，对话、概览与设置各自独立。
+ * OUTPUT: 项目详情页：左列是共享 Workspace Header（项目图标、名称、状态、设置齿轮、概览开关）、目录失效 / 暂停 / 归档提示与协调者对话；
+ * 右列是与聊天工作台同构的整高概览面板（同一分隔条、宽度偏好与展开档位，顶栏与左列 Header 同行）；以及设置与重新指定目录弹窗。
+ * POS: 项目详情编排层；项目资源归 use-project-detail，对话、概览与设置各自独立；右栏几何复用 Room 的 RoomSidePanelContainer，不另造宽度规则。
  */
 import { CircleAlert, FolderSearch, PanelRight, RefreshCw, Settings } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { RoomSidePanelContainer } from "@/features/conversation/room/surface/layout/room-side-panel-container";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { useMediaQuery } from "@/shared/lib/react/use-media-query";
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 import { UiIconButton } from "@/shared/ui/button/button";
-import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
-import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/home-layout";
-import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import { WORKSPACE_HEADER_HEIGHT_CLASS } from "@/shared/ui/workspace/surface/workspace-header-layout";
+import {
+  APP_NARROW_VIEWPORT_MEDIA_QUERY,
+  HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT,
+} from "@/shared/ui/layout/home-layout";
+import { WorkspaceSurfaceHeader } from "@/shared/ui/workspace/surface/workspace-surface-header";
+import { useWorkbenchStore } from "@/store/workbench";
 import type { Project } from "@/types/project/project";
 
+import { ProjectIcon } from "../directory/project-icon";
 import { ProjectStateBadge } from "../directory/project-state-badge";
 import { ProjectSettingsDialog } from "../settings/project-settings-dialog";
 import { ProjectWorkDirRepickDialog } from "../work-dir/project-work-dir-repick-dialog";
@@ -73,7 +78,11 @@ function ProjectDetailLayout({
 }) {
   const { t } = useI18n();
   const narrow = useMediaQuery(APP_NARROW_VIEWPORT_MEDIA_QUERY);
+  // 右栏宽度与聊天工作台共用一份用户偏好：两处右栏是同一种面板，拖过一次两边一致。
+  const widthPercent = useWorkbenchStore((state) => state.widthPercent);
+  const setWidthPercent = useWorkbenchStore((state) => state.setWidthPercent);
   const [overviewPreference, setOverviewPreference] = useState<boolean | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [repicking, setRepicking] = useState(false);
   // 宽屏默认展开概览，窄屏默认只看对话；用户切换后以用户选择为准。
@@ -86,76 +95,84 @@ function ProjectDetailLayout({
       : project.status === "archived"
         ? { message: t("project.archived_notice"), title: t("project.state_archived"), tone: "neutral" as const }
         : null;
+  const overview = (
+    <ProjectOverviewPanel
+      expanded={expanded}
+      narrow={narrow}
+      onClose={() => setOverviewPreference(false)}
+      onRepickWorkDir={() => setRepicking(true)}
+      onToggleExpand={() => setExpanded((value) => !value)}
+      project={project}
+    />
+  );
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header
-        className={cn("flex shrink-0 items-center gap-3 px-[var(--workspace-content-gutter)]", WORKSPACE_HEADER_HEIGHT_CLASS)}
-        data-desktop-window-drag-region
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <h1 className={cn("min-w-0 truncate", getUiTypographyClassName({ role: "objectTitle", tone: "strong" }))}>
-              {project.name}
-            </h1>
-            <ProjectStateBadge project={project} />
-          </div>
-          <p
-            className={cn("truncate font-mono", getUiTypographyClassName({ role: "caption", tone: "muted" }))}
-            title={project.work_dir}
-          >
-            {project.work_dir}
-          </p>
-        </div>
-        <UiIconButton
-          aria-label={t(overviewOpen ? "project.overview_close" : "project.overview_open")}
-          aria-pressed={overviewOpen}
-          onClick={() => setOverviewPreference(!overviewOpen)}
-          size="sm"
-          tooltip={t(overviewOpen ? "project.overview_close" : "project.overview_open")}
-          variant="ghost"
-        >
-          <PanelRight aria-hidden className="h-4 w-4" />
-        </UiIconButton>
-        <UiIconButton
-          aria-label={t("project.settings_title")}
-          onClick={() => setSettingsOpen(true)}
-          size="sm"
-          tooltip={t("project.settings_title")}
-          variant="ghost"
-        >
-          <Settings aria-hidden className="h-4 w-4" />
-        </UiIconButton>
-      </header>
-      {notice ? (
-        <div className="shrink-0 px-[var(--workspace-content-gutter)] pb-2">
-          <UiInlineNotice
-            action={workDirMissing ? {
-              icon: <FolderSearch className="h-3.5 w-3.5" />,
-              label: t("project.work_dir_repick"),
-              onClick: () => setRepicking(true),
-            } : undefined}
-            message={notice.message}
-            title={notice.title}
-            tone={notice.tone}
+    <div className="flex min-h-0 min-w-0 flex-1 bg-(--surface-canvas-background)">
+      {narrow && overviewOpen ? null : (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <WorkspaceSurfaceHeader
+            leading={<ProjectIcon aria-hidden className="h-4 w-4 text-(--icon-default)" />}
+            title={project.name}
+            trailing={(
+              <>
+                <ProjectStateBadge project={project} />
+                <UiIconButton
+                  aria-label={t("project.settings_title")}
+                  onClick={() => setSettingsOpen(true)}
+                  size="sm"
+                  tooltip={t("project.settings_title")}
+                  variant="ghost"
+                >
+                  <Settings aria-hidden className="h-4 w-4" />
+                </UiIconButton>
+                {/* 概览打开后开关由概览顶栏右上角接管，与聊天工作台一致。 */}
+                {overviewOpen ? null : (
+                  <UiIconButton
+                    aria-label={t("project.overview_open")}
+                    onClick={() => setOverviewPreference(true)}
+                    size="sm"
+                    tooltip={t("project.overview_open")}
+                    variant="ghost"
+                  >
+                    <PanelRight aria-hidden className="h-4 w-4" />
+                  </UiIconButton>
+                )}
+              </>
+            )}
           />
-        </div>
-      ) : null}
-      <div className="flex min-h-0 flex-1">
-        {narrow && overviewOpen ? null : (
+          {notice ? (
+            <div className="shrink-0 px-[var(--workspace-content-gutter)] pb-2">
+              <UiInlineNotice
+                action={workDirMissing ? {
+                  icon: <FolderSearch className="h-3.5 w-3.5" />,
+                  label: t("project.work_dir_repick"),
+                  onClick: () => setRepicking(true),
+                } : undefined}
+                message={notice.message}
+                title={notice.title}
+                tone={notice.tone}
+              />
+            </div>
+          ) : null}
           <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t("project.coordinator_title")}>
-            <ProjectCoordinatorPanel sessionKey={project.coordinator_session_key} />
+            <ProjectCoordinatorPanel project={project} />
           </section>
-        )}
-        {overviewOpen ? (
-          <div className={cn(
-            "flex min-h-0 flex-col",
-            narrow ? "flex-1" : "w-[min(420px,40%)] shrink-0 border-l border-(--divider-subtle-color)",
-          )}>
-            <ProjectOverviewPanel onRepickWorkDir={() => setRepicking(true)} project={project} />
-          </div>
-        ) : null}
-      </div>
+        </div>
+      )}
+      {!overviewOpen ? null : narrow ? (
+        <section aria-label={t("project.overview_title")} className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {overview}
+        </section>
+      ) : (
+        <RoomSidePanelContainer
+          ariaLabel={t("project.overview_title")}
+          kind={expanded ? "auxiliary-expanded" : "auxiliary"}
+          onSidePanelWidthChange={setWidthPercent}
+          sidePanelWidthPercent={expanded ? HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT : widthPercent}
+        >
+          {overview}
+        </RoomSidePanelContainer>
+      )}
       <ProjectSettingsDialog
         onClose={() => setSettingsOpen(false)}
         onDeleted={onDeleted}

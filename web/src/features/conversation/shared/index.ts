@@ -8,7 +8,7 @@
  * - `conversation-panel-layout.tsx`：会话面板通用布局和浮层控件；历史加载状态复用公共 UiBadge 与 status 语义。
  * - `conversation-panel-styles.ts`：统一消息流、助手正文、告警与 Composer 的桌面宽度阶梯。
  * - `conversation-panel-model.ts`：把共享会话控制器和面板环境投影为 Frame、导航、视口和滚动控件模型。
- * - `conversation-empty-introduction.tsx`：在 DM/Room canonical timeline 为空时，以可见 Feed 为基准居中展示同一静态身份与建议面板；DM 显示 Agent 头像，Room 只显示标题，不叠加图标外框。主智能体只显示头像与标题，起手建议唯一由首页启动台提供；普通 DM 与 Room 的四条建议复用单行轻边框 `UiButton outline`，图标在左、文案在右，两列排列；这些同层快捷入口默认透明且不加阴影，只以边框和 hover 底色反馈交互。只在用户选择建议后发出普通消息，不持久化自身。
+ * - `conversation-empty-introduction.tsx`：在 DM/Room canonical timeline 为空时，以可见 Feed 为基准居中展示同一静态身份与建议面板；DM 显示 Agent 头像，Room 只显示标题，不叠加图标外框。主智能体只显示头像与标题，起手建议唯一由首页启动台提供；普通 DM 与 Room 的四条建议复用单行轻边框 `UiButton outline`，图标在左、文案在右，两列排列；这些同层快捷入口默认透明且不加阴影，只以边框和 hover 底色反馈交互。只在用户选择建议后发出普通消息，不持久化自身。宿主（Project 协调者）经 `content` 提供语境标题、一句说明与短标签建议（以完整提示发送）时，改为不带头像的居中标题 + 说明 + 一行紧凑 `surface` 建议，不参与头像接力。
  * - `identity-avatar-handoff.ts`：DM 空态中央头像与顶栏头像的唯一交接协议；顶栏头像只在 DM 面板确认该 exact conversation 已有内容（有轮次、待发送输入或运行中）后显示，加载中与空会话不显示，确认结果按会话记住，切换会话不闪现；首条输入使中央头像离场后，同一会话的顶栏头像在 1s 内以 FLIP 从中央位置飞入；减少动效时直接出现。
  * - `conversation-history-loading-state.tsx`：DM/Room 首屏 durable 历史仍在加载（首次打开大会话时服务端会先同步回填）且时间线为空时的唯一占位，直接复用页面水合阶段的 `WorkspaceLoadingState`（同尺寸、同文案、同居中方式），首开从页面占位交接到会话占位时提示不换位置；不得让长会话首开显示为空会话或空态建议。
  * - `use-conversation-panel-environment.ts`：统一读取布局模式和 Provider 告警状态；用户头像已退出消息渲染契约，不得沿面板链保留无消费字段。

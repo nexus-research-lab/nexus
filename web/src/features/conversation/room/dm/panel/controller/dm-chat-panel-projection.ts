@@ -65,6 +65,7 @@ interface BuildDmChatPanelViewModelOptions {
   /** 非 null 即嵌入编辑器：隐藏 Execution 与 Todo 活动层。 */
   embeddedIntroduction: DmChatPanelViewModel["embeddedIntroduction"];
   environment: ConversationPanelEnvironment;
+  introduction: DmChatPanelViewModel["introduction"];
   execution: {
     dismiss: () => void;
     execution: ExecutionView | null;
@@ -94,6 +95,7 @@ export function buildDmChatPanelViewModel({
   embeddedIntroduction,
   environment,
   execution,
+  introduction,
   goal,
   goalScopeLabel,
   historyDividerLabel,
@@ -116,6 +118,7 @@ export function buildDmChatPanelViewModel({
     conversationId,
     embedded,
     embeddedIntroduction,
+    introduction,
     composer,
     composerInteraction: {
       agentAvatarMap: workspaceAgentId

@@ -49,6 +49,7 @@ export function DmChatPanelView({
         <ConversationEmptyIntroduction
           agentAvatar={model.feed.renderer.currentAgentAvatar}
           agentName={model.feed.renderer.currentAgentName}
+          content={model.introduction}
           conversationId={model.conversationId}
           isMain={isMainAgent(model.feed.renderer.workspaceAgentId)}
           kind="dm"
