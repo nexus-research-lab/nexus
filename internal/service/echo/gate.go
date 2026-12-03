@@ -13,7 +13,6 @@ import (
 	"time"
 
 	echodomain "github.com/nexus-research-lab/nexus/internal/echo"
-	messageutil "github.com/nexus-research-lab/nexus/internal/message"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	"github.com/nexus-research-lab/nexus/internal/runtime/clientopts"
 	dmsvc "github.com/nexus-research-lab/nexus/internal/service/dm"
@@ -48,7 +47,7 @@ func (s *Service) evaluateConversation(
 		System: "你是 Echo 的发送门。判断这段私聊是否存在自然、具体、对用户有价值且值得现在主动跟进的一件事。避免泛泛问候、催促、重复答案、营销语气和无新信息的提醒。涉及高风险或敏感建议、需要工具或外部信息时必须跳过。只返回严格 JSON。",
 		Messages: []llm.Message{{
 			Role: "user",
-			Content: "最近对话：\n" + messageutil.RecentVisibleTranscript(history, echoHistoryLimit, echoHistoryRunes) +
+			Content: "最近对话：\n" + buildGateHistory(history) +
 				"\n\n只返回三个字段：decision 为 follow_up 或 skip；follow_up 的 reason_code 只能是 awaiting_answer、promised_followup、unfinished_decision、requested_check_in，且 focus 必须是一句不超过 160 字的具体关注点；skip 的 reason_code 只能是 concluded、no_new_value、would_repeat、social_only、too_ambiguous、sensitive_context、needs_tool，focus 为空字符串。",
 		}},
 		// 输出额度包含思考内容，为无法关闭思考的模型预留 JSON 正文空间。
@@ -143,6 +142,59 @@ func validGateReason(decision string, reason string) bool {
 	return false
 }
 
+func buildGateHistory(messages []protocol.Message) string {
+	lines := make([]string, 0, echoHistoryLimit)
+	for index := len(messages) - 1; index >= 0 && len(lines) < echoHistoryLimit; index-- {
+		message := messages[index]
+		role := protocol.MessageRole(message)
+		if role != "user" && role != "assistant" || message["hidden_from_user"] == true {
+			continue
+		}
+		content := messageText(message)
+		if content == "" {
+			continue
+		}
+		label := "用户"
+		if role == "assistant" {
+			label = "Agent"
+		}
+		lines = append(lines, label+"："+content)
+	}
+	for left, right := 0, len(lines)-1; left < right; left, right = left+1, right-1 {
+		lines[left], lines[right] = lines[right], lines[left]
+	}
+	value := strings.Join(lines, "\n")
+	runes := []rune(value)
+	if len(runes) > echoHistoryRunes {
+		value = string(runes[len(runes)-echoHistoryRunes:])
+	}
+	return value
+}
+
+func messageText(message protocol.Message) string {
+	if value, ok := message["content"].(string); ok {
+		return strings.TrimSpace(value)
+	}
+	var parts []string
+	switch content := message["content"].(type) {
+	case []map[string]any:
+		for _, block := range content {
+			if text := messageString(block, "text"); text != "" {
+				parts = append(parts, text)
+			}
+		}
+	case []any:
+		for _, raw := range content {
+			if block, ok := raw.(map[string]any); ok {
+				if text := messageString(block, "text"); text != "" {
+					parts = append(parts, text)
+				}
+			}
+		}
+	}
+	return strings.TrimSpace(strings.Join(parts, "\n"))
+}
+
 func buildFollowUpPrompt(focus string) string {
 	return fmt.Sprintf(`你正在为当前私聊生成一次 Echo 主动跟进。会话已经安静下来；这不是对用户新消息的即时回复，而是你主动把一件仍值得继续的事自然接回来。
 
@@ -202,4 +254,9 @@ func nextActiveTime(candidate time.Time, policy echodomain.Policy) (time.Time, e
 		return candidate.UTC(), nil
 	}
 	return next.UTC(), nil
+}
+
+func messageString(message map[string]any, key string) string {
+	value, _ := message[key].(string)
+	return strings.TrimSpace(value)
 }

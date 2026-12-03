@@ -37,7 +37,6 @@ type Service struct {
 	mainAgents   MainAgents
 	coordinators Coordinators
 	tasks        CoordinatorTasks
-	drafting     *goalDrafting
 }
 
 // NewService 创建 Project 服务。

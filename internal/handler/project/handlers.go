@@ -1,5 +1,5 @@
 // INPUT: 已认证的 Project HTTP 请求：JSON 正文、multipart 上传与路径参数 project_id / item_id。
-// OUTPUT: protocol.ProjectView、ProjectGoalDraft 等 owner 作用域视图；领域错误映射为带 project.* code 的 FailureCore。
+// OUTPUT: protocol.ProjectView 等 owner 作用域视图；领域错误映射为带 project.* code 的 FailureCore。
 // POS: Project HTTP 传输适配层；不承载业务规则。
 package project
 
@@ -194,22 +194,6 @@ func (h *Handlers) HandleCreateWorkDirCandidate(writer http.ResponseWriter, requ
 	h.api.WriteSuccess(writer, candidate)
 }
 
-// HandleDraftGoal 用后台模型把主智能体的一段对话摘要为项目目标，供「转为项目」预填。
-func (h *Handlers) HandleDraftGoal(writer http.ResponseWriter, request *http.Request) {
-	var payload struct {
-		SessionKey string `json:"session_key"`
-	}
-	if !h.api.BindJSON(writer, request, &payload) {
-		return
-	}
-	goal, err := h.projects.DraftGoal(request.Context(), strings.TrimSpace(payload.SessionKey))
-	if err != nil {
-		h.writeError(writer, request, err)
-		return
-	}
-	h.api.WriteSuccess(writer, protocol.ProjectGoalDraft{Goal: goal})
-}
-
 // projectFailures 把领域错误映射为状态码与稳定 code；未列出的错误一律 500。
 var projectFailures = []struct {
 	err      error
@@ -227,7 +211,6 @@ var projectFailures = []struct {
 	{projectsvc.ErrContextItemTooLarge, http.StatusRequestEntityTooLarge, "project.context_item_too_large", protocol.FailureCategoryValidation},
 	{projectsvc.ErrInvalidInput, http.StatusBadRequest, "project.invalid_input", protocol.FailureCategoryValidation},
 	{projectsvc.ErrWorkDirMissing, http.StatusConflict, "project.work_dir_missing", protocol.FailureCategoryConflict},
-	{projectsvc.ErrGoalDraftUnavailable, http.StatusBadRequest, "project.goal_draft_unavailable", protocol.FailureCategoryValidation},
 	// 文件面沿用 workspace 的规则与 code，记忆编辑器按同一 code 识别冲突。
 	{workspacesvc.ErrFileNotFound, http.StatusNotFound, "workspace.file_not_found", protocol.FailureCategoryNotFound},
 	{workspacesvc.ErrFileRevisionConflict, http.StatusConflict, "workspace.file_revision_conflict", protocol.FailureCategoryConflict},

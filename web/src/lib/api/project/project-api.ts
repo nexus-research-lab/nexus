@@ -1,6 +1,6 @@
 /**
  * INPUT: owner 作用域的项目 ID、创建 / 修改载荷、附加文件与工作目录 / 记忆的相对路径。
- * OUTPUT: `/projects` 系列接口的类型化客户端：项目增删改查、附加文件、候选工作目录、「转为项目」目标草拟、工作目录浏览与项目记忆读写。
+ * OUTPUT: `/projects` 系列接口的类型化客户端：项目增删改查、附加文件、候选工作目录、工作目录浏览与项目记忆读写。
  * POS: Project HTTP 传输边界；不读取 Store，不解释状态或错误文案。
  */
 import { getAgentApiBaseUrl } from "@/config/runtime-endpoints";
@@ -86,15 +86,6 @@ export async function createProjectWorkDirCandidateApi(name: string): Promise<Pr
     method: "POST",
     body: JSON.stringify({ name }),
   });
-}
-
-/** 用后台模型把主智能体的一段对话摘要为项目目标；失败时调用方改为手动填写。 */
-export async function draftProjectGoalApi(sessionKey: string): Promise<string> {
-  const result = await requestApi<{ goal: string }>(`${PROJECTS_BASE_URL}/goal-draft`, {
-    method: "POST",
-    body: JSON.stringify({ session_key: sessionKey }),
-  });
-  return result.goal;
 }
 
 export async function listProjectWorkDirApi(projectId: string, dir: string): Promise<WorkspaceDirectoryListing> {

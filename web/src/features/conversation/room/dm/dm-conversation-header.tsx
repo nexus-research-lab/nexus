@@ -1,5 +1,5 @@
 // INPUT: DM 身份、会话目录、活跃面板状态、工作台开关与导航命令。
-// OUTPUT: DM Header；头像只在确认会话已有内容后显示，顶栏右侧收敛为活跃状态入口与单一工作台开关；主窗口有内容后多一个「转为项目」。
+// OUTPUT: DM Header；头像只在确认会话已有内容后显示，顶栏右侧收敛为活跃状态入口与单一工作台开关。
 // POS: DM 顶栏装配；标签持久化与创建/关闭事务归 navigation owner。
 
 "use client";
@@ -19,7 +19,6 @@ import {
   useIdentityAvatarArrival,
 } from "@/features/conversation/shared/identity-avatar-handoff";
 import { RoomConversationTabs } from "@/features/navigation/conversation-tabs/room-conversation-tabs";
-import { ProjectConvertAction } from "@/features/projects/create/project-convert-action";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
 import { WorkspaceSurfaceHeader } from "@/shared/ui/workspace/surface/workspace-surface-header";
 import type { RoomConversationView } from "@/types/conversation/conversation";
@@ -32,8 +31,6 @@ interface DmConversationHeaderProps {
   currentAgentAvatar?: string | null;
   currentAgentName: string | null;
   isWorkbenchOpen: boolean;
-  /** 主窗口对话的 session key；有值且对话有内容时显示「转为项目」。 */
-  mainSessionKey?: string;
   onChangeTab: (tab: RoomSurfaceTabKey) => void;
   onCloseConversation: (conversationId: string) => Promise<void>;
   onCreateConversation: (title?: string) => Promise<string | null>;
@@ -54,7 +51,6 @@ export const DmConversationHeader = memo(function DmConversationHeader({
   currentAgentAvatar,
   currentAgentName,
   isWorkbenchOpen,
-  mainSessionKey,
   onChangeTab,
   onCloseConversation,
   onCreateConversation,
@@ -86,9 +82,6 @@ export const DmConversationHeader = memo(function DmConversationHeader({
       onClick={onOpenAgentContact}
     />
   );
-  const convertAction = singleConversation && mainSessionKey && hasContent
-    ? <ProjectConvertAction sessionKey={mainSessionKey} />
-    : null;
   const leadingAvatar = singleConversation || widePanelCollapsed ? undefined : avatar ?? undefined;
 
   return (
@@ -127,23 +120,18 @@ export const DmConversationHeader = memo(function DmConversationHeader({
       )}
       title={widePanelCollapsed ? headerTitle : undefined}
       // 工作台打开后开关由工作台顶栏右上角接管，会话 Header 不重复渲染。
-      trailing={convertAction || !isWorkbenchOpen ? (
-        <span className="flex items-center gap-0.5">
-          {convertAction}
-          {isWorkbenchOpen ? null : (
-            <UiIconButton
-              aria-label={t("workbench.toggle_open")}
-              data-tour-anchor={CONVERSATION_TOUR_ANCHORS.tab_workspace}
-              onClick={onToggleWorkbench}
-              size="sm"
-              tooltip={t("workbench.toggle_open")}
-              variant="ghost"
-            >
-              <PanelRight aria-hidden="true" className="h-4 w-4" />
-            </UiIconButton>
-          )}
-        </span>
-      ) : undefined}
+      trailing={isWorkbenchOpen ? undefined : (
+        <UiIconButton
+          aria-label={t("workbench.toggle_open")}
+          data-tour-anchor={CONVERSATION_TOUR_ANCHORS.tab_workspace}
+          onClick={onToggleWorkbench}
+          size="sm"
+          tooltip={t("workbench.toggle_open")}
+          variant="ghost"
+        >
+          <PanelRight aria-hidden="true" className="h-4 w-4" />
+        </UiIconButton>
+      )}
     />
   );
 });

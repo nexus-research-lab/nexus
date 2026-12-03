@@ -15,9 +15,8 @@
 //   - state_dir.go：项目状态目录 users/<owner>/state/projects/<id>/（memory/、context/）的创建与删除，全部经 confinedfs。
 //   - context_item.go：附加上下文文件的上传、列出与删除；文件副本放在状态目录 context/ 下。
 //   - files.go：项目文件面——工作目录只读浏览与项目记忆（memory/）的快照、读取、条件写入、删除；规则沿用 service/workspace.Files。
-//   - goal_draft.go：「转为项目」的目标草拟——读主智能体一段对话的可见摘录，用 owner 的后台模型（未设置时用主智能体模型）写成项目目标；不写库、不动原对话。
 //
-// 暴露接口：Service、NewService、CreateInput、UpdateInput、Coordinator、MainAgents、Coordinators、CoordinatorTasks、ErrWorkDirMissing、SetGoalDrafting、DraftGoal、SessionHistory、ModelProviders、Preferences、ErrGoalDraftUnavailable、Err*。
+// 暴露接口：Service、NewService、CreateInput、UpdateInput、Coordinator、MainAgents、Coordinators、CoordinatorTasks、ErrWorkDirMissing、Err*。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查父级入口 AGENTS.md（L1）
 package project

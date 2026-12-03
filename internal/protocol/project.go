@@ -65,8 +65,3 @@ type ProjectWorkDirCandidate struct {
 	WorkDir string `json:"work_dir"`
 	InUse   bool   `json:"in_use"`
 }
-
-// ProjectGoalDraft 是「转为项目」时由对话摘要出的目标草稿。
-type ProjectGoalDraft struct {
-	Goal string `json:"goal"`
-}

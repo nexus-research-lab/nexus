@@ -12,7 +12,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Project 基础数据与接口（#433）：新增 `projects` / `project_context_items` 表（迁移 00175）与 `/projects` 接口，支持按工作目录新建项目、带 revision 的修改、暂停 / 归档状态、上传附加上下文文件和删除（不删除工作目录）。桌面端可选任意本机目录；认证部署只能在 owner 的 `workspace/.projects/` 下选择或新建。项目状态（记忆、附加文件）放在 `users/<owner>/state/projects/<project_id>/`。本期尚未接协调者运行时。
 - Project 协调者（#434、#435）：每个项目有一条协调者对话（主智能体在项目语境里的隐藏 DM，迁移 00176 新增 `projects.conversation_id`，项目视图返回 `coordinator_session_key`）。协调者以项目工作目录为 cwd、项目状态目录 `memory/` 为长期记忆，写入只限工作目录与项目记忆（nxs 与 Claude Code 都适用，含 Linux 隔离 Hook 与桌面沙箱）；每轮带项目卡片、指令、附加文件列表与日期。它与主窗口共用 inbox、定时任务（绑定到协调者会话的任务）与跟进。暂停时中断运行并暂缓宿主事件，归档后对话只读并停用定时任务，目录失效时不起 run、事件保留；删除项目会删除它的定时任务并撤销待触发跟进。前端入口尚未接上。
 - Project 前端入口（#436）：主侧栏新增「项目」，`/projects` 列表与两步新建（桌面端选本机文件夹，网页端在 `workspace/.projects/` 下选择或新建目录）。详情页左侧是协调者对话（复用主窗口 DM 面板），右侧概览面板含文件（工作目录只读浏览、附加上下文上传与删除）、定时（协调者的定时任务）、记忆（项目记忆的查看、编辑与删除）三个 tab；齿轮进入设置，可改名称、目标、指令，重新指定目录，暂停、归档与删除（不删除工作目录）。新增 `/projects/{id}/files/*` 与 `/projects/{id}/memory*` 接口。
-- 主窗口「转为项目」（#437）：主窗口头部新增「转为项目」，选好工作目录后用后台模型把这段对话摘要为项目目标（失败可手填），名称默认取目录名，创建后跳到新项目；原对话不迁移、不改动。新增 `POST /projects/goal-draft`。
 
 ### Changed
 
