@@ -835,6 +835,52 @@
     box-shadow: 0 0 0 2px var(--surface-card-background);
   }
 
+  /* 项目空态标记：三张卡片扇形叠放，后两张取控件底色、向两侧倾斜，最前一张取头像材质并承载项目图标，三主题都跟随 token。 */
+  .project-empty-mark {
+    position: relative;
+    display: block;
+    width: 128px;
+    height: 80px;
+  }
+
+  .project-empty-mark-tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .project-empty-mark .project-empty-mark-tile {
+    position: absolute;
+    top: 6px;
+    left: 32px;
+    width: 64px;
+    height: 64px;
+  }
+
+  .project-empty-mark-tile-left,
+  .project-empty-mark-tile-right {
+    background: var(--material-chip-background);
+    border: 1px solid var(--material-chip-border);
+  }
+
+  .project-empty-mark-tile-left { transform: translate(-26px, 6px) rotate(-14deg) scale(0.88); }
+  .project-empty-mark-tile-right { transform: translate(26px, 6px) rotate(14deg) scale(0.88); }
+
+  .project-empty-mark-tile-front {
+    background: var(--material-avatar-background);
+    border: 1px solid var(--material-avatar-border);
+    box-shadow: var(--material-panel-shadow);
+    color: var(--text-strong);
+  }
+
+  /* 侧栏空态卡里的同款图标块，缩到与队友卡头像组同高，阴影收掉以免压过卡片层级。 */
+  .project-sidebar-empty-icon {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    box-shadow: none;
+  }
+
   /* 侧栏目录行之间的淡分隔线：从正文列起笔、不贯穿头像；悬停、选中及其上一行收起，避免线压在高亮底色边上。 */
   .sidebar-row-divider::after {
     content: "";

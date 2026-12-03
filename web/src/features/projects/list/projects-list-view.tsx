@@ -3,7 +3,7 @@
  * OUTPUT: `/projects` 管理页：搜索、归档筛选、新建；每行名称、工作目录、目标、最近活动与状态，目录失效行提供「重新指定目录」。
  * POS: 项目列表正文；目录读取归 project-directory-resource，新建与重选目录复用各自弹窗。
  */
-import { CircleAlert, FolderKanban, FolderSearch, Plus, RefreshCw } from "lucide-react";
+import { CircleAlert, FolderSearch, Plus, RefreshCw, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -29,6 +29,7 @@ import {
 } from "../directory/project-directory-resource";
 import { ProjectStateBadge } from "../directory/project-state-badge";
 import { ProjectWorkDirRepickDialog } from "../work-dir/project-work-dir-repick-dialog";
+import { ProjectsEmptyState } from "./projects-empty-state";
 
 type ProjectListFilter = "current" | "all";
 
@@ -91,19 +92,16 @@ export function ProjectsListView() {
               state="error"
               title={t("project.directory_failed")}
             />
-          ) : projects.length === 0 ? (
+          ) : projects.length === 0 && query ? (
             <UiResourceState
-              description={t(query ? "project.search_empty" : "project.empty_description")}
-              icon={<FolderKanban className="h-5 w-5 text-(--icon-default)" />}
-              primaryAction={query ? undefined : {
-                icon: <Plus className="h-3.5 w-3.5" />,
-                label: t("project.create"),
-                onClick: () => setCreating(true),
-              }}
+              description={t("project.search_empty")}
+              icon={<SearchX className="h-5 w-5 text-(--icon-default)" />}
               state="empty"
-              title={t(query ? "project.search_empty_title" : "project.empty_title")}
+              title={t("project.search_empty_title")}
               variant="plain"
             />
+          ) : projects.length === 0 ? (
+            <ProjectsEmptyState onCreate={() => setCreating(true)} />
           ) : (
             <div className="flex flex-col gap-1">
               {projects.map((project) => (

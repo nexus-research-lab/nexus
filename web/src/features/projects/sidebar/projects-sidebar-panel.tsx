@@ -1,9 +1,9 @@
 /**
  * INPUT: 共享项目目录、当前路由与新建入口。
- * OUTPUT: 主侧栏「项目」目录：搜索、新建、未归档项目行（含状态徽标）与读取失败 / 空态引导。
+ * OUTPUT: 主侧栏「项目」目录：搜索、新建、未归档项目行（含状态徽标）、读取失败 / 无搜索结果引导与首次空态卡。
  * POS: 项目一级导航的侧栏内容；目录读取归 project-directory-resource，新建复用 ProjectCreateDialog。
  */
-import { CircleAlert, CirclePlus, FolderKanban } from "lucide-react";
+import { CircleAlert, CirclePlus, SearchX } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -26,6 +26,7 @@ import {
   useProjectDirectory,
 } from "../directory/project-directory-resource";
 import { ProjectStateBadge } from "../directory/project-state-badge";
+import { ProjectsSidebarEmptyCard } from "./projects-sidebar-empty-card";
 
 export const ProjectsSidebarPanelContent = memo(function ProjectsSidebarPanelContent() {
   const { t } = useI18n();
@@ -73,14 +74,14 @@ export const ProjectsSidebarPanelContent = memo(function ProjectsSidebarPanelCon
             onAction={() => void refreshProjectDirectory()}
             title={t("project.directory_failed")}
           />
-        ) : projects.length === 0 ? (
+        ) : projects.length === 0 && query ? (
           <SidebarEmptyGuide
-            actionLabel={query ? undefined : t("project.create")}
-            description={t(query ? "project.search_empty" : "project.empty_description")}
-            icon={FolderKanban}
-            onAction={query ? undefined : () => setCreating(true)}
-            title={t(query ? "project.search_empty_title" : "project.empty_title")}
+            description={t("project.search_empty")}
+            icon={SearchX}
+            title={t("project.search_empty_title")}
           />
+        ) : projects.length === 0 ? (
+          <ProjectsSidebarEmptyCard onCreate={() => setCreating(true)} />
         ) : projects.map((project) => {
           const route = AppRouteBuilders.projectDetail(project.project_id);
           const active = pathname === route;
