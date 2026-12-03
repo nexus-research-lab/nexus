@@ -3,7 +3,6 @@ export const zhProjectMessages = {
   "project.search": "搜索项目",
   "project.create": "新建项目",
   "project.empty_title": "新建的项目会显示在这里",
-  "project.sidebar_empty": "还没有项目",
   "project.search_empty_title": "没有匹配的项目",
   "project.search_empty": "换个关键词，或清空搜索。",
   "project.directory_failed": "项目列表加载失败",

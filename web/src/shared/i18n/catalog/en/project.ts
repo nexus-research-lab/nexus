@@ -6,7 +6,6 @@ export const enProjectMessages = {
   "project.search": "Search projects",
   "project.create": "New project",
   "project.empty_title": "Projects you create will show up here",
-  "project.sidebar_empty": "No projects yet",
   "project.search_empty_title": "No matching projects",
   "project.search_empty": "Try another keyword or clear the search.",
   "project.directory_failed": "Couldn't load projects",
