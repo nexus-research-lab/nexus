@@ -85,7 +85,6 @@ export const enProjectMessages = {
   "project.files_location": "Folder location",
   "project.files_name": "Name",
   "project.files_modified": "Edited",
-  "project.files_folder": "Folder",
   "project.instructions_card_empty": "Tell Nexus how to work in this project.",
   "project.files_failed": "Couldn't read the folder",
   "project.files_empty": "The folder is empty.",

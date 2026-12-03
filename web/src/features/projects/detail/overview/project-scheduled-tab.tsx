@@ -1,6 +1,6 @@
 /**
  * INPUT: 协调者 session key 与主智能体的定时任务列表接口。
- * OUTPUT: 「定时」tab：绑定到本项目协调者对话的定时任务（名称、计划、启用状态、下次运行），以及去定时任务页管理的入口。
+ * OUTPUT: 「定时」tab：绑定到本项目协调者对话的定时任务（名称、计划、启用状态、下次运行），以及去定时任务页管理的入口（空态时是居中空态的主动作）。
  * POS: 项目概览的只读定时任务面；创建与编辑沿用能力页，这里不复制任务表单。
  */
 import { CalendarClock, RefreshCw, SquareArrowOutUpRight } from "lucide-react";
@@ -26,6 +26,7 @@ export function ProjectScheduledTab({ sessionKey }: { sessionKey: string | undef
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const aliveRef = useRef(true);
+  const openScheduledPage = () => navigate(AppRouteBuilders.scheduledTasks());
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -70,9 +71,16 @@ export function ProjectScheduledTab({ sessionKey }: { sessionKey: string | undef
           title={t("project.scheduled_failed")}
         />
       ) : tasks.length === 0 ? (
+        // 空态整块居中，管理入口作为它的主动作，不再另起一行靠左。
         <UiResourceState
+          className="min-h-0 flex-1"
           description={t("project.scheduled_empty_description")}
           icon={<CalendarClock className="h-5 w-5 text-(--icon-default)" />}
+          primaryAction={{
+            icon: <SquareArrowOutUpRight className="h-3.5 w-3.5" />,
+            label: t("project.scheduled_manage"),
+            onClick: openScheduledPage,
+          }}
           size="sm"
           state="empty"
           title={t("project.scheduled_empty")}
@@ -99,12 +107,14 @@ export function ProjectScheduledTab({ sessionKey }: { sessionKey: string | undef
           ))}
         </div>
       )}
-      <div>
-        <UiButton onClick={() => navigate(AppRouteBuilders.scheduledTasks())} size="sm" variant="ghost">
-          <SquareArrowOutUpRight aria-hidden className="h-4 w-4" />
-          {t("project.scheduled_manage")}
-        </UiButton>
-      </div>
+      {tasks.length > 0 ? (
+        <div>
+          <UiButton onClick={openScheduledPage} size="sm" variant="ghost">
+            <SquareArrowOutUpRight aria-hidden className="h-4 w-4" />
+            {t("project.scheduled_manage")}
+          </UiButton>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -82,7 +82,6 @@ export const zhProjectMessages = {
   "project.files_location": "目录位置",
   "project.files_name": "名称",
   "project.files_modified": "修改时间",
-  "project.files_folder": "文件夹",
   "project.instructions_card_empty": "告诉 Nexus 在这个项目里怎么工作。",
   "project.files_failed": "目录读取失败",
   "project.files_empty": "目录是空的。",

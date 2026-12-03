@@ -304,15 +304,13 @@ function WorkDirFiles({ browser }: { browser: ReturnType<typeof useProjectWorkDi
       ) : (
         <div className="flex flex-col gap-0.5 pt-1">
           {listing.entries.map((entry) => (
+            // 单行：图标已区分文件夹与文件，不再重复「文件夹」或体积。
             <UiListRow
-              density="compact"
-              description={entry.is_dir
-                ? t("project.files_folder")
-                : formatProjectFileSize(entry.size ?? 0, getIntlLocale(locale))}
+              density="dense"
               key={entry.path}
               leading={entry.is_dir
-                ? <Folder aria-hidden className="h-5 w-5 shrink-0 text-(--icon-default)" />
-                : <FileText aria-hidden className="h-5 w-5 shrink-0 text-(--icon-default)" />}
+                ? <Folder aria-hidden className="h-4 w-4 shrink-0 text-(--icon-default)" />
+                : <FileText aria-hidden className="h-4 w-4 shrink-0 text-(--icon-default)" />}
               onClick={() => (entry.is_dir ? browser.openDir(entry.path) : void browser.openFile(entry.path))}
               right={(
                 <span className={cn("shrink-0 tabular-nums", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
