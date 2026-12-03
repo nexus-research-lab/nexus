@@ -1,6 +1,6 @@
 /**
  * INPUT: 共享项目目录、当前语言与导航。
- * OUTPUT: `/projects` 管理页：搜索、归档筛选、新建；每行名称、工作目录、目标、最近活动与状态，目录失效行提供「重新指定目录」。
+ * OUTPUT: `/projects` 管理页：带 Beta 标记的标题，搜索、归档筛选、新建；每行名称、工作目录、目标、最近活动与状态，目录失效行提供「重新指定目录」。
  * POS: 项目列表正文；目录读取归 project-directory-resource，新建与重选目录复用各自弹窗。
  */
 import { CircleAlert, FolderSearch, Plus, RefreshCw, SearchX } from "lucide-react";
@@ -11,6 +11,7 @@ import { formatRelativeTime } from "@/lib/format/relative-time";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 import { UiButton } from "@/shared/ui/button/button";
+import { UiBadge } from "@/shared/ui/display/badge";
 import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiSearchInput } from "@/shared/ui/form/form-control";
@@ -77,7 +78,15 @@ export function ProjectsListView() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="soft-scrollbar scrollbar-stable-gutter min-h-0 flex-1 overflow-y-auto">
         <div className={WORKSPACE_CONTENT_PAGE_CLASS_NAME}>
-          <WorkspaceContentHeader actions={actions} title={t("project.title")} />
+          <WorkspaceContentHeader
+            actions={actions}
+            title={(
+              <span className="inline-flex items-center gap-2">
+                {t("project.title")}
+                <UiBadge shape="pill" size="sm">{t("project.beta")}</UiBadge>
+              </span>
+            )}
+          />
           {!directory.loaded && directory.loading ? (
             <UiResourceState state="loading" title={t("common.loading")} variant="plain" />
           ) : directory.error && !directory.loaded ? (

@@ -3,6 +3,7 @@ import type { zhProjectMessages } from "../zh/project";
 
 export const enProjectMessages = {
   "project.title": "Projects",
+  "project.beta": "Beta",
   "project.search": "Search projects",
   "project.create": "New project",
   "project.empty_title": "Projects you create will show up here",

@@ -1,5 +1,6 @@
 export const zhProjectMessages = {
   "project.title": "项目",
+  "project.beta": "Beta",
   "project.search": "搜索项目",
   "project.create": "新建项目",
   "project.empty_title": "新建的项目会显示在这里",
