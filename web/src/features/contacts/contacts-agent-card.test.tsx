@@ -20,7 +20,7 @@ const AGENT: Agent = {
   name: "Researcher",
   options: {
     allowed_tools: ["Read", "Write"],
-    permission_mode: "acceptEdits",
+    permission_mode: "bypassPermissions",
     provider: "anthropic",
   },
   skills_count: 3,

@@ -12,7 +12,7 @@ import { ContactsDirectory } from "./contacts-directory";
 const agents: Agent[] = [
   { agent_id: "research", name: "Researcher", business_tags: ["Research"], avatar: null,
     created_at: 1, description: "Research reports", status: "idle", workspace_path: "/research",
-    options: { permission_mode: "acceptEdits", provider: "anthropic" } },
+    options: { permission_mode: "bypassPermissions", provider: "anthropic" } },
   { agent_id: "writer", name: "Writer", business_tags: ["Writing"], avatar: null,
     created_at: 2, description: "Editorial work", status: "idle", workspace_path: "/writing",
     options: { permission_mode: "default" } },
@@ -77,7 +77,7 @@ describe("ContactsDirectory", () => {
     await user.click(screen.getByRole("button", { name: "contacts.filters.tags" }));
     await user.click(screen.getByRole("option", { name: "Research" }));
     await user.click(screen.getByRole("button", { name: "contacts.filters.permissions" }));
-    await user.click(screen.getByRole("option", { name: "agent_options.advanced.permission.accept_edits.label" }));
+    await user.click(screen.getByRole("option", { name: "agent_options.advanced.permission.bypass.label" }));
     await user.type(screen.getByRole("searchbox"), "research");
     expect(screen.getAllByRole("article")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "contacts.filters.providers" }));

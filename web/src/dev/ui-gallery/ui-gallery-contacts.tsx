@@ -13,7 +13,7 @@ const agents: Agent[] = [
     business_tags: ["Research and writing", "Product decisions", "Additional tag"],
     created_at: 1, description: "Research questions, compare evidence and prepare a product decision. 研究问题、比较证据并整理产品决策。",
     status: "idle", workspace_path: "/workspace/research", skills_count: 12,
-    options: { provider: "custom-research-model-provider-with-a-long-name", permission_mode: "acceptEdits", allowed_tools: ["Read", "Write"] } },
+    options: { provider: "custom-research-model-provider-with-a-long-name", permission_mode: "auto", allowed_tools: ["Read", "Write"] } },
   { agent_id: "writer", name: "Writer · 写作者", avatar: null, business_tags: ["Writing"],
     created_at: 2, description: "", status: "idle", workspace_path: "/workspace/writer", options: {} },
   { agent_id: "operations", name: "Operations · 运营", avatar: null, business_tags: ["Operations"],

@@ -11,11 +11,8 @@ import (
 
 const (
 	PermissionModeDefault           = "default"
-	PermissionModePlan              = "plan"
-	PermissionModeAcceptEdits       = "acceptEdits"
 	PermissionModeAuto              = "auto"
 	PermissionModeBypassPermissions = "bypassPermissions"
-	PermissionModeDontAsk           = "dontAsk"
 
 	// TaskPermissionStateUninitialized 表示历史任务尚未生成兼容授权快照。
 	TaskPermissionStateUninitialized = "uninitialized"
@@ -89,29 +86,34 @@ const (
 	PermissionGrantSourceLegacyCompat = "legacy_compat"
 )
 
-// NormalizePermissionMode 返回定时任务 SDK 权限模式的默认值。
+// NormalizePermissionMode 返回定时任务的产品权限档位：已退役的 acceptEdits、plan、dontAsk
+// 与存量迁移一致落到 auto，空值和未知值回到 default。
 func NormalizePermissionMode(mode string) string {
 	normalized := strings.TrimSpace(mode)
-	if normalized == "" {
+	switch {
+	case isPermissionMode(normalized):
+		return normalized
+	case normalized == "acceptEdits" || normalized == "plan" || normalized == "dontAsk":
+		return PermissionModeAuto
+	default:
 		return PermissionModeDefault
 	}
-	return normalized
 }
 
 func validatePermissionMode(mode string) error {
-	if strings.TrimSpace(mode) == "" {
+	normalized := strings.TrimSpace(mode)
+	if normalized == "" || isPermissionMode(normalized) {
 		return nil
 	}
-	switch NormalizePermissionMode(mode) {
-	case PermissionModeDefault,
-		PermissionModeAuto,
-		PermissionModePlan,
-		PermissionModeAcceptEdits,
-		PermissionModeBypassPermissions,
-		PermissionModeDontAsk:
-		return nil
+	return errors.New("permission_mode must be one of default, auto, bypassPermissions")
+}
+
+func isPermissionMode(mode string) bool {
+	switch mode {
+	case PermissionModeDefault, PermissionModeAuto, PermissionModeBypassPermissions:
+		return true
 	default:
-		return errors.New("permission_mode must be one of auto, default, plan, acceptEdits, bypassPermissions, dontAsk")
+		return false
 	}
 }
 

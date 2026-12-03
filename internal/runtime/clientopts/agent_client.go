@@ -280,7 +280,7 @@ func BuildAgentClientOptionsWithConfig(
 		structuredRuntimeConfig = buildNXSRuntimeConfig(input, runtimeConfig, backgroundModel, os.Getenv)
 	}
 
-	permissionMode := runtimepermission.NormalizeMode(input.PermissionMode)
+	permissionMode := runtimepermission.NormalizeRequestMode(input.PermissionMode)
 	writeDirectories := input.writableRoots()
 	additionalDirectories := appendDistinctStrings(input.readOnlyRoots(), writeDirectories...)
 	appendSystemPrompt, err := withWorkspaceInstructionPrompt(

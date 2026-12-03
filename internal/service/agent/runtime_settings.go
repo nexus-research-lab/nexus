@@ -1,6 +1,7 @@
+// INPUT: Agent 权威配置与受限 workspace 文件根。
+// OUTPUT: nxs 可独立读取的非敏感项目 settings 投影。
+// POS: Agent settings 投影；权限模式不进入文件，由宿主每次启动显式传给 runtime。
 package agent
-
-// 本文件负责把 Agent 权威配置投影为 nxs 可独立读取的 workspace settings。
 
 import (
 	"encoding/json"
@@ -115,6 +116,11 @@ func readRuntimeSettingsProjectionAt(root *confinedfs.Root) (map[string]any, err
 }
 
 func projectAgentRuntimeSettings(settings map[string]any, agentValue protocol.Agent) {
+	// 权限模式的权威在宿主：每次启动按会话/任务/Agent 解析后显式传给 runtime。
+	// 项目 settings 不保存第二份默认值，以免旧 runtime 用它覆盖显式选择。
+	if permissions, ok := settings["permissions"].(map[string]any); ok {
+		delete(permissions, "defaultMode")
+	}
 	runtimeSettings := objectSetting(settings, "runtime")
 	runtimeSettings["managedBy"] = "nexus"
 	runtimeSettings["version"] = 1

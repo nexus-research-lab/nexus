@@ -119,18 +119,5 @@ func (s *Service) roomSessionPermissionMode(
 }
 
 func concreteTaskPermissionMode(mode string) string {
-	switch strings.TrimSpace(mode) {
-	case automationdomain.PermissionModeAuto:
-		return automationdomain.PermissionModeAuto
-	case automationdomain.PermissionModePlan:
-		return automationdomain.PermissionModePlan
-	case automationdomain.PermissionModeAcceptEdits:
-		return automationdomain.PermissionModeAcceptEdits
-	case automationdomain.PermissionModeBypassPermissions:
-		return automationdomain.PermissionModeBypassPermissions
-	case automationdomain.PermissionModeDontAsk:
-		return automationdomain.PermissionModeDontAsk
-	default:
-		return automationdomain.PermissionModeDefault
-	}
+	return automationdomain.NormalizePermissionMode(mode)
 }

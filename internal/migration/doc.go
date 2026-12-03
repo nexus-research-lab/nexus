@@ -16,11 +16,14 @@
 //   - retired_state_entries.go：孤立 session-memory project、app 内旧记忆入口、空 app/debug、零字节 nexus.sqlite、
 //     根级旧 runtime/arg-files、非 Linux 空 shared-workspaces 与已删除迁移完成标记的尽力清理。
 //   - app_tool_roots.go：Computer Use 状态迁到 app/computer-use，删除旧 shim 目录 app/.agents。
+//   - workspace_permission_defaults.go：删除 Agent workspace `.nexus/settings{,.local}.json` 遗留的 permissions.defaultMode，
+//     保留工具规则与其他设置；权限模式只由宿主显式传入 runtime。尽力型，失败下次启动重试。
 //   - SQL 00160–00162 / workgraph_history*.go：冻结旧 Execution 回填集合、读取分类/恢复/连线目标索引及 canonical transcript 的可重试 Subagent 回填。
 //   - SQL 00169：Heartbeat 退役，删除配置表、wake outbox 行与 00125 的 wake 列/部分索引。
 //   - SQL 00174：删除已无读写方的 provider_scope_recovery 账本。
 //   - SQL 00175：Project（projects、project_context_items），工作目录同一 owner 下唯一。
 //   - SQL 00176：projects.conversation_id，协调者对话的会话标识；已有项目回填为 project_id。
+//   - SQL 00177：权限档位只保留 default/auto/bypassPermissions，Agent、定时任务与 Session 覆盖中退役的 acceptEdits/plan/dontAsk 迁为 auto。
 //   - SQL 00159：删除无状态沙箱后已无读取方的启动记录、策略回执与 scratch 恢复表。
 //   - state_root.go / state_root_metadata.go：桌面整体状态根复制后的数据库、transcript、Room 与 Session 删除恢复路径提交。
 //

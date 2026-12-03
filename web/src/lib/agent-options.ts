@@ -5,21 +5,12 @@ export const DEFAULT_AGENT_OPTION_MODEL = "";
 // 新建 Agent 默认独立审核未决操作，无法确认时交给用户。
 export const DEFAULT_AGENT_PERMISSION_MODE = "auto";
 
+// 产品权限档位只有三种；acceptEdits / plan / dontAsk 已退役，后端把存量迁为 auto。
 export const AGENT_PERMISSION_MODES = [
   {
     value: "default",
     labelKey: "agent_options.advanced.permission.default.label",
     descriptionKey: "agent_options.advanced.permission.default.description",
-  },
-  {
-    value: "plan",
-    labelKey: "agent_options.advanced.permission.plan.label",
-    descriptionKey: "agent_options.advanced.permission.plan.description",
-  },
-  {
-    value: "acceptEdits",
-    labelKey: "agent_options.advanced.permission.accept_edits.label",
-    descriptionKey: "agent_options.advanced.permission.accept_edits.description",
   },
   {
     value: "auto",
@@ -31,19 +22,9 @@ export const AGENT_PERMISSION_MODES = [
     labelKey: "agent_options.advanced.permission.bypass.label",
     descriptionKey: "agent_options.advanced.permission.bypass.description",
   },
-  {
-    value: "dontAsk",
-    labelKey: "agent_options.advanced.permission.dont_ask.label",
-    descriptionKey: "agent_options.advanced.permission.dont_ask.description",
-  },
 ] as const;
 
-// 旧模式仍可读取，但产品不再提供规划、不询问和自动接受编辑模式的设置入口。
-export const AGENT_PERMISSION_CHOICES = AGENT_PERMISSION_MODES.filter(
-  (mode) => mode.value !== "plan"
-    && mode.value !== "dontAsk"
-    && mode.value !== "acceptEdits",
-);
+export type AgentPermissionMode = (typeof AGENT_PERMISSION_MODES)[number]["value"];
 
 export const DEFAULT_AGENT_ALLOWED_TOOLS: readonly string[] = [];
 
@@ -136,7 +117,7 @@ export function pickAgentEditableOptions(options: AgentOptions): AgentOptions {
 
 /** 两个运行时共用权限入口；后端分别协商 nxs 能力和确认 Claude 原生模式。 */
 export function getAgentPermissionChoices(runtimeKind: string) {
-  return AGENT_PERMISSION_CHOICES.filter((mode) => runtimeKind === "nxs" || runtimeKind === "claude" || mode.value !== "auto");
+  return AGENT_PERMISSION_MODES.filter((mode) => runtimeKind === "nxs" || runtimeKind === "claude" || mode.value !== "auto");
 }
 
 /** 运行时尚未确定时，保守展示人工审批。 */

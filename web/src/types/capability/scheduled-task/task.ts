@@ -16,11 +16,8 @@ export type ScheduledTaskSessionBindingState = "ready" | "rebind_required";
 export type ScheduledTaskSessionBindingIssue = "execution" | "delivery";
 export type ScheduledTaskPermissionMode =
   | "default"
-  | "plan"
   | "auto"
-  | "acceptEdits"
-  | "bypassPermissions"
-  | "dontAsk";
+  | "bypassPermissions";
 
 export type ScheduledTaskSchedule =
   | {

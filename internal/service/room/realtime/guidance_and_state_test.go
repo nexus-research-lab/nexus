@@ -452,11 +452,11 @@ func TestSetPermissionModeForSessionTargetsActiveSlotAndIdleFallback(t *testing.
 		t.Fatalf("other slot should not be touched: %#v", otherSlotClient.modes)
 	}
 
-	if err := service.SetPermissionModeForSession(context.Background(), idleKey, sdkpermission.ModeAcceptEdits); err != nil {
+	if err := service.SetPermissionModeForSession(context.Background(), idleKey, sdkpermission.ModeAuto); err != nil {
 		t.Fatalf("SetPermissionModeForSession(idle) error = %v", err)
 	}
-	if len(idleClient.modes) != 1 || idleClient.modes[0] != sdkpermission.ModeAcceptEdits {
-		t.Fatalf("idle runtime modes = %#v, want [acceptEdits]", idleClient.modes)
+	if len(idleClient.modes) != 1 || idleClient.modes[0] != sdkpermission.ModeAuto {
+		t.Fatalf("idle runtime modes = %#v, want [auto]", idleClient.modes)
 	}
 }
 

@@ -55,10 +55,7 @@ type DmChatSession = Omit<
     liveLayoutActive: boolean;
   };
 };
-type DmGoalProjection = Pick<
-  DmGoalControllerModel,
-  "continuationHold" | "refreshSequence"
->;
+type DmGoalProjection = Pick<DmGoalControllerModel, "refreshSequence">;
 
 interface BuildDmChatPanelViewModelOptions {
   composer: DmChatComposerModel;
@@ -287,7 +284,6 @@ function buildDmGoalPanelModel(
       conversation.is_loading,
       goal.refreshSequence,
     ),
-    continuationHold: goal.continuationHold,
     isGenerating: conversation.is_loading,
     onGoalChange,
     scopeLabel,

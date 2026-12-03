@@ -14,6 +14,8 @@ const (
 	retiredSandboxResourcesName = "20261029_remove_retired_sandbox_resources"
 	retiredStateEntriesName     = "20261127_remove_retired_state_entries"
 	appToolRootsMigrationName   = "20261127_relocate_app_tool_roots"
+	// 权限模式只由宿主显式传入 runtime；清除 workspace settings 中遗留的第二份默认值。
+	workspacePermissionDefaultsName = "20261203_remove_workspace_permission_defaults"
 )
 
 type workspaceFileMigrationContext struct {
@@ -33,6 +35,7 @@ var workspaceFileMigrations = []workspaceFileMigration{
 	{name: retiredSandboxResourcesName, apply: removeRetiredSandboxResources, bestEffort: true},
 	{name: retiredStateEntriesName, apply: removeRetiredStateEntries, bestEffort: true},
 	{name: appToolRootsMigrationName, apply: relocateAppToolRoots, bestEffort: true},
+	{name: workspacePermissionDefaultsName, apply: removeWorkspacePermissionDefaults, bestEffort: true},
 }
 
 // RunWorkspaceFiles 执行所有尚未完成的工作区文件迁移。

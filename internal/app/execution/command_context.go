@@ -68,7 +68,7 @@ func ResolveCommandContext(
 		AgentRoundID:            strings.TrimSpace(runtimeContext.AgentRoundID),
 		RoomID:                  strings.TrimSpace(runtimeContext.RoomID),
 		ConversationID:          strings.TrimSpace(runtimeContext.ConversationID),
-		PlanMode:                runtimepermission.NormalizeMode(runtimeContext.PermissionMode) == sdkpermission.ModePlan,
+		PlanMode:                runtimepermission.NormalizeRequestMode(runtimeContext.PermissionMode) == sdkpermission.ModePlan,
 	}
 	if scopeKind == protocol.ExecutionScopeRoom {
 		if sctx.RoomID == "" || sctx.ConversationID == "" {

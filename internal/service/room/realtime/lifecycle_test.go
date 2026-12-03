@@ -382,7 +382,7 @@ func TestRealtimeServiceBypassPermissionsKeepsQuestionChannel(t *testing.T) {
 		{"plan slash", "/plan improve search", sdkpermission.ModePlan, "", ""},
 		{"relay safe default", "在线任务", sdkpermission.ModeDefault, "relay", ""},
 		{"relay plan prompt", "/plan @Lucy improve search", sdkpermission.ModePlan, "relay", ""},
-		{"relay explicit session setting", "在线任务", sdkpermission.ModeAcceptEdits, "relay", "acceptEdits"},
+		{"relay explicit session setting", "在线任务", sdkpermission.ModeAuto, "relay", "auto"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := newRoomTestConfig(t)

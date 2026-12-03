@@ -52,7 +52,7 @@ const FORM: TaskFormDraft = {
   executionMode: "temporary",
   expiresAt: "",
   instruction: "整理今日进展",
-  permissionMode: "acceptEdits",
+  permissionMode: "bypassPermissions",
   replyMode: "none",
   selectedAgentId: "agent-1",
   selectedDeliveryAgentId: "",

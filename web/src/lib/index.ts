@@ -19,7 +19,7 @@
  *
  * `desktop-bridge` 的 `app.get_system_fonts` 只读返回原生字体家族名称，不读取或传输字体文件。
  *
- * 权限选择统一为 default/auto/bypassPermissions；auto 是 SDK 动态审核，历史 acceptEdits 只读保留，不把旧值伪装成已启用审核。
+ * 权限档位只有 default/auto/bypassPermissions；auto 是 SDK 动态审核。acceptEdits/plan/dontAsk 已退役，后端把存量迁为 auto，前端不再保留其文案或选项；/plan 只作用于单次请求。
  *
  * 权限选项通过 getAgentPermissionChoices 统一投影；nxs 和 Claude 均展示 auto，未知运行时保守展示 default。后端分别协商能力与确认原生模式。
  *

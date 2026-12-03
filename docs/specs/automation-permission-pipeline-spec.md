@@ -45,7 +45,7 @@
 
 ## Runtime permission mode
 
-- Agent 任务持久化一个具体 SDK permission mode：`default`、`plan`、`acceptEdits`、`bypassPermissions` 或 `dontAsk`。
+- Agent 任务持久化一个具体产品权限档位：`default`、`auto` 或 `bypassPermissions`。已退役的 `acceptEdits`、`plan`、`dontAsk` 被拒绝写入，存量经 SQL 00177 迁为 `auto`；`/plan` 只作用于单次请求，不进入任务配置。
 - UI 的“复制当前权限”与 Automation command 省略 `permission_mode` 都执行上述复制语义；用户也可在创建时或之后选择具体模式。
 - 每次 DM 或 Room 派发都同时传入任务保存的 mode 与工具策略快照。
 - `bypassPermissions` 明确跳过 SDK 权限检查，只能由用户主动选择。

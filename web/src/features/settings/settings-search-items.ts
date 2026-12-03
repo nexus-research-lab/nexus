@@ -31,7 +31,7 @@ export const SETTINGS_SEARCH_ITEMS: Record<SettingsSectionKey, readonly (readonl
     ["settings.appearance.reset"],
   ],
   permissions: [
-    ["settings.general.agent_defaults_title", "agent_options.advanced.permission.default.description", "agent_options.advanced.permission.plan.description", "agent_options.advanced.permission.auto.description", "agent_options.advanced.permission.accept_edits.description", "agent_options.advanced.permission.bypass.description", "agent_options.advanced.permission.dont_ask.description"],
+    ["settings.general.agent_defaults_title", "agent_options.advanced.permission.default.description", "agent_options.advanced.permission.auto.description", "agent_options.advanced.permission.bypass.description"],
   ],
   workspace: [
     ["settings.general.state_root_title", "settings.general.state_root_description"],

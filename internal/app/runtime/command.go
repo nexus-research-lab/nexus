@@ -576,7 +576,7 @@ func HandleGoalCommand(
 		GoalAuthority:           actor.GoalMutationAuthority,
 		ResponsibilityAuthority: actor.GoalResponsibilityState,
 		AllowUserRetarget:       appgoal.AllowsTrustedUserRetarget(actor.SourceContextType),
-		PlanMode:                permissionctx.NormalizeMode(actor.Round.CommandContext.PermissionMode) == sdkpermission.ModePlan,
+		PlanMode:                permissionctx.NormalizeRequestMode(actor.Round.CommandContext.PermissionMode) == sdkpermission.ModePlan,
 	}
 	operations := goaloperation.BuildAll(svc, sctx)
 	return command.HandleSemantic(
