@@ -4,6 +4,7 @@
  * POS: 桌面 Room Surface 顶部视觉边界；保持共享桌面 Header 几何，不参与消息滚动。
  */
 import { isMainAgent } from "@/config/runtime-options";
+import { buildRoomAgentSessionKey } from "@/lib/conversation/session-key";
 import { DmConversationHeader } from "@/features/conversation/room/dm/dm-conversation-header";
 import type { Agent } from "@/types/agent/agent";
 import type { RoomDialogSubmission } from "@/features/conversation/room/members/create-room-dialog";
@@ -107,6 +108,9 @@ export function RoomSurfaceHeader({
       currentAgentName={currentAgent.name}
       onOpenAgentContact={onOpenAgentContact
         ? () => onOpenAgentContact(currentAgent.agent_id)
+        : undefined}
+      mainSessionKey={isMainAgent(currentAgent.agent_id) && conversationId
+        ? buildRoomAgentSessionKey(conversationId, currentAgent.agent_id, "dm")
         : undefined}
       singleConversation={isMainAgent(currentAgent.agent_id)}
     />

@@ -195,6 +195,7 @@ func (s *Server) mountProjectRoutes() {
 	s.router.Post(s.prefixPath("/projects"), s.handlers.project.HandleCreate)
 	s.router.Get(s.prefixPath("/projects/work-dir-candidates"), s.handlers.project.HandleListWorkDirCandidates)
 	s.router.Post(s.prefixPath("/projects/work-dir-candidates"), s.handlers.project.HandleCreateWorkDirCandidate)
+	s.router.Post(s.prefixPath("/projects/goal-draft"), s.handlers.project.HandleDraftGoal)
 	s.router.Get(s.prefixPath("/projects/{project_id}"), s.handlers.project.HandleGet)
 	s.router.Patch(s.prefixPath("/projects/{project_id}"), s.handlers.project.HandleUpdate)
 	s.router.Delete(s.prefixPath("/projects/{project_id}"), s.handlers.project.HandleDelete)

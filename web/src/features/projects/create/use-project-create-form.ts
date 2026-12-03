@@ -1,6 +1,6 @@
 /**
  * INPUT: 弹窗开关、创建成功回调与新建草稿不变量。
- * OUTPUT: 两步表单（先选目录、再填信息）的状态、字段动作、提交与按字段归位的失败文案键。
+ * OUTPUT: 两步表单（先选目录、再填信息）的状态、字段动作、只填空目标的草稿写入、提交与按字段归位的失败文案键。
  * POS: 新建项目事务控制器；成功后写入共享目录，导航由调用方决定。
  */
 import { useCallback, useState } from "react";
@@ -45,6 +45,11 @@ export function useProjectCreateForm(onCreated: (project: Project) => void) {
     setDraft((current) => ({ ...current, [field]: value }));
   }, []);
 
+  /** 目标草稿只填进空的目标框，用户已经写了就不覆盖。 */
+  const applyGoalDraft = useCallback((goal: string) => {
+    setDraft((current) => current.goal.trim() ? current : { ...current, goal });
+  }, []);
+
   const reset = useCallback(() => {
     setDraft(EMPTY_PROJECT_CREATE_DRAFT);
     setStep("work_dir");
@@ -76,6 +81,7 @@ export function useProjectCreateForm(onCreated: (project: Project) => void) {
   }, [draft, onCreated, reset, submitting]);
 
   return {
+    applyGoalDraft,
     canContinue: draft.workDir.trim() !== "",
     canSubmit: canSubmitProjectDraft(draft) && !submitting,
     draft,

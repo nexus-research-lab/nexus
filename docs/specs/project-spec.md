@@ -10,6 +10,7 @@ Project 是一个人在一个工作目录里的一段长期工作。协调者（
 - P1b：会话级运行环境覆盖（cwd、项目记忆、写入根），见 §7。
 - P1c：协调者对话、每轮项目头部、项目定时任务与跟进、生命周期闸门，见 §8、§9。
 - P1d：前端入口、列表、新建、详情与设置，以及工作目录浏览与项目记忆读写接口，见 §5、§10。
+- P1e：主窗口「转为项目」，见 §10。
 
 ## 2. 数据
 
@@ -57,13 +58,14 @@ users/<owner>/
 | `GET/POST /projects/{project_id}/context-items` | 列出 / 上传（multipart `file`，可选 `label`，单个 20 MiB） |
 | `DELETE /projects/{project_id}/context-items/{item_id}` | 删除附加文件 |
 | `GET/POST /projects/work-dir-candidates` | 列出 / 新建 `workspace/.projects/` 下的目录 |
+| `POST /projects/goal-draft` | `session_key` 为主智能体的对话；用后台模型把最近的可见对话摘要为 `{goal}`，不写库 |
 | `GET /projects/{project_id}/files/tree?dir=` | 工作目录单层只读列举，隐藏规则与 Agent workspace 相同（`.git`、`node_modules` 等） |
 | `GET /projects/{project_id}/files/file?path=` | 读取工作目录里的文本文件，返回 `content` 与 `revision` |
 | `GET /projects/{project_id}/memory` | 项目记忆快照（与 Agent 记忆同形状） |
 | `GET/PUT /projects/{project_id}/memory/file` | 读取 / 按 `expected_revision` 条件写入记忆文件 |
 | `DELETE /projects/{project_id}/memory?path=` | 删除 `memory/` 下的记忆文档并同步清理 `MEMORY.md` 索引行 |
 
-错误 code：`project.not_found`(404)、`project.revision_conflict` / `project.work_dir_taken` / `project.work_dir_exists`(409)、`project.work_dir_required` / `project.work_dir_not_found` / `project.work_dir_out_of_scope` / `project.invalid_input`(400)、`project.context_item_too_large`(413)、`project.work_dir_missing`(409，目录失效时浏览工作目录)。工作目录与记忆的文件面沿用 `workspace.*` code（`workspace.file_not_found`、`workspace.file_revision_conflict`、`workspace.file_too_large`、`workspace.path_invalid`、`workspace.mutation_invalid`）。
+错误 code：`project.not_found`(404)、`project.revision_conflict` / `project.work_dir_taken` / `project.work_dir_exists`(409)、`project.work_dir_required` / `project.work_dir_not_found` / `project.work_dir_out_of_scope` / `project.invalid_input`(400)、`project.context_item_too_large`(413)、`project.work_dir_missing`(409，目录失效时浏览工作目录)、`project.goal_draft_unavailable`(400，不是主智能体的对话或还没有可见内容)。工作目录与记忆的文件面沿用 `workspace.*` code（`workspace.file_not_found`、`workspace.file_revision_conflict`、`workspace.file_too_large`、`workspace.path_invalid`、`workspace.mutation_invalid`）。
 
 ## 6. 命名
 
@@ -116,6 +118,7 @@ users/<owner>/
   - 文件：工作目录只读树（按目录懒加载、文本只读预览），附加上下文的上传与删除；
   - 定时：绑定到协调者会话的定时任务，只读，管理跳到定时任务页；
   - 记忆：复用 `features/memory` 的目录与文档组件，读写项目记忆目录，没有实时推送。
+- **转为项目**：主窗口有内容后，头部多一个「转为项目」按钮，打开同一个新建弹窗。目标由宿主草拟：读这段对话最近 40 条可见的用户 / Agent 正文（不含工具过程），用 owner 的后台模型（未设置时用主智能体模型）写成一到三句话；草稿只填进空的目标框，失败时提示手动填写，不阻塞创建。不把 transcript 复制进项目，原对话不迁移消息、不改 inbox。创建后跳到新项目。
 - **设置**：头部齿轮打开。名称、目标、指令按 revision 保存；重新指定目录；暂停 / 恢复、归档 / 取消归档；删除需二次确认并说明工作目录不会被删除。`settings` 里的协调者模型等字段运行时尚未使用，界面暂不提供。
 - **一致性**：详情资源绑定 owner 代次与 `projectId`，旧响应丢弃；owner 切换时清空共享项目目录。版本冲突不自动重放，读回最新项目后由用户再次提交。
 - **已知限制**：Claude Code 把记忆写在项目记忆目录下的 `projects/<cwd-key>/memory/`，记忆 tab 只展示记忆目录根部（nxs 的 `MEMORY.md` 与 `memory/`），看不到这部分。
