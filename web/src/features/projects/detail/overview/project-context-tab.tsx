@@ -147,7 +147,7 @@ export function ProjectContextTab({
   );
 }
 
-/** 叠在浅底上的一张指令卡：露出上半截，点开进入设置的「指令」栏目。 */
+/** 叠在浅底上的一张指令卡：露出上半截，点开进入设置的「记忆」栏目（项目指令在其中）。 */
 function InstructionsCard({ instructions, onEdit }: { instructions: string; onEdit: () => void }) {
   const { t } = useI18n();
   return (

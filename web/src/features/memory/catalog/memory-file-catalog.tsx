@@ -1,13 +1,12 @@
 /**
  * INPUT: 已投影的记忆分区与打开文档的动作。
- * OUTPUT: 文件式记忆目录：「每次都会读取」下是索引 MEMORY.md，「记忆文件」下每行是文件名、摘要与更新时间，点击打开正文。
- * POS: 项目设置等窄面板里的记忆目录；不提供搜索与类型筛选，不读取正文或解释路径协议。
+ * OUTPUT: 文件式记忆目录：「每次都会读取」下是索引 MEMORY.md，「记忆文件」下每行是文件名（下划线）、摘要与更新时间三列，行间细分隔线，点击打开正文。
+ * POS: 项目设置里的记忆目录；随内容撑高、由外层滚动，不提供搜索与类型筛选，不读取正文或解释路径协议。
  */
 import { formatRelativeTime } from "@/lib/format/relative-time";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
-import { UiListRow } from "@/shared/ui/list/list-row";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type { MemoryDocument } from "@/types/memory/memory";
 
@@ -24,7 +23,7 @@ export function MemoryFileCatalog({ onSelectDocument, sections, truncated }: Mem
   const index = sections.find((section) => section.key === "index")?.rows ?? [];
   const documents = sections.find((section) => section.key === "documents")?.rows ?? [];
   return (
-    <div className="nexus-memory-catalog soft-scrollbar flex min-h-0 min-w-0 flex-col gap-5 overflow-y-auto pb-3">
+    <div className="nexus-memory-catalog flex min-w-0 flex-col gap-8 pb-3">
       {index.length > 0 ? (
         <FileGroup label={t("capability.memory_files_always_read")}>
           {index.map(({ document }) => (
@@ -51,8 +50,15 @@ export function MemoryFileCatalog({ onSelectDocument, sections, truncated }: Mem
 
 function FileGroup({ children, label }: { children: React.ReactNode; label: string }) {
   return (
-    <section className="flex flex-col gap-0.5">
-      <h4 className={cn("px-3 pb-1", getUiTypographyClassName({ role: "supporting", tone: "strong" }))}>{label}</h4>
+    <section className="flex flex-col">
+      <h4
+        className={cn(
+          "border-b border-(--divider-subtle-color) px-3 pb-3",
+          getUiTypographyClassName({ role: "body", tone: "strong", weight: "semibold" }),
+        )}
+      >
+        {label}
+      </h4>
       {children}
     </section>
   );
@@ -60,22 +66,31 @@ function FileGroup({ children, label }: { children: React.ReactNode; label: stri
 
 function FileRow({ document, onSelect }: { document: MemoryDocument; onSelect: (path: string) => void }) {
   const { locale, t } = useI18n();
-  // 记忆就是文件：以文件名为主标题，摘要作次行，更新时间靠右。
+  // 记忆就是文件：文件名、摘要、更新时间三列，行间细分隔线，整行点开正文。
   const fileName = document.path.split("/").pop() || document.path;
   return (
-    <UiListRow
-      density="compact"
-      description={document.description || undefined}
+    <button
+      className="grid w-full min-w-0 grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] items-center gap-6 border-b border-(--divider-subtle-color) px-3 py-3 text-left transition-colors hover:bg-(--surface-interactive-hover-background) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) max-sm:grid-cols-[minmax(0,1fr)_auto]"
       onClick={() => onSelect(document.path)}
-      right={(
-        <span className={cn("shrink-0 tabular-nums", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
-          {t("capability.memory_files_updated", {
-            time: formatRelativeTime(Date.parse(document.modified_at), locale),
-          })}
-        </span>
-      )}
-      title={fileName}
-      tooltip={document.path}
-    />
+      title={document.path}
+      type="button"
+    >
+      <span
+        className={cn(
+          "truncate underline decoration-(--divider-strong-color) underline-offset-4",
+          getUiTypographyClassName({ role: "body", tone: "strong" }),
+        )}
+      >
+        {fileName}
+      </span>
+      <span className={cn("truncate max-sm:hidden", getUiTypographyClassName({ role: "supporting", tone: "muted" }))}>
+        {document.description || "—"}
+      </span>
+      <span className={cn("shrink-0 tabular-nums", getUiTypographyClassName({ role: "supporting", tone: "muted" }))}>
+        {t("capability.memory_files_updated", {
+          time: formatRelativeTime(Date.parse(document.modified_at), locale),
+        })}
+      </span>
+    </button>
   );
 }

@@ -100,7 +100,7 @@ function ProjectDetailLayout({
       expanded={expanded}
       narrow={narrow}
       onClose={() => setOverviewPreference(false)}
-      onEditInstructions={() => setSettingsSection("instructions")}
+      onEditInstructions={() => setSettingsSection("memory")}
       onRepickWorkDir={() => setRepicking(true)}
       onToggleExpand={() => setExpanded((value) => !value)}
       project={project}
