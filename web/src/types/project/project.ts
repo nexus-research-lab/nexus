@@ -51,7 +51,6 @@ export interface ProjectWorkDirCandidate {
 export interface ProjectCreateInput {
   work_dir: string;
   name: string;
-  goal: string;
   instructions: string;
 }
 
@@ -60,7 +59,6 @@ export interface ProjectUpdateInput {
   revision: number;
   work_dir?: string;
   name?: string;
-  goal?: string;
   instructions?: string;
   status?: ProjectStatus;
 }

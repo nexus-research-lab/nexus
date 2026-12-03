@@ -9,7 +9,7 @@
  * - `catalog/` 管理来源级目录快照、筛选、选择、摘要投影和删除事务，所有状态绑定 `source.key`。
  * - `document/` 按作用域状态、正文资源、保存事务和视图拆分 `source.key:path` 文档。
  * - `use-scoped-memory-state.ts` 统一来源与文档的作用域状态提交协议，旧异步结果只能提交到发起时的 scope；提交模板复用 `shared/lib/react/use-scoped-snapshot.ts`，本文件只追加完整作用域引用。
- * - `memory-view.tsx` 只编排资源状态和目录/正文工作面（`MemoryView` 接收来源，`AgentMemoryView` 为 Agent 入口）；身份由上层上下文表达，不在记忆页重复渲染身份与摘要指标；Agent 目录由工作区文件事件推送刷新，项目记忆没有实时通道，只在错误态保留重试。
+ * - `memory-view.tsx` 只编排资源状态和目录/正文工作面（`MemoryView` 接收来源，`AgentMemoryView` 为 Agent 入口；`catalog="files"` 换成文件列表并固定为「列表 → 正文 → 返回」单栏，项目设置使用）；身份由上层上下文表达，不在记忆页重复渲染身份与摘要指标；Agent 目录由工作区文件事件推送刷新，项目记忆没有实时通道，只在错误态保留重试。
  * - `memory-utils.ts` 只保留跨目录共用的文档状态、Markdown frontmatter 与时间纯函数。
  *
  * ## 不变量

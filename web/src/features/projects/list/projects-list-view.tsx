@@ -1,6 +1,6 @@
 /**
  * INPUT: 共享项目目录、当前语言与导航。
- * OUTPUT: `/projects` 管理页：带 Beta 标记的标题，搜索、归档筛选、新建；每行名称、工作目录、目标、最近活动与状态，目录失效行提供「重新指定目录」。
+ * OUTPUT: `/projects` 管理页：带 Beta 标记的标题，搜索、归档筛选、新建；两列卡片，每张是按名称生成的图标、名称、状态徽标与最近修改时间（悬停显示工作目录），目录失效卡提供「重新指定目录」。
  * POS: 项目列表正文；目录读取归 project-directory-resource，新建与重选目录复用各自弹窗。
  */
 import { CircleAlert, FolderSearch, Plus, RefreshCw, SearchX } from "lucide-react";
@@ -12,14 +12,12 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 import { UiButton } from "@/shared/ui/button/button";
 import { UiBadge } from "@/shared/ui/display/badge";
-import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiSearchInput } from "@/shared/ui/form/form-control";
 import { UiSegmentedControl } from "@/shared/ui/form/segmented-control";
 import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
 import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
 import { UiListRow } from "@/shared/ui/list/list-row";
-import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type { Project } from "@/types/project/project";
 
 import { ProjectCreateDialog } from "../create/project-create-dialog";
@@ -28,6 +26,7 @@ import {
   refreshProjectDirectory,
   useProjectDirectory,
 } from "../directory/project-directory-resource";
+import { ProjectAvatar } from "../directory/project-avatar";
 import { ProjectStateBadge } from "../directory/project-state-badge";
 import { ProjectWorkDirRepickDialog } from "../work-dir/project-work-dir-repick-dialog";
 import { ProjectsEmptyState } from "./projects-empty-state";
@@ -112,43 +111,36 @@ export function ProjectsListView() {
           ) : projects.length === 0 ? (
             <ProjectsEmptyState />
           ) : (
-            <div className="flex flex-col gap-1">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {projects.map((project) => (
                 <UiListRow
-                  description={(
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate">{project.goal || t("project.goal_empty")}</span>
-                      <span
-                        className={cn("truncate font-mono", getUiTypographyClassName({ role: "caption", tone: "muted" }))}
-                        title={project.work_dir}
-                      >
-                        {project.work_dir}
-                      </span>
-                    </span>
-                  )}
+                  className="surface-radius-md px-4 py-3"
+                  description={formatRelativeTime(Date.parse(project.updated_at), locale)}
                   key={project.project_id}
-                  meta={(
-                    <span className={cn("shrink-0", getUiTypographyClassName({ role: "caption", tone: "muted" }))}>
-                      {formatRelativeTime(Date.parse(project.updated_at), locale)}
-                    </span>
-                  )}
+                  leading={<ProjectAvatar name={project.name} />}
                   muted={project.status === "archived"}
                   onClick={() => navigate(AppRouteBuilders.projectDetail(project.project_id))}
-                  right={project.work_dir_state === "missing" ? (
-                    <UiButton
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setRepickTarget(project);
-                      }}
-                      size="sm"
-                      variant="outline"
-                    >
-                      <FolderSearch aria-hidden className="h-4 w-4" />
-                      {t("project.work_dir_repick")}
-                    </UiButton>
-                  ) : null}
-                  subtitleTrailing={<ProjectStateBadge project={project} />}
+                  right={(
+                    // 状态徽标与「重新指定目录」同在右侧、整行垂直居中，两列卡片的徽标落在同一位置；两者同为 24px 高。
+                    <div className="flex shrink-0 items-center gap-2">
+                      <ProjectStateBadge className="min-h-6" project={project} />
+                      {project.work_dir_state === "missing" ? (
+                        <UiButton
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setRepickTarget(project);
+                          }}
+                          size="2xs"
+                          variant="outline"
+                        >
+                          <FolderSearch aria-hidden className="h-3.5 w-3.5" />
+                          {t("project.work_dir_repick")}
+                        </UiButton>
+                      ) : null}
+                    </div>
+                  )}
                   title={project.name}
+                  tooltip={project.work_dir}
                   variant="outlined"
                 />
               ))}

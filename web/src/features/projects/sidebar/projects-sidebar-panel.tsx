@@ -1,6 +1,6 @@
 /**
  * INPUT: 共享项目目录、当前路由与新建入口。
- * OUTPUT: 主侧栏「项目」目录：搜索、新建、未归档项目行（项目图标 + 名称，有目标时第二行显示目标，含状态徽标）、读取失败 / 无搜索结果引导；没有项目时侧栏留空（列表页承担空态），新建走搜索栏的 + 按钮。
+ * OUTPUT: 主侧栏「项目」目录：搜索、新建、未归档项目单行（按名称生成的线条图标 + 名称，不显示状态）、读取失败 / 无搜索结果引导；没有项目时侧栏留空（列表页承担空态），新建走搜索栏的 + 按钮。
  * POS: 项目一级导航的侧栏内容；目录读取归 project-directory-resource，新建复用 ProjectCreateDialog。
  */
 import { CircleAlert, CirclePlus, SearchX } from "lucide-react";
@@ -25,8 +25,7 @@ import {
   refreshProjectDirectory,
   useProjectDirectory,
 } from "../directory/project-directory-resource";
-import { ProjectIcon } from "../directory/project-icon";
-import { ProjectStateBadge } from "../directory/project-state-badge";
+import { ProjectAvatar } from "../directory/project-avatar";
 
 export const ProjectsSidebarPanelContent = memo(function ProjectsSidebarPanelContent() {
   const { t } = useI18n();
@@ -89,15 +88,12 @@ export const ProjectsSidebarPanelContent = memo(function ProjectsSidebarPanelCon
             <UiListRow
               active={active}
               activeTone="sidebar"
-              className="sidebar-row-divider"
               data-active={active}
-              density="sidebarCompact"
-              description={project.goal || undefined}
+              density="dense"
               inactiveTone="muted"
               key={project.project_id}
-              leading={<ProjectIcon aria-hidden className="h-4 w-4 shrink-0 text-(--icon-default)" />}
+              leading={<ProjectAvatar bare name={project.name} size="2xs" />}
               onClick={() => navigate(route)}
-              subtitleTrailing={<ProjectStateBadge project={project} />}
               title={project.name}
             />
           );

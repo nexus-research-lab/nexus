@@ -23,9 +23,9 @@ import { WorkspaceSurfaceHeader } from "@/shared/ui/workspace/surface/workspace-
 import { useWorkbenchStore } from "@/store/workbench";
 import type { Project } from "@/types/project/project";
 
-import { ProjectIcon } from "../directory/project-icon";
+import { ProjectAvatar } from "../directory/project-avatar";
 import { ProjectStateBadge } from "../directory/project-state-badge";
-import { ProjectSettingsDialog } from "../settings/project-settings-dialog";
+import { ProjectSettingsDialog, type ProjectSettingsSection } from "../settings/project-settings-dialog";
 import { ProjectWorkDirRepickDialog } from "../work-dir/project-work-dir-repick-dialog";
 import { ProjectOverviewPanel } from "./overview/project-overview-panel";
 import { ProjectCoordinatorPanel } from "./project-coordinator-panel";
@@ -83,7 +83,7 @@ function ProjectDetailLayout({
   const setWidthPercent = useWorkbenchStore((state) => state.setWidthPercent);
   const [overviewPreference, setOverviewPreference] = useState<boolean | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<ProjectSettingsSection | null>(null);
   const [repicking, setRepicking] = useState(false);
   // 宽屏默认展开概览，窄屏默认只看对话；用户切换后以用户选择为准。
   const overviewOpen = overviewPreference ?? !narrow;
@@ -100,6 +100,7 @@ function ProjectDetailLayout({
       expanded={expanded}
       narrow={narrow}
       onClose={() => setOverviewPreference(false)}
+      onEditInstructions={() => setSettingsSection("memory")}
       onRepickWorkDir={() => setRepicking(true)}
       onToggleExpand={() => setExpanded((value) => !value)}
       project={project}
@@ -111,14 +112,14 @@ function ProjectDetailLayout({
       {narrow && overviewOpen ? null : (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <WorkspaceSurfaceHeader
-            leading={<ProjectIcon aria-hidden className="h-4 w-4 text-(--icon-default)" />}
+            leading={<ProjectAvatar bare name={project.name} size="2xs" />}
             title={project.name}
             trailing={(
               <>
                 <ProjectStateBadge project={project} />
                 <UiIconButton
                   aria-label={t("project.settings_title")}
-                  onClick={() => setSettingsOpen(true)}
+                  onClick={() => setSettingsSection("general")}
                   size="sm"
                   tooltip={t("project.settings_title")}
                   variant="ghost"
@@ -174,14 +175,15 @@ function ProjectDetailLayout({
         </RoomSidePanelContainer>
       )}
       <ProjectSettingsDialog
-        onClose={() => setSettingsOpen(false)}
+        initialSection={settingsSection ?? undefined}
+        onClose={() => setSettingsSection(null)}
         onDeleted={onDeleted}
         onRepickWorkDir={() => {
-          setSettingsOpen(false);
+          setSettingsSection(null);
           setRepicking(true);
         }}
         onUpdated={onUpdated}
-        open={settingsOpen}
+        open={settingsSection !== null}
         project={project}
       />
       <ProjectWorkDirRepickDialog

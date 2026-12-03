@@ -1,6 +1,6 @@
 /**
  * INPUT: 弹窗开关、关闭动作与创建成功回调。
- * OUTPUT: 两步新建项目弹窗：先选工作目录（桌面原生选择器 / 网页候选目录），再填名称、目标和指令；错误就地显示。
+ * OUTPUT: 两步新建项目弹窗：先选工作目录（桌面原生选择器 / 网页候选目录），再填名称（带按名称生成的图标预览）和指令；错误就地显示。
  * POS: 新建项目的唯一入口视图；侧栏与列表页共用，提交与不变量归 use-project-create-form。
  */
 import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
@@ -75,11 +75,9 @@ function ProjectCreateDialogContent({ onClose, onCreated }: Omit<ProjectCreateDi
             ) : (
               <ProjectProfileFields
                 disabled={form.submitting}
-                goal={form.draft.goal}
                 instructions={form.draft.instructions}
                 name={form.draft.name}
-                onGoalChange={(value) => form.setField("goal", value)}
-                onInstructionsChange={(value) => form.setField("instructions", value)}
+                onInstructionsChange={form.setInstructions}
                 onNameChange={form.setName}
                 workDir={form.draft.workDir}
               />

@@ -1,5 +1,5 @@
-// INPUT: 稳定资源种子、共享尺寸、瞬时运行状态与标准 span 属性。
-// OUTPUT: 确定性数学曲线或 Humation 头像，并统一投影视觉尺寸、圆角和运行态外环。
+// INPUT: 稳定资源种子、共享尺寸、填充 / 线条色调、瞬时运行状态与标准 span 属性。
+// OUTPUT: 确定性数学曲线或 Humation 头像，并统一投影视觉尺寸、圆角和运行态外环；line 色调只画彩色线条，不带底色、边框与阴影，底色由消费者决定。
 // POS: 稳定种子头像的唯一 DOM/视觉 owner；业务层只传身份和语义状态。
 
 "use client";
@@ -17,12 +17,15 @@ import { cn } from "@/shared/ui/class-name";
 
 type UiSeededAvatarSize = "2xs" | "xs" | "sm" | "md" | "lg";
 type UiSeededAvatarState = "default" | "running";
+type UiSeededAvatarTone = "filled" | "line";
 
 interface UiSeededAvatarProps extends HTMLAttributes<HTMLSpanElement> {
   seed: string;
   variant?: "curve" | "humation";
   size?: UiSeededAvatarSize;
   state?: UiSeededAvatarState;
+  /** 只对 curve 生效：filled 是彩色底 + 深色线条，line 是透明底 + 彩色线条。 */
+  tone?: UiSeededAvatarTone;
 }
 
 const SEEDED_AVATAR_SIZE_CLASS_NAME: Readonly<
@@ -60,6 +63,7 @@ export function UiSeededAvatar({
   size = "md",
   state = "default",
   style,
+  tone = "filled",
   title,
   ...props
 }: UiSeededAvatarProps) {
@@ -77,20 +81,22 @@ export function UiSeededAvatar({
     [humationReady, seed, variant],
   );
 
+  const line = tone === "line" && variant === "curve";
   const content = (
     <span
       {...props}
       aria-hidden="true"
       className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden border border-(--surface-avatar-border) shadow-(--surface-avatar-shadow)",
+        "flex shrink-0 items-center justify-center overflow-hidden",
+        line ? null : "border border-(--surface-avatar-border) shadow-(--surface-avatar-shadow)",
         SEEDED_AVATAR_SIZE_CLASS_NAME[size],
         SEEDED_AVATAR_RADIUS_CLASS_NAME[size],
         SEEDED_AVATAR_STATE_CLASS_NAME[state],
         className,
       )}
       style={{
-        backgroundColor: appearance?.backgroundColor,
-        color: appearance?.foregroundColor,
+        backgroundColor: line ? undefined : appearance?.backgroundColor,
+        color: line ? appearance?.lineColor : appearance?.foregroundColor,
         ...style,
       }}
     >
@@ -103,7 +109,7 @@ export function UiSeededAvatar({
             stroke="currentColor"
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeWidth="3.75"
+            strokeWidth={line ? "3.25" : "3.75"}
           />
         </svg>
       )}

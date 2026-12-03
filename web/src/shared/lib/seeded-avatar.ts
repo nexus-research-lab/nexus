@@ -1,23 +1,25 @@
 /**
  * INPUT: 稳定资源标识（种子字符串）。
- * OUTPUT: 跨页面一致的头像配色与静态数学曲线 SVG 路径。
+ * OUTPUT: 跨页面一致的头像配色（填充底色 + 深色线条，或供无底色头像用的中等明度线条色）与静态数学曲线 SVG 路径。
  * POS: 共享无状态头像外观投影；不持有业务状态或动画生命周期。
  */
 export interface SeededAvatarAppearance {
   backgroundColor: string;
   foregroundColor: string;
+  /** 无底色头像的线条色：中等明度，浅色与深色主题上都看得清。 */
+  lineColor: string;
   pathData: string;
 }
 
 const SEEDED_AVATAR_PALETTES = [
-  { backgroundColor: "#E8F39A", foregroundColor: "#182109" },
-  { backgroundColor: "#DCEAFF", foregroundColor: "#17365F" },
-  { backgroundColor: "#FFE1C4", foregroundColor: "#542B0F" },
-  { backgroundColor: "#E8DFFF", foregroundColor: "#382560" },
-  { backgroundColor: "#D8F0E5", foregroundColor: "#173E2D" },
-  { backgroundColor: "#FFDDE3", foregroundColor: "#57212D" },
-  { backgroundColor: "#F8E6A8", foregroundColor: "#49370E" },
-  { backgroundColor: "#D7EFF2", foregroundColor: "#173B41" },
+  { backgroundColor: "#E8F39A", foregroundColor: "#182109", lineColor: "#7A9A1E" },
+  { backgroundColor: "#DCEAFF", foregroundColor: "#17365F", lineColor: "#3D7BE0" },
+  { backgroundColor: "#FFE1C4", foregroundColor: "#542B0F", lineColor: "#D9782E" },
+  { backgroundColor: "#E8DFFF", foregroundColor: "#382560", lineColor: "#8A63D2" },
+  { backgroundColor: "#D8F0E5", foregroundColor: "#173E2D", lineColor: "#2F9E6E" },
+  { backgroundColor: "#FFDDE3", foregroundColor: "#57212D", lineColor: "#D6546F" },
+  { backgroundColor: "#F8E6A8", foregroundColor: "#49370E", lineColor: "#C49A1A" },
+  { backgroundColor: "#D7EFF2", foregroundColor: "#173B41", lineColor: "#2A9AA8" },
 ] as const;
 
 interface CurvePoint {
@@ -282,6 +284,7 @@ export function getSeededAvatarAppearance(
   return {
     backgroundColor: palette.backgroundColor,
     foregroundColor: palette.foregroundColor,
+    lineColor: palette.lineColor,
     pathData: buildCurvePath(normalizedSeed),
   };
 }

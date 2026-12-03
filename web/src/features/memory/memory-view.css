@@ -66,3 +66,33 @@
     padding-inline: 16px;
   }
 }
+
+/* 文件式目录（项目设置等）：无论容器宽窄都是「列表 → 点开正文 → 返回」的单栏。 */
+/* 随内容撑高、由外层滚动；正文给一个可读的最小高度。 */
+.nexus-memory-view[data-layout="files"] .nexus-memory-layout {
+  display: block;
+}
+
+.nexus-memory-view[data-layout="files"] .nexus-memory-document {
+  display: none;
+  min-height: 420px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.nexus-memory-view[data-layout="files"][data-document-open="true"] .nexus-memory-catalog {
+  display: none;
+}
+
+.nexus-memory-view[data-layout="files"][data-document-open="true"] .nexus-memory-document {
+  display: flex;
+}
+
+.nexus-memory-view[data-layout="files"] .nexus-memory-compact-only {
+  display: inline-flex;
+}
+
+.nexus-memory-view[data-layout="files"] .nexus-memory-document-content {
+  max-width: none;
+  padding-inline: 12px;
+}

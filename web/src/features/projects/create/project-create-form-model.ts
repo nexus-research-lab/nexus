@@ -11,7 +11,6 @@ import {
 import { getWorkDirBaseName } from "../directory/project-display-model";
 
 export interface ProjectCreateDraft {
-  goal: string;
   instructions: string;
   name: string;
   nameEdited: boolean;
@@ -19,7 +18,6 @@ export interface ProjectCreateDraft {
 }
 
 export const EMPTY_PROJECT_CREATE_DRAFT: ProjectCreateDraft = {
-  goal: "",
   instructions: "",
   name: "",
   nameEdited: false,
@@ -47,7 +45,6 @@ export function canSubmitProjectDraft(draft: ProjectCreateDraft): boolean {
 
 export function toProjectCreateInput(draft: ProjectCreateDraft): ProjectCreateInput {
   return {
-    goal: draft.goal.trim(),
     instructions: draft.instructions.trim(),
     name: draft.name.trim(),
     work_dir: draft.workDir.trim(),

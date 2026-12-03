@@ -3,6 +3,7 @@
 /**
  * INPUT: 记忆来源（Agent workspace 或项目记忆目录）、owner-scoped Memory 目录和 path-scoped 删除恢复状态。
  * OUTPUT: 目录/正文工作面、具名加载状态、删除确认及持久 Problem / Impact / Recovery；AgentMemoryView 为 Agent 来源的入口。
+ *   `catalog="files"` 时目录换成文件列表（文件名、摘要、更新时间），无论宽窄都是「列表 → 点开正文 → 返回」的单栏。
  * POS: Memory 页面装配层；删除结果分类和对账归 Catalog 控制器。
  */
 import { useEffect, useMemo } from "react";
@@ -15,19 +16,21 @@ import type { Agent } from "@/types/agent/agent";
 
 import { AgentMemoryCatalog } from "./catalog/agent-memory-catalog";
 import { MemoryDeletionIssueNotices } from "./catalog/memory-deletion-issue-notice";
+import { MemoryFileCatalog } from "./catalog/memory-file-catalog";
 import { useMemoryCatalog } from "./catalog/use-memory-catalog";
 import { MemoryDocumentPanel } from "./document/memory-document-panel";
 import { createAgentMemorySource, type MemorySource } from "./memory-source";
 import "./memory-view.css";
 
 type MemoryCatalogController = ReturnType<typeof useMemoryCatalog>;
+type MemoryCatalogStyle = "workspace" | "files";
 
 export function AgentMemoryView({ agent }: { agent: Agent }) {
   const source = useMemo(() => createAgentMemorySource(agent.agent_id), [agent.agent_id]);
   return <MemoryView source={source} />;
 }
 
-export function MemoryView({ source }: { source: MemorySource }) {
+export function MemoryView({ catalog = "workspace", source }: { catalog?: MemoryCatalogStyle; source: MemorySource }) {
   const { t } = useI18n();
   const memory = useMemoryCatalog(
     source,
@@ -47,8 +50,9 @@ export function MemoryView({ source }: { source: MemorySource }) {
       <div
         className="nexus-memory-view flex min-h-0 min-w-0 flex-1 flex-col"
         data-document-open={memory.document.compactDocumentOpen ? "true" : "false"}
+        data-layout={catalog}
       >
-        <MemoryContent memory={memory} source={source} />
+        <MemoryContent catalog={catalog} memory={memory} source={source} />
       </div>
       <ConfirmDialog
         confirmText={t(memory.document.deleteIntent === "new"
@@ -78,9 +82,11 @@ export function MemoryView({ source }: { source: MemorySource }) {
 }
 
 function MemoryContent({
+  catalog,
   memory,
   source,
 }: {
+  catalog: MemoryCatalogStyle;
   memory: MemoryCatalogController;
   source: MemorySource;
 }) {
@@ -149,17 +155,25 @@ function MemoryContent({
         onRetry={memory.document.retryDeleteDocument}
       />
       <div className="nexus-memory-layout min-h-0 min-w-0 flex-1">
-        <AgentMemoryCatalog
-          emptyFilterVisible={memory.catalog.emptyFilterVisible}
-          emptyMemoryVisible={memory.catalog.emptyMemoryVisible}
-          filter={memory.catalog.filter}
-          onFilterChange={memory.catalog.setFilter}
-          onQueryChange={memory.catalog.setQuery}
-          onSelectDocument={memory.document.selectDocument}
-          query={memory.catalog.query}
-          sections={memory.catalog.sections}
-          truncated={memory.catalog.truncated}
-        />
+        {catalog === "files" ? (
+          <MemoryFileCatalog
+            onSelectDocument={memory.document.selectDocument}
+            sections={memory.catalog.sections}
+            truncated={memory.catalog.truncated}
+          />
+        ) : (
+          <AgentMemoryCatalog
+            emptyFilterVisible={memory.catalog.emptyFilterVisible}
+            emptyMemoryVisible={memory.catalog.emptyMemoryVisible}
+            filter={memory.catalog.filter}
+            onFilterChange={memory.catalog.setFilter}
+            onQueryChange={memory.catalog.setQuery}
+            onSelectDocument={memory.document.selectDocument}
+            query={memory.catalog.query}
+            sections={memory.catalog.sections}
+            truncated={memory.catalog.truncated}
+          />
+        )}
         <MemoryDocumentPanel
           source={source}
           deleteBusy={Boolean(memory.document.deletingPath)}
