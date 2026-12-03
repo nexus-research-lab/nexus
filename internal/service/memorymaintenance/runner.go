@@ -106,7 +106,7 @@ func (r *runtimeDreamRunner) tryAutoDream(ctx context.Context, agentValue protoc
 		Model:                 model,
 		BackgroundProvider:    provider,
 		BackgroundModel:       model,
-		PermissionMode:        sdkpermission.ModeAcceptEdits,
+		PermissionMode:        sdkpermission.ModeAuto,
 		SkillIDs:              runtimeSkillNames,
 		DisabledSkillIDs:      runtimeDisabledSkillNames,
 		SkillDirectories:      workspacepkg.SkillLibraryRoots(r.config, agentValue.OwnerUserID),

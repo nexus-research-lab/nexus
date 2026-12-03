@@ -411,7 +411,7 @@ func operationContract(domain, operation string) (string, any, []string) {
 
 func agentOptionsShape() map[string]any {
 	return map[string]any{
-		"provider": "string", "model": "string", "permission_mode": "default|acceptEdits|bypassPermissions|plan",
+		"provider": "string", "model": "string", "permission_mode": "default|auto|bypassPermissions",
 		"allowed_tools": "string[]", "disallowed_tools": "string[]",
 		"connector_ids": "string[]; connected marketplace Connectors enabled by default for the Agent",
 		"max_turns":     "optional integer", "max_thinking_tokens": "optional integer",

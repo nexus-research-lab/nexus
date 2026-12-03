@@ -338,7 +338,7 @@ test("editing isolated IM task keeps its delivery session separate from executio
     name: "日报",
     next_run_at: null,
     overlap_policy: "skip",
-    permission_mode: "plan",
+    permission_mode: "auto",
     running: false,
     running_started_at: null,
     schedule: {
@@ -358,7 +358,7 @@ test("editing isolated IM task keeps its delivery session separate from executio
   assert.equal(state.form.executionMode, "temporary");
   assert.equal(state.form.replyMode, "selected");
   assert.equal(state.form.selectedReplySessionKey, imSessionKey);
-  assert.equal(state.form.permissionMode, "plan");
+  assert.equal(state.form.permissionMode, "auto");
 });
 
 test("editing a task that requires rebind clears the deleted session", async () => {

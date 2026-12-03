@@ -1092,7 +1092,7 @@ func TestUpdateRuntimeSettingsHotSyncsDMAndRoomPermissionModes(t *testing.T) {
 	createdAgent, err := agentService.CreateAgent(context.Background(), protocol.CreateRequest{
 		Name: "AutoSyncAgent",
 		Options: &protocol.Options{
-			PermissionMode: string(sdkpermission.ModeAcceptEdits),
+			PermissionMode: string(sdkpermission.ModeDefault),
 		},
 	})
 	if err != nil {
@@ -1129,7 +1129,7 @@ func TestUpdateRuntimeSettingsHotSyncsDMAndRoomPermissionModes(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpdateRuntimeSettings(effort only) error = %v", err)
 	}
-	// 3. 清空 Session 覆盖后，回落到 Agent 默认权限模式（acceptEdits）并热同步。
+	// 3. 清空 Session 覆盖后，回落到 Agent 默认权限模式（default）并热同步。
 	if _, err := sessionService.UpdateRuntimeSettings(context.Background(), dmSessionKey, protocol.SessionRuntimeSettings{
 		Effort:         "high",
 		PermissionMode: "",
@@ -1140,8 +1140,8 @@ func TestUpdateRuntimeSettingsHotSyncsDMAndRoomPermissionModes(t *testing.T) {
 	dmClient.mu.Lock()
 	gotDMModes := append([]sdkpermission.Mode(nil), dmClient.permissionModes...)
 	dmClient.mu.Unlock()
-	if len(gotDMModes) != 2 || gotDMModes[0] != sdkpermission.ModeAuto || gotDMModes[1] != sdkpermission.ModeAcceptEdits {
-		t.Fatalf("DM hot-synced permission modes = %#v, want [auto acceptEdits]", gotDMModes)
+	if len(gotDMModes) != 2 || gotDMModes[0] != sdkpermission.ModeAuto || gotDMModes[1] != sdkpermission.ModeDefault {
+		t.Fatalf("DM hot-synced permission modes = %#v, want [auto default]", gotDMModes)
 	}
 
 	// 4. Room 会话切换权限模式时，热同步到该对话下的成员 session。

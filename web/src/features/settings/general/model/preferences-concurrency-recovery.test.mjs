@@ -24,7 +24,7 @@ test("preference draft rebase preserves unrelated newer server fields", async ()
     ...base,
     default_agent_options: {
       ...base.default_agent_options,
-      permission_mode: "acceptEdits",
+      permission_mode: "bypassPermissions",
     },
   });
   const latest = preference({
@@ -43,7 +43,7 @@ test("preference draft rebase preserves unrelated newer server fields", async ()
   assert.equal(rebased.emotion_enabled, true);
   assert.equal(rebased.default_agent_options.provider, "provider-b");
   assert.equal(rebased.default_agent_options.model, "model-b");
-  assert.equal(rebased.default_agent_options.permission_mode, "acceptEdits");
+  assert.equal(rebased.default_agent_options.permission_mode, "bypassPermissions");
   assert.equal(
     normalizePreferences({ ...latest, echo_enabled: true }).echo_enabled,
     true,

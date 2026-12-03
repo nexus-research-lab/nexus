@@ -87,8 +87,6 @@ export const zhConversationMessages = {
   "goal.action_pause": "暂停",
   "goal.action_resume": "继续",
   "goal.scope_room": "房间 Goal",
-  "goal.hold_plan_label": "Plan 模式暂停",
-  "goal.hold_plan_detail": "{name} 处于 Plan 模式，Goal 不会自动继续。",
   "goal.hold_owner_label": "等待负责人",
   "goal.hold_target_label": "等待目标 Agent",
   "goal.hold_owner_detail": "房间有多个 Agent，尚未指定 Goal 负责人，且群主接管未开启；请选择一个 Agent 负责推进。",

@@ -174,7 +174,7 @@ func resolvePermissionMode(
 	agentMode string,
 ) sdkpermission.Mode {
 	if requestMode != "" {
-		return runtimepermission.NormalizeMode(requestMode)
+		return runtimepermission.NormalizeRequestMode(requestMode)
 	}
 	if sessionMode != "" {
 		return runtimepermission.NormalizeMode(sdkpermission.Mode(sessionMode))

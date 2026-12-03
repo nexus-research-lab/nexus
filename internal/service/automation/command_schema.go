@@ -77,7 +77,7 @@ func automationCommandProperty(field string) map[string]any {
 	case "context_mode":
 		return text("执行上下文；省略使用默认策略。", "current", "isolated")
 	case "permission_mode":
-		return text("任务执行权限模式。", "default", "plan", "acceptEdits", "bypassPermissions", "dontAsk")
+		return text("任务执行权限模式。", "default", "auto", "bypassPermissions")
 	case "overlap_policy":
 		return text("运行重叠策略。", "skip", "allow")
 	case "execution_mode":
