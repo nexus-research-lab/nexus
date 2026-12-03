@@ -19,7 +19,7 @@ import type { RoomSurfaceTabKey } from "@/features/conversation/room/surface/hea
 
 import { resolveRoomSubagentTaskSource } from "../room-surface-model";
 import { useWorkbenchShortcuts } from "../workbench/use-workbench-shortcuts";
-import { getRoomSidePanelWidthRange, type RoomSidePanelKind } from "./room-side-panel-width";
+import { getRoomSidePanelRenderedWidth, type RoomSidePanelKind } from "./room-side-panel-width";
 
 /** 主侧栏一级导航 Dock 的固定宽度，与 features/navigation/sidebar 的布局合同一致。 */
 const SIDEBAR_DOCK_WIDTH = 64;
@@ -253,10 +253,11 @@ export function useRoomSurfaceLayoutController({
 }
 
 /**
- * 根据当前视口、侧栏状态与右栏占比判断主侧栏是否应自动收起：
- * - 侧栏展开时按展开后的容器宽度校验聊天栏是否低于可读下限；
- * - 侧栏已收起时，用收起后更宽容器下右栏实际占用的像素宽度 + 滞回余量校验，
- *   防止拖拽分隔条跨过阈值时因百分比容器宽度跳变而反复收起/展开闪烁。
+ * 右栏打开时判断主侧栏是否应自动收起：始终按「主侧栏展开」时的分栏容器宽度，
+ * 用右栏实际渲染像素算出聊天栏剩余宽度。
+ * - 侧栏展开时：剩余低于可读下限即收起；
+ * - 侧栏已收起时：剩余需高于下限 + 滞回余量才恢复，在阈值附近形成死区，避免来回切换。
+ * 宽度偏好是百分比、与侧栏是否收起无关，所以两侧判断用同一几何即可保持单调。
  */
 export function shouldAutoCollapseWidePanel({
   isCurrentlyCollapsed,
@@ -274,23 +275,16 @@ export function shouldAutoCollapseWidePanel({
   if (rightPanelKind === null) {
     return false;
   }
-  if (!Number.isFinite(viewportWidth) || !Number.isFinite(widePanelWidth)) {
-    return false;
-  }
   const containerWithWide = viewportWidth - SIDEBAR_DOCK_WIDTH - widePanelWidth;
   if (containerWithWide <= 0) {
     return true;
   }
-  const openRange = getRoomSidePanelWidthRange(rightPanelKind, widthPercent, containerWithWide);
-  const chatWidthIfExpanded = openRange ? containerWithWide - openRange.value : 0;
-  if (!isCurrentlyCollapsed) {
-    return chatWidthIfExpanded < MIN_CHAT_COLUMN_WIDTH;
-  }
-  const collapsedRange = getRoomSidePanelWidthRange(rightPanelKind, widthPercent, viewportWidth);
-  const currentRightPanelWidth = collapsedRange?.value ?? openRange?.value ?? 0;
-  const remainingWithCurrentRight = containerWithWide - currentRightPanelWidth;
-  return Math.min(chatWidthIfExpanded, remainingWithCurrentRight)
-    < MIN_CHAT_COLUMN_WIDTH + WIDE_PANEL_RESTORE_HYSTERESIS_PX;
+  const chatWidthIfExpanded = containerWithWide
+    - getRoomSidePanelRenderedWidth(rightPanelKind, widthPercent, containerWithWide);
+  const threshold = isCurrentlyCollapsed
+    ? MIN_CHAT_COLUMN_WIDTH + WIDE_PANEL_RESTORE_HYSTERESIS_PX
+    : MIN_CHAT_COLUMN_WIDTH;
+  return chatWidthIfExpanded < threshold;
 }
 
 /**
