@@ -46,11 +46,6 @@ export function getProjectThreadStatusBadge(status: ProjectThreadStatus): Projec
   return THREAD_STATUS_BADGES[status] ?? THREAD_STATUS_BADGES.idle;
 }
 
-/** 线程还在推进（排队、在跑或等用户）时，列表需要更勤地刷新。 */
-export function isProjectThreadActive(status: ProjectThreadStatus): boolean {
-  return status === "queued" || status === "working" || status === "waiting_on_you";
-}
-
 export function filterProjects(
   projects: readonly Project[],
   { includeArchived, query }: { includeArchived: boolean; query: string },

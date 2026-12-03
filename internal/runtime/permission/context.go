@@ -1,5 +1,5 @@
 // INPUT: Session 事件 sender、runtime session 路由 lease 与阻塞式人工交互命令。
-// OUTPUT: sender/session 绑定、仅由当前 owner 释放的路由映射、DM 生命周期 Room 投影、重连 route 快照，以及请求广播与响应收口。
+// OUTPUT: sender/session 绑定、仅由当前 owner 释放的路由映射、DM 生命周期 Room 投影、重连 route 快照，以及请求广播、响应收口与待处理请求变化的按 session 通知。
 // POS: runtime permission 的并发上下文与连接生命周期真相源。
 package permission
 
@@ -63,6 +63,21 @@ type Context struct {
 	approvalRecorder HumanToolApprovalRecorder
 	pendingChanged   chan struct{}
 	roomBroadcaster  RoomBroadcaster
+	pendingObservers []func(sessionKey string)
+}
+
+// AddPendingRequestObserver 在某个 session 新增或收口人工交互请求后回调（锁外、异步），供状态投影刷新。
+func (c *Context) AddPendingRequestObserver(observer func(sessionKey string)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pendingObservers = append(c.pendingObservers, observer)
+}
+
+// notifyPendingObserversLocked 在持锁时取出观察者，异步回调，不让观察者阻塞请求路径。
+func (c *Context) notifyPendingObserversLocked(sessionKey string) {
+	for _, observer := range c.pendingObservers {
+		go observer(sessionKey)
+	}
 }
 
 // SetHumanToolApprovalRecorder 注入高风险业务写入的一次性人工批准记录器。
@@ -381,6 +396,7 @@ func (c *Context) RequestPermissionWithID(
 	c.pendingRequests[pending.RequestID] = pending
 	senders := c.resolveSessionSendersLocked(pending.DispatchSessionKey)
 	c.notifyPendingRequestsChangedLocked()
+	c.notifyPendingObserversLocked(sessionKey)
 	c.mu.Unlock()
 
 	go c.dispatchPendingRequest(pending, senders)

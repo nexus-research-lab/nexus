@@ -104,6 +104,14 @@ WHERE inbox_key = `+d.Bind(1)+` AND kind = `+d.Bind(2)+` AND status = 'pending' 
 		inboxKey, kind)
 }
 
+// ListRoundKind 返回交给某一轮的某类事件（起轮批次与运行中注入），按 seq 升序。
+func (r *Repository) ListRoundKind(ctx context.Context, inboxKey string, roundID string, kind string) ([]Event, error) {
+	d := r.dialect
+	return r.queryEvents(ctx, `SELECT `+eventColumns+` FROM agent_inbox_events
+WHERE inbox_key = `+d.Bind(1)+` AND round_id = `+d.Bind(2)+` AND kind = `+d.Bind(3)+` AND status IN ('delivering', 'consumed') ORDER BY seq`,
+		inboxKey, roundID, kind)
+}
+
 // CancelKind 把某类 pending 与 delivering 事件标为 cancelled，返回被取消的 event_id。
 // 已交给 runtime 的 delivering 也一并失效：取走方必须用条件迁移确认自己仍持有事件。
 func (r *Repository) CancelKind(ctx context.Context, inboxKey string, kind string) ([]string, error) {

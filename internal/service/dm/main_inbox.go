@@ -202,6 +202,7 @@ func (s *Service) startMainInboxBatch(ctx context.Context, target residentTarget
 	if _, err := s.inbox.Transition(ctx, target.sessionKey, request.inboxEventIDs, inboxstore.StatusDelivering, inboxstore.StatusConsumed, request.RoundID); err != nil {
 		s.LoggerFor(ctx).Error("主窗口 inbox 已起轮但标记 consumed 失败", "round_id", request.RoundID, "err", err)
 	}
+	s.threadRoundStarted(ctx, target)
 	return inboxStartRound
 }
 

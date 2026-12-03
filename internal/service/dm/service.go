@@ -200,8 +200,11 @@ type Service struct {
 	// inbox 只承载常驻会话（主窗口与 Project 协调者）的输入（用户消息与宿主事件），见 main_inbox.go。
 	inbox *inboxstore.Repository
 	// hostRuns 记下正在执行的主窗口宿主 run（round_id，含 Echo），它们不接受运行中输入；轮末统一移除。
-	hostRuns        sync.Map
-	mainWindowRooms mainWindowRooms
+	hostRuns sync.Map
+	// threadSessions 记下起过轮的项目线程会话（session key → threadSession），人工交互请求变化时据此通知线程列表。
+	threadSessions        sync.Map
+	threadPermissionWatch sync.Once
+	mainWindowRooms       mainWindowRooms
 	// projects 判定主智能体的 DM 是不是 Project 协调者，见 resident_target.go。
 	projects coordinatorProjects
 	// dispatchLocks 按会话串行化显式输入、队列与 inbox 派发、引导注入和 Goal 续跑的「检查是否在跑 → 起轮」边界。

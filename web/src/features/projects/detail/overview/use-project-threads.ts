@@ -1,18 +1,16 @@
 /**
- * INPUT: projectId、tab 是否可见，以及线程的列出 / 收尾接口。
+ * INPUT: projectId、tab 是否可见、线程的列出 / 收尾接口，以及 `resource_changed{resource: "project_threads", project_id}` 推送。
  * OUTPUT: 线程列表、读取状态、收尾动作与失败文案键。
- * POS: 项目「线程」tab 的资源；可见时轮询（有线程在推进时 5 秒，否则 20 秒），卸载后的响应一律丢弃。
+ * POS: 项目「线程」tab 的资源；不轮询，由服务端推送驱动重读（合并抖动、重连与回到前台补读，见 use-app-event-refresh），卸载后的响应一律丢弃。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { closeProjectThreadApi, listProjectThreadsApi } from "@/lib/api/project/project-api";
+import { useAppEventRefresh } from "@/lib/websocket/use-app-event-refresh";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import type { ProjectThread, ProjectThreadOutcome } from "@/types/project/project";
 
-import { getProjectErrorKey, isProjectThreadActive } from "../../directory/project-display-model";
-
-const ACTIVE_POLL_MS = 5_000;
-const IDLE_POLL_MS = 20_000;
+import { getProjectErrorKey } from "../../directory/project-display-model";
 
 export function useProjectThreads(projectId: string, visible: boolean) {
   const [threads, setThreads] = useState<ProjectThread[]>([]);
@@ -49,14 +47,19 @@ export function useProjectThreads(projectId: string, visible: boolean) {
     };
   }, [refresh]);
 
-  const anyActive = threads.some((thread) => isProjectThreadActive(thread.status));
+  // tab 隐藏时不读推送；从隐藏切回可见时补读一次，补上隐藏期间错过的变化。
+  const wasVisibleRef = useRef(visible);
   useEffect(() => {
-    if (!visible) return undefined;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh(false);
-    }, anyActive ? ACTIVE_POLL_MS : IDLE_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [anyActive, refresh, visible]);
+    if (visible && !wasVisibleRef.current) void refresh(false);
+    wasVisibleRef.current = visible;
+  }, [refresh, visible]);
+  useAppEventRefresh({
+    enabled: visible,
+    onEvent: (event) => event.event_type === "resource_changed"
+      && event.data.resource === "project_threads"
+      && event.data.project_id === projectId,
+    refresh: () => refresh(false),
+  });
 
   const close = useCallback(async (threadId: string, outcome: ProjectThreadOutcome) => {
     setBusy(true);

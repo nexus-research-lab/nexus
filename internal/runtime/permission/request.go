@@ -171,9 +171,10 @@ func (c *Context) dispatchPendingRequestToSender(pending *PendingRequest, sender
 
 func (c *Context) cleanupRequest(requestID string) {
 	c.mu.Lock()
-	if _, ok := c.pendingRequests[requestID]; ok {
+	if pending, ok := c.pendingRequests[requestID]; ok {
 		delete(c.pendingRequests, requestID)
 		c.notifyPendingRequestsChangedLocked()
+		c.notifyPendingObserversLocked(pending.SessionKey)
 	}
 	c.mu.Unlock()
 }

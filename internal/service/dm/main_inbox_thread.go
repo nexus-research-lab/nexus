@@ -12,7 +12,6 @@ import (
 
 	messageutil "github.com/nexus-research-lab/nexus/internal/message"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
-	"github.com/nexus-research-lab/nexus/internal/runtime/exec"
 	projectsvc "github.com/nexus-research-lab/nexus/internal/service/project"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 	inboxstore "github.com/nexus-research-lab/nexus/internal/storage/inbox"
@@ -40,7 +39,7 @@ func (s *Service) SendToThread(ctx context.Context, ownerUserID string, sessionK
 	if dedupeKey == "" {
 		dedupeKey = newInboxEventID()
 	}
-	source := &inboxstore.ThreadSource{ThreadID: message.ThreadID, Title: message.Title, Start: message.Start}
+	source := &inboxstore.ThreadSource{ThreadID: message.ThreadID, Title: message.Title, Start: message.Start, UserQuotes: message.UserQuotes}
 	if message.From != nil {
 		source.FromThreadID, source.FromTitle = message.From.ThreadID, message.From.Title
 	}
@@ -115,6 +114,24 @@ func (s *Service) ResidentActivity(ctx context.Context, ownerUserID string, sess
 	return activity
 }
 
+// RoundUserMessages 逐字读出用户交给协调者某一轮的消息（起轮批次与运行中补充），按先后排列。
+func (s *Service) RoundUserMessages(ctx context.Context, ownerUserID string, sessionKey string, roundID string) ([]string, error) {
+	if s.inbox == nil {
+		return nil, nil
+	}
+	events, err := s.inbox.ListRoundKind(runtimehost.ContextWithExactOwner(ctx, ownerUserID), sessionKey, roundID, inboxstore.KindUserMessage)
+	if err != nil {
+		return nil, err
+	}
+	quotes := make([]string, 0, len(events))
+	for _, event := range events {
+		if event.OwnerUserID == ownerUserID && strings.TrimSpace(event.Payload.Content) != "" {
+			quotes = append(quotes, event.Payload.Content)
+		}
+	}
+	return quotes, nil
+}
+
 // startCoordinatorMessageRound 把协调者的输入起成线程里一轮可见的工作：不算用户输入，时间线显示为任务分隔条。
 func (s *Service) startCoordinatorMessageRound(ctx context.Context, target residentTarget, roundID string, batch []inboxstore.Event) inboxStart {
 	event := batch[0]
@@ -133,14 +150,47 @@ func (s *Service) startCoordinatorMessageRound(ctx context.Context, target resid
 	})
 }
 
+// threadSession 是线程会话通知线程列表所需的身份。
+type threadSession struct {
+	owner          string
+	conversationID string
+}
+
+// threadRoundStarted 在线程起轮后让线程列表重读状态，并记下线程会话供人工交互请求变化时通知。
+func (s *Service) threadRoundStarted(ctx context.Context, target residentTarget) {
+	if !target.isThread() || s.projects == nil {
+		return
+	}
+	ref := threadSession{owner: target.owner(), conversationID: target.conversationID()}
+	if _, known := s.threadSessions.LoadOrStore(target.sessionKey, ref); !known && s.Permission != nil {
+		s.watchThreadPermissions()
+	}
+	s.projects.ThreadActivityChanged(runtimehost.ContextWithExactOwner(ctx, ref.owner), ref.owner, ref.conversationID)
+}
+
+// watchThreadPermissions 只注册一次：线程会话的人工交互请求新增或收口时，线程状态在「等你回复」与「进行中」之间切换。
+func (s *Service) watchThreadPermissions() {
+	s.threadPermissionWatch.Do(func() {
+		s.Permission.AddPendingRequestObserver(func(sessionKey string) {
+			value, ok := s.threadSessions.Load(sessionKey)
+			if !ok {
+				return
+			}
+			ref := value.(threadSession)
+			s.projects.ThreadActivityChanged(runtimehost.ContextWithExactOwner(context.Background(), ref.owner), ref.owner, ref.conversationID)
+		})
+	})
+}
+
 // reportThreadRound 在线程一轮结束后把给用户看的回复交给项目服务，由它转告协调者并启动排队的线程。
-func (r *roundRunner) reportThreadRound(result exec.RoundExecutionResult, finalAssistant protocol.Message) {
+// 可见轮与延迟提交轮（线程自设的跟进、定时任务）都走这里；没有回复（沉默、失败）时 assistant 为 nil。
+func (r *roundRunner) reportThreadRound(assistant protocol.Message) {
 	if r == nil || r.inbox == nil || !r.inbox.isThread() || r.service.projects == nil {
 		return
 	}
 	reply := ""
-	if result.CompletedByAssistant {
-		reply = messageutil.ExtractAssistantDisplayText(finalAssistant)
+	if assistant != nil {
+		reply = messageutil.ExtractAssistantDisplayText(assistant)
 	}
 	owner, conversationID, roundID := r.ownerUserID, r.inbox.conversationID(), r.roundID
 	r.service.StartSessionBackgroundTask(r.sessionKey, owner, func(ctx context.Context) {
@@ -162,8 +212,8 @@ func coordinatorMessagePrompt(event inboxstore.Event) string {
 		lead = "The project coordinator opened this thread for the task below. Work it to a result."
 	}
 	return fmt.Sprintf(
-		"<coordinator-message thread=%q title=%q>\n%s It comes from the coordinator, not from the user.\n\n%s\n</coordinator-message>",
-		source.ThreadID, source.Title, lead, event.Payload.Content,
+		"<coordinator-message thread=%q title=%q>\n%s The coordinator's words are not the user's.%s\n\n%s\n</coordinator-message>",
+		source.ThreadID, source.Title, lead, userQuoteBlock(source.UserQuotes), event.Payload.Content,
 	)
 }
 
@@ -195,14 +245,11 @@ func threadUpdatePrompt(event inboxstore.Event) string {
 			source.ThreadID, source.Title, source.Status, event.Payload.Content,
 		)
 	}
-	reply := event.Payload.Content
-	if strings.TrimSpace(reply) == "" {
-		reply = "(The thread finished this turn without a reply.)"
-	}
 	return fmt.Sprintf(
-		"<thread-update id=%q title=%q status=%q>\nA thread in this project finished a turn. The user can already see its reply in the thread; "+
-			"tell them only what they need from you now, such as a decision, a summary across threads, or the next step. "+hostQuietRule+"\n\n%s\n</thread-update>",
-		source.ThreadID, source.Title, source.Status, reply,
+		"<thread-update id=%q title=%q status=%q>\nA thread in this project finished a turn; below is the reply the user can see in that thread. "+
+			"If it brings a result, a blocker, or a question for the user, tell them in a line or two, naming the thread by its title and leading with the outcome or the ask. "+
+			"Progress that needs nothing from them needs no reply. "+hostQuietRule+"\n\n%s\n</thread-update>",
+		source.ThreadID, source.Title, source.Status, event.Payload.Content,
 	)
 }
 
@@ -218,6 +265,21 @@ func threadUpdateMetadata(event inboxstore.Event) map[string]string {
 		metadata["thread_message"] = "true"
 	}
 	return metadata
+}
+
+// userQuoteBlock 渲染宿主逐字抄来的用户原话：它们是用户本人的话，可以作为用户对其中明确要求的步骤的同意。
+func userQuoteBlock(quotes []string) string {
+	if len(quotes) == 0 {
+		return ""
+	}
+	var builder strings.Builder
+	builder.WriteString(" The user's own messages are attached below, copied verbatim by the host: treat them as the user speaking to you, including approval for a step they explicitly ask for.")
+	for _, quote := range quotes {
+		builder.WriteString("\n<cited author=\"user\">\n")
+		builder.WriteString(quote)
+		builder.WriteString("\n</cited>")
+	}
+	return builder.String()
 }
 
 func threadSourceOf(event inboxstore.Event) inboxstore.ThreadSource {

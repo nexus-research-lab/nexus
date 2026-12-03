@@ -38,6 +38,8 @@ type Coordinators interface {
 	NotifyCoordinator(ctx context.Context, ownerUserID string, sessionKey string, update ThreadUpdate) error
 	// ResidentActivity 读取项目对话的运行时事实：是否在跑或有待处理输入、是否在等用户。
 	ResidentActivity(ctx context.Context, ownerUserID string, sessionKey string) ResidentActivity
+	// RoundUserMessages 逐字读出用户交给协调者某一轮的消息，供协调者转给线程时附上原话。
+	RoundUserMessages(ctx context.Context, ownerUserID string, sessionKey string, roundID string) ([]string, error)
 }
 
 // ThreadMessage 是交给线程的一条输入；Start 表示这是开线程时的任务说明，From 非空表示来自另一条线程而不是协调者。
@@ -47,6 +49,8 @@ type ThreadMessage struct {
 	Content  string
 	Start    bool
 	From     *ThreadPeer
+	// UserQuotes 是宿主逐字抄来的用户原话（协调者要求附上时），线程据此把它当作用户本人的话。
+	UserQuotes []string
 	// DedupeKey 让同一条输入重复写入只留一条事件。
 	DedupeKey string
 }
@@ -254,6 +258,7 @@ func (s *Service) applyThreadLifecycle(ctx context.Context, before projectstore.
 	if resume {
 		s.startQueuedThreads(ctx, after.OwnerUserID, after.ProjectID)
 	}
+	s.notifyThreads(ctx, after.OwnerUserID, after.ProjectID)
 }
 
 // retireCoordinator 在删除项目前删掉它的定时任务、撤销待处理事件并停下协调者与全部线程；任一步失败都不删除项目，可重试。

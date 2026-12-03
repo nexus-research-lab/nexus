@@ -1,5 +1,5 @@
 // INPUT: 带最终准入器的延迟提交 round（Echo 与主窗口宿主 run）的终态与最后一条 assistant。
-// OUTPUT: 通过准入的单条 overlay assistant 消息与一次结局回调；未提交时按需删除本轮 runtime 历史。
+// OUTPUT: 通过准入的单条 overlay assistant 消息与一次结局回调；未提交时按需删除本轮 runtime 历史；项目线程的结局另交给线程回报。
 // POS: 延迟提交 round 的收口；准入与结局记录由发起方提供，这里只负责落盘、广播与清理。
 package dm
 
@@ -55,6 +55,7 @@ func (r *roundRunner) finishDeferredAssistant(result exec.RoundExecutionResult) 
 	if !admitted {
 		r.completeDeferredAssistant(DeferredAssistantOutcome{Status: deferredStatusQuiet})
 		r.finishDeferredRuntime(result, false)
+		r.reportThreadRound(nil)
 		return
 	}
 	if protocol.MessageRole(message) != "assistant" {
@@ -70,6 +71,11 @@ func (r *roundRunner) finishDeferredAssistant(result exec.RoundExecutionResult) 
 		r.completeDeferredAssistant(DeferredAssistantOutcome{Status: deferredStatusFailed, Error: err})
 	}
 	r.finishDeferredRuntime(result, err == nil)
+	if err == nil {
+		r.reportThreadRound(message)
+	} else {
+		r.reportThreadRound(nil)
+	}
 }
 
 func (r *roundRunner) finishDeferredFailure(result exec.RoundExecutionResult, status string, err error) {
@@ -84,6 +90,7 @@ func (r *roundRunner) finishDeferredFailure(result exec.RoundExecutionResult, st
 		}
 	}
 	r.finishDeferredRuntime(result, false)
+	r.reportThreadRound(nil)
 }
 
 func (r *roundRunner) completeDeferredAssistant(outcome DeferredAssistantOutcome) {

@@ -27,6 +27,8 @@ func (stubCoordinatorProjects) ThreadRoundFinished(context.Context, string, stri
 
 func (stubCoordinatorProjects) ReopenThread(context.Context, string, string) error { return nil }
 
+func (stubCoordinatorProjects) ThreadActivityChanged(context.Context, string, string) {}
+
 func TestPrepareCoordinatorCreatesHiddenSessionOnce(t *testing.T) {
 	f := newMainInboxFixture(t, "pconv_prepare")
 	f.service.SetCoordinatorProjects(stubCoordinatorProjects{conversationID: "pconv_prepare"})

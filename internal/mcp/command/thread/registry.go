@@ -21,7 +21,7 @@ type Service interface {
 	ThreadCommandScopeOf(ctx context.Context, ownerUserID string, conversationID string) (*projectsvc.ThreadCommandScope, error)
 	ListThreads(ctx context.Context, ownerUserID string, projectID string) ([]protocol.ProjectThreadView, error)
 	StartThread(ctx context.Context, ownerUserID string, projectID string, input projectsvc.StartThreadInput) (protocol.ProjectThreadView, error)
-	MessageThread(ctx context.Context, ownerUserID string, projectID string, threadID string, fromThreadID string, message string) (protocol.ProjectThreadView, error)
+	MessageThread(ctx context.Context, ownerUserID string, projectID string, threadID string, input projectsvc.ThreadMessageInput) (protocol.ProjectThreadView, error)
 	RenameThread(ctx context.Context, ownerUserID string, projectID string, threadID string, title string) (protocol.ProjectThreadView, error)
 	MessageCoordinator(ctx context.Context, ownerUserID string, projectID string, threadID string, message string, requestKey string) error
 	CloseThread(ctx context.Context, ownerUserID string, projectID string, threadID string, outcome protocol.ProjectThreadState) (protocol.ProjectThreadView, error)
@@ -30,11 +30,13 @@ type Service interface {
 type registry struct {
 	service Service
 	scope   projectsvc.ThreadCommandScope
+	// roundID 是调用方当前这一轮；协调者要求附上用户原话时，宿主只从这一轮取。
+	roundID string
 }
 
 // BuildAll 返回绑定当前项目对话的线程操作：协调者管理全部线程，线程只能管自己、捎话给协调者或有依赖的线程。
-func BuildAll(service Service, scope projectsvc.ThreadCommandScope) []command.Operation {
-	r := registry{service: service, scope: scope}
+func BuildAll(service Service, scope projectsvc.ThreadCommandScope, roundID string) []command.Operation {
+	r := registry{service: service, scope: scope, roundID: roundID}
 	if scope.ThreadID != "" {
 		return []command.Operation{r.list(), r.renameSelf(), r.messageCoordinator(), r.messagePeer(), r.closeSelf()}
 	}
@@ -60,8 +62,23 @@ func (r registry) list() command.Operation {
 }
 
 type startInput struct {
-	Title string `json:"title"`
-	Task  string `json:"task"`
+	Title     string `json:"title"`
+	Task      string `json:"task"`
+	QuoteUser bool   `json:"quote_user,omitempty"`
+}
+
+// quoteUserSchema 让协调者要求宿主把用户这一轮的原话逐字附给线程。
+var quoteUserSchema = map[string]any{
+	"type": "boolean",
+	"description": "Set true when this work comes from what the user said in this turn: the host attaches their messages verbatim, " +
+		"so the thread hears the user's own words (including approval for a step they explicitly asked for) instead of your retelling.",
+}
+
+func (r registry) quoteRound(quote bool) string {
+	if quote {
+		return r.roundID
+	}
+	return ""
 }
 
 func (r registry) start() command.Operation {
@@ -71,8 +88,9 @@ func (r registry) start() command.Operation {
 			"Open one when a piece of work is independent and big enough to track on its own; do small things yourself. Threads beyond the concurrency limit wait in a queue and start in order; a daily cap applies.",
 		SearchHint: "thread start open new task parallel 开线程 新任务 并行",
 		InputSchema: objectSchema(map[string]any{
-			"title": map[string]any{"type": "string", "description": "Required. What the thread is for, three to six words in the user's language, leading with the verb of the goal, e.g. \"Fix Safari export button\". At most 80 characters, one line."},
-			"task":  map[string]any{"type": "string", "description": "Required. The full task for the thread: the goal, the scope, what done looks like, and any facts it needs. The thread starts with nothing else from this conversation."},
+			"title":      map[string]any{"type": "string", "description": "Required. What the thread is for, three to six words in the user's language, leading with the verb of the goal, e.g. \"Fix Safari export button\". At most 80 characters, one line."},
+			"task":       map[string]any{"type": "string", "description": "Required. The full task for the thread: the goal, the scope, what done looks like, and any facts it needs. The thread starts with nothing else from this conversation."},
+			"quote_user": quoteUserSchema,
 		}, "title", "task"),
 		Handler: func(ctx context.Context, input map[string]any) (command.Result, error) {
 			var parsed startInput
@@ -80,9 +98,10 @@ func (r registry) start() command.Operation {
 				return rejected(err), nil
 			}
 			view, err := r.service.StartThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, projectsvc.StartThreadInput{
-				Title:     parsed.Title,
-				Task:      parsed.Task,
-				CreatedBy: protocol.ProjectThreadByCoordinator,
+				Title:        parsed.Title,
+				Task:         parsed.Task,
+				CreatedBy:    protocol.ProjectThreadByCoordinator,
+				QuoteRoundID: r.quoteRound(parsed.QuoteUser),
 			})
 			if err != nil {
 				return rejected(err), nil
@@ -93,8 +112,9 @@ func (r registry) start() command.Operation {
 }
 
 type messageInput struct {
-	ThreadID string `json:"thread_id"`
-	Message  string `json:"message"`
+	ThreadID  string `json:"thread_id"`
+	Message   string `json:"message"`
+	QuoteUser bool   `json:"quote_user,omitempty"`
 }
 
 func (r registry) message() command.Operation {
@@ -103,15 +123,19 @@ func (r registry) message() command.Operation {
 		Description: "Send more input to an existing thread: an addition to its task, an answer it needs, or a change of direction. A done or stopped thread reopens; a queued thread cannot be messaged until it starts.",
 		SearchHint:  "thread message send follow up 线程 发消息 补充",
 		InputSchema: objectSchema(map[string]any{
-			"thread_id": map[string]any{"type": "string", "description": "Required. The thread_id from list_threads or start_thread."},
-			"message":   map[string]any{"type": "string", "description": "Required. What the thread should know or do now; it reaches the thread as a message from you, not from the user."},
+			"thread_id":  map[string]any{"type": "string", "description": "Required. The thread_id from list_threads or start_thread."},
+			"message":    map[string]any{"type": "string", "description": "Required. What the thread should know or do now; it reaches the thread as a message from you, not from the user."},
+			"quote_user": quoteUserSchema,
 		}, "thread_id", "message"),
 		Handler: func(ctx context.Context, input map[string]any) (command.Result, error) {
 			var parsed messageInput
 			if err := decodeInput(input, &parsed); err != nil {
 				return rejected(err), nil
 			}
-			view, err := r.service.MessageThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, parsed.ThreadID, "", parsed.Message)
+			view, err := r.service.MessageThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, parsed.ThreadID, projectsvc.ThreadMessageInput{
+				Message:      parsed.Message,
+				QuoteRoundID: r.quoteRound(parsed.QuoteUser),
+			})
 			if err != nil {
 				return rejected(err), nil
 			}
@@ -215,6 +239,11 @@ func (r registry) messageCoordinator() command.Operation {
 	}
 }
 
+type peerInput struct {
+	ThreadID string `json:"thread_id"`
+	Message  string `json:"message"`
+}
+
 func (r registry) messagePeer() command.Operation {
 	return command.Operation{
 		Name: "message_thread",
@@ -226,11 +255,14 @@ func (r registry) messagePeer() command.Operation {
 			"message":   map[string]any{"type": "string", "description": "Required. What that thread should know or do now."},
 		}, "thread_id", "message"),
 		Handler: func(ctx context.Context, input map[string]any) (command.Result, error) {
-			var parsed messageInput
+			var parsed peerInput
 			if err := decodeInput(input, &parsed); err != nil {
 				return rejected(err), nil
 			}
-			view, err := r.service.MessageThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, parsed.ThreadID, r.scope.ThreadID, parsed.Message)
+			view, err := r.service.MessageThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, parsed.ThreadID, projectsvc.ThreadMessageInput{
+				Message:      parsed.Message,
+				FromThreadID: r.scope.ThreadID,
+			})
 			if err != nil {
 				return rejected(err), nil
 			}
