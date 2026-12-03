@@ -1,9 +1,10 @@
 // INPUT: runtime command Actor 与模型表达的上下文/投递意图。
-// OUTPUT: 宿主绑定的目标 Agent、SessionTarget、DeliveryTarget 和不可伪造 Source。
+// OUTPUT: 宿主绑定的目标 Agent、SessionTarget、DeliveryTarget 和不可伪造 Source；项目协调者新建的任务默认绑定协调者会话、不另行投递。
 // POS: Automation command 跨 Agent、Room、IM 与 Session 路由的唯一翻译边界。
 package automation
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -47,6 +48,34 @@ func runtimeCommandSource(actor command.Actor) automationdomain.Source {
 		SessionKey:     strings.TrimSpace(actor.SessionKey),
 		SessionLabel:   actor.SessionLabel,
 	}.Normalized()
+}
+
+// projectCoordinatorDefaults 让项目协调者新建的任务默认回到项目对话：执行绑定协调者会话，到点写进它的 inbox；
+// 结果本来就留在项目对话里，不再另行投递（与主窗口 main 目标一致）。模型显式给出的执行与投递选项不受影响。
+func (s *Service) projectCoordinatorDefaults(
+	ctx context.Context,
+	actor command.Actor,
+	input automationdomain.AutomationCommandInput,
+) (automationdomain.AutomationCommandInput, error) {
+	if s.dm == nil || strings.TrimSpace(actor.SessionKey) == "" {
+		return input, nil
+	}
+	coordinator, err := s.dm.IsCoordinatorSession(ctx, actor.SessionKey, actor.AgentID)
+	if err != nil || !coordinator {
+		return input, err
+	}
+	executionMode, contextMode := strings.TrimSpace(input.ExecutionMode), strings.TrimSpace(input.ContextMode)
+	if executionMode == "" && contextMode == "" {
+		input.ContextMode, contextMode = "current", "current"
+	}
+	ownSession := (executionMode == "existing" || (executionMode == "" && contextMode == "current")) &&
+		strings.TrimSpace(input.SelectedSessionKey) == ""
+	if ownSession && input.DeliverResult == nil && strings.TrimSpace(input.ReplyMode) == "" &&
+		strings.TrimSpace(input.DeliverySessionKey) == "" {
+		deliver := false
+		input.DeliverResult = &deliver
+	}
+	return input, nil
 }
 
 func runtimeCommandTargets(

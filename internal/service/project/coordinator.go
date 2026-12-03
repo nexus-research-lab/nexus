@@ -1,5 +1,5 @@
 // INPUT: owner 的项目、主智能体身份、DM 侧协调者控制与 Automation 侧定时任务。
-// OUTPUT: 协调者对话的 session key、运行时事实（运行环境覆盖、生命周期闸门、每轮头部），以及生命周期变化对协调者的影响。
+// OUTPUT: 协调者对话的 session key、运行时事实（运行环境覆盖、生命周期闸门、每轮项目头部），以及生命周期变化对协调者的影响。
 // POS: Project 与协调者运行时之间的唯一接缝；DM 与 Automation 只经这里读写项目语境，不直接碰项目存储。
 package project
 
@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
 	"github.com/nexus-research-lab/nexus/internal/infra/logx"
@@ -53,7 +52,7 @@ type Coordinator struct {
 	WorkDirState protocol.ProjectWorkDirState
 	// Workspace 是协调者会话的运行环境覆盖：cwd 为工作目录，记忆落在项目状态目录。
 	Workspace clientopts.SessionWorkspace
-	// Announcement 是每轮头部：项目卡片、指令全文、附加上下文列表与日期，变化时才重新告知模型。
+	// Announcement 是每轮头部：项目名称与状态、指令全文、附加上下文列表，变化时才重新告知模型。
 	Announcement string
 }
 
@@ -98,7 +97,7 @@ func (s *Service) CoordinatorByConversation(ctx context.Context, ownerUserID str
 			MemoryMode: clientopts.MemoryReadWrite,
 			ReadRoots:  []string{contextDir},
 		},
-		Announcement: coordinatorAnnouncement(value, items, contextDir, time.Now()),
+		Announcement: coordinatorAnnouncement(value, items, contextDir),
 	}, nil
 }
 
@@ -178,17 +177,11 @@ func (s *Service) retireCoordinator(ctx context.Context, value projectstore.Proj
 	return s.coordinators.ForgetCoordinator(ctx, value.OwnerUserID, sessionKey)
 }
 
-// coordinatorAnnouncement 渲染每轮头部；项目文本是用户写的数据，用标签包住，不当作宿主指令。
-func coordinatorAnnouncement(value projectstore.Project, items []projectstore.ContextItem, contextDir string, now time.Time) string {
+// coordinatorAnnouncement 渲染每轮头部：只放随项目设置变化的事实，角色与工作方式在系统提示词里。
+// 项目文本是用户写的，用标签包住；指令的效力由系统提示词说明（常驻规则，对话里的新要求优先）。
+func coordinatorAnnouncement(value projectstore.Project, items []projectstore.ContextItem, contextDir string) string {
 	var builder strings.Builder
-	fmt.Fprintf(&builder, "<project id=%q status=%q>\n", value.ProjectID, value.Status)
-	builder.WriteString("You are the coordinator of this project: the main agent working inside its work directory. " +
-		"Your cwd is the work directory, its AGENTS.md / CLAUDE.md are already loaded, and your long-term memory here is the project's own memory, separate from the user's personal memory. " +
-		"Write only inside the work directory and the project memory directory. Resent when anything below changes; latest wins.\n")
-	fmt.Fprintf(&builder, "Name: %s\nWork directory: %s\nToday: %s\n", value.Name, value.WorkDir, now.Format("2006-01-02 (Monday) MST"))
-	if goal := strings.TrimSpace(value.Goal); goal != "" {
-		fmt.Fprintf(&builder, "<goal>\n%s\n</goal>\n", goal)
-	}
+	fmt.Fprintf(&builder, "<project id=%q status=%q>\nName: %s\n", value.ProjectID, value.Status, value.Name)
 	if instructions := strings.TrimSpace(value.Instructions); instructions != "" {
 		fmt.Fprintf(&builder, "<project_instructions>\n%s\n</project_instructions>\n", instructions)
 	}

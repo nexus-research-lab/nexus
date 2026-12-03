@@ -1,5 +1,5 @@
-// INPUT: Agent 配置、workspace 提示文件与运行时身份。
-// OUTPUT: Agent 基础提示与身份画像；workspace 人设文件名单（nxs 按名加载）及其逐轮渲染退路。
+// INPUT: Agent 配置、workspace 提示文件、运行时身份，以及项目协调者的工作目录与记忆目录。
+// OUTPUT: Agent 基础提示与身份画像（主智能体另按主窗口 / 项目协调者追加语境段）；workspace 人设文件名单（nxs 按名加载）及其逐轮渲染退路。
 // POS: Agent 服务的运行时 prompt 装配入口。
 package agent
 
@@ -27,6 +27,14 @@ var defaultBaseSystemPrompt string
 //go:embed prompt_main_agent.md
 var defaultMainAgentSystemPrompt string
 
+// 主智能体按所在对话追加一段语境：主窗口负责分流，项目协调者就地在工作目录干活。
+//
+//go:embed prompt_main_window.md
+var mainWindowPrompt string
+
+//go:embed prompt_project_coordinator.md
+var projectCoordinatorPrompt string
+
 var defaultWorkspacePromptFiles = []string{
 	"USER.md",
 	"SOUL.md",
@@ -41,12 +49,26 @@ type promptBuilder struct {
 	config config.Config
 }
 
-// BuildRuntimePrompt 构建运行时附加提示词。
+// ProjectCoordinatorPrompt 是协调者提示词需要的项目路径；随项目稳定，不随轮次变化，不破坏 prompt cache。
+type ProjectCoordinatorPrompt struct {
+	WorkDir   string
+	MemoryDir string
+}
+
+// BuildRuntimePrompt 构建运行时附加提示词；主智能体在这里拿到主窗口语境。
 func (s *Service) BuildRuntimePrompt(ctx context.Context, agentValue *protocol.Agent) (string, error) {
 	if s == nil || s.prompts == nil {
 		return "", nil
 	}
-	return s.prompts.Build(ctx, agentValue)
+	return s.prompts.Build(ctx, agentValue, nil)
+}
+
+// BuildProjectCoordinatorPrompt 构建项目协调者的附加提示词：主智能体人设加项目语境，工作目录换成项目目录。
+func (s *Service) BuildProjectCoordinatorPrompt(ctx context.Context, agentValue *protocol.Agent, project ProjectCoordinatorPrompt) (string, error) {
+	if s == nil || s.prompts == nil {
+		return "", nil
+	}
+	return s.prompts.Build(ctx, agentValue, &project)
 }
 
 // BuildRuntimeUserMessageSuffixForContext 按用户偏好构建指定情绪上下文的动态上下文。
@@ -67,21 +89,25 @@ type promptBuildScope struct {
 	ownerUserID   string
 	workspacePath string
 	workspaceRoot string
+	// project 只在项目协调者时非空：对模型展示的工作目录换成项目目录，人设文件仍从 Agent workspace 读。
+	project *ProjectCoordinatorPrompt
 }
 
 func newPromptBuilder(cfg config.Config) *promptBuilder {
 	return &promptBuilder{config: cfg}
 }
 
-// Build 构建运行时附加系统提示词。
-func (b *promptBuilder) Build(ctx context.Context, agentValue *protocol.Agent) (string, error) {
+// Build 构建运行时附加系统提示词；project 非空时是项目协调者。
+func (b *promptBuilder) Build(ctx context.Context, agentValue *protocol.Agent, project *ProjectCoordinatorPrompt) (string, error) {
 	if agentValue == nil {
 		return "", nil
 	}
 
 	scope := b.newBuildScope(agentValue)
+	scope.project = project
 	sections := make([]string, 0, 8)
 	sections = appendPromptSection(sections, b.loadStaticPrompt(scope))
+	sections = appendPromptSection(sections, scope.conversationPrompt())
 	sections = appendPromptSection(sections, buildRuntimeScopeSection(ctx, agentValue.OwnerUserID))
 	for _, section := range buildAgentProfileSections(agentValue, scope) {
 		sections = appendPromptSection(sections, section)
@@ -128,6 +154,18 @@ func (b *promptBuilder) loadStaticPrompt(scope promptBuildScope) string {
 		return textutil.FirstNonEmpty(b.config.MainAgentSystemPrompt, defaultMainAgentSystemPrompt)
 	}
 	return textutil.FirstNonEmpty(b.config.BaseSystemPrompt, defaultBaseSystemPrompt)
+}
+
+// conversationPrompt 是主智能体所在对话的语境段；普通 Agent 没有。
+func (scope promptBuildScope) conversationPrompt() string {
+	switch {
+	case !scope.isMainAgent:
+		return ""
+	case scope.project != nil:
+		return projectCoordinatorPrompt
+	default:
+		return mainWindowPrompt
+	}
 }
 
 func (scope promptBuildScope) workspacePromptFiles() []string {
@@ -207,7 +245,14 @@ func buildAgentProfileSections(agentValue *protocol.Agent, scope promptBuildScop
 	if identityName != "" || agentID != "" {
 		lines = append(lines, fmt.Sprintf("Identity: %s (%s)", identityName, agentID))
 	}
-	if strings.TrimSpace(scope.workspacePath) != "" {
+	switch {
+	case scope.project != nil:
+		lines = append(lines,
+			"WORKING DIRECTORY: "+strings.TrimSpace(scope.project.WorkDir),
+			"PROJECT MEMORY: "+strings.TrimSpace(scope.project.MemoryDir),
+			"Write only inside WORKING DIRECTORY and PROJECT MEMORY.",
+		)
+	case strings.TrimSpace(scope.workspacePath) != "":
 		lines = append(lines, "WORKING DIRECTORY: "+strings.TrimSpace(scope.workspacePath))
 	}
 	sections := []string{strings.Join(lines, "\n")}

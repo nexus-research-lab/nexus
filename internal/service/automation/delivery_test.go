@@ -305,8 +305,9 @@ func TestServiceDeliveryRouterErrorDoesNotFailExecutionAndRequiresVerification(t
 	waitFor(t, 2*time.Second, func() bool {
 		items, listErr := service.ListTaskRuns(context.Background(), task.JobID)
 		current, taskErr := service.GetTask(context.Background(), task.JobID)
+		// 领取投递时已写 retrying，失败原因在外投返回后才写入；等到原因落库再断言，避免读到领取与结算之间的中间态。
 		return listErr == nil && taskErr == nil && len(items) > 0 &&
-			items[0].DeliveryStatus == automationdomain.DeliveryStatusRetrying &&
+			items[0].DeliveryStatus == automationdomain.DeliveryStatusRetrying && items[0].DeliveryError != nil &&
 			current.LastRunStatus == automationdomain.RunStatusSucceeded && !current.Running
 	})
 
@@ -317,7 +318,7 @@ func TestServiceDeliveryRouterErrorDoesNotFailExecutionAndRequiresVerification(t
 	if runs[0].Status != automationdomain.RunStatusSucceeded {
 		t.Fatalf("投递失败不应把执行状态改成 failed: %+v", runs[0])
 	}
-	if runs[0].DeliveryError == nil || !strings.Contains(*runs[0].DeliveryError, "bad chat_id") {
+	if !strings.Contains(*runs[0].DeliveryError, "bad chat_id") {
 		t.Fatalf("delivery_error 未记录失败原因: %+v", runs[0])
 	}
 	if runs[0].DeliveryAttempts != 1 {
