@@ -211,6 +211,10 @@ var projectFailures = []struct {
 	{projectsvc.ErrContextItemTooLarge, http.StatusRequestEntityTooLarge, "project.context_item_too_large", protocol.FailureCategoryValidation},
 	{projectsvc.ErrInvalidInput, http.StatusBadRequest, "project.invalid_input", protocol.FailureCategoryValidation},
 	{projectsvc.ErrWorkDirMissing, http.StatusConflict, "project.work_dir_missing", protocol.FailureCategoryConflict},
+	{projectsvc.ErrProjectNotActive, http.StatusConflict, "project.not_active", protocol.FailureCategoryConflict},
+	{projectsvc.ErrThreadQueued, http.StatusConflict, "project.thread_queued", protocol.FailureCategoryConflict},
+	{projectsvc.ErrThreadLimit, http.StatusTooManyRequests, "project.thread_limit", protocol.FailureCategoryRateLimited},
+	{projectsvc.ErrThreadsUnavailable, http.StatusServiceUnavailable, "project.threads_unavailable", protocol.FailureCategoryUnavailable},
 	// 文件面沿用 workspace 的规则与 code，记忆编辑器按同一 code 识别冲突。
 	{workspacesvc.ErrFileNotFound, http.StatusNotFound, "workspace.file_not_found", protocol.FailureCategoryNotFound},
 	{workspacesvc.ErrFileRevisionConflict, http.StatusConflict, "workspace.file_revision_conflict", protocol.FailureCategoryConflict},

@@ -1,0 +1,204 @@
+// INPUT: 宿主固定的线程工具作用域（协调者或某条线程）与模型提交的线程输入。
+// OUTPUT: 线程的 inspect/invoke 操作目录与 applied/rejected 结果。
+// POS: 线程的唯一模型适配层；协调者能开线程、发消息与收尾，线程只能把自己标为办完，模型不能冒充别的对话。
+package thread
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+
+	command "github.com/nexus-research-lab/nexus/internal/mcp/command"
+	"github.com/nexus-research-lab/nexus/internal/protocol"
+	projectsvc "github.com/nexus-research-lab/nexus/internal/service/project"
+)
+
+// InspectOperation 是 thread domain 的固定 inspect 操作。
+const InspectOperation = "list_threads"
+
+// Service 是 project service 提供的线程能力。
+type Service interface {
+	ThreadCommandScopeOf(ctx context.Context, ownerUserID string, conversationID string) (*projectsvc.ThreadCommandScope, error)
+	ListThreads(ctx context.Context, ownerUserID string, projectID string) ([]protocol.ProjectThreadView, error)
+	StartThread(ctx context.Context, ownerUserID string, projectID string, input projectsvc.StartThreadInput) (protocol.ProjectThreadView, error)
+	MessageThread(ctx context.Context, ownerUserID string, projectID string, threadID string, message string) (protocol.ProjectThreadView, error)
+	CloseThread(ctx context.Context, ownerUserID string, projectID string, threadID string, outcome protocol.ProjectThreadState) (protocol.ProjectThreadView, error)
+}
+
+type registry struct {
+	service Service
+	scope   projectsvc.ThreadCommandScope
+}
+
+// BuildAll 返回绑定当前项目对话的线程操作：协调者拿到全部操作，线程只拿到列出与收尾自己。
+func BuildAll(service Service, scope projectsvc.ThreadCommandScope) []command.Operation {
+	r := registry{service: service, scope: scope}
+	if scope.ThreadID != "" {
+		return []command.Operation{r.list(), r.closeSelf()}
+	}
+	return []command.Operation{r.list(), r.start(), r.message(), r.close()}
+}
+
+func (r registry) list() command.Operation {
+	return command.Operation{
+		Name:        InspectOperation,
+		Description: "List this project's threads in the order they were opened, each with its status (queued, working, waiting_on_you, ready, idle, done, stopped) and its latest reply.",
+		SearchHint:  "thread list status project 线程 列表 状态",
+		InputSchema: objectSchema(map[string]any{}),
+		ReadOnly:    true,
+		Annotations: &command.OperationAnnotations{ReadOnlyHint: true, ReadOnly: true},
+		Handler: func(ctx context.Context, _ map[string]any) (command.Result, error) {
+			items, err := r.service.ListThreads(ctx, r.scope.OwnerUserID, r.scope.ProjectID)
+			if err != nil {
+				return rejected(err), nil
+			}
+			return structured(map[string]any{"threads": items}), nil
+		},
+	}
+}
+
+type startInput struct {
+	Title string `json:"title"`
+	Task  string `json:"task"`
+}
+
+func (r registry) start() command.Operation {
+	return command.Operation{
+		Name: "start_thread",
+		Description: "Open a thread for one piece of work in this project. The thread runs on its own in the same work directory, shows the user a progress list and a final summary, and reports each finished turn back to you as a <thread-update>. " +
+			"Open one when a piece of work is independent and big enough to track on its own; do small things yourself. Threads beyond the concurrency limit wait in a queue and start in order; a daily cap applies.",
+		SearchHint: "thread start open new task parallel 开线程 新任务 并行",
+		InputSchema: objectSchema(map[string]any{
+			"title": map[string]any{"type": "string", "description": "Required. What the thread is for, three to six words in the user's language, leading with the verb of the goal, e.g. \"Fix Safari export button\". At most 80 characters, one line."},
+			"task":  map[string]any{"type": "string", "description": "Required. The full task for the thread: the goal, the scope, what done looks like, and any facts it needs. The thread starts with nothing else from this conversation."},
+		}, "title", "task"),
+		Handler: func(ctx context.Context, input map[string]any) (command.Result, error) {
+			var parsed startInput
+			if err := decodeInput(input, &parsed); err != nil {
+				return rejected(err), nil
+			}
+			view, err := r.service.StartThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, projectsvc.StartThreadInput{
+				Title:     parsed.Title,
+				Task:      parsed.Task,
+				CreatedBy: protocol.ProjectThreadByCoordinator,
+			})
+			if err != nil {
+				return rejected(err), nil
+			}
+			return applied(map[string]any{"thread": view}), nil
+		},
+	}
+}
+
+type messageInput struct {
+	ThreadID string `json:"thread_id"`
+	Message  string `json:"message"`
+}
+
+func (r registry) message() command.Operation {
+	return command.Operation{
+		Name:        "message_thread",
+		Description: "Send more input to an existing thread: an addition to its task, an answer it needs, or a change of direction. A done or stopped thread reopens; a queued thread cannot be messaged until it starts.",
+		SearchHint:  "thread message send follow up 线程 发消息 补充",
+		InputSchema: objectSchema(map[string]any{
+			"thread_id": map[string]any{"type": "string", "description": "Required. The thread_id from list_threads or start_thread."},
+			"message":   map[string]any{"type": "string", "description": "Required. What the thread should know or do now; it reaches the thread as a message from you, not from the user."},
+		}, "thread_id", "message"),
+		Handler: func(ctx context.Context, input map[string]any) (command.Result, error) {
+			var parsed messageInput
+			if err := decodeInput(input, &parsed); err != nil {
+				return rejected(err), nil
+			}
+			view, err := r.service.MessageThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, parsed.ThreadID, parsed.Message)
+			if err != nil {
+				return rejected(err), nil
+			}
+			return applied(map[string]any{"thread": view}), nil
+		},
+	}
+}
+
+type closeInput struct {
+	ThreadID string `json:"thread_id"`
+	Outcome  string `json:"outcome"`
+}
+
+func (r registry) close() command.Operation {
+	return command.Operation{
+		Name:        "close_thread",
+		Description: "Close a thread. outcome=done when its work is finished; outcome=stopped to abandon it, which also interrupts its running work and drops its unprocessed input. Its slot goes to the next queued thread.",
+		SearchHint:  "thread close done stop cancel 线程 收尾 停止",
+		InputSchema: objectSchema(map[string]any{
+			"thread_id": map[string]any{"type": "string", "description": "Required. The thread_id to close."},
+			"outcome":   map[string]any{"type": "string", "enum": []string{string(protocol.ProjectThreadDone), string(protocol.ProjectThreadStopped)}, "description": "Required. done or stopped."},
+		}, "thread_id", "outcome"),
+		Idempotent: true,
+		Handler: func(ctx context.Context, input map[string]any) (command.Result, error) {
+			var parsed closeInput
+			if err := decodeInput(input, &parsed); err != nil {
+				return rejected(err), nil
+			}
+			return r.closeThread(ctx, parsed.ThreadID, protocol.ProjectThreadState(parsed.Outcome))
+		},
+	}
+}
+
+func (r registry) closeSelf() command.Operation {
+	return command.Operation{
+		Name:        "close_thread",
+		Description: "Mark this thread done once its task is finished and nothing is left for you or the user to do. Send your final reply first. A later message from the user or the coordinator reopens it.",
+		SearchHint:  "thread close done finish 线程 收尾 完成",
+		InputSchema: objectSchema(map[string]any{}),
+		Idempotent:  true,
+		Handler: func(ctx context.Context, _ map[string]any) (command.Result, error) {
+			return r.closeThread(ctx, r.scope.ThreadID, protocol.ProjectThreadDone)
+		},
+	}
+}
+
+func (r registry) closeThread(ctx context.Context, threadID string, outcome protocol.ProjectThreadState) (command.Result, error) {
+	view, err := r.service.CloseThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, threadID, outcome)
+	if err != nil {
+		return rejected(err), nil
+	}
+	return applied(map[string]any{"thread": view}), nil
+}
+
+func objectSchema(properties map[string]any, required ...string) map[string]any {
+	return map[string]any{
+		"type":                 "object",
+		"properties":           properties,
+		"additionalProperties": false,
+		"required":             append([]string{}, required...),
+	}
+}
+
+func decodeInput(input map[string]any, target any) error {
+	payload, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(target)
+}
+
+func structured(data map[string]any) command.Result {
+	payload, _ := json.Marshal(data)
+	return command.Result{
+		Content:           []map[string]any{{"type": "text", "text": string(payload)}},
+		StructuredContent: data,
+	}
+}
+
+func applied(data map[string]any) command.Result {
+	data["outcome"] = string(protocol.MutationResultApplied)
+	return structured(data)
+}
+
+func rejected(err error) command.Result {
+	data := map[string]any{"outcome": string(protocol.MutationResultRejected), "message": err.Error()}
+	result := structured(data)
+	result.IsError = true
+	return result
+}

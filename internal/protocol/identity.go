@@ -76,6 +76,16 @@ func NewProjectConversationID() string {
 	return "pconv_" + randomIDSuffix()
 }
 
+// NewProjectThreadID 生成 Project 线程 id。
+func NewProjectThreadID() string {
+	return "pthr_" + randomIDSuffix()
+}
+
+// NewProjectThreadConversationID 生成 Project 线程对话 id。
+func NewProjectThreadConversationID() string {
+	return "ptconv_" + randomIDSuffix()
+}
+
 // NewProjectContextItemID 生成 Project 附加上下文条目 id。
 func NewProjectContextItemID() string {
 	return "pctx_" + randomIDSuffix()

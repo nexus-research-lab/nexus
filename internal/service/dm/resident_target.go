@@ -1,7 +1,7 @@
-// INPUT: 主智能体的 WebSocket DM 会话，以及 Project 对该会话的归属与生命周期事实。
-// OUTPUT: 常驻目标 residentTarget（主窗口或 Project 协调者）的唯一解析，协调者的生命周期闸门、运行环境覆盖、系统提示词里的项目路径、每轮项目头部，
+// INPUT: 主智能体的 WebSocket DM 会话，以及 Project 对该会话（协调者或线程）的归属与生命周期事实。
+// OUTPUT: 常驻目标 residentTarget（主窗口、Project 协调者或线程）的唯一解析，协调者的生命周期闸门、运行环境覆盖、系统提示词里的项目路径、每轮项目头部，
 // 以及 Project 服务对协调者的控制（预建会话、唤醒、中断、撤销待处理事件）和写进协调者 inbox 的定时任务。
-// POS: 主窗口与协调者共用 inbox、安全点注入、宿主事件、跟进与恢复；两者的差别只在这里判定。
+// POS: 主窗口、协调者与线程共用 inbox、安全点注入、宿主事件、跟进与恢复；三者的差别只在这里判定。
 package dm
 
 import (
@@ -27,19 +27,25 @@ var (
 	ErrProjectArchived = errors.New("项目已归档，协调者对话只读")
 	// ErrProjectWorkDirMissing 表示项目工作目录不可用，协调者暂不起 run。
 	ErrProjectWorkDirMissing = errors.New("项目工作目录不可用，恢复后再继续")
+	// ErrProjectPaused 表示项目已暂停，线程暂不起 run，恢复后继续。
+	ErrProjectPaused = errors.New("项目已暂停，恢复后线程继续")
 )
 
-// residentTarget 是一条常驻会话：主窗口（主智能体唯一的主 DM），或 Project 协调者（主智能体在项目语境里的 DM）。
+// residentTarget 是一条常驻会话：主窗口（主智能体唯一的主 DM），Project 协调者（主智能体在项目语境里的 DM），
+// 或项目里的线程（协调者为一件事开的独立对话）。
 type residentTarget struct {
 	agent      *protocol.Agent
 	sessionKey string
-	// coordinator 非空时是 Project 协调者，内容是解析时读到的项目事实；派发前会重新读取。
-	coordinator *projectsvc.Coordinator
+	// project 非空时是项目对话，内容是解析时读到的项目事实；project.Thread 非空即线程。派发前会重新读取。
+	project *projectsvc.Coordinator
 }
 
-// coordinatorProjects 是 Project 服务提供的协调者事实。
+// coordinatorProjects 是 Project 服务提供的项目对话事实与线程回报入口。
 type coordinatorProjects interface {
 	CoordinatorByConversation(ctx context.Context, ownerUserID string, conversationID string) (*projectsvc.Coordinator, error)
+	ThreadByConversation(ctx context.Context, ownerUserID string, conversationID string) (*projectsvc.Coordinator, error)
+	ThreadRoundFinished(ctx context.Context, ownerUserID string, conversationID string, roundID string, reply string)
+	ReopenThread(ctx context.Context, ownerUserID string, conversationID string) error
 }
 
 // SetCoordinatorProjects 注入 Project 协调者事实；未注入时主智能体的 DM 都是主窗口。
@@ -49,7 +55,16 @@ func (s *Service) SetCoordinatorProjects(projects coordinatorProjects) {
 
 func (t residentTarget) owner() string { return t.agent.OwnerUserID }
 
-func (t residentTarget) isCoordinator() bool { return t.coordinator != nil }
+// inProject 表示项目对话（协调者或线程）；isCoordinator 与 isThread 区分两者。
+func (t residentTarget) inProject() bool { return t.project != nil }
+
+func (t residentTarget) isCoordinator() bool { return t.project != nil && t.project.Thread == nil }
+
+func (t residentTarget) isThread() bool { return t.project != nil && t.project.Thread != nil }
+
+func (t residentTarget) conversationID() string {
+	return dmRoomConversationID(protocol.ParseSessionKey(t.sessionKey))
+}
 
 func (t residentTarget) location() workspacestore.InputQueueLocation {
 	return workspacestore.InputQueueLocation{
@@ -75,11 +90,15 @@ func (s *Service) residentTargetOf(ctx context.Context, agent *protocol.Agent, s
 	if s.projects == nil {
 		return target, nil
 	}
-	coordinator, err := s.projects.CoordinatorByConversation(ctx, agent.OwnerUserID, dmRoomConversationID(parsed))
+	conversationID := dmRoomConversationID(parsed)
+	project, err := s.projects.CoordinatorByConversation(ctx, agent.OwnerUserID, conversationID)
+	if err == nil && project == nil {
+		project, err = s.projects.ThreadByConversation(ctx, agent.OwnerUserID, conversationID)
+	}
 	if err != nil {
 		return nil, err
 	}
-	target.coordinator = coordinator
+	target.project = project
 	return target, nil
 }
 
@@ -114,9 +133,9 @@ func (s *Service) resolveResidentTarget(ctx context.Context, sessionKey string, 
 	return *target, true, nil
 }
 
-// refreshResident 在派发前重新读取协调者事实；主窗口原样返回。
+// refreshResident 在派发前重新读取项目事实；主窗口原样返回。
 func (s *Service) refreshResident(ctx context.Context, target residentTarget) (residentTarget, error) {
-	if !target.isCoordinator() {
+	if !target.inProject() {
 		return target, nil
 	}
 	refreshed, err := s.residentTargetOf(ctx, target.agent, target.sessionKey)
@@ -126,17 +145,18 @@ func (s *Service) refreshResident(ctx context.Context, target residentTarget) (r
 	return *refreshed, nil
 }
 
-// admitInboxEvents 去掉当前目标不能处理的事件：Echo、IM 回执只属于主窗口；
+// admitInboxEvents 去掉当前目标不能处理的事件：Echo、IM 回执只属于主窗口，协调者输入只属于线程，线程结果只属于协调者；
 // 暂停或归档的项目暂不处理宿主事件，用户消息不受影响。被留下的事件仍在 inbox 等待。
 func (t residentTarget) admitInboxEvents(pending []inboxstore.Event) []inboxstore.Event {
-	if !t.isCoordinator() {
+	if !t.inProject() {
 		return pending
 	}
-	holdHost := t.coordinator.HoldsHostEvents()
+	holdHost := t.project.HoldsHostEvents()
 	kept := make([]inboxstore.Event, 0, len(pending))
 	for _, event := range pending {
 		spec := inboxKindOf(event)
-		if spec.mainOnly || (holdHost && spec.host) {
+		if spec.mainOnly || (spec.threadOnly && !t.isThread()) || (spec.coordinatorOnly && !t.isCoordinator()) ||
+			(holdHost && spec.host) {
 			continue
 		}
 		kept = append(kept, event)
@@ -144,42 +164,52 @@ func (t residentTarget) admitInboxEvents(pending []inboxstore.Event) []inboxstor
 	return kept
 }
 
-// sessionWorkspace 是协调者 run 的运行环境覆盖；目录失效或项目归档时拒绝起 run。主窗口返回 nil。
+// sessionWorkspace 是项目对话 run 的运行环境覆盖；项目归档、线程所在项目暂停或目录失效时拒绝起 run。主窗口返回 nil。
 func (t *residentTarget) sessionWorkspace() (*clientopts.SessionWorkspace, error) {
-	if t == nil || !t.isCoordinator() {
+	if t == nil || !t.inProject() {
 		return nil, nil
 	}
-	if t.coordinator.Status == protocol.ProjectStatusArchived {
+	switch {
+	case t.project.Status == protocol.ProjectStatusArchived:
 		return nil, ErrProjectArchived
-	}
-	if !t.coordinator.Runnable() {
+	case t.project.WorkDirState != protocol.ProjectWorkDirOK:
 		return nil, ErrProjectWorkDirMissing
+	case !t.project.Runnable():
+		return nil, ErrProjectPaused
 	}
-	workspace := t.coordinator.Workspace
+	workspace := t.project.Workspace
 	return &workspace, nil
 }
 
-// coordinatorPrompt 是协调者系统提示词里的项目路径；主窗口返回 nil，沿用主窗口语境。
+// coordinatorPrompt 是项目对话系统提示词里的项目路径与角色；主窗口返回 nil，沿用主窗口语境。
 func (t *residentTarget) coordinatorPrompt() *agentsvc.ProjectCoordinatorPrompt {
-	if t == nil || !t.isCoordinator() {
+	if t == nil || !t.inProject() {
 		return nil
 	}
 	return &agentsvc.ProjectCoordinatorPrompt{
-		WorkDir:   t.coordinator.Workspace.CWD,
-		MemoryDir: t.coordinator.Workspace.MemoryDir,
+		WorkDir:   t.project.Workspace.CWD,
+		MemoryDir: t.project.Workspace.MemoryDir,
+		Thread:    t.isThread(),
 	}
 }
 
-// ensureCoordinatorSession 让协调者对话只经 Project 入口出现，不进主智能体的会话目录。
+// ensureCoordinatorSession 让项目对话（协调者与线程）只经 Project 入口出现，不进主智能体的会话目录。
 func (s *Service) ensureCoordinatorSession(target *residentTarget, session protocol.Session) (protocol.Session, error) {
-	if target == nil || !target.isCoordinator() || protocol.SessionPurpose(session) == protocol.SessionPurposeProjectCoordinator {
+	if target == nil || !target.inProject() {
+		return session, nil
+	}
+	purpose := protocol.SessionPurposeProjectCoordinator
+	if target.isThread() {
+		purpose = protocol.SessionPurposeProjectThread
+	}
+	if protocol.SessionPurpose(session) == purpose {
 		return session, nil
 	}
 	if session.Options == nil {
 		session.Options = map[string]any{}
 	}
 	session.Options[protocol.OptionSessionHiddenFromDirectory] = true
-	session.Options[protocol.OptionSessionPurpose] = protocol.SessionPurposeProjectCoordinator
+	session.Options[protocol.OptionSessionPurpose] = purpose
 	updated, err := s.Files.ForOwner(target.owner()).UpsertSession(target.agent.WorkspacePath, session)
 	if err != nil || updated == nil {
 		return session, err
@@ -187,12 +217,12 @@ func (s *Service) ensureCoordinatorSession(target *residentTarget, session proto
 	return *updated, nil
 }
 
-// projectContextualInputs 把项目头部作为宿主事实告知协调者：内容变化才重发，compact 或新 SDK 会话后重新告知。
+// projectContextualInputs 把项目头部作为宿主事实告知协调者与线程：内容变化才重发，compact 或新 SDK 会话后重新告知。
 func (r *roundRunner) projectContextualInputs() []runtimectx.ContextualInputBlock {
-	if r == nil || r.inbox == nil || !r.inbox.isCoordinator() {
+	if r == nil || r.inbox == nil || !r.inbox.inProject() {
 		return nil
 	}
-	content := r.inbox.coordinator.Announcement
+	content := r.inbox.project.Announcement
 	generation := textutil.PointerValue(r.session.SessionID)
 	if !r.service.Announcements.Changed(r.sessionKey, generation, runtimectx.ContextualInputNameProject, content) {
 		return nil
@@ -205,14 +235,14 @@ func (r *roundRunner) projectContextualInputs() []runtimectx.ContextualInputBloc
 	)}
 }
 
-// coordinatorTarget 解析 Project 服务指向的协调者会话；不是协调者时返回 ok=false。
+// coordinatorTarget 解析 Project 服务指向的项目对话（协调者或线程）；不是项目对话时返回 ok=false。
 func (s *Service) coordinatorTarget(ctx context.Context, ownerUserID string, sessionKey string) (residentTarget, bool, error) {
 	if s.inbox == nil {
 		return residentTarget{}, false, nil
 	}
 	ctx = runtimehost.ContextWithExactOwner(ctx, ownerUserID)
 	target, ok, err := s.resolveResidentTarget(ctx, sessionKey, "")
-	if err != nil || !ok || !target.isCoordinator() {
+	if err != nil || !ok || !target.inProject() {
 		return residentTarget{}, false, err
 	}
 	return target, true, nil
@@ -223,7 +253,7 @@ func (s *Service) coordinatorTarget(ctx context.Context, ownerUserID string, ses
 func (s *Service) PrepareCoordinator(ctx context.Context, ownerUserID string, sessionKey string) error {
 	ctx = runtimehost.ContextWithExactOwner(ctx, ownerUserID)
 	target, ok, err := s.resolveResidentTarget(ctx, sessionKey, "")
-	if err != nil || !ok || !target.isCoordinator() {
+	if err != nil || !ok || !target.inProject() {
 		return err
 	}
 	parsed := protocol.ParseSessionKey(target.sessionKey)

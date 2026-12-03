@@ -35,8 +35,14 @@ type mainInboxInput struct {
 
 // acceptMainInbox 落库即受理；同一 client_message_id 重复提交返回原事件。
 func (s *Service) acceptMainInbox(ctx context.Context, target residentTarget, input mainInboxInput) (inboxstore.Event, bool, error) {
-	if target.isCoordinator() && !target.coordinator.AcceptsInput() {
+	if target.inProject() && !target.project.AcceptsInput() {
 		return inboxstore.Event{}, false, ErrProjectArchived
+	}
+	if target.isThread() && target.project.Thread.State != protocol.ProjectThreadOpen {
+		// 用户直接给已收尾的线程发消息即重新打开它。
+		if err := s.projects.ReopenThread(ctx, target.owner(), target.conversationID()); err != nil {
+			return inboxstore.Event{}, false, err
+		}
 	}
 	attachments := s.normalizeChatAttachments(input.attachments, target.agent.AgentID)
 	if !protocol.HasChatInput(input.content, attachments) {
@@ -145,8 +151,8 @@ func (s *Service) dispatchMainInboxLocked(ctx context.Context, target residentTa
 		s.LoggerFor(ctx).Error("读取协调者项目失败", "session_key", target.sessionKey, "err", err)
 		return false
 	}
-	// 项目归档或工作目录失效时不起 run，事件留在 inbox，等 Project 恢复后唤醒。
-	if target.isCoordinator() && !target.coordinator.Runnable() {
+	// 项目归档、工作目录失效（线程还有项目暂停）时不起 run，事件留在 inbox，等 Project 恢复后唤醒。
+	if target.inProject() && !target.project.Runnable() {
 		return false
 	}
 	for {

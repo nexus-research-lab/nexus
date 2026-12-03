@@ -1,4 +1,4 @@
-// INPUT: 常驻对话收到的一条输入（用户消息、定时任务到点、agent 自设跟进、Echo、WorkGraph 宿主恢复或 IM 回执）。
+// INPUT: 常驻对话收到的一条输入（用户消息、定时任务到点、agent 自设跟进、Echo、WorkGraph 宿主恢复、IM 回执，以及项目里协调者与线程之间的往来）。
 // OUTPUT: inbox 事件、可还原本轮输入的 payload、状态词汇与暂停闸门。
 // POS: inbox 的数据模型；payload 只在宿主数据库中，Agent 工作区不可写，因此本身即可信来源。
 package inbox
@@ -19,7 +19,7 @@ const (
 	StatusCancelled  = "cancelled"
 )
 
-// 事件类型：用户输入，或宿主代为写入的定时任务到点、agent 自设跟进、Echo、WorkGraph 恢复与 IM 回执。
+// 事件类型：用户输入，或宿主代为写入的定时任务到点、agent 自设跟进、Echo、WorkGraph 恢复、IM 回执、协调者给线程的输入与线程给协调者的结果。
 const (
 	KindUserMessage   = "user_message"
 	KindScheduledTask = "scheduled_task"
@@ -27,6 +27,10 @@ const (
 	KindEcho          = "echo"
 	KindHostRecovery  = "host_recovery"
 	KindIMReply       = "im_reply"
+	// KindCoordinatorMessage 是协调者交给线程的任务或补充，只进线程 inbox。
+	KindCoordinatorMessage = "coordinator_message"
+	// KindThreadUpdate 是线程一轮结束后交给协调者的结果，只进协调者 inbox。
+	KindThreadUpdate = "thread_update"
 )
 
 // Event 是一条 inbox 事件。InboxKey 即常驻对话的 session key。
@@ -58,6 +62,17 @@ type Payload struct {
 	Recovery *RecoverySource `json:"recovery,omitempty"`
 	// IMReply 只在 im_reply 事件上出现。
 	IMReply *IMReplySource `json:"im_reply,omitempty"`
+	// Thread 只在 coordinator_message 与 thread_update 事件上出现。
+	Thread *ThreadSource `json:"thread,omitempty"`
+}
+
+// ThreadSource 标明线程事件属于哪条线程；Start 表示开线程时的任务说明，RoundID 与 Status 只在线程结果上出现。
+type ThreadSource struct {
+	ThreadID string `json:"thread_id"`
+	Title    string `json:"title"`
+	Start    bool   `json:"start,omitempty"`
+	RoundID  string `json:"round_id,omitempty"`
+	Status   string `json:"status,omitempty"`
 }
 
 // RecoverySource 是 WorkGraph 交给协调者的宿主恢复输入；绑定只由宿主签发，模型无法构造。

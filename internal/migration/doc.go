@@ -24,6 +24,7 @@
 //   - SQL 00175：Project（projects、project_context_items），工作目录同一 owner 下唯一。
 //   - SQL 00176：projects.conversation_id，协调者对话的会话标识；已有项目回填为 project_id。
 //   - SQL 00177：权限档位只保留 default/auto/bypassPermissions，Agent、定时任务与 Session 覆盖中退役的 acceptEdits/plan/dontAsk 迁为 auto。
+//   - SQL 00178：project_threads，项目里协调者或用户开的线程（生命周期、任务说明与最近一次回复）。
 //   - SQL 00159：删除无状态沙箱后已无读取方的启动记录、策略回执与 scratch 恢复表。
 //   - state_root.go / state_root_metadata.go：桌面整体状态根复制后的数据库、transcript、Room 与 Session 删除恢复路径提交。
 //

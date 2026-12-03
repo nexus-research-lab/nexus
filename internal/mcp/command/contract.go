@@ -21,6 +21,7 @@ const (
 	DomainExecution  = nexusmcp.CommandDomainExecution
 	DomainComputer   = nexusmcp.CommandDomainComputer
 	DomainFollowUp   = "follow_up"
+	DomainThread     = "thread"
 
 	GoalOperationCreate       = nexusmcp.GoalOperationCreate
 	GoalOperationRetarget     = nexusmcp.GoalOperationRetarget
