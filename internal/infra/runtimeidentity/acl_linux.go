@@ -713,13 +713,13 @@ func applyHostOwnedWorkspaceRootACLFD(fd int, gid int, hostUID int) error {
 	return unix.Fchmod(fd, unix.S_ISGID|unix.S_ISVTX|0o770)
 }
 
-func applyProjectTreeACL(
+func applySharedWorkspaceTreeACL(
 	config launcherConfig,
-	value *project,
+	value *sharedWorkspace,
 	current *registry,
 ) error {
 	if value == nil {
-		return errors.New("project 为空")
+		return errors.New("shared workspace 为空")
 	}
 	memberUIDs := map[int]string{}
 	for ownerUserID, access := range value.Members {
@@ -743,11 +743,11 @@ func applyProjectTreeACL(
 		if !info.Mode().IsRegular() && !info.IsDir() {
 			return nil
 		}
-		return applyProjectACL(path, info.Mode(), value.GID, config.HostUID, memberUIDs)
+		return applySharedWorkspaceACL(path, info.Mode(), value.GID, config.HostUID, memberUIDs)
 	})
 }
 
-func applyProjectACL(
+func applySharedWorkspaceACL(
 	path string,
 	mode os.FileMode,
 	gid int,
@@ -759,10 +759,10 @@ func applyProjectACL(
 		return err
 	}
 	defer unix.Close(fd)
-	return applyProjectACLFD(fd, mode, gid, hostUID, members)
+	return applySharedWorkspaceACLFD(fd, mode, gid, hostUID, members)
 }
 
-func applyProjectACLFD(
+func applySharedWorkspaceACLFD(
 	fd int,
 	mode os.FileMode,
 	gid int,
@@ -792,7 +792,7 @@ func applyProjectACLFD(
 	namedPermissions := map[int]uint16{hostUID: hostPerm}
 	for uid := range members {
 		permission := uint16(4) | ownerPerm&1
-		if members[uid] == projectAccessWrite {
+		if members[uid] == workspaceAccessWrite {
 			permission = groupPerm
 		}
 		namedPermissions[uid] = permission

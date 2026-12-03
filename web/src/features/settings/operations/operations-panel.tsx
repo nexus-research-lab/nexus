@@ -10,7 +10,7 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
 import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
 import { getSettingsSectionLabelKey, type OperationsSectionKey } from "../settings-navigation-model";
-import { ProjectAdminPanel } from "./project-admin/project-admin-panel";
+import { SharedWorkspaceAdminPanel } from "./shared-workspace-admin/shared-workspace-admin-panel";
 import { SubscriptionAdminPanel } from "./subscription-admin/subscription-admin-panel";
 
 import { DeploymentMembersPanel } from "./deployment-members-panel";
@@ -20,13 +20,13 @@ const CONTENT: Record<OperationsSectionKey, () => ReactNode> = {
   "operations-subscriptions": () => <SubscriptionAdminPanel view="users" />,
   "operations-plans": () => <SubscriptionAdminPanel view="plans" />,
   "operations-providers": () => <ProviderSettingsPanel layout="section" visibilityScope="public" />,
-  "operations-projects": () => <ProjectAdminPanel />,
+  "operations-shared-workspaces": () => <SharedWorkspaceAdminPanel />,
 };
 
 export function OperationsPanel({ section }: { section: OperationsSectionKey }) {
   const { t } = useI18n();
   // 组织和项目页的标题与动作由各自事务视图组合。
-  const ownsHeader = section === "operations-projects";
+  const ownsHeader = section === "operations-shared-workspaces";
   return (
     <div className={WORKSPACE_CONTENT_PAGE_CLASS_NAME} data-operations-page={section}>
       {!ownsHeader ? (

@@ -94,5 +94,5 @@ export const SETTINGS_SEARCH_ITEMS: Record<SettingsSectionKey, readonly (readonl
   "operations-subscriptions": [["settings.subscription.users_description"]],
   "operations-plans": [["settings.subscription.create_plan"], ["settings.subscription.plan_management_description"]],
   "operations-providers": [["settings.providers.api_key"], ["settings.providers.models"]],
-  "operations-projects": [["settings.projects.create"], ["settings.projects.add_member"]],
+  "operations-shared-workspaces": [["settings.shared_workspaces.create"], ["settings.shared_workspaces.add_member"]],
 };

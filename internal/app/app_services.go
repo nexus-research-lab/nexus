@@ -44,10 +44,10 @@ import (
 	memorymaintenancesvc "github.com/nexus-research-lab/nexus/internal/service/memorymaintenance"
 	orchestrationsvc "github.com/nexus-research-lab/nexus/internal/service/orchestration"
 	preferencessvc "github.com/nexus-research-lab/nexus/internal/service/preferences"
-	projectpermissionsvc "github.com/nexus-research-lab/nexus/internal/service/projectpermission"
 	providercfg "github.com/nexus-research-lab/nexus/internal/service/provider"
 	relaysvc "github.com/nexus-research-lab/nexus/internal/service/relay"
 	roomrealtime "github.com/nexus-research-lab/nexus/internal/service/room/realtime"
+	sharedworkspacesvc "github.com/nexus-research-lab/nexus/internal/service/sharedworkspace"
 	skillsvc "github.com/nexus-research-lab/nexus/internal/service/skills"
 	slashcommandsvc "github.com/nexus-research-lab/nexus/internal/service/slashcommand"
 	subscriptionsvc "github.com/nexus-research-lab/nexus/internal/service/subscription"
@@ -72,7 +72,7 @@ type AppServices struct {
 	Subscription           *subscriptionsvc.Service
 	Workspace              *workspacepkg.Service
 	Terminal               *terminalsvc.Service
-	ProjectPermission      *projectpermissionsvc.Service
+	SharedWorkspace        *sharedworkspacesvc.Service
 	Skills                 *skillsvc.Service
 	Connectors             *connectorsvc.Service
 	ConnectorAuthorization *connectorsvc.AuthorizationControl
@@ -227,7 +227,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	computerUseService.SetLogger(logger.With("component", "computer-use"))
 	imagegenService.SetPreferences(preferencesService)
 	workspaceService := workspacepkg.NewService(cfg, core.Agent)
-	projectPermissionService := projectpermissionsvc.NewService(cfg)
+	sharedWorkspaceService := sharedworkspacesvc.NewService(cfg)
 	skillService := skillsvc.NewServiceWithDB(cfg, db, core.Agent, workspaceService)
 	core.Room.SetSkillCatalog(skillService)
 	connectorService := connectorsvc.NewService(cfg, db)
@@ -274,7 +274,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	} else {
 		authService = authsvc.NewLocalAuthority(cfg.DatabaseDriver, db, nil)
 	}
-	projectPermissionService.SetRuntimeSessionCloser(runtimeManager)
+	sharedWorkspaceService.SetRuntimeSessionCloser(runtimeManager)
 	goalService.SetPreviewFiller(titleService)
 	goalObjectiveService := goalobjectivesvc.NewService(providerService, preferencesService)
 	goalObjectiveService.SetConversationResolvers(core.Agent, core.Room)
@@ -544,7 +544,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		Preferences:            preferencesService,
 		Workspace:              workspaceService,
 		Terminal:               terminalService,
-		ProjectPermission:      projectPermissionService,
+		SharedWorkspace:        sharedWorkspaceService,
 		Skills:                 skillService,
 		Connectors:             connectorService,
 		ConnectorAuthorization: connectorAuthorization,

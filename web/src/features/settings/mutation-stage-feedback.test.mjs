@@ -70,18 +70,18 @@ test("subscription mutation locking is independent from visible feedback", async
   assert.equal(rejected.effect, "not_applied");
 });
 
-test("project mutations distinguish not-applied from an unknown outcome", async () => {
-  const { buildProjectMutationFeedback } = await import("@/features/settings/operations/project-admin/project-admin-model.ts");
+test("shared workspace mutations distinguish not-applied from an unknown outcome", async () => {
+  const { buildSharedWorkspaceMutationFeedback } = await import("@/features/settings/operations/shared-workspace-admin/shared-workspace-admin-model.ts");
   const { ApiRequestError, ApiTransportError } = await import("@/lib/api/core/http-error.ts");
   const { zhMessages } = await import("@/shared/i18n/catalog/zh/index.ts");
   const t = (key) => zhMessages[key];
 
-  const rejected = buildProjectMutationFeedback(
+  const rejected = buildSharedWorkspaceMutationFeedback(
     t,
     "grant",
     new ApiRequestError("权限不允许", 403, {
       version: 1,
-      code: "project.permission_denied",
+      code: "shared_workspace.permission_denied",
       category: "authorization",
       effect: "not_applied",
     }),
@@ -90,22 +90,22 @@ test("project mutations distinguish not-applied from an unknown outcome", async 
   assert.match(rejected.impact, /没有改变/);
   assert.equal(rejected.recoveryAction, undefined);
 
-  const unknown = buildProjectMutationFeedback(
+  const unknown = buildSharedWorkspaceMutationFeedback(
     t,
     "create",
     new ApiTransportError("连接已中断", "network", "unknown"),
   );
   assert.match(unknown.title, /无法确认/);
-  assert.match(unknown.impact, /重复项目/);
+  assert.match(unknown.impact, /重复共享工作区/);
   assert.match(unknown.nextStep, /不要再次创建/);
   assert.equal(unknown.recoveryAction, "refresh");
 
-  const committed = buildProjectMutationFeedback(
+  const committed = buildSharedWorkspaceMutationFeedback(
     t,
     "grant",
     new ApiRequestError("响应写回失败", 500, {
       version: 1,
-      code: "project.access_committed",
+      code: "shared_workspace.access_committed",
       category: "internal",
       effect: "committed",
     }),
@@ -115,12 +115,12 @@ test("project mutations distinguish not-applied from an unknown outcome", async 
   assert.doesNotMatch(committed.impact, /可能已经保存|请求中断前/);
   assert.equal(committed.recoveryAction, "refresh");
 
-  const accepted = buildProjectMutationFeedback(
+  const accepted = buildSharedWorkspaceMutationFeedback(
     t,
     "create",
     new ApiRequestError("仍在处理", 202, {
       version: 1,
-      code: "project.create_accepted",
+      code: "shared_workspace.create_accepted",
       category: "unavailable",
       effect: "accepted",
     }),

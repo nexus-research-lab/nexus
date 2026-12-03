@@ -8,7 +8,7 @@ export const OPERATIONS_SECTIONS = [
   { key: "operations-subscriptions", labelKey: "operations.tabs.user_subscriptions" },
   { key: "operations-plans", labelKey: "operations.tabs.subscription_plans" },
   { key: "operations-providers", labelKey: "operations.tabs.subscription_providers" },
-  { key: "operations-projects", labelKey: "operations.tabs.projects" },
+  { key: "operations-shared-workspaces", labelKey: "operations.tabs.shared_workspaces" },
 ] as const;
 
 export type OperationsSectionKey = typeof OPERATIONS_SECTIONS[number]["key"];

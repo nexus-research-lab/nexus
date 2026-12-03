@@ -16,24 +16,26 @@ import (
 	authsvc "github.com/nexus-research-lab/nexus/internal/service/auth"
 	nxsruntimesvc "github.com/nexus-research-lab/nexus/internal/service/nxsruntime"
 	preferencessvc "github.com/nexus-research-lab/nexus/internal/service/preferences"
-	projectsvc "github.com/nexus-research-lab/nexus/internal/service/projectpermission"
 	providercfg "github.com/nexus-research-lab/nexus/internal/service/provider"
 	runtimeselectionsvc "github.com/nexus-research-lab/nexus/internal/service/runtimeselection"
+	sharedworkspacesvc "github.com/nexus-research-lab/nexus/internal/service/sharedworkspace"
 	versionpkg "github.com/nexus-research-lab/nexus/internal/version"
 )
 
 // Handlers 封装核心 HTTP handlers。
 type Handlers struct {
-	projects  *projectsvc.Service
-	api       *handlershared.API
-	agents    *agentpkg.Service
-	providers *providercfg.Service
-	prefs     *preferencessvc.Service
-	runtime   *runtimectx.Manager
+	sharedWorkspaces *sharedworkspacesvc.Service
+	api              *handlershared.API
+	agents           *agentpkg.Service
+	providers        *providercfg.Service
+	prefs            *preferencessvc.Service
+	runtime          *runtimectx.Manager
 }
 
-// SetProjectPermissions 绑定宿主 ACL 可用性真相源。
-func (h *Handlers) SetProjectPermissions(projects *projectsvc.Service) { h.projects = projects }
+// SetSharedWorkspaces 绑定宿主 shared workspace ACL 可用性真相源。
+func (h *Handlers) SetSharedWorkspaces(workspaces *sharedworkspacesvc.Service) {
+	h.sharedWorkspaces = workspaces
+}
 
 // SetRuntimeManager 绑定活跃 Agent runtime 管理器。
 func (h *Handlers) SetRuntimeManager(manager *runtimectx.Manager) {
@@ -106,12 +108,12 @@ func (h *Handlers) HandleRuntimeOptions(writer http.ResponseWriter, request *htt
 		"message": "success",
 		"success": true,
 		"data": map[string]any{
-			"project_permissions_enabled": h.projects.Available(),
-			"default_agent_id":            defaultAgent.AgentID,
-			"default_agent_avatar":        defaultAgent.Avatar,
-			"default_agent_provider":      defaultProvider,
-			"default_agent_model":         defaultModel,
-			"preferences":                 prefs,
+			"shared_workspaces_enabled": h.sharedWorkspaces.Available(),
+			"default_agent_id":          defaultAgent.AgentID,
+			"default_agent_avatar":      defaultAgent.Avatar,
+			"default_agent_provider":    defaultProvider,
+			"default_agent_model":       defaultModel,
+			"preferences":               prefs,
 		},
 	})
 }

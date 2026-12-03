@@ -38,7 +38,7 @@ func (s *Server) mountRoutes() {
 	s.mountTeamNodeRoutes()
 	s.mountProviderRoutes()
 	s.mountAdminRoutes()
-	s.mountProjectRoutes()
+	s.mountSharedWorkspaceRoutes()
 	s.mountAgentRoutes()
 	s.mountRoomRoutes()
 	s.mountCapabilityRoutes()
@@ -188,13 +188,13 @@ func (s *Server) mountTeamRoutes() {
 	s.router.Get(s.prefixPath("/team/stream"), s.handlers.team.HandleStream)
 }
 
-// mountProjectRoutes 挂载共享项目 ACL 控制面。
-func (s *Server) mountProjectRoutes() {
-	s.router.Get(s.prefixPath("/projects"), s.handlers.project.HandleListProjects)
-	s.router.Post(s.prefixPath("/projects"), s.handlers.project.HandleEnsureProject)
+// mountSharedWorkspaceRoutes 挂载 shared workspace ACL 控制面。
+func (s *Server) mountSharedWorkspaceRoutes() {
+	s.router.Get(s.prefixPath("/shared-workspaces"), s.handlers.sharedWorkspace.HandleList)
+	s.router.Post(s.prefixPath("/shared-workspaces"), s.handlers.sharedWorkspace.HandleEnsure)
 	s.router.Put(
-		s.prefixPath("/projects/{project_id}/members/{owner_user_id}"),
-		s.handlers.project.HandleGrantProjectMember,
+		s.prefixPath("/shared-workspaces/{shared_workspace_id}/members/{owner_user_id}"),
+		s.handlers.sharedWorkspace.HandleGrantMember,
 	)
 }
 
