@@ -112,7 +112,7 @@ function ProjectDetailLayout({
       {narrow && overviewOpen ? null : (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <WorkspaceSurfaceHeader
-            leading={<ProjectAvatar name={project.name} size="2xs" />}
+            leading={<ProjectAvatar bare name={project.name} size="2xs" />}
             title={project.name}
             trailing={(
               <>

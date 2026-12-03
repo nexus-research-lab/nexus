@@ -118,22 +118,27 @@ export function ProjectsListView() {
                   description={formatRelativeTime(Date.parse(project.updated_at), locale)}
                   key={project.project_id}
                   leading={<ProjectAvatar name={project.name} />}
-                  meta={<ProjectStateBadge project={project} />}
                   muted={project.status === "archived"}
                   onClick={() => navigate(AppRouteBuilders.projectDetail(project.project_id))}
-                  right={project.work_dir_state === "missing" ? (
-                    <UiButton
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setRepickTarget(project);
-                      }}
-                      size="sm"
-                      variant="outline"
-                    >
-                      <FolderSearch aria-hidden className="h-4 w-4" />
-                      {t("project.work_dir_repick")}
-                    </UiButton>
-                  ) : null}
+                  right={(
+                    // 状态徽标与「重新指定目录」同在右侧、整行垂直居中，两列卡片的徽标落在同一位置。
+                    <div className="flex shrink-0 items-center gap-2">
+                      <ProjectStateBadge project={project} />
+                      {project.work_dir_state === "missing" ? (
+                        <UiButton
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setRepickTarget(project);
+                          }}
+                          size="sm"
+                          variant="outline"
+                        >
+                          <FolderSearch aria-hidden className="h-4 w-4" />
+                          {t("project.work_dir_repick")}
+                        </UiButton>
+                      ) : null}
+                    </div>
+                  )}
                   title={project.name}
                   tooltip={project.work_dir}
                   variant="outlined"

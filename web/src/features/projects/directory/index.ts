@@ -5,7 +5,7 @@
  * - `project-display-model.ts`：状态徽标、筛选、目录名、文件体积与 `project.*` / `workspace.*` 错误码到文案键的唯一映射。
  * - `project-state-badge.tsx`：目录失效 / 暂停 / 已归档徽标。
  * - `project-icon.ts`：一级导航的项目图标（两道横线叠在圆角托盘上）。
- * - `project-avatar.tsx`：按项目名生成的曲线头像，侧栏、列表、详情头部、新建与设置共用。
+ * - `project-avatar.tsx`：按项目名生成的彩色线条曲线图标，列表、新建与设置垫淡灰底，侧栏与详情头部只留线条。
  *
  * L2 | 父级: features/projects/index.ts
  *

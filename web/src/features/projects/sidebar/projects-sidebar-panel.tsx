@@ -93,7 +93,7 @@ export const ProjectsSidebarPanelContent = memo(function ProjectsSidebarPanelCon
               density="dense"
               inactiveTone="muted"
               key={project.project_id}
-              leading={<ProjectAvatar name={project.name} size="2xs" />}
+              leading={<ProjectAvatar bare name={project.name} size="2xs" />}
               meta={<ProjectStateBadge project={project} />}
               onClick={() => navigate(route)}
               title={project.name}
