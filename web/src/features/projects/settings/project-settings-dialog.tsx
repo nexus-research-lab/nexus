@@ -144,8 +144,7 @@ function ProjectSettingsDialogContent({
   );
 
   const workDir = (
-    <div className="flex min-w-0 items-center gap-3 surface-radius-md border border-(--divider-subtle-color) px-4 py-3">
-      <FolderOpen aria-hidden className="h-4 w-4 shrink-0 text-(--icon-default)" />
+    <div className="flex min-w-0 items-center gap-3">
       <p
         className={cn("min-w-0 flex-1 truncate font-mono", getUiTypographyClassName({ role: "metadata", tone: "default" }))}
         title={project.work_dir}
@@ -242,10 +241,10 @@ function ProfileForm({
       viewport="adaptiveMax"
     >
       <UiDialogHeader appearance="plain" onClose={onClose} title={t("project.settings_title")} titleId={titleId} />
-      <div className="flex min-h-[360px] flex-1 border-t dialog-divider max-md:min-h-0 max-md:flex-col">
+      <div className="flex min-h-[360px] flex-1 max-md:min-h-0 max-md:flex-col">
         <nav
           aria-label={t("project.settings_title")}
-          className="flex w-48 shrink-0 flex-col gap-1 border-r dialog-divider p-3 max-md:w-full max-md:flex-row max-md:overflow-x-auto max-md:border-r-0 max-md:border-b"
+          className="flex w-48 shrink-0 flex-col gap-1 p-3 max-md:w-full max-md:flex-row max-md:overflow-x-auto"
         >
           {SECTIONS.map(({ icon: Icon, key, labelKey }) => (
             <UiButton
@@ -297,7 +296,7 @@ function ProfileForm({
                 {t("project.memory_settings_description")}
               </p>
               {/* 记忆目录与正文编辑器占满栏目剩余高度；编辑在其内部保存，与底部保存无关。 */}
-              <div className="flex min-h-[320px] flex-1 min-w-0 flex-col overflow-hidden surface-radius-md border border-(--divider-subtle-color)">
+              <div className="-mx-3 flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden">
                 <MemoryView source={memorySource} />
               </div>
             </>
