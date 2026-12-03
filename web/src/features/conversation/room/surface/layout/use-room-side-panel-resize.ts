@@ -40,11 +40,11 @@ export function useRoomSidePanelResize(kind: RoomSidePanelKind, widthPercent: nu
     const width = Math.min(range.max, Math.max(range.min, bounds.right - event.clientX));
     onWidthChange(width / bounds.width * 100);
   }, [kind, onWidthChange, panel, widthPercent]);
-  const { startDragging } = useMouseDrag(handleDragMove, true, { cursor: "col-resize" });
+  const { isDragging, startDragging } = useMouseDrag(handleDragMove, true, { cursor: "col-resize" });
   const range = panel ? getRoomSidePanelWidthRange(kind, widthPercent, containerWidth) : null;
   const control: PanelResizeControl | null = range ? {
     ...range,
     onChange: (width) => onWidthChange(width / containerWidth * 100),
   } : null;
-  return { panelId, panelRef: setPanel, control, startDragging, widthStyle: getRoomSidePanelWidthStyle(kind) };
+  return { panelId, panelRef: setPanel, control, isDragging, startDragging, widthStyle: getRoomSidePanelWidthStyle(kind) };
 }

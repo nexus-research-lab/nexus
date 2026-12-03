@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Linux 多用户隔离的「共享项目 ACL」更名为 shared workspace，把「项目」让给 Project 功能：launcher 子命令改为 `shared-workspace-ensure` / `shared-workspace-grant` / `shared-workspace-list`（参数 `--workspace`），HTTP 路由改为 `/shared-workspaces`，运行配置字段改为 `shared_workspaces_enabled`，运营设置入口改名「共享工作区权限」；不保留旧路由与旧名字。launcher registry 文件沿用原键名，升级无需迁移。
 
+### Fixed
+
+- 修复拖动聊天与右侧工作台之间的分隔条跨过宽度阈值时右侧边栏与主侧栏持续闪烁的问题：拖动期间暂停主侧栏自动收起/恢复并在松手后统一结算，同时自动恢复判断改用收起后实际右栏像素宽度并增加 24px 滞回余量，消除百分比在不同容器宽度间换算导致的收起/展开乒乓循环。
+
 ## [0.3.1] - 2026-12-02
 
 ### 升级提示

@@ -14,6 +14,7 @@ import { PanelResizeHandle } from "@/shared/ui/layout/panel-resize-handle";
 import { getRoomSidePanelWidthRange, getRoomSidePanelWidthStyle, type RoomSidePanelKind } from "./room-side-panel-width";
 import { RoomSidePanelContainer } from "./room-side-panel-container";
 import { useRoomSidePanelResize } from "./use-room-side-panel-resize";
+import { shouldAutoCollapseWidePanel } from "./use-room-surface-layout-controller";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -134,4 +135,65 @@ it("shows the separator whenever its inline panel is shown, and hides both toget
   rerender(<RoomSidePanelContainer kind="thread" onSidePanelWidthChange={vi.fn()} sidePanelWidthPercent={56} wideOnly>panel</RoomSidePanelContainer>);
   expect(screen.getByRole("separator").className).toMatch(/\bhidden lg:block\b/);
   expect(document.getElementById(screen.getByRole("separator").getAttribute("aria-controls")!)?.className).toMatch(/\bhidden lg:flex\b/);
+});
+
+it("does not oscillate between collapsing and restoring the sidebar when dragging across the width threshold", () => {
+  // 1200px 视口 + 264px 宽侧栏：展开态分栏容器 872px，收起态 1200px。
+  // 拖到右侧 440px 时展开态占比 50.46% -> 触发自动收起；收起后同一光标位置占比降至 40%（实际仍占 480px），
+  // 必须保持收起而不能立刻恢复，否则每次 mousemove 都会来回闪烁。
+  const viewportWidth = 1200;
+  const widePanelWidth = 264;
+  expect(shouldAutoCollapseWidePanel({
+    isCurrentlyCollapsed: false,
+    rightPanelKind: "auxiliary",
+    viewportWidth,
+    widePanelWidth,
+    widthPercent: 50.5,
+  })).toBe(true);
+  expect(shouldAutoCollapseWidePanel({
+    isCurrentlyCollapsed: true,
+    rightPanelKind: "auxiliary",
+    viewportWidth,
+    widePanelWidth,
+    widthPercent: 40,
+  })).toBe(true);
+
+  // 当视口放大到恢复侧栏后聊天栏仍有足够余量（含 24px 滞回）时，才恢复侧栏且恢复后不再立即重新收起。
+  expect(shouldAutoCollapseWidePanel({
+    isCurrentlyCollapsed: true,
+    rightPanelKind: "auxiliary",
+    viewportWidth: 1440,
+    widePanelWidth,
+    widthPercent: 40,
+  })).toBe(false);
+  expect(shouldAutoCollapseWidePanel({
+    isCurrentlyCollapsed: false,
+    rightPanelKind: "auxiliary",
+    viewportWidth: 1440,
+    widePanelWidth,
+    widthPercent: 40,
+  })).toBe(false);
+});
+
+it("reports active resizing state on mousedown/mouseup so auto-collapse waits until drag completes", () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ right: 1000, width: 1000 } as DOMRect));
+  const onResizingChange = vi.fn();
+  render(
+    <RoomSidePanelContainer
+      kind="auxiliary"
+      onResizingChange={onResizingChange}
+      onSidePanelWidthChange={vi.fn()}
+      sidePanelWidthPercent={45}
+    >
+      panel
+    </RoomSidePanelContainer>,
+  );
+
+  const handle = screen.getByRole("separator");
+  onResizingChange.mockClear();
+  fireEvent.mouseDown(handle, { button: 0 });
+  expect(onResizingChange).toHaveBeenLastCalledWith(true);
+
+  fireEvent.mouseUp(window, { buttons: 0 });
+  expect(onResizingChange).toHaveBeenLastCalledWith(false);
 });
