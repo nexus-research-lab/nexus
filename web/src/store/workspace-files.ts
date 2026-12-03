@@ -227,11 +227,9 @@ export const useWorkspaceFilesStore = create<WorkspaceFilesStoreState>()((set, g
       return Promise.resolve(cached.entries);
     }
     const key = dirRequestKey(agentId, normalizedDir);
-    if (!force) {
-      const inflight = inflightDirByKey.get(key);
-      if (inflight) {
-        return inflight;
-      }
+    const inflight = inflightDirByKey.get(key);
+    if (inflight) {
+      return inflight;
     }
     const ownerRevision = workspaceFilesOwnerRevision;
     const baseAgentVersion = currentRequestVersion(agentId);

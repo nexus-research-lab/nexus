@@ -135,6 +135,7 @@ export function BrowserSettingsSection() {
   const connected = status?.connected === true;
   const incompatible = status?.connection_state === "incompatible";
   const browserName = status?.browser_name ?? setup?.browser_name ?? t("settings.browser.chromium_title");
+  const profiles = status?.profiles ?? [];
   const statusLabel = status === null && !statusError
     ? t("settings.browser.status_checking")
     : connected
@@ -206,7 +207,16 @@ export function BrowserSettingsSection() {
                   getUiTypographyClassName({ role: "metadata", tone: "success", weight: "medium" }),
                 )}>
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>{t("settings.browser.install_success", { browser: browserName })}</span>
+                  <span>
+                    {profiles.length > 1
+                      ? t("settings.browser.profiles_connected", {
+                        count: profiles.length,
+                        names: profiles
+                          .map((profile) => profile.default ? t("settings.browser.profile_default", { name: profile.label }) : profile.label)
+                          .join(", "),
+                      })
+                      : t("settings.browser.install_success", { browser: browserName })}
+                  </span>
                 </div>
               ) : incompatible ? (
                 <UiResourceState

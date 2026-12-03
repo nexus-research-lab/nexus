@@ -66,6 +66,7 @@ export interface ComposerDraftController {
   setAttachments: Dispatch<SetStateAction<ComposerLocalAttachment[]>>;
   setGoalError: Dispatch<SetStateAction<string | null>>;
   setInput: Dispatch<SetStateAction<string>>;
+  setQuote: (quote: string | null) => void;
   setSelectedTargetIDs: Dispatch<SetStateAction<string[]>>;
   startGoal: () => void;
   togglePlan: () => void;
@@ -138,6 +139,9 @@ export function useComposerDraft(
         inputMode: entersPlan ? "plan" : current.inputMode,
       };
     });
+  }, [draftScopeKey, updateComposerDraft]);
+  const setQuote = useCallback((quote: string | null) => {
+    updateComposerDraft(draftScopeKey, (current) => ({ ...current, quote }));
   }, [draftScopeKey, updateComposerDraft]);
   const togglePlan = useCallback(() => {
     updateComposerDraft(draftScopeKey, (current) => ({
@@ -231,6 +235,7 @@ export function useComposerDraft(
     setAttachments,
     setGoalError,
     setInput,
+    setQuote,
     setSelectedTargetIDs,
     startGoal,
     togglePlan,

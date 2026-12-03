@@ -707,6 +707,15 @@
       + var(--desktop-window-close-button-center-y, 26px)
     );
     --mobile-shell-header-height: var(--workspace-header-height);
+    /*
+     * 右上角与红灯呼应：贴窗口右缘的顶栏，最右 28px 图标按钮的中心落在窗口圆角的对角线上，
+     * 距右缘等于距顶边（红灯中心 Y），视觉上坐在圆弧圆心处。扣除半个按钮（14px）与
+     * desktop-app-stage 的右内边距（HOME_PAGE_PADDING_CLASS 的 pr-1.5，6px）。
+     */
+    --desktop-window-trailing-control-inset: max(
+      0px,
+      calc(var(--desktop-window-close-button-center-y, 26px) - 14px - 6px)
+    );
   }
 
   /*
@@ -926,13 +935,9 @@
     border-top-color: transparent;
   }
 
-  /*
-   * 首页 Composer 没有消息流需要羽化遮挡，背板透明。
-   * 首页一打开输入框就处于聚焦态，品牌蓝聚焦框会常亮；这里把聚焦边框收回普通边框色，只保留背景的聚焦变化。
-   */
+  /* 首页 Composer 没有消息流需要羽化遮挡，背板透明。 */
   .home-launch-composer {
     --conversation-composer-backdrop: transparent;
-    --input-shell-focus-border: var(--input-shell-border);
   }
 
   /* 首页画布避开原生标题栏，保留控件下方的呼吸空间。 */
@@ -1001,7 +1006,7 @@
   }
 
   /* 变体只替换底色、光晕和主角图层的颜色；深色与雨天主题统一压暗插画，渐隐底色仍跟随主题。 */
-  :is(.sidebar-panel-sky, .sidebar-sky-preview)[data-sky-variant="dawn"] {
+  :is(.sidebar-panel-sky, .sidebar-sky-preview, .sidebar-update-card)[data-sky-variant="dawn"] {
     --sidebar-sky-top: #2a2466;
     --sidebar-sky-mid: #7e4c9c;
     --sidebar-sky-bottom: #e08a7c;
@@ -1014,7 +1019,7 @@
   }
 
   /* 白天：偏深的晴空蓝保证品牌栏浅色文字仍清晰，右上角暖白日光，云朵改为白色。 */
-  :is(.sidebar-panel-sky, .sidebar-sky-preview)[data-sky-variant="day"] {
+  :is(.sidebar-panel-sky, .sidebar-sky-preview, .sidebar-update-card)[data-sky-variant="day"] {
     --sidebar-sky-top: #2f6fdc;
     --sidebar-sky-mid: #4b8eea;
     --sidebar-sky-bottom: #86bdf4;
@@ -1083,6 +1088,128 @@
       var(--sidebar-sky-ground) 92%
     );
     content: "";
+  }
+
+  /*
+   * 目录底部的更新提示条：剪一小片与品牌栏同源的天空（同一插画、同一变体配色），贴底裁切露出云团，
+   * 上下呼应；文字与胶囊按钮沿用品牌栏的浅色字与玻璃质感。天空关闭时退回中性卡片。
+   */
+  .sidebar-update-card {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    height: 36px;
+    padding: 4px;
+    overflow: hidden;
+    border-radius: var(--radius-surface-md);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1;
+    text-align: left;
+    text-shadow: 0 1px 2px rgb(10 16 48 / 0.28);
+    box-shadow:
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.22),
+      0 1px 2px rgb(14 18 44 / 0.14),
+      0 6px 16px -8px rgb(40 36 120 / 0.45);
+    cursor: pointer;
+    transition: box-shadow var(--motion-duration-fast, 150ms) ease, transform var(--motion-duration-fast, 150ms) ease;
+  }
+
+  .sidebar-update-card-sky {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    transition: filter var(--motion-duration-fast, 150ms) ease;
+  }
+
+  .sidebar-update-card-sky .sidebar-panel-sky-art {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 文字一侧压一层天空顶色，云团只在右侧透出，白天变体的白云也不会吃掉浅色字。 */
+  .sidebar-update-card-sky::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--sidebar-sky-top) 72%, transparent) 0%,
+      color-mix(in srgb, var(--sidebar-sky-mid) 40%, transparent) 55%,
+      transparent 85%
+    );
+    content: "";
+  }
+
+  /* 图标框与右侧动作同为 28px 方块级几何、同样 4px 内缩，左右留白对称。 */
+  .sidebar-update-card-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    color: var(--sidebar-sky-star, currentColor);
+  }
+
+  .sidebar-update-card-action {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--radius-control-sm);
+    background: rgb(255 255 255 / 0.16);
+    box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.38);
+    font-size: 12px;
+    font-weight: 600;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    transition: background var(--motion-duration-fast, 150ms) ease;
+  }
+
+  .sidebar-update-card:hover .sidebar-update-card-sky {
+    filter: brightness(1.1) saturate(1.05);
+  }
+
+  .sidebar-update-card:hover .sidebar-update-card-action {
+    background: rgb(255 255 255 / 0.26);
+  }
+
+  .sidebar-update-card:active:not(:disabled) {
+    transform: scale(0.99);
+  }
+
+  .sidebar-update-card:disabled {
+    cursor: default;
+    opacity: 0.85;
+  }
+
+  .sidebar-update-card:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  .sidebar-update-card-plain {
+    color: var(--text-strong);
+    text-shadow: none;
+    background: var(--surface-card-background);
+    box-shadow: inset 0 0 0 1px var(--surface-inset-border, rgb(0 0 0 / 0.08));
+  }
+
+  .sidebar-update-card-plain .sidebar-update-card-icon {
+    color: var(--primary);
+  }
+
+  .sidebar-update-card-plain .sidebar-update-card-action,
+  .sidebar-update-card-plain:hover .sidebar-update-card-action {
+    background: var(--primary);
+    box-shadow: none;
+    color: #fff;
   }
 
   .sidebar-sky-drift {
@@ -1556,6 +1683,7 @@
     box-shadow: var(--surface-chip-shadow);
   }
 
+  /* 输入壳只有静止与 hover 两态：聚焦不加激活态（不变色、不加 ring/glow），光标本身就是焦点。 */
   .input-shell {
     border-radius: var(--radius-control-md);
     background: color-mix(in srgb, var(--input-shell-background) 72%, transparent);
@@ -1570,12 +1698,6 @@
   .input-shell:hover {
     border-color: color-mix(in srgb, var(--surface-interactive-hover-border) 88%, transparent);
     background: color-mix(in srgb, var(--input-shell-background) 58%, transparent);
-  }
-
-  .input-shell:focus-within {
-    background: color-mix(in srgb, var(--input-shell-focus-background, var(--material-input-focus-background)) 62%, transparent);
-    border-color: color-mix(in srgb, var(--input-shell-focus-border, var(--material-input-focus-border)) 96%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--input-shell-focus-border, var(--material-input-focus-border)) 32%, transparent);
   }
 
   /* 对话 Composer 使用独立的聚焦面，避免把更大的圆角和纵向节奏扩散到搜索框与表单输入。 */
@@ -1593,22 +1715,6 @@
     border-color: color-mix(in srgb, var(--surface-interactive-hover-border) 82%, var(--input-shell-border));
     background: var(--input-shell-background);
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.035);
-  }
-
-  .input-shell.nexus-chat-composer-shell:focus-within {
-    border-color: color-mix(
-      in srgb,
-      var(--input-shell-focus-border, var(--material-input-focus-border)) 72%,
-      var(--input-shell-border)
-    );
-    background: var(--input-shell-focus-background, var(--material-input-focus-background));
-    box-shadow:
-      0 4px 20px rgba(0, 0, 0, 0.035),
-      0 0 0 1px color-mix(
-        in srgb,
-        var(--input-shell-focus-border, var(--material-input-focus-border)) 18%,
-        transparent
-      );
   }
 
   /*
@@ -1656,15 +1762,6 @@
   .nexus-chat-composer-footer[data-mode-active="true"] .nexus-chat-composer-runtime-status {
     flex-basis: 100%;
     justify-content: center;
-  }
-
-  /* 空输入仍保留中性动作，避免发送入口在可用性变化时消失。 */
-  .nexus-chat-composer-submit:disabled {
-    opacity: 1;
-    border-color: transparent;
-    background: var(--text-soft);
-    color: #fff;
-    box-shadow: none;
   }
 
   @container nexus-chat-composer (max-width: 520px) {
@@ -1723,26 +1820,6 @@
   .input-shell.ui-search-input-shell:hover {
     border-color: var(--surface-control-hover-border);
     background: var(--surface-control-hover-background);
-  }
-
-  .input-shell.ui-search-input-shell:focus-within {
-    border-color: color-mix(
-      in srgb,
-      var(--input-shell-focus-border, var(--material-input-focus-border)) 88%,
-      var(--surface-control-border)
-    );
-    background: color-mix(
-      in srgb,
-      var(--surface-control-field-background) 82%,
-      var(--input-shell-focus-background, var(--material-input-focus-background)) 18%
-    );
-    box-shadow:
-      var(--surface-control-field-shadow),
-      0 0 0 1px color-mix(
-        in srgb,
-        var(--input-shell-focus-border, var(--material-input-focus-border)) 28%,
-        transparent
-      );
   }
 
   .surface-popover {
@@ -1837,13 +1914,6 @@
   .dialog-input:hover {
     border-color: color-mix(in srgb, var(--surface-interactive-hover-border) 88%, transparent);
     background: var(--modal-input-background);
-  }
-
-  .dialog-input:focus,
-  .dialog-input:focus-within {
-    background: var(--modal-input-focus-background);
-    border-color: color-mix(in srgb, var(--modal-input-focus-border) 96%, transparent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--modal-input-focus-border) 28%, transparent);
   }
 
   .dialog-divider {

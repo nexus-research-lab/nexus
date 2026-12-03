@@ -12,6 +12,10 @@ final class DesktopUpdateChecker {
     case startup
     case periodic
     case manual
+
+    var isAutomatic: Bool {
+      self != .manual
+    }
   }
 
   private enum DefaultsKey {
@@ -20,12 +24,27 @@ final class DesktopUpdateChecker {
     static let lastLatestVersion = "NexusUpdateChecker.lastLatestVersion"
     static let lastLatestBuildNumber = "NexusUpdateChecker.lastLatestBuildNumber"
     static let lastErrorMessage = "NexusUpdateChecker.lastErrorMessage"
+    static let lastPromptedVersion = "NexusUpdateChecker.lastPromptedVersion"
+    static let lastPromptedAt = "NexusUpdateChecker.lastPromptedAt"
   }
 
-  private static let automaticCheckInterval: TimeInterval = 4 * 60 * 60
+  private enum StateKey {
+    /// 侧栏读取：存在即显示“更新到 Nexus x.y.z”。
+    static let available = "desktop.update.available"
+    /// 侧栏读取：更新包已下载并校验，存在即显示“重启以完成更新”。
+    static let ready = "desktop.update.ready"
+  }
+
+  private struct StagedUpdate {
+    let release: DesktopReleaseInfo
+    let appURL: URL
+  }
+
   private static let downloadTimeout: TimeInterval = 10 * 60
   private static let sha256ByteCount = 64
   private static let latestReleaseURL = URL(string: "https://api.github.com/repos/nexus-research-lab/nexus/releases/latest")!
+  /// 发布流程上传的 Release 快照；走 release 下载 CDN，不受 API 匿名限流（60 次/小时/IP）影响。
+  private static let latestReleaseManifestURL = URL(string: "https://github.com/nexus-research-lab/nexus/releases/latest/download/nexus-release.json")!
   private static let fallbackReleasePageURL = URL(string: "https://github.com/nexus-research-lab/nexus/releases/latest")!
 
   private let currentVersion: DesktopAppVersion
@@ -34,9 +53,14 @@ final class DesktopUpdateChecker {
   private let session: URLSession
   private let isDisabled: Bool
   private var hasPerformedStartupCheck = false
+  private var hasCompletedAutomaticCheck = false
+  private var nextAutomaticCheckAt = Date.distantPast
+  private var consecutiveAutomaticFailures = 0
+  private var isPrompting = false
   private var checkTask: Task<Void, Never>?
   private var automaticCheckTask: Task<Void, Never>?
   private var availableRelease: DesktopReleaseInfo?
+  private var stagedUpdate: StagedUpdate?
   private var updateTask: Task<Void, Never>?
 
   init(
@@ -63,7 +87,7 @@ final class DesktopUpdateChecker {
     }
     hasPerformedStartupCheck = true
 
-    runCheck(reason: .startup, showsUpToDateAlert: false)
+    resetPersistedUpdateState()
     startAutomaticChecks()
   }
 
@@ -88,6 +112,15 @@ final class DesktopUpdateChecker {
     )
   }
 
+  /// 已暂存的更新只活在本次进程里；上次运行留下的“已就绪”和已被追上的“可用版本”都要清掉。
+  private func resetPersistedUpdateState() {
+    try? DesktopPersistentStateStore.remove(StateKey.ready)
+    let storedVersion = try? DesktopPersistentStateStore.get(StateKey.available)
+    if !DesktopUpdateSchedule.isStillNewer(storedVersion, than: currentVersion) {
+      try? DesktopPersistentStateStore.remove(StateKey.available)
+    }
+  }
+
   private func runCheck(reason: CheckReason, showsUpToDateAlert: Bool) {
     checkTask?.cancel()
     checkTask = Task { [weak self] in
@@ -98,21 +131,35 @@ final class DesktopUpdateChecker {
     }
   }
 
+  /// 每分钟醒来一次判断是否到期：成功后 4 小时再查，失败按退避重试；
+  /// 系统睡眠唤醒后不必再等完整的 4 小时计时。
   private func startAutomaticChecks() {
     automaticCheckTask?.cancel()
     automaticCheckTask = Task { [weak self] in
       while !Task.isCancelled {
+        guard let checker = self else {
+          return
+        }
+        await checker.runAutomaticCheckIfDue()
         do {
-          try await Task.sleep(for: .seconds(Self.automaticCheckInterval))
+          try await Task.sleep(for: .seconds(DesktopUpdateSchedule.tickInterval))
         } catch {
           return
         }
-        guard let self else {
-          return
-        }
-        await self.performCheck(reason: .periodic, showsUpToDateAlert: false)
       }
     }
+  }
+
+  private func runAutomaticCheckIfDue() async {
+    guard Date() >= nextAutomaticCheckAt,
+          updateTask == nil,
+          stagedUpdate == nil,
+          !isPrompting else {
+      return
+    }
+    let reason: CheckReason = hasCompletedAutomaticCheck ? .periodic : .startup
+    hasCompletedAutomaticCheck = true
+    await performCheck(reason: reason, showsUpToDateAlert: false)
   }
 
   private func performCheck(reason: CheckReason, showsUpToDateAlert: Bool) async {
@@ -125,9 +172,11 @@ final class DesktopUpdateChecker {
 
     do {
       let latest = try await fetchLatestRelease()
-      if reason == .startup || reason == .periodic {
+      if reason.isAutomatic {
         defaults.set(Date(), forKey: DefaultsKey.lastAutomaticCheckAt)
+        consecutiveAutomaticFailures = 0
       }
+      nextAutomaticCheckAt = DesktopUpdateSchedule.nextCheck(after: Date(), consecutiveFailures: 0)
       defaults.set(latest.version, forKey: DefaultsKey.lastLatestVersion)
       if let buildNumber = latest.buildNumber {
         defaults.set(buildNumber, forKey: DefaultsKey.lastLatestBuildNumber)
@@ -152,31 +201,64 @@ final class DesktopUpdateChecker {
       ])
 
       if hasUpdate {
-        try? DesktopPersistentStateStore.set(latest.version, forKey: "desktop.update.available")
-        if reason != .periodic {
+        try? DesktopPersistentStateStore.set(latest.version, forKey: StateKey.available)
+        if !reason.isAutomatic || shouldPromptAutomatically(for: latest) {
           showUpdateAvailableAlert(latest)
+        } else {
+          startupTimeline.mark("update_check.prompt_snoozed", metadata: ["latest_version": latest.version])
         }
-      } else if showsUpToDateAlert {
-        try? DesktopPersistentStateStore.remove("desktop.update.available")
-        showUpToDateAlert(latest)
       } else {
-        try? DesktopPersistentStateStore.remove("desktop.update.available")
+        try? DesktopPersistentStateStore.remove(StateKey.available)
+        if showsUpToDateAlert {
+          showUpToDateAlert()
+        }
       }
     } catch {
+      if reason.isAutomatic {
+        consecutiveAutomaticFailures += 1
+        nextAutomaticCheckAt = DesktopUpdateSchedule.nextCheck(
+          after: Date(),
+          consecutiveFailures: consecutiveAutomaticFailures
+        )
+      }
       defaults.set("failed", forKey: DefaultsKey.lastResult)
       defaults.set(DesktopFailureCopy.updateCheckMessage, forKey: DefaultsKey.lastErrorMessage)
       startupTimeline.mark("update_check.failed", metadata: [
         "reason": reason.rawValue,
         "error": error.localizedDescription,
+        "consecutive_failures": String(consecutiveAutomaticFailures),
       ])
-      if showsUpToDateAlert {
+      if showsUpToDateAlert && !(error is CancellationError) {
         showCheckFailedAlert()
       }
     }
   }
 
+  private func shouldPromptAutomatically(for latest: DesktopReleaseInfo) -> Bool {
+    DesktopUpdateSchedule.shouldPromptAutomatically(
+      version: latest.version,
+      lastPromptedVersion: defaults.string(forKey: DefaultsKey.lastPromptedVersion),
+      lastPromptedAt: defaults.object(forKey: DefaultsKey.lastPromptedAt) as? Date,
+      now: Date()
+    )
+  }
+
+  /// 先读 API；API 被限流（403/429）或不可达时，改读发布流程上传的 Release 快照。
+  private func fetchLatestGitHubRelease() async throws -> GitHubRelease {
+    do {
+      return try await fetchJSON(Self.latestReleaseURL)
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch {
+      startupTimeline.mark("update_check.api_failed", metadata: [
+        "error": error.localizedDescription,
+      ])
+      return try await fetchJSON(Self.latestReleaseManifestURL)
+    }
+  }
+
   private func fetchLatestRelease() async throws -> DesktopReleaseInfo {
-    let release: GitHubRelease = try await fetchJSON(Self.latestReleaseURL)
+    let release = try await fetchLatestGitHubRelease()
     let currentArchitecture = DesktopArchitecture.current
     let metadataAsset = DesktopReleaseAssetSelector.macOSMetadataAsset(
       in: release.assets,
@@ -260,6 +342,14 @@ final class DesktopUpdateChecker {
   }
 
   private func showUpdateAvailableAlert(_ latest: DesktopReleaseInfo) {
+    guard !isPrompting else {
+      return
+    }
+    if let stagedUpdate, stagedUpdate.release.version == latest.version {
+      offerStagedInstall(stagedUpdate)
+      return
+    }
+
     let canInstall = latest.canAutoInstallPackage && currentInstallTargetURL() != nil
     startupTimeline.mark("update_check.prompt_shown", metadata: [
       "latest_version": latest.version,
@@ -271,32 +361,26 @@ final class DesktopUpdateChecker {
       "package_developer_id": latest.packageSigning.map { $0.developerID ? "true" : "false" } ?? "unknown",
       "package_notarized": latest.packageSigning.map { $0.notarized ? "true" : "false" } ?? "unknown",
     ])
+    defaults.set(latest.version, forKey: DefaultsKey.lastPromptedVersion)
+    defaults.set(Date(), forKey: DefaultsKey.lastPromptedAt)
 
     let alert = NSAlert()
-    alert.messageText = "发现 Nexus 新版本"
-    alert.informativeText = updateAvailableMessage(latest)
+    alert.messageText = "Nexus \(latest.version) 已发布"
+    alert.informativeText = updateAvailableMessage(latest, canInstall: canInstall)
     alert.alertStyle = .informational
     alert.accessoryView = Self.releaseNotesAccessoryView(latest.releaseNotes)
-    if canInstall {
-      alert.addButton(withTitle: "下载并更新")
-      alert.addButton(withTitle: "打开下载页")
-      alert.addButton(withTitle: "稍后")
-    } else {
-      alert.addButton(withTitle: "打开下载页")
-      alert.addButton(withTitle: "稍后")
-    }
+    alert.addButton(withTitle: canInstall ? "更新" : "前往下载")
+    alert.addButton(withTitle: "稍后")
 
+    isPrompting = true
     let response = alert.runModal()
+    isPrompting = false
+    guard response == .alertFirstButtonReturn else {
+      return
+    }
     if canInstall {
-      switch response {
-      case .alertFirstButtonReturn:
-        _ = startUpdateOperation(preferredRelease: latest)
-      case .alertSecondButtonReturn:
-        openReleasePage(latest, reason: "prompt")
-      default:
-        break
-      }
-    } else if response == .alertFirstButtonReturn {
+      _ = startUpdateOperation(preferredRelease: latest)
+    } else {
       openReleasePage(latest, reason: "prompt")
     }
   }
@@ -307,6 +391,27 @@ final class DesktopUpdateChecker {
     }
     guard updateTask == nil else {
       return "in_progress"
+    }
+
+    // 侧栏“重启以完成更新”：包已校验过，用户这次点击就是确认，直接安装。
+    if let stagedUpdate {
+      if FileManager.default.fileExists(atPath: stagedUpdate.appURL.path) {
+        startupTimeline.mark("update_check.staged_install_requested", metadata: [
+          "latest_version": stagedUpdate.release.version,
+        ])
+        do {
+          try launchUpdaterAndQuit(stagedAppURL: stagedUpdate.appURL, latest: stagedUpdate.release)
+        } catch {
+          clearStagedUpdate()
+          startupTimeline.mark("update_check.download_failed", metadata: [
+            "latest_version": stagedUpdate.release.version,
+            "error": error.localizedDescription,
+          ])
+          showDownloadFailedAlert(stagedUpdate.release)
+        }
+        return "started"
+      }
+      clearStagedUpdate()
     }
 
     startupTimeline.mark("update_check.update_requested", metadata: [
@@ -327,12 +432,12 @@ final class DesktopUpdateChecker {
       let latest = try await resolveAvailableRelease(preferredRelease)
       guard latest.isNewer(than: currentVersion) else {
         availableRelease = nil
-        try? DesktopPersistentStateStore.remove("desktop.update.available")
-        showUpToDateAlert(latest)
+        try? DesktopPersistentStateStore.remove(StateKey.available)
+        showUpToDateAlert()
         return
       }
       availableRelease = latest
-      try? DesktopPersistentStateStore.set(latest.version, forKey: "desktop.update.available")
+      try? DesktopPersistentStateStore.set(latest.version, forKey: StateKey.available)
       await downloadAndInstallUpdate(latest)
     } catch {
       startupTimeline.mark("update_check.update_request_failed", metadata: [
@@ -354,13 +459,10 @@ final class DesktopUpdateChecker {
     return try await fetchLatestRelease()
   }
 
-  private func showUpToDateAlert(_ latest: DesktopReleaseInfo) {
+  private func showUpToDateAlert() {
     let alert = NSAlert()
     alert.messageText = "Nexus 已是最新版本"
-    alert.informativeText = """
-    当前版本：\(currentVersion.displayText)
-    最新版本：\(latest.displayText)
-    """
+    alert.informativeText = "当前版本 \(currentVersion.version)（构建 \(currentVersion.buildNumber)）"
     alert.alertStyle = .informational
     alert.addButton(withTitle: "好")
     alert.runModal()
@@ -416,11 +518,20 @@ final class DesktopUpdateChecker {
       progressWindow.close()
       startupTimeline.mark("update_check.package_trust_verified", metadata: ["staged_app": stagedAppURL.path])
 
-      guard promptInstall(latest, downloadedUpdate: downloadedUpdate) else {
+      startupTimeline.mark("update_check.install_prompt_shown", metadata: [
+        "latest_version": latest.version,
+        "latest_build": latest.buildNumber ?? "",
+        "package_path": downloadedUpdate.packageURL.path,
+      ])
+      let staged = StagedUpdate(release: latest, appURL: stagedAppURL)
+      guard promptInstall(latest) else {
+        // “稍后”保留已校验的包；侧栏改为“重启以完成更新”，点一下即可安装，不再重复下载。
+        stagedUpdate = staged
+        try? DesktopPersistentStateStore.set(latest.version, forKey: StateKey.ready)
         return
       }
 
-      try launchUpdaterAndQuit(stagedAppURL: stagedAppURL, latest: latest)
+      try launchUpdaterAndQuit(stagedAppURL: staged.appURL, latest: staged.release)
     } catch {
       startupTimeline.mark("update_check.download_failed", metadata: [
         "latest_version": latest.version,
@@ -631,20 +742,29 @@ final class DesktopUpdateChecker {
     }
   }
 
-  private func promptInstall(_ latest: DesktopReleaseInfo, downloadedUpdate: DesktopDownloadedUpdate) -> Bool {
+  private func promptInstall(_ latest: DesktopReleaseInfo) -> Bool {
     let alert = NSAlert()
-    alert.messageText = "Nexus \(latest.version) 更新已就绪"
-    alert.informativeText = "更新已完成安全校验。继续后应用会短暂退出，并自动重新打开。"
+    alert.messageText = "Nexus \(latest.version) 已准备就绪"
+    alert.informativeText = "重启 Nexus 即可完成更新。"
     alert.alertStyle = .informational
-    alert.addButton(withTitle: "立即更新")
+    alert.addButton(withTitle: "重启并更新")
     alert.addButton(withTitle: "稍后")
 
-    startupTimeline.mark("update_check.install_prompt_shown", metadata: [
-      "latest_version": latest.version,
-      "latest_build": latest.buildNumber ?? "",
-      "package_path": downloadedUpdate.packageURL.path,
-    ])
+    isPrompting = true
+    defer { isPrompting = false }
     return alert.runModal() == .alertFirstButtonReturn
+  }
+
+  private func offerStagedInstall(_ staged: StagedUpdate) {
+    guard promptInstall(staged.release) else {
+      return
+    }
+    _ = startUpdateOperation(preferredRelease: staged.release)
+  }
+
+  private func clearStagedUpdate() {
+    stagedUpdate = nil
+    try? DesktopPersistentStateStore.remove(StateKey.ready)
   }
 
   private func launchUpdaterAndQuit(stagedAppURL: URL, latest: DesktopReleaseInfo) throws {
@@ -688,7 +808,7 @@ final class DesktopUpdateChecker {
     alert.messageText = DesktopFailureCopy.automaticUpdateUnavailableTitle
     alert.informativeText = DesktopFailureCopy.automaticUpdateUnavailableMessage
     alert.alertStyle = .informational
-    alert.addButton(withTitle: "打开下载页")
+    alert.addButton(withTitle: "前往下载")
     alert.addButton(withTitle: "稍后")
     if alert.runModal() == .alertFirstButtonReturn {
       openReleasePage(latest, reason: "download_unavailable")
@@ -700,7 +820,7 @@ final class DesktopUpdateChecker {
     alert.messageText = DesktopFailureCopy.updateIncompleteTitle
     alert.informativeText = DesktopFailureCopy.updateIncompleteMessage
     alert.alertStyle = .warning
-    alert.addButton(withTitle: "打开下载页")
+    alert.addButton(withTitle: "前往下载")
     alert.addButton(withTitle: "稍后")
     if alert.runModal() == .alertFirstButtonReturn {
       openReleasePage(latest, reason: "download_failed")
@@ -715,31 +835,15 @@ final class DesktopUpdateChecker {
     NSWorkspace.shared.open(latest.releasePageURL)
   }
 
-  private func updateAvailableMessage(_ latest: DesktopReleaseInfo) -> String {
-    var lines = [
-      "当前版本：\(currentVersion.displayText)",
-      "最新版本：\(latest.displayText)",
-    ]
-    if let publishedAt = latest.publishedAt, !publishedAt.isEmpty {
-      lines.append("发布时间：\(publishedAt)")
-    }
+  private func updateAvailableMessage(_ latest: DesktopReleaseInfo, canInstall: Bool) -> String {
+    var summary = "当前版本 \(currentVersion.version)"
     if latest.isPrerelease {
-      lines.append("这是一个预发布版本。")
+      summary += " · 预发布版本"
     }
-    if Self.formatReleaseNotes(latest.releaseNotes) != nil {
-      lines.append("更新内容显示在下方，完整内容可打开官方下载页查看。")
+    guard canInstall else {
+      return "\(summary)\n这个版本需要前往下载页手动安装。"
     }
-    lines.append("")
-    if latest.canAutoInstallPackage && currentInstallTargetURL() != nil {
-      lines.append("选择“下载并更新”后，Nexus 会先验证更新包安全性，再询问是否退出并安装。")
-    } else if latest.automaticInstallUnavailableReason != nil {
-      lines.append("这个版本暂时不能通过应用内更新。可以打开官方下载页手动安装。")
-    } else if latest.canDownloadPackage {
-      lines.append("当前安装位置不支持应用内更新。可以打开官方下载页手动安装。")
-    } else {
-      lines.append("这个版本暂时不能通过应用内更新。可以打开官方下载页手动安装。")
-    }
-    return lines.joined(separator: "\n")
+    return summary
   }
 
   private func updateDirectory(for latest: DesktopReleaseInfo) throws -> URL {
@@ -798,10 +902,8 @@ final class DesktopUpdateChecker {
 }
 
 private extension DesktopUpdateChecker {
-  static let releaseNotesAccessoryWidth: CGFloat = 620
-  static let releaseNotesAccessoryHeight: CGFloat = 280
-  static let releaseNotesTitleHeight: CGFloat = 22
-  static let releaseNotesSpacing: CGFloat = 8
+  static let releaseNotesAccessoryWidth: CGFloat = 460
+  static let releaseNotesAccessoryHeight: CGFloat = 220
   static let releaseNotesMaxCharacters = 20000
 
   static let installScript = """
@@ -892,7 +994,7 @@ private extension DesktopUpdateChecker {
     let endIndex = normalized.index(normalized.startIndex, offsetBy: releaseNotesMaxCharacters)
     let clipped = String(normalized[..<endIndex])
       .trimmingCharacters(in: .whitespacesAndNewlines)
-    return "\(clipped)\n\n...\n完整更新内容可在官方下载页查看。"
+    return "\(clipped)\n\n...\n完整内容见下载页。"
   }
 
   static func releaseNotesAccessoryView(_ rawNotes: String?) -> NSView? {
@@ -909,12 +1011,7 @@ private extension DesktopUpdateChecker {
     container.setContentHuggingPriority(.required, for: .vertical)
     container.setContentCompressionResistancePriority(.required, for: .vertical)
 
-    let title = NSTextField(labelWithString: "更新内容")
-    title.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-    title.textColor = .labelColor
-    title.translatesAutoresizingMaskIntoConstraints = false
-
-    let scrollHeight = releaseNotesAccessoryHeight - releaseNotesTitleHeight - releaseNotesSpacing
+    let scrollHeight = releaseNotesAccessoryHeight
     let scrollView = NSScrollView(frame: NSRect(
       x: 0,
       y: 0,
@@ -962,16 +1059,11 @@ private extension DesktopUpdateChecker {
     }
 
     scrollView.documentView = textView
-    container.addSubview(title)
     container.addSubview(scrollView)
     NSLayoutConstraint.activate([
-      title.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-      title.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-      title.topAnchor.constraint(equalTo: container.topAnchor),
-      title.heightAnchor.constraint(equalToConstant: releaseNotesTitleHeight),
       scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
       scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-      scrollView.topAnchor.constraint(equalTo: title.bottomAnchor, constant: releaseNotesSpacing),
+      scrollView.topAnchor.constraint(equalTo: container.topAnchor),
       scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
     ])
     return container

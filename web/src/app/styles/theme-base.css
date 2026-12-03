@@ -139,11 +139,25 @@
     color: var(--foreground);
   }
 
-  :is(a, button, input, textarea, select, summary):focus-visible {
+  /*
+   * 键盘焦点环只给按钮、链接、选择器和勾选类控件。
+   * 文本输入框（单行、多行、contenteditable）聚焦不加任何激活态：不变色、不加 ring/glow，光标本身就是焦点。
+   */
+  :is(
+    a,
+    button,
+    select,
+    summary,
+    input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"])
+  ):focus-visible {
     outline: none;
     box-shadow:
       0 0 0 1px color-mix(in srgb, var(--background) 88%, transparent),
       0 0 0 4px var(--ring);
+  }
+
+  :is(input, textarea, [contenteditable]):focus {
+    outline: none;
   }
 
   kbd {

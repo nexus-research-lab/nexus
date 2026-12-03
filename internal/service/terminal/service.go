@@ -31,8 +31,12 @@ const (
 	maxCols              = 500
 	minRows              = 5
 	maxRows              = 200
-	subscriberQueueDepth = 64
-	readChunkBytes       = 16 * 1024
+	// subscriberMaxPendingBytes 限制单个慢消费者的待发送字节上限（512 KiB）：
+	// macOS 非阻塞 PTY 每次 Read 可能仅返回 10–32 B，按字节上限合并发送既能吸收 seq 1 5000 等突发输出，
+	// 又能在客户端真正卡死时有界摘除并触发 1013 重连回放。
+	subscriberMaxPendingBytes = 512 * 1024
+	subscriberMaxFrameBytes   = 32 * 1024
+	readChunkBytes            = 16 * 1024
 	// exitDrainWindow 是 shell 退出后等待剩余输出读尽的上限，超时即关闭 PTY 解除读阻塞。
 	exitDrainWindow = 250 * time.Millisecond
 	// exitedRetention 是已退出会话保留供客户端读取退出码与最后输出的时长。
@@ -54,7 +58,106 @@ var (
 )
 
 type terminalSubscriber struct {
-	ch chan []byte
+	mu       sync.Mutex
+	pending  []byte
+	closed   bool
+	drop     bool
+	notify   chan struct{}
+	stop     chan struct{}
+	stopOnce sync.Once
+	out      chan []byte
+}
+
+func newTerminalSubscriber() *terminalSubscriber {
+	sub := &terminalSubscriber{
+		notify: make(chan struct{}, 1),
+		stop:   make(chan struct{}),
+		out:    make(chan []byte, 1),
+	}
+	go sub.deliverLoop()
+	return sub
+}
+
+func (s *terminalSubscriber) enqueue(chunk []byte) bool {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return false
+	}
+	if len(s.pending)+len(chunk) > subscriberMaxPendingBytes {
+		s.closed = true
+		s.drop = true
+		s.pending = nil
+		s.mu.Unlock()
+		s.stopOnce.Do(func() { close(s.stop) })
+		s.signal()
+		return false
+	}
+	s.pending = append(s.pending, chunk...)
+	s.mu.Unlock()
+	s.signal()
+	return true
+}
+
+func (s *terminalSubscriber) close(dropPending bool) {
+	s.mu.Lock()
+	s.closed = true
+	if dropPending {
+		s.drop = true
+		s.pending = nil
+	}
+	s.mu.Unlock()
+	if dropPending {
+		s.stopOnce.Do(func() { close(s.stop) })
+	}
+	s.signal()
+}
+
+func (s *terminalSubscriber) signal() {
+	select {
+	case s.notify <- struct{}{}:
+	default:
+	}
+}
+
+func (s *terminalSubscriber) deliverLoop() {
+	defer close(s.out)
+	for {
+		s.mu.Lock()
+		if s.drop {
+			s.mu.Unlock()
+			return
+		}
+		if len(s.pending) == 0 {
+			if s.closed {
+				s.mu.Unlock()
+				return
+			}
+			s.mu.Unlock()
+			select {
+			case <-s.notify:
+			case <-s.stop:
+				return
+			}
+			continue
+		}
+		frameLen := min(len(s.pending), subscriberMaxFrameBytes)
+		frame := make([]byte, frameLen)
+		copy(frame, s.pending[:frameLen])
+		if frameLen == len(s.pending) {
+			s.pending = s.pending[:0]
+		} else {
+			remaining := copy(s.pending, s.pending[frameLen:])
+			s.pending = s.pending[:remaining]
+		}
+		s.mu.Unlock()
+
+		select {
+		case s.out <- frame:
+		case <-s.stop:
+			return
+		}
+	}
 }
 
 // DesktopSandboxReader 返回 owner 是否开启了桌面沙箱偏好；开启时终端必须拒绝启动。
@@ -362,9 +465,7 @@ func (s *Service) Attach(ctx context.Context, terminalID string) (*Attachment, e
 		return nil, err
 	}
 	subID := newTerminalID()
-	sub := &terminalSubscriber{
-		ch: make(chan []byte, subscriberQueueDepth),
-	}
+	sub := newTerminalSubscriber()
 
 	// 快照与订阅登记在同一把锁内完成；pumpOutput 写缓冲与广播也持同一把锁，
 	// 因此任一输出块要么已在快照中、要么只经实时流送达，不会重复或遗漏。
@@ -374,20 +475,23 @@ func (s *Service) Attach(ctx context.Context, terminalID string) (*Attachment, e
 	if !session.closed {
 		session.subscribers[subID] = sub
 	} else {
-		close(sub.ch)
+		sub.close(true)
 	}
 	session.mu.Unlock()
 
 	return &Attachment{
 		Info:     info,
 		Snapshot: snapshot,
-		Output:   sub.ch,
+		Output:   sub.out,
 		Done:     session.done,
 		Unsubscribe: func() {
 			session.mu.Lock()
 			if existing, ok := session.subscribers[subID]; ok {
 				delete(session.subscribers, subID)
-				close(existing.ch)
+				existing.close(true)
+			} else {
+				// 即使已被 finish() 摘除，仍确保停止尚未排空的投递循环，避免 goroutine 泄漏。
+				sub.close(true)
 			}
 			if len(session.subscribers) == 0 {
 				session.detachedAt = time.Now()
@@ -546,7 +650,7 @@ func (m *managedTerminal) finish(exitCode int) {
 	code := exitCode
 	m.exitCode = &code
 	for id, sub := range m.subscribers {
-		close(sub.ch)
+		sub.close(false)
 		delete(m.subscribers, id)
 	}
 	close(m.done)
@@ -559,12 +663,8 @@ func (m *managedTerminal) appendOutput(chunk []byte) {
 	m.history.Write(chunk)
 	m.lastOutputAt = time.Now().UTC()
 	for id, sub := range m.subscribers {
-		select {
-		case sub.ch <- chunk:
-		default:
-			// 慢消费者不能阻塞 PTY 读循环，也不能静默丢块（会截断转义序列导致屏幕错乱）；
-			// 摘除该订阅并关闭其通道，客户端重连后以环形缓冲快照重建屏幕。
-			close(sub.ch)
+		if !sub.enqueue(chunk) {
+			// 慢消费者超过 512 KiB 待发上限时摘除并关闭其通道，客户端重连后以环形缓冲快照重建屏幕。
 			delete(m.subscribers, id)
 			if len(m.subscribers) == 0 {
 				m.detachedAt = time.Now()

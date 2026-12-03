@@ -122,7 +122,7 @@ func readWorkspaceWholeFile(root *confinedfs.Root, relativePath string) ([]byte,
 		return nil, ErrFileNotFound
 	}
 	if err != nil {
-		return nil, err
+		return nil, mapWorkspacePathError(err)
 	}
 	defer file.Close()
 
@@ -169,7 +169,7 @@ func (s *Service) GetFileForDownload(ctx context.Context, agentID string, relati
 		return "", "", ErrFileNotFound
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", mapWorkspacePathError(err)
 	}
 	if !info.Mode().IsRegular() {
 		if info.IsDir() {
@@ -203,7 +203,7 @@ func (s *Service) OpenFileForDownload(ctx context.Context, agentID string, relat
 		if os.IsNotExist(err) {
 			return nil, "", ErrFileNotFound
 		}
-		return nil, "", err
+		return nil, "", mapWorkspacePathError(err)
 	}
 	info, err := file.Stat()
 	if err != nil {

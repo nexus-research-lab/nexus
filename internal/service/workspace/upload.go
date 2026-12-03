@@ -98,7 +98,7 @@ func uploadFileAtRoot(
 		return nil, nil, invalidWorkspaceMutation(err)
 	}
 	if matched, err := fileMatchesMD5(confinedRoot, normalizedPath, contentMD5, int64(len(content))); err != nil {
-		return nil, nil, err
+		return nil, nil, mapWorkspaceMutationError(err)
 	} else if matched {
 		return &UploadResult{
 			Path: normalizedPath,
@@ -113,7 +113,7 @@ func uploadFileAtRoot(
 		int64(len(content)),
 		options.dedupeRoots,
 	); err != nil {
-		return nil, nil, err
+		return nil, nil, mapWorkspaceMutationError(err)
 	} else if matched {
 		return &UploadResult{
 			Path: existingPath,
@@ -122,16 +122,16 @@ func uploadFileAtRoot(
 		}, content, nil
 	}
 	if normalizedPath, err = ensureUniqueWorkspaceFile(confinedRoot, normalizedPath); err != nil {
-		return nil, nil, err
+		return nil, nil, mapWorkspaceMutationError(err)
 	}
 	if err = confinedRoot.MkdirAll(filepath.Dir(normalizedPath), workspaceDirectoryMode()); err != nil {
-		return nil, nil, err
+		return nil, nil, mapWorkspaceMutationError(err)
 	}
 	if beforeWrite != nil {
 		beforeWrite(normalizedPath)
 	}
 	if err = confinedRoot.WriteFileAtomic(normalizedPath, content, workspaceFileMode()); err != nil {
-		return nil, nil, err
+		return nil, nil, mapWorkspaceMutationError(err)
 	}
 	return &UploadResult{
 		Path: normalizedPath,

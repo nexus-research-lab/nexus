@@ -32,6 +32,7 @@ type wireMessage struct {
 	BrowserName       string         `json:"browser_name,omitempty"`
 	BrowserInstance   string         `json:"browser_instance_id,omitempty"`
 	BrowserGeneration string         `json:"browser_generation,omitempty"`
+	BrowserLabel      string         `json:"browser_label,omitempty"`
 	Event             string         `json:"event,omitempty"`
 	Data              map[string]any `json:"data,omitempty"`
 	Result            map[string]any `json:"result,omitempty"`
@@ -102,14 +103,13 @@ func (h *Handler) HandleWebSocket(writer http.ResponseWriter, request *http.Requ
 	send := boundedSender(func(ctx context.Context, payload any) error {
 		return wsjson.Write(ctx, connection, payload)
 	})
-	clientID, detach := h.service.Attach(
-		ready.ExtensionVersion,
-		ready.BrowserName,
-		ready.BrowserInstance,
-		ready.BrowserGeneration,
-		send,
-		func() { _ = connection.CloseNow() },
-	)
+	clientID, detach := h.service.Attach(browsersvc.Handshake{
+		ExtensionVersion: ready.ExtensionVersion,
+		BrowserName:      ready.BrowserName,
+		Instance:         ready.BrowserInstance,
+		Generation:       ready.BrowserGeneration,
+		Label:            ready.BrowserLabel,
+	}, send, func() { _ = connection.CloseNow() })
 	if clientID == 0 {
 		return
 	}

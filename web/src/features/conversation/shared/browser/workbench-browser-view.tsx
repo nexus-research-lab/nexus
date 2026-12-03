@@ -1,6 +1,7 @@
-// INPUT: 浏览器标签 ID、初始 URL、面板可见态与标签元数据回调。
+// INPUT: 浏览器标签 ID、初始 URL、面板可见态、是否保活原生窗格（Agent 标签）与标签元数据回调。
 // OUTPUT: 双引擎内置浏览器视图（桌面原生隔离 WKWebView/WebView2 优先，Web 或旧版宿主自动回落安全 iframe）。
 // POS: 右侧工作台 Browser 业务面；仅在 Browser 标签打开时懒加载，原生子视图自动跟随视口矩形与弹窗遮挡。
+//      Agent 标签的原生窗格可能先由中继创建：视图挂载时接管已有窗格，卸载时只隐藏，由关闭标签回收。
 
 "use client";
 
@@ -10,12 +11,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isDesktopRuntime } from "@/config/desktop-runtime";
 import {
   canUseDesktopBrowserPane,
-  clearDesktopBrowserPaneData,
   createDesktopBrowserPane,
   destroyDesktopBrowserPane,
+  getDesktopBrowserPaneState,
   goBackDesktopBrowserPane,
   goForwardDesktopBrowserPane,
   isDesktopBridgeAvailable,
+  isDesktopBrowserPaneCreated,
   navigateDesktopBrowserPane,
   openDesktopExternalURL,
   reloadDesktopBrowserPane,
@@ -28,6 +30,8 @@ import {
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
+import { useSurfaceVisible } from "@/shared/ui/layout/surface-visibility";
+import { NATIVE_SURFACE_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contract";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { BrowserToolbar } from "./browser-toolbar";
@@ -45,11 +49,15 @@ const OVERLAY_OCCLUSION_SELECTOR = [
   '[role="menu"]',
   '[role="listbox"]',
   '[data-modal-root="true"]',
+  '[data-onboarding-tour-card]',
+  '[data-onboarding-tour-backdrop="true"]',
 ].join(", ");
 
 interface WorkbenchBrowserViewProps {
   initialUrl: string;
   isVisible: boolean;
+  // 为真时卸载只隐藏原生窗格：Agent 在用户切走后仍需继续驱动同一页面。
+  keepNativeAlive?: boolean;
   onTabMetaChange?: (patch: { title?: string; url?: string }) => void;
   paneId: string;
 }
@@ -58,11 +66,19 @@ function hasOverlayIntersecting(viewport: HTMLElement | null): boolean {
   if (typeof document === "undefined" || !viewport) {
     return false;
   }
+  // 拖拽工作台分隔线时临时隐藏原生子窗格，避免 WebView2/WKWebView 吞掉鼠标移动事件。
+  if (document.documentElement.hasAttribute("data-resize-cursor")) {
+    return true;
+  }
   const paneRect = viewport.getBoundingClientRect();
   for (const element of document.querySelectorAll<HTMLElement>(OVERLAY_OCCLUSION_SELECTOR)) {
     if (viewport.contains(element)) continue;
-    // 模态对话框的遮罩铺满视口，一律视为遮挡；菜单与下拉列表按自身矩形判定。
-    if (element.getAttribute("aria-modal") === "true" || element.getAttribute("role") === "alertdialog") {
+    // 模态对话框与居中导览遮罩铺满视口，一律视为遮挡；菜单、下拉列表与锚定导览卡按自身矩形判定。
+    if (
+      element.getAttribute("aria-modal") === "true"
+      || element.getAttribute("role") === "alertdialog"
+      || element.getAttribute("data-onboarding-tour-backdrop") === "true"
+    ) {
       return true;
     }
     const rect = element.getBoundingClientRect();
@@ -91,32 +107,45 @@ function readViewportBounds(element: HTMLDivElement | null): DesktopBrowserBound
 export function WorkbenchBrowserView({
   initialUrl,
   isVisible,
+  keepNativeAlive = false,
   onTabMetaChange,
   paneId,
 }: WorkbenchBrowserViewProps) {
   const { t } = useI18n();
+  const surfaceVisible = useSurfaceVisible();
+  const effectiveIframeVisible = isVisible && surfaceVisible;
   const normalizedInitialUrl = useMemo(() => normalizeBrowserUrl(initialUrl) ?? "", [initialUrl]);
 
   const [nativeFallback, setNativeFallback] = useState(false);
   const useNativeEngine = !nativeFallback && isDesktopRuntime() && canUseDesktopBrowserPane();
   const engineMode: "iframe" | "native" = useNativeEngine ? "native" : "iframe";
 
+  const cachedNativeState = useNativeEngine ? getDesktopBrowserPaneState(paneId) : null;
   const [iframeHistory, setIframeHistory] = useState<{ entries: string[]; index: number }>(() => ({
     entries: normalizedInitialUrl ? [normalizedInitialUrl] : [],
     index: normalizedInitialUrl ? 0 : -1,
   }));
   const [reloadKey, setReloadKey] = useState(0);
-  const [currentUrl, setCurrentUrl] = useState(normalizedInitialUrl);
-  const [isLoading, setIsLoading] = useState(Boolean(normalizedInitialUrl));
-  const [nativeCanGoBack, setNativeCanGoBack] = useState(false);
-  const [nativeCanGoForward, setNativeCanGoForward] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [currentUrl, setCurrentUrl] = useState(() => cachedNativeState?.url || normalizedInitialUrl);
+  const [isLoading, setIsLoading] = useState(() => (
+    cachedNativeState ? cachedNativeState.is_loading : Boolean(normalizedInitialUrl)
+  ));
+  const [nativeCanGoBack, setNativeCanGoBack] = useState(() => cachedNativeState?.can_go_back ?? false);
+  const [nativeCanGoForward, setNativeCanGoForward] = useState(() => cachedNativeState?.can_go_forward ?? false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(() => cachedNativeState?.error ?? null);
   const [invalidUrlNotice, setInvalidUrlNotice] = useState(false);
   const [dismissedEmbedHint, setDismissedEmbedHint] = useState(false);
   const [modalOccluded, setModalOccluded] = useState(false);
+  // 首次可见后才创建原生 WKWebView/WebView2 或加载 iframe：避免后台持久化标签在进入房间时预占多个渲染进程。
+  const [hasBeenVisible, setHasBeenVisible] = useState(isVisible);
+  if (isVisible && !hasBeenVisible) {
+    setHasBeenVisible(true);
+  }
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const nativeCreatedRef = useRef(false);
+  const nativeCreatedRef = useRef(isDesktopBrowserPaneCreated(paneId));
+  const currentUrlRef = useRef(currentUrl);
+  currentUrlRef.current = currentUrl;
   const onTabMetaChangeRef = useRef(onTabMetaChange);
   onTabMetaChangeRef.current = onTabMetaChange;
 
@@ -126,12 +155,6 @@ export function WorkbenchBrowserView({
       url,
     });
   }, []);
-
-  // 初始 URL 存在时同步一次规范化的标题。
-  useEffect(() => {
-    if (!normalizedInitialUrl) return;
-    commitMeta(normalizedInitialUrl);
-  }, [commitMeta, normalizedInitialUrl]);
 
   const navigateToUrl = useCallback((rawInput: string) => {
     const normalized = normalizeBrowserUrl(rawInput);
@@ -215,11 +238,6 @@ export function WorkbenchBrowserView({
     }
   }, [engineMode, paneId]);
 
-  const handleClearData = useCallback(() => {
-    if (engineMode !== "native") return;
-    void clearDesktopBrowserPaneData(paneId).catch(() => undefined);
-  }, [engineMode, paneId]);
-
   const handleOpenExternal = useCallback(() => {
     if (!currentUrl) return;
     if (isDesktopBridgeAvailable()) {
@@ -232,9 +250,10 @@ export function WorkbenchBrowserView({
   }, [currentUrl]);
 
   // 原生子 WebView 绘制在整个 Web 内容之上，任何与窗格相交的 React 浮层（对话框、菜单、下拉列表）都会被它盖住；
-  // 浮层挂载或移除时重新判定相交，仅在确有遮挡时隐藏窗格。Tooltip 不参与判定，避免悬停工具栏时窗格闪烁。
+  // 浮层挂载或移除时重新判定相交，仅在确有遮挡时隐藏窗格。Tooltip 不参与判定，避免悬停工具栏时窗格闪烁；它读取视口的原生占位标记自行翻到另一侧。
+  // 仅当前可见且已加载 URL 的标签页挂载观察器，避免隐藏标签页在 document.body 上累积全局 MutationObserver。
   useEffect(() => {
-    if (engineMode !== "native" || typeof document === "undefined") {
+    if (engineMode !== "native" || !isVisible || !currentUrl || typeof document === "undefined") {
       setModalOccluded(false);
       return;
     }
@@ -251,21 +270,30 @@ export function WorkbenchBrowserView({
     syncOcclusion();
     const observer = new MutationObserver(scheduleSync);
     observer.observe(document.body, { attributes: true, attributeFilter: ["data-state", "hidden", "style"], childList: true, subtree: true });
+    const resizeObserverAttr = new MutationObserver(scheduleSync);
+    resizeObserverAttr.observe(document.documentElement, { attributes: true, attributeFilter: ["data-resize-cursor"] });
     return () => {
       observer.disconnect();
+      resizeObserverAttr.disconnect();
       if (frameId !== 0) window.cancelAnimationFrame(frameId);
     };
-  }, [engineMode]);
+  }, [currentUrl, engineMode, isVisible]);
 
   const latestVisibilityRef = useRef(false);
   latestVisibilityRef.current = engineMode === "native" && isVisible && !modalOccluded && Boolean(currentUrl);
   const nativeCreatingRef = useRef(false);
   const unmountedRef = useRef(false);
 
-  // 原生桌面浏览器生命周期：首次具备 URL 后只创建一次隔离窗格。
+  // 原生桌面浏览器生命周期：首次可见且具备 URL 后只创建一次隔离窗格。
   // 依赖变化不得触发销毁：窗格回传的规范化 URL 会立即改写 currentUrl，若在 cleanup 中销毁会把刚复用的窗格删掉。
   useEffect(() => {
-    if (engineMode !== "native" || !currentUrl || nativeCreatedRef.current || nativeCreatingRef.current) {
+    if (
+      engineMode !== "native"
+      || !hasBeenVisible
+      || !currentUrl
+      || nativeCreatedRef.current
+      || nativeCreatingRef.current
+    ) {
       return;
     }
     nativeCreatingRef.current = true;
@@ -273,11 +301,16 @@ export function WorkbenchBrowserView({
       .then(() => {
         nativeCreatingRef.current = false;
         if (unmountedRef.current) {
-          void destroyDesktopBrowserPane(paneId).catch(() => undefined);
+          if (!keepNativeAliveRef.current) {
+            void destroyDesktopBrowserPane(paneId).catch(() => undefined);
+          }
           return;
         }
         nativeCreatedRef.current = true;
-        void setDesktopBrowserPaneBounds(paneId, readViewportBounds(viewportRef.current)).catch(() => undefined);
+        const bounds = readViewportBounds(viewportRef.current);
+        if (bounds.width > 0 && bounds.height > 0) {
+          void setDesktopBrowserPaneBounds(paneId, bounds).catch(() => undefined);
+        }
         void setDesktopBrowserPaneVisible(paneId, latestVisibilityRef.current).catch(() => undefined);
       })
       .catch(() => {
@@ -287,36 +320,51 @@ export function WorkbenchBrowserView({
           setNativeFallback(true);
         }
       });
-  }, [currentUrl, engineMode, paneId]);
+  }, [currentUrl, engineMode, hasBeenVisible, paneId]);
 
   // 组件卸载时彻底销毁对应原生子窗格，释放独立进程与内存；创建仍在途时由其完成回调负责销毁。
+  // Agent 标签只隐藏：窗格归标签所有，关闭标签时由工作台面板回收。
+  const keepNativeAliveRef = useRef(keepNativeAlive);
+  keepNativeAliveRef.current = keepNativeAlive;
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
-      if (nativeCreatedRef.current) {
-        nativeCreatedRef.current = false;
-        void destroyDesktopBrowserPane(paneId).catch(() => undefined);
+      if (!nativeCreatedRef.current) return;
+      if (keepNativeAliveRef.current) {
+        void setDesktopBrowserPaneVisible(paneId, false).catch(() => undefined);
+        return;
       }
+      nativeCreatedRef.current = false;
+      void destroyDesktopBrowserPane(paneId).catch(() => undefined);
     };
   }, [paneId]);
 
-  // 订阅原生子窗格回传的 URL / 标题 / 历史 / 加载状态。
+  // 订阅原生子窗格回传的 URL / 标题 / 历史 / 加载状态；若窗格先于视图创建，先回放最近一次缓存状态。
   useEffect(() => {
     if (engineMode !== "native") return;
-    return subscribeDesktopBrowserPaneState(paneId, (state) => {
+    const applyState = (state: NonNullable<ReturnType<typeof getDesktopBrowserPaneState>>) => {
       if (state.url) {
         setCurrentUrl(state.url);
         commitMeta(state.url, state.title);
-      } else if (state.title && currentUrl) {
-        commitMeta(currentUrl, state.title);
+      } else if (state.title && currentUrlRef.current) {
+        commitMeta(currentUrlRef.current, state.title);
       }
       setNativeCanGoBack(state.can_go_back);
       setNativeCanGoForward(state.can_go_forward);
       setIsLoading(state.is_loading);
-      setErrorMessage(state.error ?? null);
-    });
-  }, [commitMeta, currentUrl, engineMode, paneId]);
+      if (state.error) {
+        setErrorMessage(state.error);
+      } else if (state.is_loading) {
+        setErrorMessage(null);
+      }
+    };
+    const cached = getDesktopBrowserPaneState(paneId);
+    if (cached) {
+      applyState(cached);
+    }
+    return subscribeDesktopBrowserPaneState(paneId, applyState);
+  }, [commitMeta, engineMode, paneId]);
 
   // 同步原生子窗格可见态（收起面板、切标签、弹窗遮挡时隐藏）。
   const effectiveNativeVisible = engineMode === "native" && isVisible && !modalOccluded && Boolean(currentUrl);
@@ -329,7 +377,7 @@ export function WorkbenchBrowserView({
 
   // 通过 ResizeObserver + window resize 将占位视口的 CSS 矩形实时同步给原生子窗格。
   useEffect(() => {
-    if (engineMode !== "native" || !currentUrl) {
+    if (engineMode !== "native" || !currentUrl || !effectiveNativeVisible) {
       return;
     }
     const element = viewportRef.current;
@@ -341,6 +389,7 @@ export function WorkbenchBrowserView({
       frameId = 0;
       if (!nativeCreatedRef.current) return;
       const bounds = readViewportBounds(viewportRef.current);
+      if (bounds.width <= 0 || bounds.height <= 0) return;
       void setDesktopBrowserPaneBounds(paneId, bounds).catch(() => undefined);
     };
     const scheduleSync = () => {
@@ -374,12 +423,11 @@ export function WorkbenchBrowserView({
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
       <BrowserToolbar
+        autoFocusAddress={isVisible && !currentUrl}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         currentUrl={currentUrl}
-        engineMode={engineMode}
         isLoading={isLoading}
-        onClearData={engineMode === "native" ? handleClearData : undefined}
         onGoBack={handleGoBack}
         onGoForward={handleGoForward}
         onOpenExternal={handleOpenExternal}
@@ -440,10 +488,21 @@ export function WorkbenchBrowserView({
           <span className={cn("min-w-0 flex-1 truncate", getUiTypographyClassName({ role: "metadata", tone: "default" }))}>
             {errorMessage}
           </span>
-          <UiButton onClick={handleOpenExternal} size="xs" variant="outline">
-            <ExternalLink aria-hidden="true" className="h-3 w-3" />
-            {t("workbench.browser_open_external")}
-          </UiButton>
+          <div className="flex shrink-0 items-center gap-1">
+            <UiButton onClick={handleOpenExternal} size="xs" variant="outline">
+              <ExternalLink aria-hidden="true" className="h-3 w-3" />
+              {t("workbench.browser_open_external")}
+            </UiButton>
+            <UiIconButton
+              aria-label={t("common.close")}
+              focusInset
+              onClick={() => setErrorMessage(null)}
+              size="xs"
+              variant="ghost"
+            >
+              <X aria-hidden="true" className="h-3 w-3" />
+            </UiIconButton>
+          </div>
         </div>
       ) : null}
 
@@ -484,6 +543,7 @@ export function WorkbenchBrowserView({
           className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center bg-transparent"
           data-browser-engine="native"
           data-browser-occluded={modalOccluded ? "true" : "false"}
+          {...(modalOccluded ? {} : NATIVE_SURFACE_DATA_ATTRIBUTES)}
         >
           {modalOccluded ? (
             <span className={getUiTypographyClassName({ role: "metadata", tone: "muted" })}>
@@ -495,7 +555,7 @@ export function WorkbenchBrowserView({
             </span>
           ) : null}
         </div>
-      ) : (
+      ) : effectiveIframeVisible ? (
         <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden" data-browser-engine="iframe">
           <iframe
             key={`${reloadKey}:${currentUrl}`}
@@ -513,6 +573,12 @@ export function WorkbenchBrowserView({
             title={deriveBrowserTabTitle(currentUrl)}
           />
         </div>
+      ) : (
+        <div
+          className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
+          data-browser-engine="iframe"
+          data-browser-iframe-suspended="true"
+        />
       )}
     </div>
   );

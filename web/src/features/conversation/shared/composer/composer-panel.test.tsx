@@ -9,7 +9,7 @@ import { ComposerPanel } from "./composer-panel";
 import type { ComposerPanelProps } from "./composer-model";
 const writeDraft = vi.hoisted(() => vi.fn());
 vi.mock("./controller/use-composer-controller", () => ({ useComposerController: () => ({
-  actions: { handleInputChange: writeDraft, setIsActionMenuOpen: vi.fn() }, attachments: {}, localDirectories: {}, mention: {}, refs: {}, sessionSettings: {}, slashCommand: {}, state: {},
+  actions: { handleInputChange: writeDraft, setIsActionMenuOpen: vi.fn() }, attachments: {}, localDirectories: {}, mention: {}, quote: { clear: vi.fn(), text: null }, refs: {}, sessionSettings: {}, slashCommand: {}, state: {},
 }) }));
 vi.mock("./use-composer-interaction-height-guard", () => ({ useComposerInteractionHeightGuard: vi.fn() }));
 vi.mock("./components/footer/composer-footer", () => ({ ComposerFooter: ({ onWorkGraphDistillationsSelect }: { onWorkGraphDistillationsSelect: () => void }) => <button onClick={onWorkGraphDistillationsSelect}>WorkGraphs</button> }));

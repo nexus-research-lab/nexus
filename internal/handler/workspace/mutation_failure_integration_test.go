@@ -10,10 +10,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 
 	serverapp "github.com/nexus-research-lab/nexus/internal/app/server"
 	"github.com/nexus-research-lab/nexus/internal/handler/handlertest"
+	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
+	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
 )
 
 func TestWorkspaceMutationKnownRejectionsAreNotApplied(t *testing.T) {
@@ -97,5 +101,82 @@ func TestWorkspaceMutationKnownRejectionsAreNotApplied(t *testing.T) {
 				t.Fatalf("FailureCore = %+v", payload.Data.Failure)
 			}
 		})
+	}
+}
+
+func TestWorkspaceSymlinkRejectsFileAndEntryMutationsWith400(t *testing.T) {
+	cfg := handlertest.NewConfig(t)
+	handlertest.MigrateSQLite(t, cfg.DatabaseURL)
+	server, err := serverapp.New(cfg)
+	if err != nil {
+		t.Fatalf("创建 HTTP 服务失败: %v", err)
+	}
+	handlertest.CloseServer(t, server)
+
+	outsideDir := t.TempDir()
+	workspaceDir := agentsvc.ResolveWorkspacePath(cfg, authctx.SystemUserID, cfg.DefaultAgentID)
+	if err = os.MkdirAll(workspaceDir, 0o755); err != nil {
+		t.Fatalf("创建 workspace 目录失败: %v", err)
+	}
+	linkPath := filepath.Join(workspaceDir, "ext_link")
+	if err = os.Symlink(outsideDir, linkPath); err != nil {
+		t.Fatalf("创建符号链接失败: %v", err)
+	}
+
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+	}{
+		{
+			name:   "put_file_through_symlink",
+			method: http.MethodPut,
+			path:   "file",
+			body:   `{"path":"ext_link/pwn.txt","content":"nope"}`,
+		},
+		{
+			name:   "put_file_targeting_symlink",
+			method: http.MethodPut,
+			path:   "file",
+			body:   `{"path":"ext_link","content":"nope"}`,
+		},
+		{
+			name:   "post_entry_file_through_symlink",
+			method: http.MethodPost,
+			path:   "entry",
+			body:   `{"path":"ext_link/new.txt","entry_type":"file","content":"nope"}`,
+		},
+		{
+			name:   "post_entry_dir_through_symlink",
+			method: http.MethodPost,
+			path:   "entry",
+			body:   `{"path":"ext_link/subdir","entry_type":"directory"}`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			target := fmt.Sprintf(
+				"/nexus/v1/agents/%s/workspace/%s",
+				url.PathEscape(cfg.DefaultAgentID),
+				tc.path,
+			)
+			req := httptest.NewRequest(tc.method, target, bytes.NewBufferString(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			server.Router().ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("%s 状态码 = %d, want 400, body=%s", tc.name, rec.Code, rec.Body.String())
+			}
+		})
+	}
+
+	entries, err := os.ReadDir(outsideDir)
+	if err != nil {
+		t.Fatalf("读取根外目录失败: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("符号链接拦截后根外目录不应出现写入文件: %v", entries)
 	}
 }

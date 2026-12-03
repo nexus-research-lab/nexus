@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$AppName = "Nexus",
   [string]$ExecutableName = "Nexus",
   [string]$RuntimeIdentifier = "win-x64",
@@ -438,7 +438,7 @@ $nxsRuntimeRelease = if ($env:NEXUS_DESKTOP_NXS_RELEASE) {
 } elseif ($env:NEXUS_NXS_RUNTIME_RELEASE) {
   $env:NEXUS_NXS_RUNTIME_RELEASE
 } else {
-  "nxs-v0.3.0"
+  "nxs-v0.3.1"
 }
 $signingKind = "unsigned"
 $signingTimestampServer = $null

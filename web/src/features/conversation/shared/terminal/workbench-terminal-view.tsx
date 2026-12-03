@@ -1,5 +1,5 @@
 // INPUT: 当前 Agent ID、标签持久化的 terminalId、可见性、Composer 草稿作用域与浏览器打开回调。
-// OUTPUT: 基于 xterm.js 的交互式终端视图：复用或创建 PTY、断线自动重连并以服务端快照重建屏幕、搜索、链接直开与选中发往聊天。
+// OUTPUT: 基于 xterm.js 的交互式终端视图：复用或创建 PTY、断线自动重连并以服务端快照重建屏幕、搜索、链接直开与选中/最近输出作为引用片段发往聊天。
 // POS: 工作台 Terminal 标签核心内容；经 React.lazy 懒加载，不进入主包。terminalId 的持久化归 store/workbench.ts。
 
 "use client";
@@ -9,7 +9,8 @@ import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { MessageSquarePlus, RotateCcw, Search, X } from "lucide-react";
+import "./terminal-font.css";
+import { RotateCcw, Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getDesktopWebsocketProtocols } from "@/config/desktop-runtime";
@@ -30,7 +31,13 @@ import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiSearchInput } from "@/shared/ui/form/form-control";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
+import { QuoteReplyIcon } from "../quote-reply-icon";
 import { extractRecentTerminalOutput } from "./terminal-buffer-output";
+import {
+  ensureTerminalSymbolsFontLoaded,
+  loadTerminalSystemFonts,
+  resolveTerminalFontFamily,
+} from "./terminal-font";
 import { getWorkbenchTerminalTheme } from "./terminal-theme";
 
 interface WorkbenchTerminalViewProps {
@@ -47,14 +54,6 @@ type TerminalStatus = "connecting" | "running" | "reconnecting" | "exited" | "er
 
 const RESIZE_DEBOUNCE_MS = 60;
 const RECONNECT_DELAYS_MS = [300, 800, 1600, 3000, 5000];
-
-const TERMINAL_FONT_FALLBACK = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
-
-/** xterm 以 Canvas 绘制字形，无法解析 CSS 变量；必须先把 --font-mono 解析成具体字体栈。 */
-function resolveTerminalFontFamily(host: HTMLElement): string {
-  const token = getComputedStyle(host).getPropertyValue("--font-mono").trim();
-  return token ? `${token}, ${TERMINAL_FONT_FALLBACK}` : TERMINAL_FONT_FALLBACK;
-}
 
 export function WorkbenchTerminalView({
   agentId,
@@ -123,10 +122,12 @@ export function WorkbenchTerminalView({
     if (!host) {
       return;
     }
+    let disposed = false;
     const term = new Terminal({
       allowProposedApi: false,
       convertEol: false,
       cursorBlink: true,
+      customGlyphs: true,
       fontFamily: resolveTerminalFontFamily(host),
       fontSize: 13,
       lineHeight: 1.35,
@@ -153,6 +154,34 @@ export function WorkbenchTerminalView({
     fitAddonRef.current = fitAddon;
     searchAddonRef.current = searchAddon;
 
+    const refreshTerminalGlyphs = () => {
+      if (disposed) {
+        return;
+      }
+      term.clearTextureAtlas();
+      if (term.rows > 0) {
+        term.refresh(0, term.rows - 1);
+      }
+      fitTerminal();
+    };
+
+    // 异步读取本机已安装的 Nerd Font 与按需加载内置符号字体；就绪后清空字形缓存并重绘当前屏幕。
+    void loadTerminalSystemFonts().then((families) => {
+      if (disposed || families.length === 0) {
+        return;
+      }
+      const nextFontFamily = resolveTerminalFontFamily(host, families);
+      if (term.options.fontFamily !== nextFontFamily) {
+        term.options.fontFamily = nextFontFamily;
+        refreshTerminalGlyphs();
+      }
+    });
+    void ensureTerminalSymbolsFontLoaded().then((loaded) => {
+      if (loaded) {
+        refreshTerminalGlyphs();
+      }
+    });
+
     const encoder = new TextEncoder();
     const dataDisposable = term.onData((data) => {
       const socket = socketRef.current;
@@ -176,6 +205,7 @@ export function WorkbenchTerminalView({
     resizeObserver.observe(host);
 
     return () => {
+      disposed = true;
       if (resizeTimer !== null) {
         window.clearTimeout(resizeTimer);
       }
@@ -360,15 +390,10 @@ export function WorkbenchTerminalView({
     if (!trimmed || !composerDraftScopeKey) {
       return;
     }
-    const snippet = `\`\`\`text\n${trimmed}\n\`\`\``;
+    // 以引用片段进入草稿：输入框只显示单行引用条，发送时才拼成代码块，后一次引用替换前一次。
     useComposerDraftStore.getState().update_composer_draft(
       composerDraftScopeKey,
-      (current) => ({
-        ...current,
-        input: current.input.trim()
-          ? `${current.input}\n\n${snippet}`
-          : snippet,
-      }),
+      (current) => ({ ...current, quote: trimmed }),
     );
   }, [composerDraftScopeKey]);
 
@@ -410,12 +435,12 @@ export function WorkbenchTerminalView({
         <div className="flex shrink-0 items-center gap-0.5">
           {composerDraftScopeKey && hasSelection ? (
             <UiButton onClick={handleSendSelectionToChat} size="xs" variant="ghost">
-              <MessageSquarePlus aria-hidden="true" className="h-3.5 w-3.5" />
+              <QuoteReplyIcon className="h-3.5 w-3.5" />
               {t("workbench.terminal_send_to_chat")}
             </UiButton>
           ) : composerDraftScopeKey && hasOutput ? (
             <UiButton onClick={handleSendRecentOutputToChat} size="xs" variant="ghost">
-              <MessageSquarePlus aria-hidden="true" className="h-3.5 w-3.5" />
+              <QuoteReplyIcon className="h-3.5 w-3.5" />
               {t("workbench.terminal_send_recent_to_chat")}
             </UiButton>
           ) : null}

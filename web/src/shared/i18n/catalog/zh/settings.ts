@@ -68,6 +68,8 @@ export const zhSettingsMessages = {
 	"settings.browser.install_step_wait_title": "等待自动连接",
 	"settings.browser.install_step_wait_description": "扩展出现在列表中后回到这里，Nexus 会自动检测连接。",
 	"settings.browser.install_success": "Nexus 已可在浏览器任务中使用 {browser}。",
+	"settings.browser.profiles_connected": "已连接 {count} 个 Chrome 配置：{names}。智能体默认使用你最近在用的配置，也可以在对话里指定。",
+	"settings.browser.profile_default": "{name}（最近在用）",
 	"settings.browser.incompatible_title": "当前浏览器扩展暂时无法使用",
 	"settings.browser.incompatible_impact": "浏览器操作已暂停，请更新浏览器后重试。",
 	"settings.browser.incompatible_next_step": "更新并重新加载扩展，然后返回这里检查连接。",

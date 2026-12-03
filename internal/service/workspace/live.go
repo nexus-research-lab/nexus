@@ -40,6 +40,7 @@ type agentWatcher struct {
 	Root         string
 	RootFS       *confinedfs.Root
 	Watcher      *fsnotify.Watcher
+	Ctx          context.Context
 	Cancel       context.CancelFunc
 	RefCount     int
 	WatchedDirs  map[string]struct{}

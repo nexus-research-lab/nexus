@@ -6,6 +6,7 @@ const statusNode = document.querySelector("#status");
 const hintNode = document.querySelector("#hint");
 const messageNode = document.querySelector("#message");
 const urlNode = document.querySelector("#url");
+const labelNode = document.querySelector("#label");
 const versionNode = document.querySelector("#version");
 const connectButton = document.querySelector("#connect");
 const activeTabNode = document.querySelector("#active-tab");
@@ -31,10 +32,11 @@ async function send(type, payload = {}) {
 function render(status) {
   urlNode.placeholder = status.default_url || "ws://127.0.0.1:34343/nexus/v1/internal/browser/ws";
   if (!urlNode.value) urlNode.value = status.configured_url || "";
+  if (document.activeElement !== labelNode) labelNode.value = status.label || "";
   versionNode.textContent = status.extension_version || chrome.runtime.getManifest().version;
   renderActiveTab(status.active_tab);
   if (status.connected) {
-    statusNode.textContent = "已连接到 Nexus";
+    statusNode.textContent = status.label ? `已连接到 Nexus（${status.label}）` : "已连接到 Nexus";
     statusNode.dataset.state = "connected";
     hintNode.textContent = "现在可以直接在 Nexus 中使用 Browser，无需保持弹窗打开。";
     connectButton.hidden = true;
@@ -114,6 +116,13 @@ document.querySelector("#test").addEventListener("click", () => {
     () => send("TEST_CONNECTION", { url: urlNode.value.trim() || urlNode.placeholder }),
     "地址可连接",
     failureCopy.connectionTest,
+  );
+});
+document.querySelector("#save-label").addEventListener("click", () => {
+  void run(
+    () => send("SET_LABEL", { label: labelNode.value.trim() }),
+    "名称已保存，正在重新连接",
+    failureCopy.connectionSetting,
   );
 });
 document.querySelector("#reset").addEventListener("click", () => {

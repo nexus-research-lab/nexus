@@ -11,7 +11,9 @@ import type { ExecutionResource } from "@/features/conversation/shared/execution
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import { isTerminalDesktopRuntime } from "@/config/desktop-runtime";
 import { closeTerminalApi } from "@/lib/api/agent/terminal-api";
+import { destroyDesktopBrowserPane, isDesktopBrowserPaneCreated } from "@/lib/desktop-bridge";
 import { HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT } from "@/shared/ui/layout/home-layout";
+import { SurfaceVisibilityProvider } from "@/shared/ui/layout/surface-visibility";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { WorkspaceLoadingState } from "@/shared/ui/workspace/frame/workspace-loading-state";
@@ -108,6 +110,10 @@ export function RoomWorkbenchPanel({
     const tab = tabs.find((item) => item.id === tabId);
     if (tab?.kind === "terminal" && tab.terminalId) {
       void closeTerminalApi(tab.agentId ?? currentAgentId, tab.terminalId).catch(() => undefined);
+    }
+    // Agent 浏览器窗格在视图卸载后保活，只有关闭标签才回收原生实例。
+    if (tab?.kind === "browser" && tab.agentId && isDesktopBrowserPaneCreated(tab.id)) {
+      void destroyDesktopBrowserPane(tab.id).catch(() => undefined);
     }
     onCloseTab(tabId);
   }, [currentAgentId, onCloseTab, tabs]);
@@ -223,6 +229,7 @@ export function RoomWorkbenchPanel({
           <WorkbenchBrowserView
             initialUrl={tab.url}
             isVisible={workbench.isOpen && isActive}
+            keepNativeAlive={Boolean(tab.agentId)}
             onTabMetaChange={(patch) => onUpdateBrowserTab?.(tab.id, patch)}
             paneId={tab.id}
           />,
@@ -269,7 +276,9 @@ export function RoomWorkbenchPanel({
               hidden={!isActive}
               role="tabpanel"
             >
-              {renderTabBody(tab, isActive)}
+              <SurfaceVisibilityProvider visible={workbench.isOpen && isActive}>
+                {renderTabBody(tab, isActive)}
+              </SurfaceVisibilityProvider>
             </div>
           );
         })}

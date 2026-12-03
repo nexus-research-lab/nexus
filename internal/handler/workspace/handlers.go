@@ -74,7 +74,10 @@ func (h *Handlers) HandleWorkspaceTree(writer http.ResponseWriter, request *http
 		return
 	}
 	if err != nil {
-		if handlershared.IsClientMessageError(err) || strings.Contains(err.Error(), "文件路径") || strings.Contains(err.Error(), "内部运行时目录") {
+		if errors.Is(err, workspacepkg.ErrPathInvalid) ||
+			handlershared.IsClientMessageError(err) ||
+			strings.Contains(err.Error(), "文件路径") ||
+			strings.Contains(err.Error(), "内部运行时目录") {
 			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -187,7 +190,10 @@ func (h *Handlers) HandleWorkspaceFile(writer http.ResponseWriter, request *http
 		return
 	}
 	if err != nil {
-		if handlershared.IsClientMessageError(err) || strings.Contains(err.Error(), "文件路径") || strings.Contains(err.Error(), "目录") {
+		if errors.Is(err, workspacepkg.ErrPathInvalid) ||
+			handlershared.IsClientMessageError(err) ||
+			strings.Contains(err.Error(), "文件路径") ||
+			strings.Contains(err.Error(), "目录") {
 			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -227,7 +233,10 @@ func (h *Handlers) HandleUpdateWorkspaceFile(writer http.ResponseWriter, request
 		return
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "文件路径") || strings.Contains(err.Error(), "目录") {
+		if errors.Is(err, workspacepkg.ErrPathInvalid) ||
+			errors.Is(err, workspacepkg.ErrMutationInvalid) ||
+			strings.Contains(err.Error(), "文件路径") ||
+			strings.Contains(err.Error(), "目录") {
 			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -360,7 +369,7 @@ func workspaceMutationFailure(
 			Detail:   "资源不存在",
 		}
 	}
-	if errors.Is(err, workspacepkg.ErrMutationInvalid) {
+	if errors.Is(err, workspacepkg.ErrMutationInvalid) || errors.Is(err, workspacepkg.ErrPathInvalid) {
 		return http.StatusBadRequest, handlershared.FailureSpec{
 			Code:     prefix + "_invalid",
 			Category: protocol.FailureCategoryValidation,
@@ -427,7 +436,7 @@ func (h *Handlers) HandleDownloadWorkspaceFile(writer http.ResponseWriter, reque
 		return
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "路径") || strings.Contains(err.Error(), "目录") {
+		if errors.Is(err, workspacepkg.ErrPathInvalid) || strings.Contains(err.Error(), "路径") || strings.Contains(err.Error(), "目录") {
 			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -477,7 +486,7 @@ func (h *Handlers) HandleRevealWorkspaceFile(writer http.ResponseWriter, request
 		return
 	}
 	if err != nil {
-		if strings.Contains(err.Error(), "路径") || strings.Contains(err.Error(), "目录") {
+		if errors.Is(err, workspacepkg.ErrPathInvalid) || strings.Contains(err.Error(), "路径") || strings.Contains(err.Error(), "目录") {
 			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
 			return
 		}

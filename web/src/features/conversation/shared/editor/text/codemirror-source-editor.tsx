@@ -6,7 +6,12 @@
 
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import {
+  highlightSelectionMatches,
+  openSearchPanel,
+  search,
+  searchKeymap,
+} from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
   drawSelection,
@@ -81,7 +86,8 @@ function buildNexusEditorTheme(isDark: boolean, readOnly: boolean): Extension {
           padding: "0 0 16px 0",
         },
         ".cm-gutters": {
-          backgroundColor: "transparent",
+          // 行号栏为 sticky 吸左，必须使用不透明表面底色，防止长行横向滚动时正文穿透重叠在行号上。
+          backgroundColor: "var(--surface-popover-background)",
           borderRight: "1px solid var(--border)",
           color: "var(--text-muted)",
           minWidth: "2.5rem",
@@ -114,6 +120,19 @@ function buildNexusEditorTheme(isDark: boolean, readOnly: boolean): Extension {
     ),
     syntaxHighlighting(isDark ? DARK_HIGHLIGHT_STYLE : LIGHT_HIGHLIGHT_STYLE),
   ];
+}
+
+function buildContentAttributes(
+  ariaLabel: string | undefined,
+  id: string | undefined,
+  isReadOnlyMode: boolean,
+): Record<string, string> {
+  return {
+    ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
+    ...(id ? { id } : {}),
+    // 只读态关闭 contenteditable 后仍保留可聚焦能力，确保点击正文即可按 Cmd/Ctrl+F 打开内置搜索。
+    ...(isReadOnlyMode ? { tabindex: "0" } : {}),
+  };
 }
 
 export function CodeMirrorSourceEditor({
@@ -172,20 +191,12 @@ export function CodeMirrorSourceEditor({
           EditorView.editable.of(!isReadOnlyMode),
         ]),
         a11yCompartmentRef.current.of(
-          EditorView.contentAttributes.of({
-            ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
-            ...(id ? { id } : {}),
-          }),
+          EditorView.contentAttributes.of(buildContentAttributes(ariaLabel, id, isReadOnlyMode)),
         ),
         EditorView.updateListener.of((update) => {
           if (update.docChanged && onChangeRef.current) {
             onChangeRef.current(update.state.doc.toString());
           }
-        }),
-        EditorView.domEventHandlers({
-          blur: () => {
-            onBlurRef.current?.();
-          },
         }),
       ],
     });
@@ -199,7 +210,56 @@ export function CodeMirrorSourceEditor({
       view.focus();
     }
 
+    // 仅当焦点真正离开整个编辑器容器（包括 .cm-search 搜索栏）时才触发 onBlur，
+    // 防止编辑态按 Cmd+F 或点击搜索栏按钮（含 macOS WebKit relatedTarget=null）意外退出编辑。
+    let pointerDownInside = false;
+    let pointerResetTimer: number | null = null;
+    const handleMouseDownCapture = () => {
+      pointerDownInside = true;
+      if (pointerResetTimer !== null) {
+        window.clearTimeout(pointerResetTimer);
+      }
+      pointerResetTimer = window.setTimeout(() => {
+        pointerDownInside = false;
+        pointerResetTimer = null;
+      }, 0);
+    };
+    const handleFocusOut = (event: FocusEvent) => {
+      const nextTarget = event.relatedTarget;
+      if (nextTarget instanceof Node && host.contains(nextTarget)) {
+        return;
+      }
+      if (nextTarget === null && pointerDownInside) {
+        return;
+      }
+      onBlurRef.current?.();
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) {
+        return;
+      }
+      if (
+        (event.metaKey || event.ctrlKey)
+        && !event.altKey
+        && event.key.toLowerCase() === "f"
+      ) {
+        event.preventDefault();
+        openSearchPanel(view);
+      }
+    };
+
+    const keyTarget = host.closest<HTMLElement>('[role="region"]') ?? host;
+    host.addEventListener("mousedown", handleMouseDownCapture, true);
+    host.addEventListener("focusout", handleFocusOut);
+    keyTarget.addEventListener("keydown", handleKeyDown);
+
     return () => {
+      host.removeEventListener("mousedown", handleMouseDownCapture, true);
+      host.removeEventListener("focusout", handleFocusOut);
+      keyTarget.removeEventListener("keydown", handleKeyDown);
+      if (pointerResetTimer !== null) {
+        window.clearTimeout(pointerResetTimer);
+      }
       view.destroy();
       viewRef.current = null;
     };
@@ -235,19 +295,17 @@ export function CodeMirrorSourceEditor({
     });
   }, [disabled, isDark, readOnly]);
 
-  // 同步无障碍标签属性。
+  // 同步无障碍标签属性与只读聚焦属性。
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    const isReadOnlyMode = readOnly || disabled;
     view.dispatch({
       effects: a11yCompartmentRef.current.reconfigure(
-        EditorView.contentAttributes.of({
-          ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
-          ...(id ? { id } : {}),
-        }),
+        EditorView.contentAttributes.of(buildContentAttributes(ariaLabel, id, isReadOnlyMode)),
       ),
     });
-  }, [ariaLabel, id]);
+  }, [ariaLabel, disabled, id, readOnly]);
 
   // 按语言标识懒加载并热切换语法高亮扩展。
   useEffect(() => {

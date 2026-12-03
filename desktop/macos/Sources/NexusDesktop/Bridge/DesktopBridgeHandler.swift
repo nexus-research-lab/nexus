@@ -86,6 +86,10 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
       return
     }
 
+    if handleAsyncBrowser(request) {
+      return
+    }
+
     do {
       let payload = try handle(request)
       resolve(requestID: request.requestID, payload: payload)
@@ -97,8 +101,18 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
       NSLog("[Nexus DesktopBridge] \(request.kind) failed: \(error.localizedDescription)")
       reject(
         requestID: request.requestID,
-        message: DesktopFailureCopy.bridgeMessage(for: request.kind)
+        message: Self.rejectMessage(for: request.kind, error: error)
       )
+    }
+  }
+
+  /// Agent 浏览器原语的错误原样回传（与 Windows 端对齐），便于 Agent 识别不支持 cdp/窗格缺失等原因并修正下一步。
+  static func rejectMessage(for kind: String, error: Error) -> String {
+    switch kind {
+    case "browser.evaluate", "browser.screenshot", "browser.click", "browser.key", "browser.insert_text", "browser.cdp":
+      return error.localizedDescription
+    default:
+      return DesktopFailureCopy.bridgeMessage(for: kind)
     }
   }
 
@@ -256,9 +270,62 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
     case "browser.destroy":
       browserPaneManager.destroyPane(paneID: request.stringPayload("pane_id"))
       return ["destroyed": true]
+    case "browser.click":
+      try browserPaneManager.click(
+        paneID: request.stringPayload("pane_id"),
+        x: (request.payload["x"] as? NSNumber)?.doubleValue ?? 0,
+        y: (request.payload["y"] as? NSNumber)?.doubleValue ?? 0
+      )
+      return ["clicked": true]
+    case "browser.key":
+      try browserPaneManager.key(
+        paneID: request.stringPayload("pane_id"),
+        spec: request.payload["key"] as? [String: Any] ?? [:]
+      )
+      return ["sent": true]
+    case "browser.insert_text":
+      try browserPaneManager.insertText(
+        paneID: request.stringPayload("pane_id"),
+        text: request.payload["text"] as? String ?? ""
+      )
+      return ["inserted": true]
+    case "browser.cdp":
+      throw BrowserPaneError.cdpUnsupported
     default:
       throw DesktopBridgeError.unsupportedKind(request.kind)
     }
+  }
+
+  /// Agent 浏览器原语异步完成；页面脚本错误原样回传，Agent 需要据此修正下一步而非看到通用文案。
+  private func handleAsyncBrowser(_ request: DesktopBridgeRequest) -> Bool {
+    let requestID = request.requestID
+    let completion: (Result<[String: Any], Error>) -> Void = { [weak self] result in
+      switch result {
+      case .success(let payload):
+        self?.resolve(requestID: requestID, payload: payload)
+      case .failure(let error):
+        self?.reject(requestID: requestID, message: error.localizedDescription)
+      }
+    }
+    switch request.kind {
+    case "browser.evaluate":
+      browserPaneManager.evaluate(
+        paneID: request.stringPayload("pane_id"),
+        script: request.payload["script"] as? String ?? "",
+        world: request.stringPayload("world"),
+        completion: completion
+      )
+    case "browser.screenshot":
+      browserPaneManager.screenshot(
+        paneID: request.stringPayload("pane_id"),
+        format: request.stringPayload("format"),
+        quality: (request.payload["quality"] as? NSNumber)?.doubleValue,
+        completion: completion
+      )
+    default:
+      return false
+    }
+    return true
   }
 
   /// 通知点击：唤回窗口后交给页面路由跳转，避免整页重载；页面已经不在时退回宿主打开路由。

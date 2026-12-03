@@ -8,12 +8,16 @@ import (
 	"sync"
 
 	"github.com/nexus-research-lab/nexus/internal/config"
+	"github.com/nexus-research-lab/nexus/internal/infra/confinedfs"
 	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
 )
 
 var (
 	// ErrFileNotFound 表示 workspace 文件不存在。
 	ErrFileNotFound = errors.New("workspace file not found")
+
+	// ErrPathInvalid 表示目标路径非法、包含符号链接/NTFS Junction 或尝试越出 workspace 根。
+	ErrPathInvalid = errors.New("workspace path invalid")
 
 	// ErrFileRevisionConflict 表示条件写入基线已经过期，本次内容没有落盘。
 	ErrFileRevisionConflict = errors.New("workspace file revision conflict")
@@ -27,6 +31,34 @@ var (
 	// ErrLocalFileRevealUnavailable 表示当前运行模式不支持本机文件定位。
 	ErrLocalFileRevealUnavailable = errors.New("workspace local file reveal unavailable")
 )
+
+type workspacePathInvalidError struct {
+	detail string
+}
+
+func (e workspacePathInvalidError) Error() string {
+	return e.detail
+}
+
+func (e workspacePathInvalidError) Unwrap() error {
+	return ErrPathInvalid
+}
+
+func mapWorkspacePathError(err error) error {
+	if err == nil || errors.Is(err, ErrPathInvalid) {
+		return err
+	}
+	if errors.Is(err, confinedfs.ErrSymlink) ||
+		errors.Is(err, confinedfs.ErrAbsolutePath) ||
+		errors.Is(err, confinedfs.ErrParentTraversal) ||
+		errors.Is(err, confinedfs.ErrNUL) ||
+		errors.Is(err, confinedfs.ErrHardlink) ||
+		strings.Contains(err.Error(), "path escapes from parent") ||
+		strings.Contains(err.Error(), "confined path component is not a directory") {
+		return workspacePathInvalidError{detail: "路径无效或不允许通过符号链接访问"}
+	}
+	return err
+}
 
 type workspaceMutationInvalidError struct {
 	detail string
@@ -45,6 +77,13 @@ func invalidWorkspaceMutation(err error) error {
 		return err
 	}
 	return workspaceMutationInvalidError{detail: err.Error()}
+}
+
+func mapWorkspaceMutationError(err error) error {
+	if mapped := mapWorkspacePathError(err); errors.Is(mapped, ErrPathInvalid) {
+		return invalidWorkspaceMutation(mapped)
+	}
+	return err
 }
 
 // Service 提供 workspace 文件读写能力。

@@ -361,6 +361,11 @@ func (m *Manager) CountRunningRounds(agentID string) int {
 	return total
 }
 
+type permissionModeTarget struct {
+	sessionKey string
+	client     Client
+}
+
 // SetPermissionModeForAgent 将权限模式热同步到指定 agent 已存在的 DM runtime。
 func (m *Manager) SetPermissionModeForAgent(ctx context.Context, agentID string, mode sdkpermission.Mode) error {
 	agentID = strings.TrimSpace(agentID)
@@ -368,10 +373,6 @@ func (m *Manager) SetPermissionModeForAgent(ctx context.Context, agentID string,
 		return nil
 	}
 	prefix := "agent:" + agentID + ":"
-	type permissionModeTarget struct {
-		sessionKey string
-		client     Client
-	}
 	targets := make([]permissionModeTarget, 0)
 	m.mu.RLock()
 	for sessionKey, state := range m.sessions {
@@ -381,6 +382,29 @@ func (m *Manager) SetPermissionModeForAgent(ctx context.Context, agentID string,
 		targets = append(targets, permissionModeTarget{sessionKey: sessionKey, client: state.Client})
 	}
 	m.mu.RUnlock()
+	return m.applyPermissionModeTargets(ctx, targets, mode)
+}
+
+// SetPermissionModeForSession 将权限模式热同步到指定 session 已存在的 runtime。
+func (m *Manager) SetPermissionModeForSession(ctx context.Context, sessionKey string, mode sdkpermission.Mode) error {
+	sessionKey = strings.TrimSpace(sessionKey)
+	if sessionKey == "" {
+		return nil
+	}
+	m.mu.RLock()
+	state := m.sessions[sessionKey]
+	var client Client
+	if state != nil && !state.Closing {
+		client = state.Client
+	}
+	m.mu.RUnlock()
+	if client == nil {
+		return nil
+	}
+	return m.applyPermissionModeTargets(ctx, []permissionModeTarget{{sessionKey: sessionKey, client: client}}, mode)
+}
+
+func (m *Manager) applyPermissionModeTargets(ctx context.Context, targets []permissionModeTarget, mode sdkpermission.Mode) error {
 	errs := make([]error, 0)
 	for _, target := range targets {
 		if err := target.client.SetPermissionMode(ctx, mode); err != nil {

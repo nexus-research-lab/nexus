@@ -8,9 +8,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/nexus-research-lab/nexus/internal/handler/handlertest"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
@@ -102,7 +104,11 @@ func TestTerminalServicePTYRoundTripReplayAndTeardown(t *testing.T) {
 	if err = svc.Resize(ctx, info.TerminalID, 120, 32); err != nil {
 		t.Fatalf("调整终端尺寸失败: %v", err)
 	}
-	if err = svc.Write(ctx, info.TerminalID, []byte("echo NEXUS_PTY_MARKER_OK\n")); err != nil {
+	lineEnd := "\n"
+	if runtime.GOOS == "windows" {
+		lineEnd = "\r\n"
+	}
+	if err = svc.Write(ctx, info.TerminalID, []byte("echo NEXUS_PTY_MARKER_OK"+lineEnd)); err != nil {
 		t.Fatalf("写入终端失败: %v", err)
 	}
 
@@ -201,8 +207,17 @@ func TestTerminalServiceExitWithBackgroundJobAndLimit(t *testing.T) {
 		t.Fatalf("挂载终端失败: %v", err)
 	}
 	defer att.Unsubscribe()
-	// 后台子进程继续持有 PTY 从端时，shell 退出仍必须收口为 exited。
-	if err = svc.Write(ctx, info.TerminalID, []byte("sleep 30 &\nexit 3\n")); err != nil {
+	// 后台子进程继续持有 PTY 从端时，shell 退出仍必须收口为 exited；
+	// macOS 默认交互式 zsh 首次 exit 会提示 "you have running jobs."，连发两次 exit 3 兼容 bash/zsh/sh。
+	bgAndExit := "sleep 30 &\nexit 3\nexit 3\n"
+	if runtime.GOOS == "windows" {
+		if strings.EqualFold(info.Shell, "cmd.exe") {
+			bgAndExit = "start /b ping -n 30 127.0.0.1 >nul\r\nexit 3\r\n"
+		} else {
+			bgAndExit = "Start-Process -NoNewWindow -FilePath cmd.exe -ArgumentList '/c ping -n 30 127.0.0.1 >nul'\r\nexit 3\r\n"
+		}
+	}
+	if err = svc.Write(ctx, info.TerminalID, []byte(bgAndExit)); err != nil {
 		t.Fatalf("写入终端失败: %v", err)
 	}
 	select {
@@ -222,6 +237,78 @@ func TestTerminalServiceExitWithBackgroundJobAndLimit(t *testing.T) {
 	}
 	if _, err = svc.Create(ctx, CreateParams{AgentID: agentID}); !errors.Is(err, ErrTerminalLimitReached) {
 		t.Fatalf("超过上限应返回 ErrTerminalLimitReached, got %v", err)
+	}
+}
+
+func TestEncodeWindowsEnvBlock(t *testing.T) {
+	block := encodeWindowsEnvBlock([]string{
+		"TERM=xterm-256color",
+		"USERPROFILE=C:\\Users\\测试",
+		"BAD=a\x00b",
+	})
+	if len(block) < 2 || block[len(block)-1] != 0 || block[len(block)-2] != 0 {
+		t.Fatalf("环境块必须以双 NUL 结尾: %v", block)
+	}
+	var entries []string
+	start := 0
+	for i := 0; i < len(block)-1; i++ {
+		if block[i] == 0 {
+			if i > start {
+				entries = append(entries, string(utf16.Decode(block[start:i])))
+			}
+			start = i + 1
+		}
+	}
+	want := []string{"TERM=xterm-256color", "USERPROFILE=C:\\Users\\测试", "BAD=ab"}
+	if strings.Join(entries, "|") != strings.Join(want, "|") {
+		t.Fatalf("decoded env = %q, want %q", entries, want)
+	}
+
+	emptyBlock := encodeWindowsEnvBlock(nil)
+	if len(emptyBlock) != 2 || emptyBlock[0] != 0 || emptyBlock[1] != 0 {
+		t.Fatalf("空环境块应返回 [0 0], got %v", emptyBlock)
+	}
+}
+
+func TestTerminalSubscriberCoalescesBurstAndCapsLag(t *testing.T) {
+	// 模拟 macOS 非阻塞 PTY 突发 1000 个 24B 小包（约 24KB，如 seq 1 5000）：不应触发 1013 慢消费者断连。
+	sub := newTerminalSubscriber()
+	var want bytes.Buffer
+	chunk := bytes.Repeat([]byte("a"), 24)
+	for i := 0; i < 1000; i++ {
+		if !sub.enqueue(chunk) {
+			t.Fatalf("第 %d 个 24B 小包不应触发慢消费者摘除", i)
+		}
+		want.Write(chunk)
+	}
+	sub.close(false)
+
+	var got bytes.Buffer
+	frames := 0
+	for frame := range sub.out {
+		frames++
+		got.Write(frame)
+	}
+	if !bytes.Equal(got.Bytes(), want.Bytes()) {
+		t.Fatalf("收到字节数 = %d, want %d", got.Len(), want.Len())
+	}
+	if frames >= 500 {
+		t.Fatalf("小包应当合并投递, 实际帧数 = %d", frames)
+	}
+
+	// 真正卡死且积压超过 512 KiB 的慢消费者仍必须被摘除。
+	stalled := newTerminalSubscriber()
+	defer stalled.close(true)
+	big := bytes.Repeat([]byte("x"), 64*1024)
+	rejected := false
+	for i := 0; i < 16; i++ {
+		if !stalled.enqueue(big) {
+			rejected = true
+			break
+		}
+	}
+	if !rejected {
+		t.Fatal("超过 512 KiB 积压上限的慢消费者必须被摘除")
 	}
 }
 

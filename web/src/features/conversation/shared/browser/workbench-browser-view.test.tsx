@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DESKTOP_BROWSER_STATE_EVENT } from "@/lib/desktop-bridge";
+import { createDesktopBrowserPane, DESKTOP_BROWSER_STATE_EVENT, destroyDesktopBrowserPane } from "@/lib/desktop-bridge";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
 
@@ -20,6 +20,7 @@ import { WorkbenchBrowserView } from "./workbench-browser-view";
 function renderBrowser(props: {
   initialUrl?: string;
   isVisible?: boolean;
+  keepNativeAlive?: boolean;
   onTabMetaChange?: (patch: { title?: string; url?: string }) => void;
   paneId?: string;
 } = {}) {
@@ -35,6 +36,7 @@ function renderBrowser(props: {
       <WorkbenchBrowserView
         initialUrl={props.initialUrl ?? ""}
         isVisible={props.isVisible ?? true}
+        keepNativeAlive={props.keepNativeAlive}
         onTabMetaChange={props.onTabMetaChange}
         paneId={props.paneId ?? "wb-browser-1"}
       />
@@ -238,5 +240,302 @@ describe("WorkbenchBrowserView (native desktop bridge mode)", () => {
     if (iframe) {
       fireEvent.load(iframe);
     }
+  });
+
+  it("hides native pane during onboarding tour and splitter drag, and auto-focuses blank address bar", async () => {
+    const invoke = vi.fn(async () => ({ created: true, updated: true, destroyed: true }));
+    window.__NEXUS_DESKTOP_RUNTIME__ = {
+      app_mode: "desktop",
+      platform: "windows",
+    };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+
+    const blankView = renderBrowser({ initialUrl: "", isVisible: true, paneId: "wb-browser-blank" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("textbox", { name: MESSAGES.en["workbench.browser_url_label"] }),
+      );
+    });
+    blankView.unmount();
+
+    const { unmount } = renderBrowser({
+      initialUrl: "http://localhost:3000",
+      isVisible: true,
+      paneId: "wb-browser-tour",
+    });
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ kind: "browser.create" }));
+    });
+
+    const tourBackdrop = document.createElement("div");
+    tourBackdrop.setAttribute("data-onboarding-tour-backdrop", "true");
+    act(() => {
+      document.body.appendChild(tourBackdrop);
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-tour", visible: false },
+      }));
+    });
+    invoke.mockClear();
+    act(() => {
+      tourBackdrop.remove();
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-tour", visible: true },
+      }));
+    });
+
+    invoke.mockClear();
+    act(() => {
+      document.documentElement.setAttribute("data-resize-cursor", "col-resize");
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-tour", visible: false },
+      }));
+    });
+    invoke.mockClear();
+    act(() => {
+      document.documentElement.removeAttribute("data-resize-cursor");
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-tour", visible: true },
+      }));
+    });
+
+    unmount();
+  });
+
+  it("defers native browser creation for hidden persisted tabs until visible and preserves title", async () => {
+    const invoke = vi.fn(async () => ({ created: true, updated: true, destroyed: true }));
+    window.__NEXUS_DESKTOP_RUNTIME__ = {
+      app_mode: "desktop",
+      platform: "macos",
+    };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+
+    const onTabMetaChange = vi.fn();
+    const { rerender } = renderBrowser({
+      initialUrl: "https://docs.example.com/guide",
+      isVisible: false,
+      onTabMetaChange,
+      paneId: "wb-browser-hidden",
+    });
+
+    // 非活动标签页挂载时不立即创建原生 WKWebView，也不覆盖已持久化的标题。
+    expect(invoke).not.toHaveBeenCalled();
+    expect(onTabMetaChange).not.toHaveBeenCalled();
+
+    rerender(
+      <I18N_CONTEXT.Provider value={{
+        locale: "en",
+        setLocale: vi.fn(),
+        t: (key, params) => Object.entries(params ?? {}).reduce(
+          (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+          MESSAGES.en[key],
+        ),
+      }}>
+        <WorkbenchBrowserView
+          initialUrl="https://docs.example.com/guide"
+          isVisible
+          onTabMetaChange={onTabMetaChange}
+          paneId="wb-browser-hidden"
+        />
+      </I18N_CONTEXT.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.create",
+        payload: expect.objectContaining({
+          pane_id: "wb-browser-hidden",
+          url: "https://docs.example.com/guide",
+        }),
+      }));
+    });
+  });
+
+  it("preserves failing URL across trailing KVO events and lets users dismiss the error banner", async () => {
+    const user = userEvent.setup();
+    const invoke = vi.fn(async () => ({ created: true, updated: true }));
+    window.__NEXUS_DESKTOP_RUNTIME__ = {
+      app_mode: "desktop",
+      platform: "macos",
+    };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+
+    renderBrowser({
+      initialUrl: "https://example.com",
+      isVisible: true,
+      paneId: "wb-browser-error",
+    });
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ kind: "browser.create" }));
+    });
+
+    // 原生导航失败后保持错误横幅，并保留失败 URL（即使紧随其后的 KVO 未携带 error）。
+    act(() => {
+      window.dispatchEvent(new CustomEvent(DESKTOP_BROWSER_STATE_EVENT, {
+        detail: {
+          can_go_back: true,
+          can_go_forward: false,
+          error: "Could not connect to the server.",
+          is_loading: false,
+          pane_id: "wb-browser-error",
+          title: "",
+          url: "http://127.0.0.1:1/",
+        },
+      }));
+      window.dispatchEvent(new CustomEvent(DESKTOP_BROWSER_STATE_EVENT, {
+        detail: {
+          can_go_back: true,
+          can_go_forward: false,
+          is_loading: false,
+          pane_id: "wb-browser-error",
+          title: "",
+          url: "http://127.0.0.1:1/",
+        },
+      }));
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain("Could not connect to the server.");
+    const addressInput = screen.getByRole("textbox", { name: MESSAGES.en["workbench.browser_url_label"] }) as HTMLInputElement;
+    expect(addressInput.value).toBe("http://127.0.0.1:1/");
+
+    // 错误横幅可手动关闭。
+    await user.click(screen.getByRole("button", { name: MESSAGES.en["common.close"] }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("unmounts fallback browser iframe while hidden and restores URL when visible again", () => {
+    const { rerender } = renderBrowser({
+      initialUrl: "http://localhost:5173/demo",
+      isVisible: true,
+      paneId: "wb-browser-suspend",
+    });
+
+    expect(document.querySelector("iframe")?.getAttribute("src")).toBe("http://localhost:5173/demo");
+
+    rerender(
+      <I18N_CONTEXT.Provider value={{
+        locale: "en",
+        setLocale: vi.fn(),
+        t: (key, params) => Object.entries(params ?? {}).reduce(
+          (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+          MESSAGES.en[key],
+        ),
+      }}>
+        <WorkbenchBrowserView
+          initialUrl="http://localhost:5173/demo"
+          isVisible={false}
+          paneId="wb-browser-suspend"
+        />
+      </I18N_CONTEXT.Provider>,
+    );
+
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(document.querySelector('[data-browser-iframe-suspended="true"]')).not.toBeNull();
+
+    rerender(
+      <I18N_CONTEXT.Provider value={{
+        locale: "en",
+        setLocale: vi.fn(),
+        t: (key, params) => Object.entries(params ?? {}).reduce(
+          (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+          MESSAGES.en[key],
+        ),
+      }}>
+        <WorkbenchBrowserView
+          initialUrl="http://localhost:5173/demo"
+          isVisible
+          paneId="wb-browser-suspend"
+        />
+      </I18N_CONTEXT.Provider>,
+    );
+
+    expect(document.querySelector("iframe")?.getAttribute("src")).toBe("http://localhost:5173/demo");
+  });
+
+  it("adopts an Agent-created native pane and only hides it on unmount", async () => {
+    const invoke = vi.fn(async () => ({ created: true, updated: true, destroyed: true }));
+    window.__NEXUS_DESKTOP_RUNTIME__ = { app_mode: "desktop", platform: "macos" };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+    await createDesktopBrowserPane("wb-browser-agent", "https://example.com/", { height: 0, width: 0, x: 0, y: 0 });
+    invoke.mockClear();
+
+    const { unmount } = renderBrowser({
+      initialUrl: "https://example.com/",
+      isVisible: true,
+      keepNativeAlive: true,
+      paneId: "wb-browser-agent",
+    });
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+        kind: "browser.set_visible",
+        payload: { pane_id: "wb-browser-agent", visible: true },
+      }));
+    });
+    expect(invoke).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "browser.create" }));
+
+    invoke.mockClear();
+    unmount();
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "browser.set_visible",
+      payload: { pane_id: "wb-browser-agent", visible: false },
+    }));
+    expect(invoke).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "browser.destroy" }));
+    await destroyDesktopBrowserPane("wb-browser-agent");
+  });
+
+  it("caches initial state emitted during browser.create and hydrates remounted Agent pane", async () => {
+    const invoke = vi.fn(async (request: { kind: string }) => {
+      if (request.kind === "browser.create") {
+        // 模拟原生 createPane 在返回前同步派发初始状态事件。
+        window.dispatchEvent(new CustomEvent(DESKTOP_BROWSER_STATE_EVENT, {
+          detail: {
+            can_go_back: true,
+            can_go_forward: false,
+            is_loading: false,
+            pane_id: "wb-browser-agent-hydrated",
+            title: "Hydrated Page",
+            url: "https://example.com/loaded",
+          },
+        }));
+      }
+      return { created: true, updated: true, destroyed: true };
+    });
+    window.__NEXUS_DESKTOP_RUNTIME__ = { app_mode: "desktop", platform: "macos" };
+    window.__NEXUS_DESKTOP_BRIDGE__ = { invoke } as never;
+
+    await createDesktopBrowserPane("wb-browser-agent-hydrated", "https://example.com/loaded", {
+      height: 0, width: 0, x: 0, y: 0,
+    });
+
+    const onTabMetaChange = vi.fn();
+    renderBrowser({
+      initialUrl: "https://example.com/loaded",
+      isVisible: true,
+      keepNativeAlive: true,
+      onTabMetaChange,
+      paneId: "wb-browser-agent-hydrated",
+    });
+
+    // 重挂已有窗格时应立即水合缓存状态：后退按钮可用、不再卡在 loading。
+    expect((screen.getByRole("button", { name: MESSAGES.en["workbench.browser_back"] }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: MESSAGES.en["workbench.browser_stop"] })).toBeNull();
+    expect(onTabMetaChange).toHaveBeenCalledWith({
+      title: "Hydrated Page",
+      url: "https://example.com/loaded",
+    });
+    await destroyDesktopBrowserPane("wb-browser-agent-hydrated");
   });
 });

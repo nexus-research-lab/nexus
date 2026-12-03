@@ -359,6 +359,7 @@ func (c *dmClientStart) resolveTools() error {
 			SubagentControl:   c.s.Runtime.BindSubagentControl(c.sessionKey, c.request.RoundID),
 			SourceContextType: c.sourceContextType, SourceContextID: c.agent.AgentID,
 			SourceContextLabel: c.agent.Name,
+			WorkbenchRoomID:    textutil.PointerValue(c.session.RoomID),
 			CommandContext:     c.commandContext, CommandReceipts: c.commandReceipts,
 		})
 		if err != nil {

@@ -1,5 +1,5 @@
 // INPUT: 工作台打开标签集合、激活项、展开态、可打开视图与标签/收起命令。
-// OUTPUT: 与会话 Header 同高同行的工作台顶栏（标签、「+」视图菜单、展开/还原与右上角工作台开关）。
+// OUTPUT: 与会话 Header 同高同行的工作台顶栏（标签、「+」视图菜单、展开/还原与右上角工作台开关）；macOS 下右缘留白让开关中心落在窗口圆角圆心。
 // POS: 右侧整高工作台的顶部导航条，也是桌面拖窗手势面；只做受控投影，不持有标签集合或持久化偏好。
 
 "use client";
@@ -114,7 +114,7 @@ export function WorkbenchTabBar({
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center justify-between gap-1.5 border-b divider-subtle bg-(--surface-shell-header-background) pl-2 pr-3",
+        "flex shrink-0 items-center justify-between gap-1.5 border-b divider-subtle bg-(--surface-shell-header-background) pl-2 pr-[var(--desktop-window-trailing-control-inset,12px)]",
         WORKSPACE_HEADER_HEIGHT_CLASS,
       )}
       data-desktop-window-drag-region

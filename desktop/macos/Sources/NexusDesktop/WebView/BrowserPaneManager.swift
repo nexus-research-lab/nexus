@@ -1,6 +1,6 @@
-// INPUT: 主 WebView 宿主、桌面桥接发起的 browser.* 指令与视口 CSS 坐标矩形。
-// OUTPUT: 与主会话 cookie/桥接严格隔离的子 WKWebView 窗格集合及导航状态事件回传。
-// POS: macOS 工作台内置原生浏览器窗格管理器；仅允许 http/https，子视图不注入任何 Nexus 桥接脚本。
+// INPUT: 主 WebView 宿主、桌面桥接发起的 browser.* 指令（含 Agent 的 evaluate/screenshot 原语）与视口 CSS 坐标矩形。
+// OUTPUT: 与主会话 cookie/桥接严格隔离的子 WKWebView 窗格集合、导航状态事件回传与异步脚本/截图结果。
+// POS: macOS 工作台内置原生浏览器窗格管理器；仅允许 http/https，子视图不注册任何消息通道，只注入只读控制台缓冲脚本。
 
 import AppKit
 import WebKit
@@ -11,6 +11,9 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
     var cssBounds: CGRect
     var isVisible: Bool
+    // 最近一次可见布局尺寸；窗格不在视口内时仍按它离屏布局，保证 Agent 读到的 DOM 有真实尺寸。
+    var layoutSize: CGSize?
+    var lastFailedURL: String?
     var observations: [NSKeyValueObservation] = []
 
     init(paneID: String, webView: WKWebView, cssBounds: CGRect, isVisible: Bool) {
@@ -23,6 +26,36 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
 
   private weak var hostWebView: WKWebView?
   private var panes: [String: PaneEntry] = [:]
+  // Agent 页面运行时所在的隔离脚本世界：共享 DOM，但与页面 JS 全局互不可见。
+  private let agentContentWorld = WKContentWorld.world(name: "nexus-agent")
+
+  /// 页面世界的控制台缓冲：只追加到页面自身可见的 Symbol 键上，不建立任何回传通道。
+  static let consoleCaptureScript = """
+  (() => {
+    const key = Symbol.for("nexus.agent.console");
+    if (globalThis[key]) return;
+    const buffer = [];
+    Object.defineProperty(globalThis, key, { value: buffer });
+    const format = (value) => {
+      if (typeof value === "string") return value;
+      if (value instanceof Error) return value.stack || value.message;
+      try { return JSON.stringify(value); } catch { return String(value); }
+    };
+    const push = (level, args) => {
+      buffer.push({ level, text: args.map(format).join(" "), timestamp: Date.now() });
+      if (buffer.length > 500) buffer.splice(0, buffer.length - 500);
+    };
+    for (const level of ["log", "info", "warn", "error", "debug"]) {
+      const original = console[level];
+      console[level] = function (...args) {
+        try { push(level, args); } catch {}
+        return original.apply(this, args);
+      };
+    }
+    addEventListener("error", (event) => push("error", [event.message || "error"]));
+    addEventListener("unhandledrejection", (event) => push("error", ["Unhandled rejection:", event.reason]));
+  })();
+  """
 
   func attach(hostWebView: WKWebView) {
     self.hostWebView = hostWebView
@@ -70,26 +103,39 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
       throw BrowserPaneError.hostUnavailable
     }
 
+    // 幂等：Agent 中继与工作台视图都可能先创建同一窗格，已在该地址时不重载，避免打断进行中的页面。
+    // 后到的零矩形（Agent 中继）不得覆盖视图已同步的真实矩形。
     if let existing = panes[paneID] {
-      existing.cssBounds = cssBounds
-      applyFrame(for: existing, hostWebView: hostWebView)
-      existing.webView.load(URLRequest(url: url))
+      if cssBounds.width > 0 && cssBounds.height > 0 {
+        existing.cssBounds = cssBounds
+        applyFrame(for: existing, hostWebView: hostWebView)
+      }
+      if existing.webView.url?.absoluteString != url.absoluteString {
+        existing.lastFailedURL = nil
+        existing.webView.load(URLRequest(url: url))
+      }
+      emitState(for: existing)
       return
     }
 
     let configuration = WKWebViewConfiguration()
     // 使用独立非持久数据存储且不注册任何 WKScriptMessageHandler，杜绝向外部页面泄露 Nexus 本地会话凭据。
     configuration.websiteDataStore = .nonPersistent()
-    configuration.userContentController = WKUserContentController()
+    let userContentController = WKUserContentController()
+    userContentController.addUserScript(WKUserScript(
+      source: Self.consoleCaptureScript,
+      injectionTime: .atDocumentStart,
+      forMainFrameOnly: true,
+      in: .page
+    ))
+    configuration.userContentController = userContentController
     configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
 
-    let frame = Self.appKitFrame(forCSSBounds: cssBounds, hostFrame: hostWebView.frame)
-    let childWebView = WKWebView(frame: frame, configuration: configuration)
+    let childWebView = WKWebView(frame: .zero, configuration: configuration)
     childWebView.translatesAutoresizingMaskIntoConstraints = true
     childWebView.navigationDelegate = self
     childWebView.uiDelegate = self
     childWebView.allowsBackForwardNavigationGestures = true
-    childWebView.isHidden = frame.width <= 0 || frame.height <= 0
 
     superview.addSubview(childWebView, positioned: .above, relativeTo: hostWebView)
 
@@ -97,12 +143,190 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
       paneID: paneID,
       webView: childWebView,
       cssBounds: cssBounds,
-      isVisible: !childWebView.isHidden
+      isVisible: cssBounds.width > 0 && cssBounds.height > 0
     )
+    applyFrame(for: entry, hostWebView: hostWebView)
     installObservers(for: entry)
     panes[paneID] = entry
     childWebView.load(URLRequest(url: url))
     emitState(for: entry)
+  }
+
+  /// 在指定脚本世界执行异步函数体；脚本约定返回 JSON 字符串，原样作为 value 回传。
+  func evaluate(
+    paneID: String,
+    script: String,
+    world: String,
+    completion: @escaping (Result<[String: Any], Error>) -> Void
+  ) {
+    guard let entry = panes[paneID] else {
+      completion(.failure(BrowserPaneError.paneNotFound))
+      return
+    }
+    let contentWorld: WKContentWorld = world == "page" ? .page : agentContentWorld
+    entry.webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: contentWorld) { result in
+      switch result {
+      case .success(let value):
+        if let text = value as? String {
+          completion(.success(["value": text]))
+        } else {
+          completion(.failure(BrowserPaneError.scriptResultNotString))
+        }
+      case .failure(let error):
+        completion(.failure(BrowserPaneError.script(Self.scriptErrorMessage(error))))
+      }
+    }
+  }
+
+  /// 在视口 CSS 坐标投递一次原生左键单击。直接把 NSEvent 交给 WKWebView，页面收到 isTrusted 事件；
+  /// 窗格隐藏或不在前台时同样有效，因此不抢用户焦点。WKWebView 是翻转坐标系，CSS 像素乘页面缩放即视图坐标。
+  func click(paneID: String, x: Double, y: Double) throws {
+    guard let entry = panes[paneID] else { throw BrowserPaneError.paneNotFound }
+    let webView = entry.webView
+    let scale = webView.pageZoom * webView.magnification
+    let location = webView.convert(NSPoint(x: x * scale, y: y * scale), to: nil)
+    // WebKit 在 mouseDown 时可能把自己设为第一响应者；Agent 的点击不应抢走用户正在输入的主界面焦点。
+    let previousResponder = webView.window?.firstResponder
+    defer {
+      if let window = webView.window, let previousResponder, window.firstResponder !== previousResponder,
+         !((previousResponder as? NSView)?.isDescendant(of: webView) ?? false) {
+        window.makeFirstResponder(previousResponder)
+      }
+    }
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      guard let event = NSEvent.mouseEvent(
+        with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: webView.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+      ) else { throw BrowserPaneError.inputFailed }
+      if type == .leftMouseDown { webView.mouseDown(with: event) } else { webView.mouseUp(with: event) }
+    }
+  }
+
+  /// 向窗格当前焦点投递一次原生按键；按键字段由服务端解析好（mac_key_code / mac_chars / modifiers）。
+  /// Cmd 组合先走 performKeyEquivalent，这样 Cmd+A/C/V 等编辑命令与真实键盘一致。
+  func key(paneID: String, spec: [String: Any]) throws {
+    guard let entry = panes[paneID] else { throw BrowserPaneError.paneNotFound }
+    let webView = entry.webView
+    let fields = Self.keyEventFields(spec)
+    var events: [NSEvent] = []
+    for type in [NSEvent.EventType.keyDown, .keyUp] {
+      guard let event = NSEvent.keyEvent(
+        with: type, location: .zero, modifierFlags: fields.flags, timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: webView.window?.windowNumber ?? 0, context: nil, characters: fields.characters,
+        charactersIgnoringModifiers: fields.ignoringModifiers, isARepeat: false, keyCode: fields.keyCode
+      ) else { throw BrowserPaneError.inputFailed }
+      events.append(event)
+    }
+    if fields.flags.contains(.command), webView.performKeyEquivalent(with: events[0]) {
+      return
+    }
+    webView.keyDown(with: events[0])
+    webView.keyUp(with: events[1])
+  }
+
+  /// 像输入法提交一样插入文本：页面收到 beforeinput/input，且不受键盘布局影响。
+  func insertText(paneID: String, text: String) throws {
+    guard let entry = panes[paneID] else { throw BrowserPaneError.paneNotFound }
+    entry.webView.insertText(text)
+  }
+
+  struct KeyEventFields: Equatable {
+    var keyCode: UInt16
+    var characters: String
+    var ignoringModifiers: String
+    var flags: NSEvent.ModifierFlags
+  }
+
+  /// mod 在 macOS 即 Cmd；Shift 改变 characters，非 Shift 组合键（如 Cmd+A）一律按小写字符投递。
+  static func keyEventFields(_ spec: [String: Any]) -> KeyEventFields {
+    var flags: NSEvent.ModifierFlags = []
+    for modifier in spec["modifiers"] as? [String] ?? [] {
+      switch modifier {
+      case "mod", "meta": flags.insert(.command)
+      case "ctrl": flags.insert(.control)
+      case "alt": flags.insert(.option)
+      case "shift": flags.insert(.shift)
+      default: continue
+      }
+    }
+    let base = spec["mac_chars"] as? String ?? ""
+    let keyCode = (spec["mac_key_code"] as? NSNumber)?.uint16Value ?? 0
+    let hasCommandModifier = !flags.intersection([.command, .control, .option]).isEmpty
+    let characters: String
+    if flags.contains(.shift) {
+      characters = base.uppercased()
+    } else if hasCommandModifier {
+      characters = base.lowercased()
+    } else {
+      characters = base
+    }
+    return KeyEventFields(
+      keyCode: keyCode, characters: characters, ignoringModifiers: base.lowercased(), flags: flags
+    )
+  }
+
+  /// 截取窗格当前视口；窗格离屏时按离屏布局尺寸渲染。
+  func screenshot(
+    paneID: String,
+    format: String,
+    quality: Double?,
+    completion: @escaping (Result<[String: Any], Error>) -> Void
+  ) {
+    guard let entry = panes[paneID] else {
+      completion(.failure(BrowserPaneError.paneNotFound))
+      return
+    }
+    let configuration = WKSnapshotConfiguration()
+    configuration.afterScreenUpdates = true
+    entry.webView.takeSnapshot(with: configuration) { image, error in
+      guard let image, error == nil,
+            let encoded = Self.encodeSnapshot(image, format: format, quality: quality) else {
+        completion(.failure(BrowserPaneError.screenshotFailed))
+        return
+      }
+      completion(.success(encoded))
+    }
+  }
+
+  /// 输出逻辑像素（1x）尺寸的位图，控制回传体积并与 CSS 坐标一致。
+  static func encodeSnapshot(_ image: NSImage, format: String, quality: Double?) -> [String: Any]? {
+    let width = Int(image.size.width.rounded())
+    let height = Int(image.size.height.rounded())
+    guard width > 0, height > 0,
+          let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+          ) else {
+      return nil
+    }
+    bitmap.size = NSSize(width: width, height: height)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+    image.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
+    NSGraphicsContext.restoreGraphicsState()
+
+    let isJPEG = format == "jpeg"
+    let properties: [NSBitmapImageRep.PropertyKey: Any] = isJPEG
+      ? [.compressionFactor: min(max((quality ?? 80) / 100, 0.1), 1)]
+      : [:]
+    guard let data = bitmap.representation(using: isJPEG ? .jpeg : .png, properties: properties) else {
+      return nil
+    }
+    return [
+      "data": data.base64EncodedString(),
+      "mime_type": isJPEG ? "image/jpeg" : "image/png",
+      "width": width,
+      "height": height,
+    ]
+  }
+
+  static func scriptErrorMessage(_ error: Error) -> String {
+    let nsError = error as NSError
+    if let message = nsError.userInfo["WKJavaScriptExceptionMessage"] as? String, !message.isEmpty {
+      return message
+    }
+    return nsError.localizedDescription
   }
 
   func navigate(paneID: String, rawURL: String) throws {
@@ -112,6 +336,7 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     guard let entry = panes[paneID] else {
       throw BrowserPaneError.paneNotFound
     }
+    entry.lastFailedURL = nil
     entry.webView.load(URLRequest(url: url))
   }
 
@@ -124,18 +349,18 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
   }
 
   func setVisible(paneID: String, visible: Bool) {
-    guard let entry = panes[paneID] else {
+    guard let entry = panes[paneID], let hostWebView else {
       return
     }
     entry.isVisible = visible
-    let hasArea = entry.webView.frame.width > 0 && entry.webView.frame.height > 0
-    entry.webView.isHidden = !(visible && hasArea)
+    applyFrame(for: entry, hostWebView: hostWebView)
   }
 
   func goBack(paneID: String) {
     guard let entry = panes[paneID], entry.webView.canGoBack else {
       return
     }
+    entry.lastFailedURL = nil
     entry.webView.goBack()
   }
 
@@ -143,11 +368,16 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     guard let entry = panes[paneID], entry.webView.canGoForward else {
       return
     }
+    entry.lastFailedURL = nil
     entry.webView.goForward()
   }
 
   func reload(paneID: String) {
-    panes[paneID]?.webView.reload()
+    guard let entry = panes[paneID] else {
+      return
+    }
+    entry.lastFailedURL = nil
+    entry.webView.reload()
   }
 
   func stop(paneID: String) {
@@ -161,7 +391,11 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     entry.webView.configuration.websiteDataStore.removeData(
       ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
       modifiedSince: .distantPast
-    ) {}
+    ) { [weak entry] in
+      DispatchQueue.main.async {
+        entry?.webView.reload()
+      }
+    }
   }
 
   func destroyPane(paneID: String) {
@@ -198,6 +432,12 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     decisionHandler(.cancel)
   }
 
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    if let entry = panes.values.first(where: { $0.webView === webView }) {
+      entry.lastFailedURL = nil
+    }
+  }
+
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
     handleNavigationError(webView: webView, error: error)
   }
@@ -225,9 +465,20 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
 
   private func applyFrame(for entry: PaneEntry, hostWebView: WKWebView) {
     let frame = Self.appKitFrame(forCSSBounds: entry.cssBounds, hostFrame: hostWebView.frame)
-    entry.webView.frame = frame
     let hasArea = frame.width > 0 && frame.height > 0
+    if hasArea {
+      entry.layoutSize = frame.size
+      entry.webView.frame = frame
+    } else {
+      entry.webView.frame = Self.offscreenLayoutFrame(layoutSize: entry.layoutSize, hostFrame: hostWebView.frame)
+    }
     entry.webView.isHidden = !(entry.isVisible && hasArea)
+  }
+
+  /// 没有视口矩形（Agent 先于视图创建，或标签未显示）时沿用最近可见尺寸，否则取主窗口尺寸；视图保持隐藏。
+  static func offscreenLayoutFrame(layoutSize: CGSize?, hostFrame: CGRect) -> NSRect {
+    let fallback = CGSize(width: max(hostFrame.width, 800), height: max(hostFrame.height, 600))
+    return NSRect(origin: hostFrame.origin, size: layoutSize ?? fallback)
   }
 
   private func installObservers(for entry: PaneEntry) {
@@ -264,17 +515,23 @@ final class BrowserPaneManager: NSObject, WKNavigationDelegate, WKUIDelegate {
     guard let entry = panes.values.first(where: { $0.webView === webView }) else {
       return
     }
-    emitState(for: entry, errorMessage: error.localizedDescription)
+    let failingURL = (nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String)
+      ?? (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString
+    entry.lastFailedURL = failingURL
+    emitState(for: entry, errorMessage: error.localizedDescription, overrideURL: failingURL)
   }
 
-  private func emitState(for entry: PaneEntry, errorMessage: String? = nil) {
+  private func emitState(for entry: PaneEntry, errorMessage: String? = nil, overrideURL: String? = nil) {
     guard let hostWebView else {
       return
     }
+    // 临时导航失败后 WKWebView.url 仍停留在旧页面；优先保留失败目标地址，避免地址栏被覆盖回旧 URL。
+    let effectiveURL = overrideURL ?? entry.lastFailedURL ?? entry.webView.url?.absoluteString ?? ""
+    let effectiveTitle = (overrideURL != nil || entry.lastFailedURL != nil) ? "" : (entry.webView.title ?? "")
     var payload: [String: Any] = [
       "pane_id": entry.paneID,
-      "url": entry.webView.url?.absoluteString ?? "",
-      "title": entry.webView.title ?? "",
+      "url": effectiveURL,
+      "title": effectiveTitle,
       "can_go_back": entry.webView.canGoBack,
       "can_go_forward": entry.webView.canGoForward,
       "is_loading": entry.webView.isLoading,
@@ -297,9 +554,25 @@ enum BrowserPaneError: LocalizedError {
   case invalidURL
   case hostUnavailable
   case paneNotFound
+  case scriptResultNotString
+  case script(String)
+  case screenshotFailed
+  case inputFailed
+  case cdpUnsupported
 
   var errorDescription: String? {
     switch self {
+    case .scriptResultNotString:
+      return "页面脚本必须返回 JSON 字符串。"
+    case .script(let message):
+      return "页面脚本执行失败：\(message)"
+    case .screenshotFailed:
+      return "内置浏览器截图失败；窗格可能尚未完成首次渲染。"
+    case .inputFailed:
+      return "无法构造原生输入事件。"
+    case .cdpUnsupported:
+      return "macOS 内置浏览器基于 WKWebView，不支持 cdp()；需要 DevTools 协议请改用 target=extension。"
+
     case .invalidURL:
       return "仅支持 http 或 https 链接。"
     case .hostUnavailable:

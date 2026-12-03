@@ -1,10 +1,12 @@
 /**
  * INPUT: Room/DM 工作台作用域键、多标签操作命令与持久化宽度偏好。
- * OUTPUT: useWorkbenchStore（按 Room 维护多标签集合、激活项、展开/折叠保活状态；终端标签只在桌面 App 创建与恢复）与 owner reset。
+ * OUTPUT: useWorkbenchStore（按 Room 维护多标签集合、激活项、展开/折叠保活状态；终端标签只在桌面 App 创建与恢复；
+ *         Agent 浏览器标签按 Room+Agent 确定性 ID 唯一）、agentBrowserTabId 与 owner reset。
  * POS: 右侧工作台唯一状态源；视图只投影标签与收起态，不在组件内复制标签集合状态。
  */
 
 import { isTerminalDesktopRuntime } from "@/config/desktop-runtime";
+import { destroyAllDesktopBrowserPanes } from "@/lib/desktop-bridge";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
@@ -40,6 +42,8 @@ export type WorkbenchTab =
     title: string;
   }
   | {
+    // 非空表示该标签由 Agent 驱动：ID 确定、原生窗格在视图卸载后保活，只在关闭标签时回收。
+    agentId?: string | null;
     id: string;
     kind: "browser";
     title: string;
@@ -73,6 +77,11 @@ interface WorkbenchStoreState {
   widthPercent: number;
   closePanel: (roomKey: string) => void;
   closeTab: (roomKey: string, tabId: string) => void;
+  ensureAgentBrowserTab: (
+    roomKey: string,
+    agentId: string,
+    options?: { activate?: boolean; url?: string },
+  ) => string;
   openBrowserTab: (
     roomKey: string,
     options?: {
@@ -122,6 +131,11 @@ interface WorkbenchStoreState {
 }
 
 let tabSequence = 0;
+
+/** 同一 Room 内每个 Agent 只有一个浏览器标签；ID 同时作为原生窗格 ID，供中继与视图对齐。 */
+export function agentBrowserTabId(roomKey: string, agentId: string): string {
+  return `wb-browser-agent:${roomKey}:${agentId}`;
+}
 
 function createTabId(kind: WorkbenchTabKind): string {
   tabSequence += 1;
@@ -392,6 +406,39 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()(
         return targetId;
       },
 
+      ensureAgentBrowserTab: (roomKey, agentId, options) => {
+        const tabId = agentBrowserTabId(roomKey, agentId);
+        set((state) => {
+          const room = getRoomState(state.byRoom, roomKey);
+          const url = options?.url?.trim();
+          const existing = room.tabs.find((tab) => tab.id === tabId);
+          if (existing?.kind === "browser") {
+            const nextTab = url && url !== existing.url ? { ...existing, title: url, url } : existing;
+            if (nextTab === existing && !options?.activate) return state;
+            return {
+              byRoom: {
+                ...state.byRoom,
+                [roomKey]: {
+                  ...room,
+                  ...(options?.activate ? { activeTabId: tabId, isOpen: true } : {}),
+                  tabs: room.tabs.map((tab) => (tab.id === tabId ? nextTab : tab)),
+                },
+              },
+            };
+          }
+          const created: WorkbenchTab = { agentId, id: tabId, kind: "browser", title: url ?? "", url: url ?? "" };
+          if (!options?.activate) {
+            return {
+              byRoom: { ...state.byRoom, [roomKey]: { ...room, tabs: [...room.tabs, created] } },
+            };
+          }
+          return {
+            byRoom: { ...state.byRoom, [roomKey]: insertOrReplaceLauncher(room, created, true) },
+          };
+        });
+        return tabId;
+      },
+
       openSingletonTab: (roomKey, kind) => {
         let targetId = "";
         set((state) => {
@@ -570,6 +617,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()(
 
 /** Auth owner 变化或登出时清空工作台标签态并清除持久化，防止跨账号泄露路径与 URL。 */
 export function resetWorkbenchOwnerScope(): void {
+  destroyAllDesktopBrowserPanes();
   useWorkbenchStore.setState({ byRoom: {} });
   if (typeof window !== "undefined") {
     try {

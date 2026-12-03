@@ -54,7 +54,7 @@ func (s *Service) ListDirectory(
 			return nil, ErrFileNotFound
 		}
 		if openErr != nil {
-			return nil, openErr
+			return nil, mapWorkspacePathError(openErr)
 		}
 		defer subRoot.Close()
 		targetRoot = subRoot

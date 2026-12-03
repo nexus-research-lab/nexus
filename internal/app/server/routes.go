@@ -315,6 +315,9 @@ func (s *Server) mountAgentRoutes() {
 		s.router.Get(s.prefixPath("/agents/{agent_id}/terminals"), s.handlers.terminal.HandleListTerminals)
 		s.router.Delete(s.prefixPath("/agents/{agent_id}/terminals/{terminal_id}"), s.handlers.terminal.HandleCloseTerminal)
 		s.router.Get(s.prefixPath("/ws/terminals/{terminal_id}"), s.handlers.terminal.HandleTerminalWebSocket)
+		if s.handlers.workbenchBrowser != nil {
+			s.router.Get(s.prefixPath("/ws/workbench-browser"), s.handlers.workbenchBrowser.HandleWebSocket)
+		}
 	}
 	s.router.Get(s.prefixPath("/agents/{agent_id}/skills"), s.handlers.skill.HandleAgentSkills)
 	s.router.Post(s.prefixPath("/agents/{agent_id}/skills"), s.handlers.skill.HandleInstallAgentSkill)
