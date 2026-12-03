@@ -1,9 +1,9 @@
 /**
  * INPUT: projectId、工作目录路径与是否失效、项目指令，以及「编辑指令」「重新指定目录」入口。
- * OUTPUT: 「上下文」tab：顶栏是目录面包屑与上传 / 刷新；根目录下先是指令卡与附加上下文（拖入即上传），再是工作目录文件表（名称 / 修改时间，逐层进入、只读预览）。
+ * OUTPUT: 「上下文」tab：顶栏是目录面包屑与上传 / 刷新；根目录下先是项目指令（一行预览，点开编辑）与附加上下文（拖入即上传），再是工作目录文件表（名称 / 修改时间，逐层进入、只读预览）。
  * POS: 项目概览的上下文面；资源归 use-project-work-dir-browser / use-project-context-items，本文件只编排视图。
  */
-import { ArrowLeft, FileText, Folder, FolderSearch, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, FileText, Folder, FolderSearch, Pencil, Plus, RefreshCw, ScrollText, Trash2 } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 
 import { formatRelativeTime } from "@/lib/format/relative-time";
@@ -147,24 +147,25 @@ export function ProjectContextTab({
   );
 }
 
-/** 叠在浅底上的一张指令卡：露出上半截，点开进入设置的「记忆」栏目（项目指令在其中）。 */
+/** 项目指令：与「附加上下文」同样是小标题加内容，一行预览指令，点开进入设置的「记忆」栏目编辑。 */
 function InstructionsCard({ instructions, onEdit }: { instructions: string; onEdit: () => void }) {
   const { t } = useI18n();
+  const text = instructions.trim();
   return (
-    <button
-      className="block w-full overflow-hidden surface-radius-lg bg-(--surface-control-background) px-5 pt-4 text-left transition-colors hover:bg-(--surface-interactive-hover-background) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)"
-      onClick={onEdit}
-      type="button"
-    >
-      <span className="block surface-radius-md rounded-b-none border border-b-0 border-(--divider-subtle-color) bg-(--material-input-background) px-4 pb-4 pt-3">
-        <span className={cn("block", getUiTypographyClassName({ role: "supporting", tone: "strong" }))}>
-          {t("project.instructions_label")}
-        </span>
-        <span className={cn("mt-0.5 line-clamp-2 block", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
-          {instructions.trim() || t("project.instructions_card_empty")}
-        </span>
-      </span>
-    </button>
+    <section className="flex flex-col gap-2">
+      <h3 className={getUiTypographyClassName({ role: "metadata", tone: "muted" })}>{t("project.settings_instructions_title")}</h3>
+      <UiListRow
+        density="dense"
+        leading={<ScrollText aria-hidden className="h-4 w-4 shrink-0 text-(--icon-default)" />}
+        onClick={onEdit}
+        right={<Pencil aria-hidden className="h-3.5 w-3.5 shrink-0 text-(--icon-muted)" />}
+        title={(
+          <span className={cn("block truncate", getUiTypographyClassName({ role: "supporting", tone: text ? "default" : "muted", weight: "regular" }))}>
+            {text || t("project.instructions_card_empty")}
+          </span>
+        )}
+      />
+    </section>
   );
 }
 
@@ -304,15 +305,13 @@ function WorkDirFiles({ browser }: { browser: ReturnType<typeof useProjectWorkDi
       ) : (
         <div className="flex flex-col gap-0.5 pt-1">
           {listing.entries.map((entry) => (
+            // 单行：图标已区分文件夹与文件，不再重复「文件夹」或体积。
             <UiListRow
-              density="compact"
-              description={entry.is_dir
-                ? t("project.files_folder")
-                : formatProjectFileSize(entry.size ?? 0, getIntlLocale(locale))}
+              density="dense"
               key={entry.path}
               leading={entry.is_dir
-                ? <Folder aria-hidden className="h-5 w-5 shrink-0 text-(--icon-default)" />
-                : <FileText aria-hidden className="h-5 w-5 shrink-0 text-(--icon-default)" />}
+                ? <Folder aria-hidden className="h-4 w-4 shrink-0 text-(--icon-default)" />
+                : <FileText aria-hidden className="h-4 w-4 shrink-0 text-(--icon-default)" />}
               onClick={() => (entry.is_dir ? browser.openDir(entry.path) : void browser.openFile(entry.path))}
               right={(
                 <span className={cn("shrink-0 tabular-nums", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
