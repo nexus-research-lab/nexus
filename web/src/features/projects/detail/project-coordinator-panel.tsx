@@ -1,6 +1,6 @@
 /**
- * INPUT: 当前项目（协调者 session key、名称、工作目录）与主智能体目录。
- * OUTPUT: 复用主窗口 DM 面板（Composer、时间线、inbox 输入与宿主 run 投影）的协调者对话，空态换成项目语境的欢迎与起手建议；主智能体不可用时给出说明。
+ * INPUT: 当前项目（协调者 session key）、当前登录用户的显示名与主智能体目录。
+ * OUTPUT: 复用主窗口 DM 面板（Composer、时间线、inbox 输入与宿主 run 投影）的协调者对话，空态换成按用户名打招呼的欢迎（界面上统一称 Nexus）与起手建议；主智能体不可用时给出说明。
  * POS: 项目详情左栏；对话协议与投影全部归 conversation 域，这里只装配身份与项目空态文案。
  */
 import { CalendarClock, ListChecks, MessageCircleOff, ScanSearch } from "lucide-react";
@@ -10,6 +10,7 @@ import { getDefaultAgentId } from "@/config/runtime-options";
 import { DmChatPanel } from "@/features/conversation/room/dm/panel/dm-chat-panel";
 import { useExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
 import { useDefaultAgentRuntimeKind } from "@/hooks/settings/use-default-agent-runtime-kind";
+import { useAuth } from "@/shared/auth/auth-context";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { useAgentStore } from "@/store/agent";
@@ -17,6 +18,9 @@ import type { Project } from "@/types/project/project";
 
 export function ProjectCoordinatorPanel({ project }: { project: Project }) {
   const { t } = useI18n();
+  const { status: authStatus } = useAuth();
+  // 显示名优先，其次登录名；本机免登录时没有名字，只说 Hi。
+  const userName = (authStatus?.display_name || authStatus?.username || "").trim();
   const sessionKey = project.coordinator_session_key;
   const runtimeKind = useDefaultAgentRuntimeKind();
   const agentId = getDefaultAgentId();
@@ -30,14 +34,14 @@ export function ProjectCoordinatorPanel({ project }: { project: Project }) {
   } : null, [agentId, sessionKey]);
   // 起手建议以短标签展示、以完整提示发给协调者；标签与提示随界面语言切换。
   const introduction = useMemo(() => ({
-    description: t("project.coordinator_intro_description", { path: project.work_dir }),
+    description: t("project.coordinator_intro_description"),
     suggestions: [
       { icon: ScanSearch, label: t("project.coordinator_suggest_survey"), prompt: t("project.coordinator_suggest_survey_prompt") },
       { icon: ListChecks, label: t("project.coordinator_suggest_plan"), prompt: t("project.coordinator_suggest_plan_prompt") },
       { icon: CalendarClock, label: t("project.coordinator_suggest_schedule"), prompt: t("project.coordinator_suggest_schedule_prompt") },
     ],
-    title: t("project.coordinator_intro_title", { name: project.name }),
-  }), [project.name, project.work_dir, t]);
+    title: userName ? t("project.coordinator_intro_title", { name: userName }) : t("project.coordinator_intro_title_anonymous"),
+  }), [t, userName]);
 
   useEffect(() => {
     if (!agent) void loadAgents();
