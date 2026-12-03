@@ -2,7 +2,7 @@
 
 ## 1. 文档状态
 
-- 状态：已实现目录布局、迁移、Linux UID/GID、项目 ACL 控制面、nxs/Claude Hook、项目成员管理 UI、Landlock launcher、主要宿主文件 broker 的 confined-fd 边界、opt-in per-user cgroup 回收。
+- 状态：已实现目录布局、迁移、Linux UID/GID、shared workspace ACL 控制面、nxs/Claude Hook、shared workspace 成员管理 UI、Landlock launcher、主要宿主文件 broker 的 confined-fd 边界、opt-in per-user cgroup 回收。
 - 默认模式为 `off`；原生 Linux 上需显式启用 `enforce` 并完成部署验收。
 - 发布前必须在目标 Linux 内核、文件系统和容器 seccomp 配置上验收（本地 macOS 无法执行 setuid、POSIX ACL 和 Landlock）。
 - `enforce` 配置不得关闭 Landlock。
@@ -136,6 +136,7 @@ launcher 至少校验：
     <owner_user_id>/                  # 用户数据根，private group
       workspace/
         .rooms/                       # owner 级公共附件，runtime 可读写但不承载控制状态
+        .projects/                    # 服务端部署的 Project 工作目录可选根（桌面端可选任意本机目录）
         <agent_id>/                   # Agent 工作目录
       runtime/                        # <user_root>；= NEXUS_CONFIG_DIR = CLAUDE_CONFIG_DIR
         projects/                     # nxs/Claude transcript store
@@ -148,9 +149,10 @@ launcher 至少校验：
         tmp/
       state/                          # 宿主持久化的 owner 状态，不属于 runtime config 根
         rooms/                        # Room ledger：overlay、消息游标、handoff、延迟唤醒
+        projects/<project_id>/        # Project 状态：memory/（协调者记忆）与 context/（附加上下文）；不删除工作目录
 
   shared-workspaces/
-    <shared_workspace_id>/            # 项目 group/ACL 共享目录
+    <shared_workspace_id>/            # shared workspace group/ACL 共享目录
 ```
 
 - 桌面默认 `~/.nexus`；Docker 可挂载到 `/home/agent/.nexus`；服务端可映射到 `/var/lib/nexus`。
@@ -342,20 +344,22 @@ OS 权限不能替代业务授权。以下入口必须按真实认证用户过�
 - 同一用户的 Agent 共享该用户的 private group。
 - Agent 不自动获得其他用户的 workspace。
 
-### 10.2 显式共享项目
+### 10.2 显式 shared workspace
 
-- 项目协作采用“项目 GID + named-user ACL”混合模型：write 成员加入项目组，read 成员只写 named ACL。
-- launcher 提供 `project-ensure` / `project-grant` / `project-list`；HTTP 控制面按角色和项目成员过滤。
-- `GET /projects` 对普通成员只返回已加入项目并隐藏其他成员标识；owner/admin 可查看完整项目 registry。
-- `POST /projects` 由 launcher 在同一 registry 锁内给创建者授予 write；对既有项目执行 ensure 不会自动加入调用者。
-- `PUT /projects/{project_id}/members/{owner_user_id}` 仅允许 admin 变更 `read` / `write` / `none`。运营设置提供对应 UI；前端只按角色调整交互，最终授权由服务端 owner/admin 规则判定。
-- 成员关系变化后，Manager 按 `owner_user_id` 取消 round 并回收全部热 runtime，撤销后续 session 的项目组，不依赖已有进程自行刷新。
+「项目」一词留给产品 Project 功能（§6.1 `state/projects/`）；本节的跨用户共享目录统一称 shared workspace。
+
+- shared workspace 协作采用“workspace GID + named-user ACL”混合模型：write 成员加入 workspace 组，read 成员只写 named ACL。
+- launcher 提供 `shared-workspace-ensure` / `shared-workspace-grant` / `shared-workspace-list`；registry 文件沿用 `projects` / `project_id` 键名。HTTP 控制面按角色和成员过滤。
+- `GET /shared-workspaces` 对普通成员只返回已加入的 shared workspace 并隐藏其他成员标识；owner/admin 可查看完整 registry。
+- `POST /shared-workspaces` 由 launcher 在同一 registry 锁内给创建者授予 write；对既有 shared workspace 执行 ensure 不会自动加入调用者。
+- `PUT /shared-workspaces/{shared_workspace_id}/members/{owner_user_id}` 仅允许 admin 变更 `read` / `write` / `none`。运营设置提供对应 UI；前端只按角色调整交互，最终授权由服务端 owner/admin 规则判定。
+- 成员关系变化后，Manager 按 `owner_user_id` 取消 round 并回收全部热 runtime，撤销后续 session 的 workspace 组，不依赖已有进程自行刷新。
 - session key 绑定 owner，拒绝跨 owner 复用。
-- 项目组不授予 app data、全局 transcript 或 connector key 权限。
+- workspace 组不授予 app data、全局 transcript 或 connector key 权限。
 
 ### 10.3 运行时组范围
 
-普通 Agent runtime 只携带自己的 private group 和当前启动票据明确授权的 project groups；不得继承所有系统组、所有项目组或 server 的附加组。
+普通 Agent runtime 只携带自己的 private group 和当前启动票据明确授权的 shared workspace groups；不得继承所有系统组、所有 workspace 组或 server 的附加组。
 
 ## 11. 平台与部署矩阵
 

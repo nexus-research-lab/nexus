@@ -80,10 +80,10 @@ func readRegistry(config launcherConfig) (*registry, error) {
 	data, err := readRootOwnedFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return &registry{
-			Version:    registryVersion,
-			NextID:     config.UIDMinimum,
-			Identities: map[string]*identity{},
-			Projects:   map[string]*project{},
+			Version:          registryVersion,
+			NextID:           config.UIDMinimum,
+			Identities:       map[string]*identity{},
+			SharedWorkspaces: map[string]*sharedWorkspace{},
 		}, nil
 	}
 	if err != nil {
@@ -99,8 +99,8 @@ func readRegistry(config launcherConfig) (*registry, error) {
 	if current.Identities == nil {
 		current.Identities = map[string]*identity{}
 	}
-	if current.Projects == nil {
-		current.Projects = map[string]*project{}
+	if current.SharedWorkspaces == nil {
+		current.SharedWorkspaces = map[string]*sharedWorkspace{}
 	}
 	if current.NextID < config.UIDMinimum {
 		current.NextID = config.UIDMinimum
@@ -167,14 +167,14 @@ func validateRegistry(config launcherConfig, current *registry) error {
 	if current.Version != registryVersion {
 		return fmt.Errorf("不支持的 runtime identity registry version: %d", current.Version)
 	}
-	if current.Identities == nil || current.Projects == nil {
+	if current.Identities == nil || current.SharedWorkspaces == nil {
 		return errors.New("runtime identity registry map 为空")
 	}
 	if current.NextID < config.UIDMinimum || current.NextID > config.UIDMaximum {
 		return errors.New("runtime identity registry next id 越界")
 	}
 
-	usedIDs := make(map[int]string, len(current.Identities)*2+len(current.Projects))
+	usedIDs := make(map[int]string, len(current.Identities)*2+len(current.SharedWorkspaces))
 	registerID := func(value int, owner string) error {
 		if value < config.UIDMinimum || value > config.UIDMaximum {
 			return fmt.Errorf("registry %s 使用了越界 UID/GID: %d", owner, value)
@@ -225,45 +225,45 @@ func validateRegistry(config launcherConfig, current *registry) error {
 	}
 
 	sharedRoot := filepath.Join(config.StateRoot, "shared-workspaces")
-	projectRoots := make([]*project, 0, len(current.Projects))
-	for projectID, value := range current.Projects {
+	workspaceRoots := make([]*sharedWorkspace, 0, len(current.SharedWorkspaces))
+	for workspaceID, value := range current.SharedWorkspaces {
 		if value == nil {
-			return fmt.Errorf("registry project %q 为空", projectID)
+			return fmt.Errorf("registry shared workspace %q 为空", workspaceID)
 		}
-		if projectID == "" || projectID != value.ProjectID ||
-			value.GroupName != stableAccountName("nxp", projectID) {
-			return fmt.Errorf("registry project %q 标识不稳定", projectID)
+		if workspaceID == "" || workspaceID != value.WorkspaceID ||
+			value.GroupName != stableAccountName("nxp", workspaceID) {
+			return fmt.Errorf("registry shared workspace %q 标识不稳定", workspaceID)
 		}
 		if value.Members == nil {
-			return fmt.Errorf("registry project %q members 为空", projectID)
+			return fmt.Errorf("registry shared workspace %q members 为空", workspaceID)
 		}
-		if err := registerID(value.GID, "project:"+projectID); err != nil {
+		if err := registerID(value.GID, "shared-workspace:"+workspaceID); err != nil {
 			return err
 		}
 		root, err := canonicalExistingOrPendingPath(value.Root)
 		if err != nil {
-			return fmt.Errorf("解析 registry project %q root: %w", projectID, err)
+			return fmt.Errorf("解析 registry shared workspace %q root: %w", workspaceID, err)
 		}
 		if root != filepath.Clean(value.Root) ||
 			filepath.Dir(root) != filepath.Clean(sharedRoot) {
-			return fmt.Errorf("registry project %q root 不是 shared-workspaces 的直接子目录", projectID)
+			return fmt.Errorf("registry shared workspace %q root 不是 shared-workspaces 的直接子目录", workspaceID)
 		}
 		for ownerUserID, access := range value.Members {
 			identityValue := current.Identities[ownerUserID]
 			if identityValue == nil {
-				return fmt.Errorf("project %q 引用了不存在的 owner %q", projectID, ownerUserID)
+				return fmt.Errorf("shared workspace %q 引用了不存在的 owner %q", workspaceID, ownerUserID)
 			}
-			if access != projectAccessRead && access != projectAccessWrite {
-				return fmt.Errorf("project %q 的 owner %q access 无效", projectID, ownerUserID)
+			if access != workspaceAccessRead && access != workspaceAccessWrite {
+				return fmt.Errorf("shared workspace %q 的 owner %q access 无效", workspaceID, ownerUserID)
 			}
 		}
-		projectRoots = append(projectRoots, value)
+		workspaceRoots = append(workspaceRoots, value)
 	}
-	for leftIndex := range projectRoots {
-		for rightIndex := leftIndex + 1; rightIndex < len(projectRoots); rightIndex++ {
-			left, right := projectRoots[leftIndex], projectRoots[rightIndex]
+	for leftIndex := range workspaceRoots {
+		for rightIndex := leftIndex + 1; rightIndex < len(workspaceRoots); rightIndex++ {
+			left, right := workspaceRoots[leftIndex], workspaceRoots[rightIndex]
 			if pathWithin(left.Root, right.Root) || pathWithin(right.Root, left.Root) {
-				return fmt.Errorf("registry project 不能嵌套: %q 与 %q", left.ProjectID, right.ProjectID)
+				return fmt.Errorf("registry shared workspace 不能嵌套: %q 与 %q", left.WorkspaceID, right.WorkspaceID)
 			}
 		}
 	}

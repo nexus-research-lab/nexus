@@ -20,10 +20,11 @@ import (
 	executionhandler "github.com/nexus-research-lab/nexus/internal/handler/execution"
 	goalhandler "github.com/nexus-research-lab/nexus/internal/handler/goal"
 	launcherhandler "github.com/nexus-research-lab/nexus/internal/handler/launcher"
-	projectpermissionhandler "github.com/nexus-research-lab/nexus/internal/handler/projectpermission"
+	projecthandler "github.com/nexus-research-lab/nexus/internal/handler/project"
 	providerhandler "github.com/nexus-research-lab/nexus/internal/handler/provider"
 	roomhandler "github.com/nexus-research-lab/nexus/internal/handler/room"
 	handlershared "github.com/nexus-research-lab/nexus/internal/handler/shared"
+	sharedworkspacehandler "github.com/nexus-research-lab/nexus/internal/handler/sharedworkspace"
 	skillhandler "github.com/nexus-research-lab/nexus/internal/handler/skill"
 	subscriptionhandler "github.com/nexus-research-lab/nexus/internal/handler/subscription"
 	teamhandler "github.com/nexus-research-lab/nexus/internal/handler/team"
@@ -53,7 +54,8 @@ type handlerSet struct {
 	launcher         *launcherhandler.Handlers
 	workspace        *workspacehandler.Handlers
 	terminal         *terminalhandler.Handlers
-	project          *projectpermissionhandler.Handlers
+	sharedWorkspace  *sharedworkspacehandler.Handlers
+	project          *projecthandler.Handlers
 	team             *teamhandler.Handlers
 	websocket        *handlerwebsocket.Handler
 	browser          *browserhandler.Handler
@@ -73,7 +75,7 @@ func newHandlerSet(
 		services.Preferences,
 	)
 	core.SetRuntimeManager(services.Runtime)
-	core.SetProjectPermissions(services.ProjectPermission)
+	core.SetSharedWorkspaces(services.SharedWorkspace)
 	if services.WorkGraphWorkflow != nil {
 		services.WorkGraphWorkflow.SetChangeNotifier(func(
 			ctx context.Context,
@@ -123,7 +125,8 @@ func newHandlerSet(
 		launcher:         launcherhandler.New(api, services.Launcher),
 		workspace:        workspacehandler.New(api, services.Workspace),
 		terminal:         terminalhandler.New(api, services.Terminal, allowedWebSocketOrigins),
-		project:          projectpermissionhandler.New(api, services.ProjectPermission),
+		sharedWorkspace:  sharedworkspacehandler.New(api, services.SharedWorkspace),
+		project:          projecthandler.New(api, services.Project),
 		team:             newTeamHandler(api, services),
 		websocket:        websocketHandler,
 		browser:          browserhandler.New(api, services.Browser),

@@ -1,6 +1,6 @@
-// INPUT: 项目与成员资源、权限及创建、刷新、授权命令。
-// OUTPUT: 管理员项目列表、成员权限表单和可恢复反馈。
-// POS: Operations 项目管理用例；不拥有通用表单或按钮视觉。
+// INPUT: 共享工作区与成员资源、权限及创建、刷新、授权命令。
+// OUTPUT: 管理员共享工作区列表、成员权限表单和可恢复反馈。
+// POS: Operations 共享工作区管理用例；不拥有通用表单或按钮视觉。
 
 "use client";
 
@@ -30,47 +30,47 @@ import { completeFeedbackBanner } from "@/shared/ui/feedback/feedback-banner-con
 import { FeedbackBannerViewport } from "@/shared/ui/feedback/feedback-banner-viewport";
 import { UiSelectMenu } from "@/shared/ui/menu/select-menu";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import type { ProjectAccess, SharedProject } from "@/types/settings/project";
+import type { SharedWorkspaceAccess, SharedWorkspace } from "@/types/settings/shared-workspace";
 
 import {
-  PROJECT_ACCESS_VALUES,
-  projectMemberDraftKey,
-  projectMemberEntries,
-  type ProjectAdminViewModel,
-} from "./project-admin-model";
-import { useProjectAdmin } from "./use-project-admin";
+  SHARED_WORKSPACE_ACCESS_VALUES,
+  workspaceMemberDraftKey,
+  workspaceMemberEntries,
+  type SharedWorkspaceAdminViewModel,
+} from "./shared-workspace-admin-model";
+import { useSharedWorkspaceAdmin } from "./use-shared-workspace-admin";
 
-interface ProjectCardProps {
-  model: ProjectAdminViewModel;
-  project: SharedProject;
-  onAddMember: (projectId: string) => Promise<void>;
-  onChangeMemberDraft: (projectId: string, value: string) => void;
+interface SharedWorkspaceCardProps {
+  model: SharedWorkspaceAdminViewModel;
+  workspace: SharedWorkspace;
+  onAddMember: (workspaceId: string) => Promise<void>;
+  onChangeMemberDraft: (workspaceId: string, value: string) => void;
   onUpdateMember: (
-    projectId: string,
+    workspaceId: string,
     ownerUserId: string,
-    access: ProjectAccess,
+    access: SharedWorkspaceAccess,
   ) => Promise<boolean>;
 }
 
-function ProjectCard({
+function SharedWorkspaceCard({
   model,
-  project,
+  workspace,
   onAddMember,
   onChangeMemberDraft,
   onUpdateMember,
-}: ProjectCardProps) {
+}: SharedWorkspaceCardProps) {
   const { t } = useI18n();
-  const memberEntries = projectMemberEntries(project);
-  const memberDraft = model.memberDrafts[projectMemberDraftKey(project.project_id)] ?? "";
+  const memberEntries = workspaceMemberEntries(workspace);
+  const memberDraft = model.memberDrafts[workspaceMemberDraftKey(workspace.shared_workspace_id)] ?? "";
   const disabled = model.pendingKey !== null || model.mutationsBlocked;
-  const accessOptions = useMemo(() => PROJECT_ACCESS_VALUES.map((access) => ({
-    label: t(`settings.projects.access_${access}`),
+  const accessOptions = useMemo(() => SHARED_WORKSPACE_ACCESS_VALUES.map((access) => ({
+    label: t(`settings.shared_workspaces.access_${access}`),
     value: access,
   })), [t]);
 
   const handleAddMember = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void onAddMember(project.project_id);
+    void onAddMember(workspace.shared_workspace_id);
   };
 
   return (
@@ -82,14 +82,14 @@ function ProjectCard({
               "wrap-anywhere",
               SETTINGS_ITEM_TITLE_CLASS_NAME,
             )}>
-              {project.project_id}
+              {workspace.shared_workspace_id}
             </p>
           </div>
           <p className={cn(
             "mt-1 break-all",
             getUiTypographyClassName({ role: "caption", tone: "soft" }),
           )}>
-            {t("settings.projects.root")}: {project.root}
+            {t("settings.shared_workspaces.root")}: {workspace.root}
           </p>
         </div>
       </div>
@@ -97,7 +97,7 @@ function ProjectCard({
       <div className="px-3 pb-4">
         <div className="flex items-center gap-2">
           <p className={SETTINGS_ITEM_TITLE_CLASS_NAME}>
-            {t("settings.projects.members")}
+            {t("settings.shared_workspaces.members")}
           </p>
         </div>
 
@@ -105,18 +105,18 @@ function ProjectCard({
           <UiResourceState
             size="sm"
             state="empty"
-            title={t("settings.projects.members_empty")}
+            title={t("settings.shared_workspaces.members_empty")}
             variant="plain"
           />
         ) : (
           <div className="mt-3 divide-y divide-(--divider-subtle-color)">
             {memberEntries.map(([ownerUserId, access]) => {
               const pending =
-                model.pendingKey === `member:${project.project_id}:${ownerUserId}`;
+                model.pendingKey === `member:${workspace.shared_workspace_id}:${ownerUserId}`;
               return (
                 <div
                   key={ownerUserId}
-                  className="grid gap-2 py-2.5 hover:bg-(--surface-interactive-hover-background) @min-[480px]/projects:grid-cols-[minmax(0,1fr)_160px] @min-[480px]/projects:items-center"
+                  className="grid gap-2 py-2.5 hover:bg-(--surface-interactive-hover-background) @min-[480px]/workspaces:grid-cols-[minmax(0,1fr)_160px] @min-[480px]/workspaces:items-center"
                 >
                   <span className={cn(
                     "min-w-0 wrap-anywhere",
@@ -126,12 +126,12 @@ function ProjectCard({
                   </span>
                   {model.canManageMembers ? (
                     <UiSelectMenu
-                      ariaLabel={`${t("settings.projects.access")}: ${ownerUserId}`}
+                      ariaLabel={`${t("settings.shared_workspaces.access")}: ${ownerUserId}`}
                       disabled={disabled}
                       onChange={(value) => void onUpdateMember(
-                        project.project_id,
+                        workspace.shared_workspace_id,
                         ownerUserId,
-                        value as ProjectAccess,
+                        value as SharedWorkspaceAccess,
                       )}
                       allowLabelWrap
                       surface="plain"
@@ -145,8 +145,8 @@ function ProjectCard({
                       getUiTypographyClassName({ role: "caption", tone: "soft", weight: "semibold" }),
                     )}>
                       {pending
-                        ? t("settings.projects.updating")
-                        : t(`settings.projects.access_${access}`)}
+                        ? t("settings.shared_workspaces.updating")
+                        : t(`settings.shared_workspaces.access_${access}`)}
                     </span>
                   )}
                 </div>
@@ -157,19 +157,19 @@ function ProjectCard({
 
         {model.canManageMembers ? (
           <form
-            className="mt-3 grid gap-2 border-t border-(--divider-subtle-color) pt-3 @min-[480px]/projects:grid-cols-[minmax(0,1fr)_auto] @min-[480px]/projects:items-end"
+            className="mt-3 grid gap-2 border-t border-(--divider-subtle-color) pt-3 @min-[480px]/workspaces:grid-cols-[minmax(0,1fr)_auto] @min-[480px]/workspaces:items-end"
             onSubmit={handleAddMember}
           >
             <label className="grid min-w-0 gap-1.5">
               <span className={SETTINGS_CONTROL_LABEL_CLASS_NAME}>
-                {t("settings.projects.member_owner_id")}
+                {t("settings.shared_workspaces.member_owner_id")}
               </span>
               <UiInput
                 variant="surface"
                 disabled={disabled}
                 onChange={(event) =>
-                  onChangeMemberDraft(project.project_id, event.target.value)}
-                placeholder={t("settings.projects.member_owner_placeholder")}
+                  onChangeMemberDraft(workspace.shared_workspace_id, event.target.value)}
+                placeholder={t("settings.shared_workspaces.member_owner_placeholder")}
                 value={memberDraft}
               />
             </label>
@@ -180,12 +180,12 @@ function ProjectCard({
               type="submit"
               variant="solid"
             >
-              {model.pendingKey === `member:${project.project_id}:${memberDraft.trim()}` ? (
+              {model.pendingKey === `member:${workspace.shared_workspace_id}:${memberDraft.trim()}` ? (
                 <Loader2 className={getUiSpinnerClassName({ size: "sm" })} />
               ) : (
                 <UserPlus className="h-3.5 w-3.5" />
               )}
-              {t("settings.projects.add_member")}
+              {t("settings.shared_workspaces.add_member")}
             </UiButton>
           </form>
         ) : (
@@ -193,7 +193,7 @@ function ProjectCard({
             "mt-3 border-t border-(--divider-subtle-color) pt-3",
             getUiTypographyClassName({ role: "caption", tone: "soft" }),
           )}>
-            {t("settings.projects.read_only_hint")}
+            {t("settings.shared_workspaces.read_only_hint")}
           </p>
         )}
       </div>
@@ -201,10 +201,10 @@ function ProjectCard({
   );
 }
 
-export function ProjectAdminPanel() {
+export function SharedWorkspaceAdminPanel() {
   const { status } = useAuth();
   const { t } = useI18n();
-  const controller = useProjectAdmin({
+  const controller = useSharedWorkspaceAdmin({
     canManageMembers: status?.role === "admin",
   });
   const { viewModel } = controller;
@@ -213,53 +213,53 @@ export function ProjectAdminPanel() {
     || viewModel.mutationsBlocked;
   const refreshDisabled = viewModel.loading || viewModel.pendingKey !== null;
 
-  const handleCreateProject = (event: FormEvent<HTMLFormElement>) => {
+  const handleCreateSharedWorkspace = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void controller.createProject();
+    void controller.createSharedWorkspace();
   };
 
   return (
     <>
-      <div className="@container/projects grid min-w-0 gap-4">
+      <div className="@container/workspaces grid min-w-0 gap-4">
         <WorkspaceContentHeader
           className="mb-0 max-sm:[&_h1]:hidden"
-          title={t("settings.projects.title")}
-          actions={<UiButton disabled={refreshDisabled} onClick={() => void controller.refreshProjects()} size="sm" variant="text">
+          title={t("settings.shared_workspaces.title")}
+          actions={<UiButton disabled={refreshDisabled} onClick={() => void controller.refreshSharedWorkspaces()} size="sm" variant="text">
             <RefreshCw className={viewModel.loading ? getUiSpinnerClassName({ size: "sm" }) : "h-3.5 w-3.5"} />
-            {t("settings.projects.refresh")}
+            {t("settings.shared_workspaces.refresh")}
           </UiButton>}
         />
         <div className={`${SETTINGS_CONTENT_BODY_CLASS_NAME} grid gap-4`}>
-        <UiDisclosure label={t("settings.projects.create")} leading={<Plus className="h-4 w-4" />} variant="inline" className="[&>summary]:w-fit [&>summary]:max-w-full" contentClassName="border-t border-(--divider-subtle-color) pt-4 pb-3">
+        <UiDisclosure label={t("settings.shared_workspaces.create")} leading={<Plus className="h-4 w-4" />} variant="inline" className="[&>summary]:w-fit [&>summary]:max-w-full" contentClassName="border-t border-(--divider-subtle-color) pt-4 pb-3">
           <form
-            className="grid items-end gap-3 @min-[480px]/projects:grid-cols-[minmax(0,1fr)_auto]"
-            onSubmit={handleCreateProject}
+            className="grid items-end gap-3 @min-[480px]/workspaces:grid-cols-[minmax(0,1fr)_auto]"
+            onSubmit={handleCreateSharedWorkspace}
           >
             <label className="grid min-w-0 gap-1.5">
               <span className={SETTINGS_CONTROL_LABEL_CLASS_NAME}>
-                {t("settings.projects.create_label")}
+                {t("settings.shared_workspaces.create_label")}
               </span>
               <UiInput
                 variant="surface"
                 disabled={disabled}
-                onChange={(event) => controller.setNewProjectId(event.target.value)}
-                placeholder={t("settings.projects.create_placeholder")}
-                value={viewModel.newProjectId}
+                onChange={(event) => controller.setNewSharedWorkspaceId(event.target.value)}
+                placeholder={t("settings.shared_workspaces.create_placeholder")}
+                value={viewModel.newSharedWorkspaceId}
               />
             </label>
             <UiButton
-              disabled={disabled || viewModel.newProjectId.trim() === ""}
+              disabled={disabled || viewModel.newSharedWorkspaceId.trim() === ""}
               size="md"
               tone="primary"
               type="submit"
               variant="solid"
             >
-              {viewModel.pendingKey === "create-project" ? (
+              {viewModel.pendingKey === "create-workspace" ? (
                 <Loader2 className={getUiSpinnerClassName({ size: "sm" })} />
               ) : (
                 <Plus className="h-3.5 w-3.5" />
               )}
-              {t("settings.projects.create")}
+              {t("settings.shared_workspaces.create")}
             </UiButton>
           </form>
         </UiDisclosure>
@@ -268,26 +268,26 @@ export function ProjectAdminPanel() {
           <UiResourceState
             size="sm"
             state="loading"
-            title={t("settings.projects.loading")}
+            title={t("settings.shared_workspaces.loading")}
             variant="plain"
           />
-        ) : viewModel.projects.length === 0 ? (
+        ) : viewModel.workspaces.length === 0 ? (
           <UiResourceState
             size="sm"
             state="empty"
-            title={t("settings.projects.empty")}
+            title={t("settings.shared_workspaces.empty")}
             variant="plain"
           />
         ) : (
           <div className="grid">
-            {viewModel.projects.map((project) => (
-              <ProjectCard
-                key={project.project_id}
+            {viewModel.workspaces.map((workspace) => (
+              <SharedWorkspaceCard
+                key={workspace.shared_workspace_id}
                 model={viewModel}
                 onAddMember={controller.addMember}
                 onChangeMemberDraft={controller.changeMemberDraft}
                 onUpdateMember={controller.updateMember}
-                project={project}
+                workspace={workspace}
               />
             ))}
           </div>
@@ -310,7 +310,7 @@ export function ProjectAdminPanel() {
                     ? {
                         label: t("state.retry"),
                         onClick: () => {
-                          void controller.refreshProjects();
+                          void controller.refreshSharedWorkspaces();
                         },
                       }
                     : undefined,

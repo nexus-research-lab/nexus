@@ -15,7 +15,7 @@ import { Navigate } from "react-router-dom";
 
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 import { isComputerUseDesktopRuntime, isDesktopRuntime } from "@/config/desktop-runtime";
-import { useProjectPermissionsEnabled } from "@/hooks/settings/use-project-permissions-enabled";
+import { useSharedWorkspacesEnabled } from "@/hooks/settings/use-shared-workspaces-enabled";
 import { useAuth } from "@/shared/auth/auth-context";
 import { WorkspaceSurfaceScaffold } from "@/shared/ui/workspace/surface/workspace-surface-scaffold";
 import { cn } from "@/shared/ui/class-name";
@@ -38,7 +38,7 @@ import { useSettingsNavigation } from "./use-settings-navigation";
 
 export function SettingsPanel({ standalone = false }: { standalone?: boolean }) {
   const { status } = useAuth();
-  const projectPermissionsEnabled = useProjectPermissionsEnabled();
+  const sharedWorkspacesEnabled = useSharedWorkspacesEnabled();
   const { t } = useI18n();
   const headerActionsTarget = usePageHeaderActionsTarget();
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -56,7 +56,7 @@ export function SettingsPanel({ standalone = false }: { standalone?: boolean }) 
       ref={contentRef}
     >
       <SettingsSectionContent
-        canViewOperations={canViewOperations && (activeSection !== "operations-projects" || projectPermissionsEnabled)}
+        canViewOperations={canViewOperations && (activeSection !== "operations-shared-workspaces" || sharedWorkspacesEnabled)}
         section={activeSection}
       />
     </div>

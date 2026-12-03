@@ -1,4 +1,4 @@
-package projectpermission
+package sharedworkspace
 
 import (
 	"context"
@@ -26,10 +26,10 @@ func (f *fakeOwnerRuntimeCloser) CloseOwnerSessions(
 	return 2, f.err
 }
 
-func TestNormalizeProjectIDRejectsPathSegments(t *testing.T) {
-	for _, value := range []string{"", ".", "..", "../project", "team/project", `team\project`} {
-		if _, err := normalizeProjectID(value); !errors.Is(err, ErrInvalidProjectID) {
-			t.Fatalf("normalizeProjectID(%q) = %v, want ErrInvalidProjectID", value, err)
+func TestNormalizeWorkspaceIDRejectsPathSegments(t *testing.T) {
+	for _, value := range []string{"", ".", "..", "../workspace", "team/workspace", `team\workspace`} {
+		if _, err := normalizeWorkspaceID(value); !errors.Is(err, ErrInvalidWorkspaceID) {
+			t.Fatalf("normalizeWorkspaceID(%q) = %v, want ErrInvalidWorkspaceID", value, err)
 		}
 	}
 }
@@ -43,7 +43,7 @@ func TestGrantDoesNotCloseRuntimeWhenLauncherFails(t *testing.T) {
 		runtimeCloser: closer,
 	}
 
-	_, err := service.Grant(context.Background(), "project-a", "owner-a", "none")
+	_, err := service.Grant(context.Background(), "workspace-a", "owner-a", "none")
 	if err == nil || len(closer.owners) != 0 {
 		t.Fatalf("launcher 失败后不应回收 runtime: err=%v owners=%#v", err, closer.owners)
 	}
@@ -58,7 +58,7 @@ func TestGrantSkipsRuntimeCleanupWhenAccessDidNotChange(t *testing.T) {
 		runtimeCloser: closer,
 	}
 
-	result, err := service.Grant(context.Background(), "project-a", "owner-a", "write")
+	result, err := service.Grant(context.Background(), "workspace-a", "owner-a", "write")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestGrantCleanupSurvivesRequestCancellationAfterACLUpdate(t *testing.T) {
 		runtimeCloser: closer,
 	}
 
-	if _, err := service.Grant(requestCtx, "project-a", "owner-a", "none"); err != nil {
+	if _, err := service.Grant(requestCtx, "workspace-a", "owner-a", "none"); err != nil {
 		t.Fatal(err)
 	}
 	if len(closer.contextErrs) != 1 || closer.contextErrs[0] != nil {
@@ -86,7 +86,7 @@ func TestGrantCleanupSurvivesRequestCancellationAfterACLUpdate(t *testing.T) {
 	}
 }
 
-func TestProjectControlAvailability(t *testing.T) {
+func TestControlPlaneAvailability(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Linux launcher 检查依赖 POSIX 可执行位")
 	}
@@ -106,7 +106,7 @@ func TestProjectControlAvailability(t *testing.T) {
 		{"missing launcher", "linux", "enforce", launcher + "-missing", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := projectControlAvailable(tc.platform, config.Config{RuntimeIsolationMode: tc.mode, RuntimeLauncherPath: tc.path}); got != tc.want {
+			if got := controlPlaneAvailable(tc.platform, config.Config{RuntimeIsolationMode: tc.mode, RuntimeLauncherPath: tc.path}); got != tc.want {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
@@ -114,7 +114,7 @@ func TestProjectControlAvailability(t *testing.T) {
 	if err := os.Chmod(launcher, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if projectControlAvailable("linux", config.Config{RuntimeIsolationMode: "enforce", RuntimeLauncherPath: launcher}) {
+	if controlPlaneAvailable("linux", config.Config{RuntimeIsolationMode: "enforce", RuntimeLauncherPath: launcher}) {
 		t.Fatal("不可执行文件不得发布 ACL 能力")
 	}
 	var service *Service

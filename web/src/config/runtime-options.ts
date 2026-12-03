@@ -20,9 +20,9 @@ import {
 } from "@/lib/settings/preferences-normalization";
 
 let DEFAULT_AGENT_ID = "";
-let PROJECT_PERMISSIONS_ENABLED = false;
+let SHARED_WORKSPACES_ENABLED = false;
 
-export function getProjectPermissionsEnabled(): boolean { return PROJECT_PERMISSIONS_ENABLED; }
+export function getSharedWorkspacesEnabled(): boolean { return SHARED_WORKSPACES_ENABLED; }
 export const USER_PREFERENCES_CHANGED_EVENT = "nexus:user-preferences-changed";
 let DEFAULT_CHAT_DELIVERY_POLICY: AgentConversationDefaultDeliveryPolicy = "queue";
 let DEFAULT_AGENT_RUNTIME_KIND: AgentRuntimeKind = "nxs";
@@ -48,7 +48,7 @@ let DEFAULT_AGENT_OPTIONS: Partial<AgentOptions> = {
 };
 
 export interface RuntimeOptionsSource {
-  project_permissions_enabled?: boolean;
+  shared_workspaces_enabled?: boolean;
   default_agent_id: string;
   preferences?: UserPreferences | null;
 }
@@ -229,14 +229,14 @@ export function applyRuntimeOptions(
   }
 
   DEFAULT_AGENT_ID = nextDefaultAgentId;
-  PROJECT_PERMISSIONS_ENABLED = source.project_permissions_enabled === true;
+  SHARED_WORKSPACES_ENABLED = source.shared_workspaces_enabled === true;
   setUserPreferences(source.preferences);
 }
 
 /** Auth owner 变化时先移除上一账号的运行时默认值，再读取新 owner 配置。 */
 export function resetRuntimeOptionsForOwnerChange(): void {
   DEFAULT_AGENT_ID = "";
-  PROJECT_PERMISSIONS_ENABLED = false;
+  SHARED_WORKSPACES_ENABLED = false;
   DEFAULT_CHAT_DELIVERY_POLICY = "queue";
   DEFAULT_AGENT_RUNTIME_KIND = "nxs";
   DEFAULT_AGENT_SDK_DIAGNOSTICS_ENABLED = false;

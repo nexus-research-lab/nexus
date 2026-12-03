@@ -11,15 +11,15 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func ensureProject(
+func ensureSharedWorkspace(
 	config launcherConfig,
 	current *registry,
-	projectID string,
+	workspaceID string,
 	root string,
-) (*project, bool, error) {
-	projectID = strings.TrimSpace(projectID)
-	if projectID == "" || len(projectID) > 128 {
-		return nil, false, errors.New("project id 无效")
+) (*sharedWorkspace, bool, error) {
+	workspaceID = strings.TrimSpace(workspaceID)
+	if workspaceID == "" || len(workspaceID) > 128 {
+		return nil, false, errors.New("shared workspace id 无效")
 	}
 	root, err := canonicalExistingOrPendingPath(root)
 	if err != nil {
@@ -47,32 +47,32 @@ func ensureProject(
 	}
 	_ = unix.Close(sharedFD)
 	if filepath.Dir(root) != sharedRoot {
-		return nil, false, errors.New("共享 project 必须是 state_root/shared-workspaces 的直接子目录")
+		return nil, false, errors.New("shared workspace 必须是 state_root/shared-workspaces 的直接子目录")
 	}
-	for existingID, existing := range current.Projects {
-		if existing == nil || existingID == projectID {
+	for existingID, existing := range current.SharedWorkspaces {
+		if existing == nil || existingID == workspaceID {
 			continue
 		}
 		if pathWithin(root, existing.Root) || pathWithin(existing.Root, root) {
-			return nil, false, errors.New("共享 project 不能嵌套，避免 ACL policy 歧义")
+			return nil, false, errors.New("shared workspace 不能嵌套，避免 ACL policy 歧义")
 		}
 	}
-	if existing := current.Projects[projectID]; existing != nil {
+	if existing := current.SharedWorkspaces[workspaceID]; existing != nil {
 		if existing.Root != root {
-			return nil, false, errors.New("project id 已绑定到其他路径")
+			return nil, false, errors.New("shared workspace id 已绑定到其他路径")
 		}
 		if err = ensureOSGroup(existing.GroupName, existing.GID); err != nil {
 			return nil, false, err
 		}
-		if err = ensureProjectRootDirectory(existing.Root, existing.GID); err != nil {
+		if err = ensureSharedWorkspaceRootDirectory(existing.Root, existing.GID); err != nil {
 			return nil, false, err
 		}
-		if err = applyProjectTreeACL(config, existing, current); err != nil {
-			return nil, false, fmt.Errorf("修复 project ACL: %w", err)
+		if err = applySharedWorkspaceTreeACL(config, existing, current); err != nil {
+			return nil, false, fmt.Errorf("修复 shared workspace ACL: %w", err)
 		}
 		return existing, false, nil
 	}
-	groupName := stableAccountName("nxp", projectID)
+	groupName := stableAccountName("nxp", workspaceID)
 	gid, recovered, err := recoverStableGroupID(config, current, groupName)
 	if err != nil {
 		return nil, false, err
@@ -84,51 +84,51 @@ func ensureProject(
 		}
 	}
 	nextGeneration := current.Generation + 1
-	created := &project{
-		ProjectID:  projectID,
-		GroupName:  groupName,
-		GID:        gid,
-		Root:       root,
-		Members:    map[string]string{},
-		Generation: nextGeneration,
+	created := &sharedWorkspace{
+		WorkspaceID: workspaceID,
+		GroupName:   groupName,
+		GID:         gid,
+		Root:        root,
+		Members:     map[string]string{},
+		Generation:  nextGeneration,
 	}
 	if err = ensureOSGroup(created.GroupName, created.GID); err != nil {
 		return nil, false, err
 	}
-	if err = ensureProjectRootDirectory(created.Root, created.GID); err != nil {
+	if err = ensureSharedWorkspaceRootDirectory(created.Root, created.GID); err != nil {
 		return nil, false, err
 	}
 	current.Generation = nextGeneration
-	current.Projects[projectID] = created
-	if err = applyProjectTreeACL(config, created, current); err != nil {
-		delete(current.Projects, projectID)
-		return nil, false, fmt.Errorf("应用 project ACL: %w", err)
+	current.SharedWorkspaces[workspaceID] = created
+	if err = applySharedWorkspaceTreeACL(config, created, current); err != nil {
+		delete(current.SharedWorkspaces, workspaceID)
+		return nil, false, fmt.Errorf("应用 shared workspace ACL: %w", err)
 	}
 	return created, true, nil
 }
 
-func grantProject(
+func grantSharedWorkspace(
 	config launcherConfig,
 	current *registry,
-	projectID string,
+	workspaceID string,
 	ownerUserID string,
 	access string,
 ) (bool, error) {
-	value := current.Projects[strings.TrimSpace(projectID)]
+	value := current.SharedWorkspaces[strings.TrimSpace(workspaceID)]
 	if value == nil {
-		return false, errors.New("project 不存在")
+		return false, errors.New("shared workspace 不存在")
 	}
 	access = strings.ToLower(strings.TrimSpace(access))
 	switch access {
-	case projectAccessNone, projectAccessRead, projectAccessWrite:
+	case workspaceAccessNone, workspaceAccessRead, workspaceAccessWrite:
 	default:
-		return false, errors.New("project access 只能是 read、write 或 none")
+		return false, errors.New("shared workspace access 只能是 read、write 或 none")
 	}
 	ownerUserID = strings.TrimSpace(ownerUserID)
 	if ownerUserID == "" {
 		return false, errors.New("owner_user_id 无效")
 	}
-	if access == projectAccessNone {
+	if access == workspaceAccessNone {
 		if _, exists := value.Members[ownerUserID]; !exists {
 			return false, nil
 		}
@@ -136,11 +136,11 @@ func grantProject(
 	if err := ensureOSGroup(value.GroupName, value.GID); err != nil {
 		return false, err
 	}
-	if err := ensureProjectRootDirectory(value.Root, value.GID); err != nil {
+	if err := ensureSharedWorkspaceRootDirectory(value.Root, value.GID); err != nil {
 		return false, err
 	}
 	identityChanged := false
-	if access != projectAccessNone {
+	if access != workspaceAccessNone {
 		_, changed, ensureErr := ensureIdentity(config, current, ownerUserID)
 		if ensureErr != nil {
 			return false, ensureErr
@@ -148,9 +148,9 @@ func grantProject(
 		identityChanged = changed
 	}
 	switch access {
-	case projectAccessNone:
+	case workspaceAccessNone:
 		delete(value.Members, ownerUserID)
-	case projectAccessRead, projectAccessWrite:
+	case workspaceAccessRead, workspaceAccessWrite:
 		if value.Members[ownerUserID] == access {
 			return identityChanged, nil
 		}
@@ -158,13 +158,13 @@ func grantProject(
 	}
 	current.Generation++
 	value.Generation = current.Generation
-	if err := applyProjectTreeACL(config, value, current); err != nil {
+	if err := applySharedWorkspaceTreeACL(config, value, current); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-func ensureProjectRootDirectory(root string, gid int) error {
+func ensureSharedWorkspaceRootDirectory(root string, gid int) error {
 	fd, err := ensureDirectoryNoSymlink(root, 0o770)
 	if err != nil {
 		return err

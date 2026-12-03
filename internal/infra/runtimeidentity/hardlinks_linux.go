@@ -35,7 +35,7 @@ func validateRuntimeIsolationHardLinks(stateRoot string) error {
 		prefix string
 	}{
 		{path: filepath.Join(stateRoot, "users"), prefix: "user"},
-		{path: filepath.Join(stateRoot, "shared-workspaces"), prefix: "project"},
+		{path: filepath.Join(stateRoot, "shared-workspaces"), prefix: "shared-workspace"},
 	} {
 		if err := inspectProtectedHardLinks(
 			protectedRoot.path,

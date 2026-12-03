@@ -1,4 +1,4 @@
-package projectpermission
+package sharedworkspace
 
 import (
 	"context"
@@ -7,31 +7,31 @@ import (
 	"testing"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
-	projectsvc "github.com/nexus-research-lab/nexus/internal/service/projectpermission"
+	workspacesvc "github.com/nexus-research-lab/nexus/internal/service/sharedworkspace"
 )
 
-func TestVisibleProjectsFiltersAndRedactsMembersForRegularUser(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/api/projects", nil)
+func TestVisibleWorkspacesFiltersAndRedactsMembersForRegularUser(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/api/shared-workspaces", nil)
 	request = request.WithContext(authctx.WithPrincipal(context.Background(), &authctx.Principal{
 		UserID: "user-b",
 		Role:   authctx.RoleMember,
 	}))
-	projects := []projectsvc.Project{
+	workspaces := []workspacesvc.Workspace{
 		{
-			ProjectID: "shared",
+			WorkspaceID: "shared",
 			Members: map[string]string{
 				"user-a": "write",
 				"user-b": "read",
 			},
 		},
 		{
-			ProjectID: "private",
-			Members:   map[string]string{"user-a": "write"},
+			WorkspaceID: "private",
+			Members:     map[string]string{"user-a": "write"},
 		},
 	}
 
-	visible := visibleProjects(request, projects)
-	if len(visible) != 1 || visible[0].ProjectID != "shared" {
+	visible := visibleWorkspaces(request, workspaces)
+	if len(visible) != 1 || visible[0].WorkspaceID != "shared" {
 		t.Fatalf("普通成员可见项目错误: %+v", visible)
 	}
 	if len(visible[0].Members) != 1 || visible[0].Members["user-b"] != "read" {
@@ -39,18 +39,18 @@ func TestVisibleProjectsFiltersAndRedactsMembersForRegularUser(t *testing.T) {
 	}
 }
 
-func TestVisibleProjectsKeepsFullViewForAdmin(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/api/projects", nil)
+func TestVisibleWorkspacesKeepsFullViewForAdmin(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/api/shared-workspaces", nil)
 	request = request.WithContext(authctx.WithPrincipal(context.Background(), &authctx.Principal{
 		UserID: "admin",
 		Role:   authctx.RoleAdmin,
 	}))
-	projects := []projectsvc.Project{{
-		ProjectID: "shared",
-		Members:   map[string]string{"user-a": "write", "user-b": "read"},
+	workspaces := []workspacesvc.Workspace{{
+		WorkspaceID: "shared",
+		Members:     map[string]string{"user-a": "write", "user-b": "read"},
 	}}
 
-	visible := visibleProjects(request, projects)
+	visible := visibleWorkspaces(request, workspaces)
 	if len(visible) != 1 || len(visible[0].Members) != 2 {
 		t.Fatalf("管理员应保留完整项目视图: %+v", visible)
 	}

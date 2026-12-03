@@ -158,8 +158,8 @@ func sanitizedRuntimeEnvironment(
 	return result
 }
 
-// appendGitSafeDirectories 只放宽当前 policy 已授权的根，解决 shared project
-// 由 root:project 持有时 Git 的 dubious ownership 检查；Landlock 与 ACL 仍是
+// appendGitSafeDirectories 只放宽当前 policy 已授权的根，解决 shared workspace
+// 由 root:<workspace group> 持有时 Git 的 dubious ownership 检查；Landlock 与 ACL 仍是
 // 实际访问边界。
 func appendGitSafeDirectories(values map[string]string, policy preparedPolicy) {
 	count, err := strconv.Atoi(strings.TrimSpace(values["GIT_CONFIG_COUNT"]))

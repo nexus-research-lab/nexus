@@ -33,6 +33,7 @@
 //     command catalog、interrupt ACK、带 Room replay fence 的聊天 source 活动快照、WorkGraph/Subagent 失效事件、上下文占用事件与前端 TS 生成。
 //   - attachment.go / workspace_file_artifact.go / delivery_policy.go：附件、
 //     文件变更/交付及产出 Agent/round 来源与投递策略。
+//   - project.go：Project 视图、生命周期与工作目录状态词汇、附加上下文条目与服务端工作目录候选。
 //   - identity.go / value.go / provider_failure.go / tool_result.go /
 //     configuration_runtime.go / runtime_command.go：共享 ID、用户输入受理游标（input_seq）、值解码、Provider
 //     失败分类、mutation outcome，以及 nexuscfg / Agent-facing nexus broker wire 常量。

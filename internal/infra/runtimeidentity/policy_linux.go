@@ -36,12 +36,12 @@ func preparePolicy(
 	}
 	ownerRoot := appfs.UserDataRootAt(config.StateRoot, ownerUserID)
 	workspaceRoot := appfs.UserWorkspaceRootAt(config.StateRoot, ownerUserID)
-	projectValue, projectAccess := projectForPath(current, ownerUserID, cwd)
+	workspaceValue, workspaceAccess := sharedWorkspaceForPath(current, ownerUserID, cwd)
 	if cwd == workspaceRoot {
 		return preparedPolicy{}, false, errors.New("runtime cwd 必须是 owner workspace 的子目录")
 	}
-	if !pathWithin(cwd, workspaceRoot) && projectValue == nil {
-		return preparedPolicy{}, false, errors.New("runtime cwd 不属于当前 owner 或已授权 project")
+	if !pathWithin(cwd, workspaceRoot) && workspaceValue == nil {
+		return preparedPolicy{}, false, errors.New("runtime cwd 不属于当前 owner 或已授权 shared workspace")
 	}
 	if pathWithin(cwd, workspaceRoot) {
 		if filepath.Dir(cwd) != workspaceRoot {
@@ -51,19 +51,19 @@ func preparePolicy(
 			return preparedPolicy{}, false, fmt.Errorf("修复 runtime workspace ACL: %w", err)
 		}
 	}
-	if projectValue != nil {
-		if err = verifyOSGroup(projectValue.GroupName, projectValue.GID); err != nil {
+	if workspaceValue != nil {
+		if err = verifyOSGroup(workspaceValue.GroupName, workspaceValue.GID); err != nil {
 			return preparedPolicy{}, false, err
 		}
 	}
 
 	readRoots, writeRoots := baseRuntimePolicyRoots(ownerRoot, config)
 	supplementaryGIDs := make([]int, 0)
-	if projectValue != nil {
-		readRoots = append(readRoots, projectValue.Root)
-		if projectAccess == projectAccessWrite {
-			writeRoots = append(writeRoots, projectValue.Root)
-			supplementaryGIDs = append(supplementaryGIDs, projectValue.GID)
+	if workspaceValue != nil {
+		readRoots = append(readRoots, workspaceValue.Root)
+		if workspaceAccess == workspaceAccessWrite {
+			writeRoots = append(writeRoots, workspaceValue.Root)
+			supplementaryGIDs = append(supplementaryGIDs, workspaceValue.GID)
 		}
 	}
 	normalizedRequested := make([]string, 0, len(requestedReadRoots))
@@ -72,13 +72,13 @@ func preparePolicy(
 		if err != nil {
 			return preparedPolicy{}, false, err
 		}
-		projectValue, _ := projectForPath(current, ownerUserID, root)
+		workspaceValue, _ := sharedWorkspaceForPath(current, ownerUserID, root)
 		switch {
 		case pathWithin(root, ownerRoot):
 		case pathWithinAny(root, config.ReadOnlyRoots):
 		case pathWithinSharedTemp(root):
-		case projectValue != nil:
-			if err = verifyOSGroup(projectValue.GroupName, projectValue.GID); err != nil {
+		case workspaceValue != nil:
+			if err = verifyOSGroup(workspaceValue.GroupName, workspaceValue.GID); err != nil {
 				return preparedPolicy{}, false, err
 			}
 		default:
@@ -183,11 +183,11 @@ func preparePolicyWithoutTicket(
 	}
 	ownerRoot := appfs.UserDataRootAt(config.StateRoot, ownerUserID)
 	workspaceRoot := appfs.UserWorkspaceRootAt(config.StateRoot, ownerUserID)
-	projectValue, projectAccess := projectForPath(current, ownerUserID, cwd)
+	workspaceValue, workspaceAccess := sharedWorkspaceForPath(current, ownerUserID, cwd)
 	if cwd == workspaceRoot {
 		return preparedPolicy{}, false, errors.New("runtime cwd 必须是 owner workspace 的子目录")
 	}
-	if !pathWithin(cwd, workspaceRoot) && projectValue == nil {
+	if !pathWithin(cwd, workspaceRoot) && workspaceValue == nil {
 		return preparedPolicy{}, false, errors.New("runtime cwd 授权已失效")
 	}
 	if pathWithin(cwd, workspaceRoot) {
@@ -198,18 +198,18 @@ func preparePolicyWithoutTicket(
 			return preparedPolicy{}, false, fmt.Errorf("修复 runtime workspace ACL: %w", err)
 		}
 	}
-	if projectValue != nil {
-		if err = verifyOSGroup(projectValue.GroupName, projectValue.GID); err != nil {
+	if workspaceValue != nil {
+		if err = verifyOSGroup(workspaceValue.GroupName, workspaceValue.GID); err != nil {
 			return preparedPolicy{}, false, err
 		}
 	}
 	readRoots, writeRoots := baseRuntimePolicyRoots(ownerRoot, config)
 	gids := []int{}
-	if projectValue != nil {
-		readRoots = append(readRoots, projectValue.Root)
-		if projectAccess == projectAccessWrite {
-			writeRoots = append(writeRoots, projectValue.Root)
-			gids = append(gids, projectValue.GID)
+	if workspaceValue != nil {
+		readRoots = append(readRoots, workspaceValue.Root)
+		if workspaceAccess == workspaceAccessWrite {
+			writeRoots = append(writeRoots, workspaceValue.Root)
+			gids = append(gids, workspaceValue.GID)
 		}
 	}
 	for _, root := range requestedReadRoots {
@@ -217,12 +217,12 @@ func preparePolicyWithoutTicket(
 		if err != nil {
 			return preparedPolicy{}, false, err
 		}
-		projectValue, _ := projectForPath(current, ownerUserID, root)
+		workspaceValue, _ := sharedWorkspaceForPath(current, ownerUserID, root)
 		switch {
 		case pathWithin(root, ownerRoot), pathWithinAny(root, config.ReadOnlyRoots):
 		case pathWithinSharedTemp(root):
-		case projectValue != nil:
-			if err = verifyOSGroup(projectValue.GroupName, projectValue.GID); err != nil {
+		case workspaceValue != nil:
+			if err = verifyOSGroup(workspaceValue.GroupName, workspaceValue.GID); err != nil {
 				return preparedPolicy{}, false, err
 			}
 		default:
@@ -257,17 +257,17 @@ func preparePolicyWithoutTicket(
 	}, false, nil
 }
 
-func projectForPath(
+func sharedWorkspaceForPath(
 	current *registry,
 	ownerUserID string,
 	path string,
-) (*project, string) {
-	for _, value := range current.Projects {
+) (*sharedWorkspace, string) {
+	for _, value := range current.SharedWorkspaces {
 		if value == nil || !pathWithin(path, value.Root) {
 			continue
 		}
 		access := value.Members[ownerUserID]
-		if access == projectAccessRead || access == projectAccessWrite {
+		if access == workspaceAccessRead || access == workspaceAccessWrite {
 			return value, access
 		}
 	}

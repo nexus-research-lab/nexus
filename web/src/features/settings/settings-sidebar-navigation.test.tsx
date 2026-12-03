@@ -14,7 +14,7 @@ afterEach(() => {
   auth.role = "member";
   delete window.__NEXUS_DESKTOP_RUNTIME__;
 });
-vi.mock("@/hooks/settings/use-project-permissions-enabled", () => ({ useProjectPermissionsEnabled: () => true }));
+vi.mock("@/hooks/settings/use-shared-workspaces-enabled", () => ({ useSharedWorkspacesEnabled: () => true }));
 const selectSection = vi.hoisted(() => vi.fn());
 const backToWorkspace = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/auth/auth-context", () => ({ useAuth: () => ({ status: auth }) }));

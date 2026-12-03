@@ -119,6 +119,17 @@ func UserRoomAssetsRootAt(stateRoot string, ownerUserID string) string {
 	return filepath.Join(UserWorkspaceRootAt(stateRoot, ownerUserID), ".rooms")
 }
 
+// UserProjectWorkRoot 返回服务端部署里 Project 工作目录的可选根：owner workspace 下的 `.projects/`。
+// 放在 workspace 内，Linux 隔离下 runtime cwd 才属于当前 owner；点前缀与 `.rooms` 一样不与 Agent 目录冲突。
+func UserProjectWorkRoot(ownerUserID string) string {
+	return filepath.Join(UserWorkspaceRoot(ownerUserID), ".projects")
+}
+
+// UserProjectStateRoot 返回 owner 全部 Project 状态目录（记忆、附加上下文）的父目录。
+func UserProjectStateRoot(ownerUserID string) string {
+	return filepath.Join(UserStateRoot(ownerUserID), "projects")
+}
+
 // EnsureUserRuntimeLayout 创建用户级 runtime 必需目录。
 func EnsureUserRuntimeLayout(ownerUserID string) error {
 	return EnsureUserRuntimeLayoutAt(StateRoot(), ownerUserID)

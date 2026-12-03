@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Project 基础数据与接口（#433）：新增 `projects` / `project_context_items` 表（迁移 00175）与 `/projects` 接口，支持按工作目录新建项目、带 revision 的修改、暂停 / 归档状态、上传附加上下文文件和删除（不删除工作目录）。桌面端可选任意本机目录；认证部署只能在 owner 的 `workspace/.projects/` 下选择或新建。项目状态（记忆、附加文件）放在 `users/<owner>/state/projects/<project_id>/`。本期尚未接协调者运行时。
+
+### Changed
+
+- Linux 多用户隔离的「共享项目 ACL」更名为 shared workspace，把「项目」让给 Project 功能：launcher 子命令改为 `shared-workspace-ensure` / `shared-workspace-grant` / `shared-workspace-list`（参数 `--workspace`），HTTP 路由改为 `/shared-workspaces`，运行配置字段改为 `shared_workspaces_enabled`，运营设置入口改名「共享工作区权限」；不保留旧路由与旧名字。launcher registry 文件沿用原键名，升级无需迁移。
+
 ## [0.3.1] - 2026-12-02
 
 ### 升级提示

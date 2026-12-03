@@ -93,8 +93,8 @@ server 重启而重新分配。
 用户边界根保持 root-owned；owner 的 `workspace/` 根由宿主 UID 持有并使用 setgid+sticky，
 Agent workspace 边界保持 root-owned、private group 可写，边界内内容归对应
 runtime UID。这个布局允许 runtime 正常开发，但不能把宿主文件 broker 随后会
-打开的 workspace 根替换成 symlink。共享项目根保持
-`root:<project_gid>`。launcher 只为当前 policy CWD/授权根注入临时 Git
+打开的 workspace 根替换成 symlink。shared workspace 根保持
+`root:<workspace_gid>`。launcher 只为当前 policy CWD/授权根注入临时 Git
 `safe.directory`，不会使用全局 `safe.directory=*`。
 
 启动迁移会拒绝跨用户、跨项目或指向隔离根外的存量硬链接。ACL/chown 作用于
@@ -137,29 +137,30 @@ bind mount 或设备文件，因此生产容器仍须移除 mount/mknod capabili
 认证部署的 Skill 导入只接受上传归档或平台内部下载，不接受 HTTP `local_path`；
 后者只保留给未启用认证的本地单用户部署。
 
-## 共享项目 ACL
+## Shared workspace ACL
 
 共享目录必须位于 `<state_root>/shared-workspaces/`。管理员或后续控制面使用
-同一个 launcher 管理项目组：
+同一个 launcher 管理 shared workspace 组（「项目」一词留给产品里的 Project 功能）：
 
 ```bash
 /usr/local/libexec/nexus-runtime-launcher \
-  project-ensure --project project-a \
-  --path /var/lib/nexus/shared-workspaces/project-a \
+  shared-workspace-ensure --workspace team-a \
+  --path /var/lib/nexus/shared-workspaces/team-a \
   --owner user-a
 
 /usr/local/libexec/nexus-runtime-launcher \
-  project-grant --project project-a --owner user-a --access write
+  shared-workspace-grant --workspace team-a --owner user-a --access write
 
 /usr/local/libexec/nexus-runtime-launcher \
-  project-grant --project project-a --owner user-b --access read
+  shared-workspace-grant --workspace team-a --owner user-b --access read
 ```
 
-`read` 使用 named user ACL，不把只读用户加入项目组；`write` 同时授予项目
-GID。撤销使用 `--access none`。通过产品控制面变更成员后会自动取消该用户
+`read` 使用 named user ACL，不把只读用户加入 workspace 组；`write` 同时授予
+workspace GID。撤销使用 `--access none`。通过产品控制面变更成员后会自动取消该用户
 运行中的 round，并关闭其全部热 runtime；新 session 只取得当前
-workspace/read-root 实际需要的项目 GID。直接使用 launcher CLI 的运维流程仍
-需显式调用 `stop-user` 关闭受影响 runtime。
+workspace/read-root 实际需要的 GID。直接使用 launcher CLI 的运维流程仍
+需显式调用 `stop-user` 关闭受影响 runtime。launcher registry 文件沿用原有
+`projects` / `project_id` 键名，升级不需要迁移。
 
 需要单独回收某个 owner 的 orphan runtime 时，可调用：
 
@@ -171,15 +172,15 @@ workspace/read-root 实际需要的项目 GID。直接使用 launcher CLI 的运
 产品控制面使用同一 launcher，不直接修改系统组或 ACL：
 
 ```text
-GET  <api_prefix>/projects
-POST <api_prefix>/projects
-PUT  <api_prefix>/projects/{project_id}/members/{owner_user_id}
+GET  <api_prefix>/shared-workspaces
+POST <api_prefix>/shared-workspaces
+PUT  <api_prefix>/shared-workspaces/{shared_workspace_id}/members/{owner_user_id}
 ```
 
-`POST` 请求体为 `{"project_id":"project-a"}`；创建者的 write 授权与 registry
+`POST` 请求体为 `{"shared_workspace_id":"team-a"}`；创建者的 write 授权与 registry
 创建在同一 launcher 锁内完成。成员更新请求体为 `{"access":"read|write|none"}`。
-普通成员只能看到自己已加入的项目，且不会看到其他成员；完整列表和成员变更仅
-对 owner/admin（成员变更仅 admin）开放。CLI 可用 `project-list` 检查 launcher
+普通成员只能看到自己已加入的 shared workspace，且不会看到其他成员；完整列表和成员变更仅
+对 owner/admin（成员变更仅 admin）开放。CLI 可用 `shared-workspace-list` 检查 launcher
 registry。
 
 runtime Manager 会把首个 client 的 `NEXUS_RUNTIME_USER_ID` 固定到 session；

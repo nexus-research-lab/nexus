@@ -29,7 +29,7 @@ import { UiSearchInput } from "@/shared/ui/form/form-control";
 import { createUiSearchMatcher } from "@/shared/ui/form/search-query";
 
 import { isComputerUseDesktopRuntime, isDesktopRuntime } from "@/config/desktop-runtime";
-import { useProjectPermissionsEnabled } from "@/hooks/settings/use-project-permissions-enabled";
+import { useSharedWorkspacesEnabled } from "@/hooks/settings/use-shared-workspaces-enabled";
 import { useAuth } from "@/shared/auth/auth-context";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { useI18n } from "@/shared/i18n/i18n-context";
@@ -56,7 +56,7 @@ const SETTINGS_SECTION_ICONS: Record<SettingsSectionKey, LucideIcon> = {
   "operations-subscriptions": CreditCard,
   "operations-plans": ListChecks,
   "operations-providers": Cable,
-  "operations-projects": FolderKanban,
+  "operations-shared-workspaces": FolderKanban,
   permissions: ShieldCheck,
   sandbox: Box,
 	browser: Chrome,
@@ -76,7 +76,7 @@ export function SettingsSidebarNavigation({
 }) {
   const { t } = useI18n();
   const { status } = useAuth();
-  const projectPermissionsEnabled = useProjectPermissionsEnabled();
+  const sharedWorkspacesEnabled = useSharedWorkspacesEnabled();
   const { activeSection, backToWorkspace, selectSection: navigateToSection } =
     useSettingsNavigation();
   const selectSection = (...args: Parameters<typeof navigateToSection>) => {
@@ -97,7 +97,7 @@ export function SettingsSidebarNavigation({
     items: group.items.filter(
       (item) =>
         (matcher.matches([t(item.labelKey), t(group.labelKey)]) || searchItems(item.key).length > 0) &&
-        (item.key !== "operations-projects" || projectPermissionsEnabled) &&
+        (item.key !== "operations-shared-workspaces" || sharedWorkspacesEnabled) &&
         (item.key !== "workspace" || isDesktopRuntime()) &&
 				(item.key !== "browser" || isDesktopRuntime()) &&
         (item.key !== "sandbox" || isDesktopRuntime()) &&

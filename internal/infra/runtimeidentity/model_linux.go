@@ -16,14 +16,14 @@ const (
 	// 会在创建时保留宿主 ACL mask。
 	userLayoutVersion = 13
 
-	defaultTicketTTL   = 24 * time.Hour
-	defaultUIDMinimum  = 20000
-	defaultUIDMaximum  = 59999
-	defaultConfigPath  = "/etc/nexus/runtime-isolation.json"
-	launcherVersion    = "2.0.1"
-	projectAccessNone  = "none"
-	projectAccessRead  = "read"
-	projectAccessWrite = "write"
+	defaultTicketTTL     = 24 * time.Hour
+	defaultUIDMinimum    = 20000
+	defaultUIDMaximum    = 59999
+	defaultConfigPath    = "/etc/nexus/runtime-isolation.json"
+	launcherVersion      = "2.0.1"
+	workspaceAccessNone  = "none"
+	workspaceAccessRead  = "read"
+	workspaceAccessWrite = "write"
 )
 
 type launcherConfig struct {
@@ -45,7 +45,8 @@ type registry struct {
 	Generation uint64               `json:"generation"`
 	NextID     int                  `json:"next_id"`
 	Identities map[string]*identity `json:"identities"`
-	Projects   map[string]*project  `json:"projects"`
+	// SharedWorkspaces 沿用磁盘 registry 的 "projects" 键，避免既有 enforce 部署丢失成员关系。
+	SharedWorkspaces map[string]*sharedWorkspace `json:"projects"`
 }
 
 type identity struct {
@@ -61,13 +62,14 @@ type identity struct {
 	LayoutVersion int    `json:"layout_version"`
 }
 
-type project struct {
-	ProjectID  string            `json:"project_id"`
-	GroupName  string            `json:"group_name"`
-	GID        int               `json:"gid"`
-	Root       string            `json:"root"`
-	Members    map[string]string `json:"members"`
-	Generation uint64            `json:"generation"`
+type sharedWorkspace struct {
+	// WorkspaceID 同样沿用磁盘 registry 键名 project_id。
+	WorkspaceID string            `json:"project_id"`
+	GroupName   string            `json:"group_name"`
+	GID         int               `json:"gid"`
+	Root        string            `json:"root"`
+	Members     map[string]string `json:"members"`
+	Generation  uint64            `json:"generation"`
 }
 
 type launchTicket struct {

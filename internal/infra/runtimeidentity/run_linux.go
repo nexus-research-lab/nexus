@@ -22,15 +22,15 @@ import (
 )
 
 var managementCommands = map[string]struct{}{
-	"ensure-host":    {},
-	"ensure-user":    {},
-	"repair-user":    {},
-	"prepare":        {},
-	"project-ensure": {},
-	"project-grant":  {},
-	"project-list":   {},
-	"signal-process": {},
-	"stop-user":      {},
+	"ensure-host":             {},
+	"ensure-user":             {},
+	"repair-user":             {},
+	"prepare":                 {},
+	"shared-workspace-ensure": {},
+	"shared-workspace-grant":  {},
+	"shared-workspace-list":   {},
+	"signal-process":          {},
+	"stop-user":               {},
 }
 
 // Run 执行 root-owned launcher。返回值可直接交给 os.Exit。
@@ -66,12 +66,12 @@ func Run(args []string, environ []string, stdout io.Writer, stderr io.Writer) in
 		err = runRepairUser(config, args[1:], stdout)
 	case "prepare":
 		err = runPrepare(config, args[1:], stdout)
-	case "project-ensure":
-		err = runProjectEnsure(config, args[1:], stdout)
-	case "project-grant":
-		err = runProjectGrant(config, args[1:], stdout)
-	case "project-list":
-		err = runProjectList(config, args[1:], stdout)
+	case "shared-workspace-ensure":
+		err = runSharedWorkspaceEnsure(config, args[1:], stdout)
+	case "shared-workspace-grant":
+		err = runSharedWorkspaceGrant(config, args[1:], stdout)
+	case "shared-workspace-list":
+		err = runSharedWorkspaceList(config, args[1:], stdout)
 	case "signal-process":
 		err = runSignalProcess(config, args[1:], stdout)
 	case "stop-user":
@@ -246,39 +246,39 @@ func runPrepare(config launcherConfig, args []string, stdout io.Writer) error {
 	return writeJSON(stdout, policy)
 }
 
-func runProjectEnsure(config launcherConfig, args []string, stdout io.Writer) error {
-	flags := flag.NewFlagSet("project-ensure", flag.ContinueOnError)
+func runSharedWorkspaceEnsure(config launcherConfig, args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("shared-workspace-ensure", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	projectID := flags.String("project", "", "project id")
-	root := flags.String("path", "", "project root")
-	ownerUserID := flags.String("owner", "", "initial project owner")
+	workspaceID := flags.String("workspace", "", "shared workspace id")
+	root := flags.String("path", "", "shared workspace root")
+	ownerUserID := flags.String("owner", "", "initial shared workspace owner")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return errors.New("project-ensure 参数无效")
+		return errors.New("shared-workspace-ensure 参数无效")
 	}
 	type ensureResponse struct {
-		Project *project `json:"project"`
-		Created bool     `json:"created"`
+		Workspace *sharedWorkspace `json:"shared_workspace"`
+		Created   bool             `json:"created"`
 	}
 	response, err := withLockedRegistry(config, true, func(current *registry) (ensureResponse, bool, error) {
-		value, created, ensureErr := ensureProject(config, current, *projectID, *root)
+		value, created, ensureErr := ensureSharedWorkspace(config, current, *workspaceID, *root)
 		if ensureErr != nil {
 			return ensureResponse{}, false, ensureErr
 		}
 		changed := created
 		if created && strings.TrimSpace(*ownerUserID) != "" {
-			grantChanged, grantErr := grantProject(
+			grantChanged, grantErr := grantSharedWorkspace(
 				config,
 				current,
-				*projectID,
+				*workspaceID,
 				*ownerUserID,
-				projectAccessWrite,
+				workspaceAccessWrite,
 			)
 			if grantErr != nil {
 				return ensureResponse{}, false, grantErr
 			}
 			changed = changed || grantChanged
 		}
-		return ensureResponse{Project: value, Created: created}, changed, nil
+		return ensureResponse{Workspace: value, Created: created}, changed, nil
 	})
 	if err != nil {
 		return err
@@ -286,17 +286,17 @@ func runProjectEnsure(config launcherConfig, args []string, stdout io.Writer) er
 	return writeJSON(stdout, response)
 }
 
-func runProjectGrant(config launcherConfig, args []string, stdout io.Writer) error {
-	flags := flag.NewFlagSet("project-grant", flag.ContinueOnError)
+func runSharedWorkspaceGrant(config launcherConfig, args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("shared-workspace-grant", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	projectID := flags.String("project", "", "project id")
+	workspaceID := flags.String("workspace", "", "shared workspace id")
 	ownerUserID := flags.String("owner", "", "owner user id")
 	access := flags.String("access", "", "read, write or none")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return errors.New("project-grant 参数无效")
+		return errors.New("shared-workspace-grant 参数无效")
 	}
 	changed, err := withLockedRegistry(config, true, func(current *registry) (bool, bool, error) {
-		mutated, grantErr := grantProject(config, current, *projectID, *ownerUserID, *access)
+		mutated, grantErr := grantSharedWorkspace(config, current, *workspaceID, *ownerUserID, *access)
 		return mutated, mutated, grantErr
 	})
 	if err != nil {
@@ -305,24 +305,24 @@ func runProjectGrant(config launcherConfig, args []string, stdout io.Writer) err
 	return writeJSON(stdout, map[string]any{"changed": changed})
 }
 
-func runProjectList(config launcherConfig, args []string, stdout io.Writer) error {
+func runSharedWorkspaceList(config launcherConfig, args []string, stdout io.Writer) error {
 	if len(args) != 0 {
-		return errors.New("project-list 不接受参数")
+		return errors.New("shared-workspace-list 不接受参数")
 	}
-	projects, err := withLockedRegistry(config, false, func(current *registry) ([]*project, bool, error) {
-		result := make([]*project, 0, len(current.Projects))
-		for _, value := range current.Projects {
+	workspaces, err := withLockedRegistry(config, false, func(current *registry) ([]*sharedWorkspace, bool, error) {
+		result := make([]*sharedWorkspace, 0, len(current.SharedWorkspaces))
+		for _, value := range current.SharedWorkspaces {
 			result = append(result, value)
 		}
-		slices.SortFunc(result, func(left *project, right *project) int {
-			return strings.Compare(left.ProjectID, right.ProjectID)
+		slices.SortFunc(result, func(left *sharedWorkspace, right *sharedWorkspace) int {
+			return strings.Compare(left.WorkspaceID, right.WorkspaceID)
 		})
 		return result, false, nil
 	})
 	if err != nil {
 		return err
 	}
-	return writeJSON(stdout, projects)
+	return writeJSON(stdout, workspaces)
 }
 
 func runStopUser(config launcherConfig, args []string, stdout io.Writer) error {

@@ -222,22 +222,22 @@ func ensureOSGroup(name string, gid int) error {
 func verifyOSGroup(name string, gid int) error {
 	name = strings.TrimSpace(name)
 	if name == "" || gid <= 0 {
-		return errors.New("runtime project group 无效")
+		return errors.New("runtime shared workspace group 无效")
 	}
 	existing, err := user.LookupGroup(name)
 	if err != nil {
-		return fmt.Errorf("runtime project group %s 不存在: %w", name, err)
+		return fmt.Errorf("runtime shared workspace group %s 不存在: %w", name, err)
 	}
 	actual, err := strconv.Atoi(existing.Gid)
 	if err != nil || actual != gid {
-		return fmt.Errorf("runtime project group %s 与 registry GID 不一致", name)
+		return fmt.Errorf("runtime shared workspace group %s 与 registry GID 不一致", name)
 	}
 	byID, err := user.LookupGroupId(strconv.Itoa(gid))
 	if err != nil {
-		return fmt.Errorf("runtime project GID %d 不存在: %w", gid, err)
+		return fmt.Errorf("runtime shared workspace GID %d 不存在: %w", gid, err)
 	}
 	if byID.Name != name {
-		return fmt.Errorf("runtime project GID %d 已映射到其他 group %s", gid, byID.Name)
+		return fmt.Errorf("runtime shared workspace GID %d 已映射到其他 group %s", gid, byID.Name)
 	}
 	return nil
 }
@@ -269,7 +269,7 @@ func numericIDInRegistry(current *registry, candidate int) bool {
 			return true
 		}
 	}
-	for _, value := range current.Projects {
+	for _, value := range current.SharedWorkspaces {
 		if value != nil && value.GID == candidate {
 			return true
 		}
