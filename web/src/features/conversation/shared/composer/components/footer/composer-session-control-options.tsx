@@ -9,12 +9,9 @@
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import {
   Check,
-  FilePenLine,
   Hand,
-  ListChecks,
   RotateCcw,
   ShieldAlert,
-  ShieldOff,
 } from "lucide-react";
 
 import { getAgentPermissionChoices, resolveRuntimePermissionMode } from "@/lib/agent-options";
@@ -47,10 +44,7 @@ const SESSION_PERMISSION_ICONS = {
     </svg>
   ),
   default: <Hand className="h-4 w-4" />,
-  plan: <ListChecks className="h-4 w-4" />,
-  acceptEdits: <FilePenLine className="h-4 w-4" />,
   bypassPermissions: <ShieldAlert className="h-4 w-4" />,
-  dontAsk: <ShieldOff className="h-4 w-4" />,
 } as const;
 
 export function buildSessionPermissionItems(

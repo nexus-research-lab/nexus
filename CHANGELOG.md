@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - 修复拖动聊天与右侧工作台之间的分隔条跨过宽度阈值时右侧边栏与主侧栏持续闪烁的问题：拖动期间暂停主侧栏自动收起/恢复并在松手后统一结算，自动恢复在原收起阈值上增加 24px 滞回余量；收起判断改用右栏实际渲染宽度，工作台展开模式（72%）不再被低估为 56%。
-- 修改智能体全局权限时同步工作区 `permissions.defaultMode`，清除 `settings.local.json` 中遗留的默认权限覆盖，保留显式工具规则，避免界面已改为完全访问而配置仍为旧模式。
+- 修复修改智能体全局权限后工作区遗留的 `permissions.defaultMode` 覆盖所选模式、完全访问仍反复请求审批的问题：权限模式只由宿主在启动时显式传给 runtime，不再写入 workspace settings；启动迁移一次性清除 `.nexus/settings.json` 与 `settings.local.json` 中遗留的默认权限，保留显式工具规则。
+- 权限档位收敛为「默认审批 / 自动审核 / 完全访问」三种：移除 `acceptEdits`、`plan`、`dontAsk` 在智能体、会话、定时任务中的设置与文案，存量值迁移为自动审核（auto）；`/plan` 仍可对单次请求进入规划模式。
 
 ## [0.3.1] - 2026-12-02
 

@@ -30,7 +30,7 @@ function session(ref: string, kind: "dm" | "group" = "dm"): AgentSession {
 
 const form: TaskFormDraft = {
   dedicatedSessionKey: "", deliveryTargetType: "agent", enabled: true, executionKind: "agent", executionMode: "existing",
-  expiresAt: "", instruction: "保留业务", permissionMode: "acceptEdits", replyMode: "selected",
+  expiresAt: "", instruction: "保留业务", permissionMode: "bypassPermissions", replyMode: "selected",
   selectedAgentId: "agent-private", selectedDeliveryAgentId: "agent-private", selectedDeliveryPresenterAgentId: "",
   selectedDeliveryRoomId: "room-private", selectedReplySessionKey: "", selectedRoomId: "room-private",
   selectedSessionKey: "", targetType: "agent", taskName: "测试",

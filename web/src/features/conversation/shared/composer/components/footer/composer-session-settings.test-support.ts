@@ -31,7 +31,7 @@ export function makeController(overrides: Partial<ComposerSessionSettingsControl
     providerOptionsLoading: false, providerFailure: null,
     resetTarget: vi.fn(), saving: false, selectTarget: vi.fn(),
     scope: { initialTargetId: target.agentId, runtimeKind: "nxs", targets: [target] },
-    settings: { provider: "provider", model: "advanced", effort: "", permission_mode: "plan", connector_ids: null },
+    settings: { provider: "provider", model: "advanced", effort: "", permission_mode: "auto", connector_ids: null },
     settingsLoading: false, settingsReadFailure: null, mutationFailure: null,
     dismissMutationFailure: vi.fn(),
     target, targetViews: [{ target, busy: false, modelLabel: "Advanced" }],

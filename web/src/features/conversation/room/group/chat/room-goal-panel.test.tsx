@@ -35,7 +35,6 @@ describe("RoomGoalPanel", () => {
     expect(onGoalChange).not.toHaveBeenCalled();
     expect(screen.getByText("Owner Beta")).toBeTruthy();
     expect(screen.queryByText("Owner Alpha")).toBeNull();
-    expect(screen.getByText("Paused by Plan mode")).toBeTruthy();
   });
   it("switches current Goal, permission and owner context without retaining another session's presentation", () => {
     const { rerender } = render(view());
@@ -43,7 +42,6 @@ describe("RoomGoalPanel", () => {
     rerender(view("en", ROOM_GOAL_MEMBERS, "session-2"));
     expect(screen.getByText("Owner Alpha")).toBeTruthy();
     expect(screen.queryByText("Owner Beta")).toBeNull();
-    expect(screen.queryByText("Paused by Plan mode")).toBeNull();
     resource = { ...resource, ownerScopeGeneration: 2, goal: null };
     rerender(view("en", ROOM_GOAL_MEMBERS, "session-2"));
     expect(screen.queryByText("Owner Alpha")).toBeNull();

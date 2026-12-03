@@ -34,10 +34,7 @@ export function useDmChatPanelModel({
   const { t } = useI18n();
   const environment = useConversationPanelEnvironment(layout);
   const sessionKey = sessionIdentity?.session_key ?? null;
-  const goal = useDmGoalController({
-    agentName: currentAgent.name,
-    permissionMode: currentAgent.options.permission_mode ?? null,
-  });
+  const goal = useDmGoalController();
   const session = useDmChatSessionController({
     identity: sessionIdentity,
     initialScrollAnchor: embeddedEditor ? "top" : "bottom",

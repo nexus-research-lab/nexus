@@ -90,8 +90,6 @@ export const enConversationMessages = {
   "goal.action_pause": "Pause",
   "goal.action_resume": "Continue",
   "goal.scope_room": "Room Goal",
-  "goal.hold_plan_label": "Paused by Plan mode",
-  "goal.hold_plan_detail": "{name} is in Plan mode. The Goal will not continue automatically.",
   "goal.hold_owner_label": "Waiting for an owner",
   "goal.hold_target_label": "Waiting for an Agent",
   "goal.hold_owner_detail": "This room has multiple Agents, no Goal owner and host takeover is off. Select an Agent to continue.",

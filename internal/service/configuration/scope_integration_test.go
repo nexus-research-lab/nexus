@@ -909,7 +909,7 @@ func TestMainAgentPermissionChangeHotReloadsActiveRuntimeBoundary(t *testing.T) 
 		ContextID: fixture.main.AgentID, SessionKey: "agent:nexus:ws:dm:main",
 	}
 	bindConfigurationTestRound(t, fixture.services, &actor)
-	input := json.RawMessage(`{"options":{"permission_mode":"plan"}}`)
+	input := json.RawMessage(`{"options":{"permission_mode":"default"}}`)
 	plan, err := fixture.services.Configuration.PlanChange(
 		fixture.ownerCtx,
 		actor,
@@ -938,7 +938,7 @@ func TestMainAgentPermissionChangeHotReloadsActiveRuntimeBoundary(t *testing.T) 
 	recorder.mu.Lock()
 	gotAgentID, gotMode := recorder.agentID, recorder.mode
 	recorder.mu.Unlock()
-	if gotAgentID != worker.AgentID || gotMode != sdkpermission.ModePlan {
+	if gotAgentID != worker.AgentID || gotMode != sdkpermission.ModeDefault {
 		t.Fatalf("Room runtime hot reload = (%q, %q)", gotAgentID, gotMode)
 	}
 	if !applied.Reload.CurrentRoundAffected {

@@ -27,6 +27,7 @@ export interface PermissionUpdate {
   type: PermissionUpdateType;
   rules?: PermissionRule[];
   behavior?: PermissionBehavior;
+  /** runtime 权限更新协议镜像：nxs 的建议仍可能携带这些模式，Nexus 只原样回传，不作为可保存档位。 */
   mode?: "default" | "auto" | "acceptEdits" | "plan" | "dontAsk" | "bypassPermissions";
   directories?: string[];
   destination?: PermissionDestination;

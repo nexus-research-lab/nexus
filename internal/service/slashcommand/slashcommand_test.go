@@ -77,7 +77,7 @@ func TestModelCommandPersistsQualifiedProviderSelection(t *testing.T) {
 		agent: protocol.Agent{OwnerUserID: "owner-a"},
 	}
 	sessions := &fakeModelCommandSessions{
-		settings: protocol.SessionRuntimeSettings{PermissionMode: "acceptEdits"},
+		settings: protocol.SessionRuntimeSettings{PermissionMode: "bypassPermissions"},
 	}
 	registry := NewRegistry()
 	if err := RegisterModelCommand(registry, ModelCommandDependencies{
@@ -115,7 +115,7 @@ func TestModelCommandPersistsQualifiedProviderSelection(t *testing.T) {
 		sessions.targetSessionKey != "agent:agent-a:ws:dm:one" ||
 		sessions.settings.Provider != "deepseek" ||
 		sessions.settings.Model != "deepseek-v4-flash" ||
-		sessions.settings.PermissionMode != "acceptEdits" {
+		sessions.settings.PermissionMode != "bypassPermissions" {
 		t.Fatalf("session update = %#v count=%d", sessions, sessions.updateCount)
 	}
 	if result.DirectoryInvalidation != nil || len(result.Events) != 1 {

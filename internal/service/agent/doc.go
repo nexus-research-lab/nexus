@@ -17,7 +17,7 @@
 //     workspace AGENTS.md 与 USER/SOUL/TOOLS.md 经 WorkspaceInstructions 点名交给 nxs 指令加载（按进程冻结），
 //     不进 system prompt；非 nxs runtime 退回逐轮渲染。
 //   - repository.go / factory_record.go：持久化、默认平台 Skill 引用与记录构造。
-//   - emotion_state.go / runtime_settings.go：带 Agent scope 锁与 version CAS 的 runtime 情绪态及 nxs 非敏感主模型、默认权限 settings 投影；默认权限只写项目 settings，清除 local 的旧默认覆盖但保留工具规则；owner 后台模型只在 bridge 启动环境中投影。
+//   - emotion_state.go / runtime_settings.go：带 Agent scope 锁与 version CAS 的 runtime 情绪态及 nxs 非敏感主模型 settings 投影（不含权限模式，并移除项目 settings 中的 defaultMode）；owner 后台模型只在 bridge 启动环境中投影。
 //   - policy_name.go / scope_owner.go / workspace_path.go：命名策略、归属与 workspace 路径。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查父级入口 AGENTS.md（L1）

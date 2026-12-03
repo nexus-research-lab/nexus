@@ -17,7 +17,7 @@
  * - `agent-options-mutation.ts` 定义创建和更新共用的字段边界，`use-existing-agent-options-commands.ts` 负责既有 Agent 的保存与名称校验。
  * - 可编辑 Options 只由 `lib/agent-options.ts` 的 `pickAgentEditableOptions` 投影，编辑器初值和持久化载荷不得各维护一份字段表。
  * - Agent Options 业务组件不得放入 `shared/ui/dialog/`。
- * 权限选择统一为 default/auto/bypassPermissions；auto 是 SDK 动态审核，历史 acceptEdits 只读保留，不把旧值伪装成已启用审核。
+ * 权限档位只有 default/auto/bypassPermissions；auto 是 SDK 动态审核，退役模式由后端迁为 auto。
  * - 高级页的 Connector 授权条目复用 `UiListRow variant="outlined"` 和共享图标/排版；行本身只展示信息，唯一切换命中区是 `GlassSwitch`。断开连接且未选中的 Connector 不可启用，断开但已选中的仍允许关闭，UI 重构不得改变此权限边界。
  *
  * - 新建 Agent 草稿的 Humation 头像由打开创建入口的页面控制器在素材按需加载后生成并传入 `buildAgentOptionsCreateSource`，模型保持同步纯函数；编辑名称不重置已选择头像。

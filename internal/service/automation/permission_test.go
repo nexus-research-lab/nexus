@@ -951,7 +951,7 @@ func TestUpdateTaskRebindsAgentAndPermissionSnapshotAtomically(t *testing.T) {
 			CreatedAt:    now,
 			LastActivity: now,
 			Options: protocol.WithSessionRuntimeSettings(nil, protocol.SessionRuntimeSettings{
-				PermissionMode: automationdomain.PermissionModeDontAsk,
+				PermissionMode: automationdomain.PermissionModeBypassPermissions,
 			}),
 		}); err != nil {
 		t.Fatalf("准备新执行 Session: %v", err)
@@ -960,11 +960,11 @@ func TestUpdateTaskRebindsAgentAndPermissionSnapshotAtomically(t *testing.T) {
 	authority := &mutableAutomationAgentAuthority{agents: map[string]protocol.Agent{
 		"agent-a": {
 			AgentID: "agent-a", OwnerUserID: ownerUserID, WorkspacePath: agentAWorkspace,
-			Options: protocol.Options{PermissionMode: automationdomain.PermissionModePlan, AllowedTools: []string{"WebSearch"}},
+			Options: protocol.Options{PermissionMode: automationdomain.PermissionModeAuto, AllowedTools: []string{"WebSearch"}},
 		},
 		"agent-b": {
 			AgentID: "agent-b", OwnerUserID: ownerUserID, WorkspacePath: agentBWorkspace,
-			Options: protocol.Options{PermissionMode: automationdomain.PermissionModeAcceptEdits, AllowedTools: []string{"Read"}, DisallowedTools: []string{"Write"}},
+			Options: protocol.Options{PermissionMode: automationdomain.PermissionModeDefault, AllowedTools: []string{"Read"}, DisallowedTools: []string{"Write"}},
 		},
 	}}
 	service := NewService(
@@ -996,7 +996,7 @@ func TestUpdateTaskRebindsAgentAndPermissionSnapshotAtomically(t *testing.T) {
 	if updated.AgentID != "agent-b" || updated.SessionTarget.BoundSessionKey != agentBSession {
 		t.Fatalf("执行身份与 Session 未原子重绑: %+v", updated)
 	}
-	if updated.PermissionMode != automationdomain.PermissionModeDontAsk ||
+	if updated.PermissionMode != automationdomain.PermissionModeBypassPermissions ||
 		!slices.Equal(updated.PermissionPolicy.DeniedTools, []string{"Write"}) ||
 		updated.PermissionPolicy.Revision != created.PermissionPolicy.Revision+1 {
 		t.Fatalf("新执行方权限快照不正确: %+v", updated)

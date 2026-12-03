@@ -289,7 +289,7 @@ func (e *slotExecution) buildRuntimePrompt() (roomRuntimePrompt, sdkpermission.M
 		)
 	}
 	if e.round.PermissionMode != "" {
-		permissionMode = runtimepermission.NormalizeMode(e.round.PermissionMode)
+		permissionMode = runtimepermission.NormalizeRequestMode(e.round.PermissionMode)
 	}
 	e.slot.setGoalRuntimeIgnored(goalsvc.ShouldIgnoreRuntimeForPermissionMode(string(permissionMode)))
 	// The session's ambient Goal is not a round capability. Start unbound and
