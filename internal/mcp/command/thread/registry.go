@@ -1,6 +1,6 @@
 // INPUT: 宿主固定的线程工具作用域（协调者或某条线程）与模型提交的线程输入。
 // OUTPUT: 线程的 inspect/invoke 操作目录与 applied/rejected 结果。
-// POS: 线程的唯一模型适配层；协调者能开线程、发消息与收尾，线程只能把自己标为办完，模型不能冒充别的对话。
+// POS: 线程的唯一模型适配层；协调者能开线程、发消息与收尾，线程能改自己的标题、给协调者捎话、给有依赖的线程发消息、把自己标为办完；模型不能冒充别的对话。
 package thread
 
 import (
@@ -21,7 +21,9 @@ type Service interface {
 	ThreadCommandScopeOf(ctx context.Context, ownerUserID string, conversationID string) (*projectsvc.ThreadCommandScope, error)
 	ListThreads(ctx context.Context, ownerUserID string, projectID string) ([]protocol.ProjectThreadView, error)
 	StartThread(ctx context.Context, ownerUserID string, projectID string, input projectsvc.StartThreadInput) (protocol.ProjectThreadView, error)
-	MessageThread(ctx context.Context, ownerUserID string, projectID string, threadID string, message string) (protocol.ProjectThreadView, error)
+	MessageThread(ctx context.Context, ownerUserID string, projectID string, threadID string, fromThreadID string, message string) (protocol.ProjectThreadView, error)
+	RenameThread(ctx context.Context, ownerUserID string, projectID string, threadID string, title string) (protocol.ProjectThreadView, error)
+	MessageCoordinator(ctx context.Context, ownerUserID string, projectID string, threadID string, message string, requestKey string) error
 	CloseThread(ctx context.Context, ownerUserID string, projectID string, threadID string, outcome protocol.ProjectThreadState) (protocol.ProjectThreadView, error)
 }
 
@@ -30,11 +32,11 @@ type registry struct {
 	scope   projectsvc.ThreadCommandScope
 }
 
-// BuildAll 返回绑定当前项目对话的线程操作：协调者拿到全部操作，线程只拿到列出与收尾自己。
+// BuildAll 返回绑定当前项目对话的线程操作：协调者管理全部线程，线程只能管自己、捎话给协调者或有依赖的线程。
 func BuildAll(service Service, scope projectsvc.ThreadCommandScope) []command.Operation {
 	r := registry{service: service, scope: scope}
 	if scope.ThreadID != "" {
-		return []command.Operation{r.list(), r.closeSelf()}
+		return []command.Operation{r.list(), r.renameSelf(), r.messageCoordinator(), r.messagePeer(), r.closeSelf()}
 	}
 	return []command.Operation{r.list(), r.start(), r.message(), r.close()}
 }
@@ -109,7 +111,7 @@ func (r registry) message() command.Operation {
 			if err := decodeInput(input, &parsed); err != nil {
 				return rejected(err), nil
 			}
-			view, err := r.service.MessageThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, parsed.ThreadID, parsed.Message)
+			view, err := r.service.MessageThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, parsed.ThreadID, "", parsed.Message)
 			if err != nil {
 				return rejected(err), nil
 			}
@@ -152,6 +154,87 @@ func (r registry) closeSelf() command.Operation {
 		Idempotent:  true,
 		Handler: func(ctx context.Context, _ map[string]any) (command.Result, error) {
 			return r.closeThread(ctx, r.scope.ThreadID, protocol.ProjectThreadDone)
+		},
+	}
+}
+
+type renameInput struct {
+	Title string `json:"title"`
+}
+
+func (r registry) renameSelf() command.Operation {
+	return command.Operation{
+		Name:        "rename_thread",
+		Description: "Rename this thread when its goal changes or narrows and the title no longer says what it works on now. Three to six words in the user's language, leading with the verb of the goal.",
+		SearchHint:  "thread rename title 线程 改标题",
+		InputSchema: objectSchema(map[string]any{
+			"title": map[string]any{"type": "string", "description": "Required. The new title; at most 80 characters, one line."},
+		}, "title"),
+		Idempotent: true,
+		Handler: func(ctx context.Context, input map[string]any) (command.Result, error) {
+			var parsed renameInput
+			if err := decodeInput(input, &parsed); err != nil {
+				return rejected(err), nil
+			}
+			view, err := r.service.RenameThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, r.scope.ThreadID, parsed.Title)
+			if err != nil {
+				return rejected(err), nil
+			}
+			return applied(map[string]any{"thread": view}), nil
+		},
+	}
+}
+
+type coordinatorInput struct {
+	Message string `json:"message"`
+}
+
+func (r registry) messageCoordinator() command.Operation {
+	return command.Operation{
+		Name: "message_coordinator",
+		Description: "Send a message to the project coordinator; the user does not see it. Use it to ask for a separate thread for work that does not belong to this one, or to pass along something the coordinator needs. " +
+			"Do not use it for status: the coordinator already receives every reply you give the user.",
+		SearchHint: "thread coordinator message ask separate thread 协调者 捎话 另开线程",
+		InputSchema: objectSchema(map[string]any{
+			"message": map[string]any{"type": "string", "description": "Required. What you need, in plain prose, with only the background it takes."},
+		}, "message"),
+		ContextHandler: func(ctx context.Context, input map[string]any, call *command.CallContext) (command.Result, error) {
+			var parsed coordinatorInput
+			if err := decodeInput(input, &parsed); err != nil {
+				return rejected(err), nil
+			}
+			requestKey := ""
+			if call != nil {
+				requestKey = call.RequestID
+			}
+			if err := r.service.MessageCoordinator(ctx, r.scope.OwnerUserID, r.scope.ProjectID, r.scope.ThreadID, parsed.Message, requestKey); err != nil {
+				return rejected(err), nil
+			}
+			return applied(map[string]any{}), nil
+		},
+	}
+}
+
+func (r registry) messagePeer() command.Operation {
+	return command.Operation{
+		Name: "message_thread",
+		Description: "Send a message to another thread in this project; the user does not see it, and that thread answers the user in its own conversation. " +
+			"Use it only when that thread's work depends on yours or yours depends on theirs, and tell it when you finish something it is waiting on.",
+		SearchHint: "thread message other thread dependency 线程 互相 发消息 依赖",
+		InputSchema: objectSchema(map[string]any{
+			"thread_id": map[string]any{"type": "string", "description": "Required. The other thread's thread_id from list_threads."},
+			"message":   map[string]any{"type": "string", "description": "Required. What that thread should know or do now."},
+		}, "thread_id", "message"),
+		Handler: func(ctx context.Context, input map[string]any) (command.Result, error) {
+			var parsed messageInput
+			if err := decodeInput(input, &parsed); err != nil {
+				return rejected(err), nil
+			}
+			view, err := r.service.MessageThread(ctx, r.scope.OwnerUserID, r.scope.ProjectID, parsed.ThreadID, r.scope.ThreadID, parsed.Message)
+			if err != nil {
+				return rejected(err), nil
+			}
+			return applied(map[string]any{"thread": view}), nil
 		},
 	}
 }

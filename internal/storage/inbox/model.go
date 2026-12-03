@@ -67,12 +67,16 @@ type Payload struct {
 }
 
 // ThreadSource 标明线程事件属于哪条线程；Start 表示开线程时的任务说明，RoundID 与 Status 只在线程结果上出现。
+// FromThreadID / FromTitle 标出线程间消息的发送方；Message 标出线程直接捎给协调者的话（不是一轮的结果）。
 type ThreadSource struct {
-	ThreadID string `json:"thread_id"`
-	Title    string `json:"title"`
-	Start    bool   `json:"start,omitempty"`
-	RoundID  string `json:"round_id,omitempty"`
-	Status   string `json:"status,omitempty"`
+	ThreadID     string `json:"thread_id"`
+	Title        string `json:"title"`
+	Start        bool   `json:"start,omitempty"`
+	RoundID      string `json:"round_id,omitempty"`
+	Status       string `json:"status,omitempty"`
+	FromThreadID string `json:"from_thread_id,omitempty"`
+	FromTitle    string `json:"from_title,omitempty"`
+	Message      bool   `json:"message,omitempty"`
 }
 
 // RecoverySource 是 WorkGraph 交给协调者的宿主恢复输入；绑定只由宿主签发，模型无法构造。

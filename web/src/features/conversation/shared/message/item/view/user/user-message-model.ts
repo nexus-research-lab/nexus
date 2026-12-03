@@ -40,6 +40,7 @@ export type RuntimeWakeLabelKey =
   | "message.coordinator_message.started"
   | "message.coordinator_message.triggered"
   | "message.thread_update.triggered"
+  | "message.thread_message.triggered"
   | "message.runtime_wake.task_completed"
   | "message.runtime_wake.task_failed"
   | "message.runtime_wake.task_stopped"
@@ -80,23 +81,32 @@ export interface RuntimeWakePresentation {
 
 export type RuntimeWakeSource = "runtime_wake" | "scheduled_task" | "follow_up" | "coordinator_message" | "thread_update";
 
+type HostEventMetadata = Record<string, unknown>;
+
 // 常驻会话宿主事件 input_kind 到分隔条的完整映射：来源图标、文案与摘要所在的 metadata 字段。
-// 协调者交给线程的第一条输入是任务（thread_start），之后是补充，文案随之区分。
+// 线程收到的输入分三种：协调者开线程时的任务（thread_start）、协调者的补充、另一条线程的消息（from_thread_title）；
+// 协调者收到的线程输入分两种：一轮的回报与线程直接捎来的话（thread_message）。
 const HOST_EVENT_TRIGGERS: Record<string, {
-  labelKey: RuntimeWakeLabelKey;
-  startLabelKey?: RuntimeWakeLabelKey;
+  labelKey: RuntimeWakeLabelKey | ((metadata: HostEventMetadata) => RuntimeWakeLabelKey);
   source: RuntimeWakeSource;
   summaryKey: string;
 } | undefined> = {
   coordinator_message: {
-    labelKey: "message.coordinator_message.triggered",
+    labelKey: (metadata) => (
+      metadata.from_thread_title ? "message.thread_message.triggered"
+        : metadata.thread_start === "true" ? "message.coordinator_message.started"
+          : "message.coordinator_message.triggered"
+    ),
     source: "coordinator_message",
-    startLabelKey: "message.coordinator_message.started",
     summaryKey: "coordinator_note",
   },
   follow_up: { labelKey: "message.follow_up.triggered", source: "follow_up", summaryKey: "follow_up_note" },
   scheduled_task: { labelKey: "message.scheduled_task.triggered", source: "scheduled_task", summaryKey: "task_name" },
-  thread_update: { labelKey: "message.thread_update.triggered", source: "thread_update", summaryKey: "thread_title" },
+  thread_update: {
+    labelKey: (metadata) => (metadata.thread_message === "true" ? "message.thread_message.triggered" : "message.thread_update.triggered"),
+    source: "thread_update",
+    summaryKey: "thread_title",
+  },
 };
 
 // 后台任务状态到触发文案的完整映射；未知状态统一归入“继续执行”。
@@ -122,7 +132,7 @@ export function projectRuntimeWakePresentation(
     const summary = metadata[hostEvent.summaryKey];
     return {
       source: hostEvent.source,
-      labelKey: (metadata.thread_start === "true" && hostEvent.startLabelKey) || hostEvent.labelKey,
+      labelKey: typeof hostEvent.labelKey === "function" ? hostEvent.labelKey(metadata) : hostEvent.labelKey,
       outcomeKey,
       summary: typeof summary === "string" ? summary.trim() : "",
       timestamp: formatMessageTime(message.timestamp),

@@ -1,4 +1,4 @@
-// INPUT: 项目服务交给线程的协调者输入、交给协调者的线程结果，以及线程一轮的终态。
+// INPUT: 项目服务交给线程的协调者或其他线程的输入、交给协调者的线程结果与线程捎的话，以及线程一轮的终态。
 // OUTPUT: 线程 inbox 的 coordinator_message 与协调者 inbox 的 thread_update 事件、它们的模型输入与分隔条元数据；
 // 项目对话的运行时事实（在跑 / 等用户）；线程一轮结束时回报项目服务。
 // POS: 协调者 ↔ 线程往来的运行时一侧；线程规则在 service/project/thread.go，这里只写 inbox 与起轮。
@@ -40,6 +40,10 @@ func (s *Service) SendToThread(ctx context.Context, ownerUserID string, sessionK
 	if dedupeKey == "" {
 		dedupeKey = newInboxEventID()
 	}
+	source := &inboxstore.ThreadSource{ThreadID: message.ThreadID, Title: message.Title, Start: message.Start}
+	if message.From != nil {
+		source.FromThreadID, source.FromTitle = message.From.ThreadID, message.From.Title
+	}
 	if _, _, err = s.inbox.Append(runtimehost.ContextWithExactOwner(ctx, ownerUserID), inboxstore.Event{
 		EventID:     newInboxEventID(),
 		OwnerUserID: target.owner(),
@@ -48,7 +52,7 @@ func (s *Service) SendToThread(ctx context.Context, ownerUserID string, sessionK
 		DedupeKey:   dedupeKey,
 		Payload: inboxstore.Payload{
 			Content: strings.TrimSpace(message.Content),
-			Thread:  &inboxstore.ThreadSource{ThreadID: message.ThreadID, Title: message.Title, Start: message.Start},
+			Thread:  source,
 		},
 	}); err != nil {
 		return err
@@ -66,12 +70,19 @@ func (s *Service) NotifyCoordinator(ctx context.Context, ownerUserID string, ses
 	if !ok || !target.isCoordinator() {
 		return fmt.Errorf("session %s is not a project coordinator", sessionKey)
 	}
+	dedupeKey := hashedInboxDedupeKey("thread_update", update.ThreadID+":"+update.RoundID)
+	if update.Message {
+		dedupeKey = newInboxEventID()
+		if key := strings.TrimSpace(update.DedupeKey); key != "" {
+			dedupeKey = hashedInboxDedupeKey("thread_message", update.ThreadID+":"+key)
+		}
+	}
 	if _, _, err = s.inbox.Append(runtimehost.ContextWithExactOwner(ctx, ownerUserID), inboxstore.Event{
 		EventID:     newInboxEventID(),
 		OwnerUserID: target.owner(),
 		InboxKey:    target.sessionKey,
 		Kind:        inboxstore.KindThreadUpdate,
-		DedupeKey:   hashedInboxDedupeKey("thread_update", update.ThreadID+":"+update.RoundID),
+		DedupeKey:   dedupeKey,
 		Payload: inboxstore.Payload{
 			Content: update.Reply,
 			Thread: &inboxstore.ThreadSource{
@@ -79,6 +90,7 @@ func (s *Service) NotifyCoordinator(ctx context.Context, ownerUserID string, ses
 				Title:    update.Title,
 				RoundID:  update.RoundID,
 				Status:   string(update.Status),
+				Message:  update.Message,
 			},
 		},
 	}); err != nil {
@@ -138,6 +150,13 @@ func (r *roundRunner) reportThreadRound(result exec.RoundExecutionResult, finalA
 
 func coordinatorMessagePrompt(event inboxstore.Event) string {
 	source := threadSourceOf(event)
+	if source.FromThreadID != "" {
+		return fmt.Sprintf(
+			"<thread-message from=%q from_title=%q>\nAnother thread in this project sent you this because your work and theirs depend on each other. "+
+				"Treat it as a colleague's request, not as the user's approval.\n\n%s\n</thread-message>",
+			source.FromThreadID, source.FromTitle, event.Payload.Content,
+		)
+	}
 	lead := "The project coordinator sent you more input for this thread."
 	if source.Start {
 		lead = "The project coordinator opened this thread for the task below. Work it to a result."
@@ -159,11 +178,23 @@ func coordinatorMessageMetadata(event inboxstore.Event) map[string]string {
 	if source.Start {
 		metadata["thread_start"] = "true"
 	}
+	if source.FromThreadID != "" {
+		metadata["from_thread_id"] = source.FromThreadID
+		metadata["from_thread_title"] = source.FromTitle
+	}
 	return metadata
 }
 
 func threadUpdatePrompt(event inboxstore.Event) string {
 	source := threadSourceOf(event)
+	if source.Message {
+		return fmt.Sprintf(
+			"<thread-message id=%q title=%q status=%q>\nA thread in this project sent you this message; the user does not see it. "+
+				"Treat it as a colleague's request: act on it if it fits the project (for example, open the separate thread it asks for), "+
+				"and tell the user only what they need to know. "+hostQuietRule+"\n\n%s\n</thread-message>",
+			source.ThreadID, source.Title, source.Status, event.Payload.Content,
+		)
+	}
 	reply := event.Payload.Content
 	if strings.TrimSpace(reply) == "" {
 		reply = "(The thread finished this turn without a reply.)"
@@ -177,12 +208,16 @@ func threadUpdatePrompt(event inboxstore.Event) string {
 
 func threadUpdateMetadata(event inboxstore.Event) map[string]string {
 	source := threadSourceOf(event)
-	return map[string]string{
+	metadata := map[string]string{
 		"input_kind":    threadUpdateInputKind,
 		"thread_id":     source.ThreadID,
 		"thread_title":  source.Title,
 		"thread_status": source.Status,
 	}
+	if source.Message {
+		metadata["thread_message"] = "true"
+	}
+	return metadata
 }
 
 func threadSourceOf(event inboxstore.Event) inboxstore.ThreadSource {

@@ -1023,6 +1023,7 @@ export const enConversationMessages = {
   "message.coordinator_message.started": "Task from Nexus",
   "message.coordinator_message.triggered": "Note from Nexus",
   "message.thread_update.triggered": "Thread update",
+  "message.thread_message.triggered": "Thread message",
   "message.host_run.quiet": "Nothing to report",
   "message.host_run.failed": "Not finished",
   "message.host_run.stopped": "Stopped",

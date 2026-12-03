@@ -16,7 +16,8 @@
 //   - prompt_build.go：BuildRuntimePrompt / BuildProjectCoordinatorPrompt 运行时附加提示词、默认模板、显式文件交付与主智能体委派边界；
 //     主智能体共用 prompt_main_agent.md，主窗口追加 prompt_main_window.md（分流与定时），
 //     项目协调者追加 prompt_project_coordinator.md（就地干活、线程、指令与信任、进度清单、项目记忆、定时），
-//     项目线程追加 prompt_project_thread.md（只做本线程的事、协调者消息不算批准、进度清单、回复交给协调者、办完收尾）；
+//     项目线程追加 prompt_project_thread.md（不寒暄直接开工、只做本线程的事、同事消息不算批准、进度清单与回复额度、不提内部机制、
+//     与协调者和其他线程往来、改标题、写项目记忆、办完收尾）；
 //     workspace AGENTS.md 与 USER/SOUL/TOOLS.md 经 WorkspaceInstructions 点名交给 nxs 指令加载（按进程冻结），
 //     不进 system prompt；非 nxs runtime 退回逐轮渲染。
 //   - repository.go / factory_record.go：持久化、默认平台 Skill 引用与记录构造。

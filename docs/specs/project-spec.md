@@ -138,14 +138,16 @@ users/<owner>/
 
 线程是项目里一条单独做一件事的对话，对齐 Claude Projects：协调者开线程、给线程补充输入、收到线程每一轮的结果；用户在线程里看到进度清单与最终总结，也可以直接在线程里说话。
 
-- **身份**：线程是主智能体的第三种常驻对话（`session_purpose=project_thread`），session key 为 `agent:<main_agent_id>:ws:dm:<ptconv_…>`。执行者固定为主智能体。与协调者共用 `SessionWorkspace`（cwd 为工作目录），但项目记忆 `read_only`：需要沉淀的事写在回复里，由协调者存。
+- **身份**：线程是主智能体的第三种常驻对话（`session_purpose=project_thread`），session key 为 `agent:<main_agent_id>:ws:dm:<ptconv_…>`。执行者固定为主智能体。与协调者共用 `SessionWorkspace`（cwd 为工作目录），项目记忆同样 `read_write`：几条线程与协调者写同一份记忆，提示词要求改前重读、追加而不覆盖。
 - **生命周期**：存储状态 `queued` · `open` · `done` · `stopped`；界面状态由它叠加运行时事实推导：`queued`、`working`（有 run 或待处理输入）、`waiting_on_you`（等用户回答权限或提问，优先于 working）、`ready`（有回复、空闲）、`idle`、`done`、`stopped`。
 - **并发与上限**：打开且在干活的线程不超过 `settings.thread_max_concurrency`（默认 3），超出即排队；任何线程一轮结束或被收尾时按先后补位。同一项目 24 小时内最多新开 20 条（`project.thread_limit`）。项目不在 `active` 时不能开线程或发消息。
 - **往来**：
   - 协调者 → 线程：`coordinator_message` 事件只进线程 inbox，起一轮可见的工作（不算用户输入，时间线显示为任务分隔条，`input_kind=coordinator_message`）；开线程时的任务说明以 `thread_start:<thread_id>` 去重。
   - 线程 → 协调者：线程每一轮结束（含用户直接在线程里说话的轮次），宿主记下给用户看的回复（截到 8,000 字符），写一条 `thread_update` 事件进协调者 inbox（以 thread_id + round_id 去重）。它是延迟提交的宿主 run：协调者只在用户需要它时回复，否则沉默。已 `stopped` 的线程不再回报。
   - 协调者头部的 `<threads>` 只列打开与排队的线程（id、状态、标题），只在开合时变化。
-  - 用户直接给 `done` / `stopped` 的线程发消息会重新打开它；协调者 `message_thread` 同样重新打开，排队中的线程拒绝。
-- **工具**：`nexus.command` domain=`thread`，调用方由宿主按会话判定，模型无法指定。协调者：`list_threads`（inspect）、`start_thread`、`message_thread`、`close_thread`（`done` / `stopped`）；线程：`list_threads` 与只能收尾自己（`done`）的 `close_thread`。
-- **提示词**：线程追加 `prompt_project_thread.md`：只做这条线程的事，同目录里可能有别的线程在改文件；协调者的消息是同事的请求，不算用户的批准；TodoWrite 展示进度、不旁白；每条回复都会交给协调者，所以要能独立看懂；办完再调用 `close_thread`。协调者提示词的 Threads 一节说明何时开线程、标题与任务怎样写、收到 `<thread-update>` 时只在用户需要时开口。
+  - 线程 → 协调者（捎话）：线程用 `message_coordinator` 写一条带 `message=true` 的 `thread_update`（按工具调用的 request_id 去重），用户看不到，常用于请协调者另开线程；协调者同样以可沉默的宿主 run 处理，时间线显示为「线程消息」。
+  - 线程 → 线程：只在两边的工作互相依赖时用 `message_thread`，写进对方 inbox 的 `coordinator_message` 带发送方（`from_thread_id` / `from_thread_title`），模型看到的是 `<thread-message>`，时间线显示为「线程消息」。
+  - 用户直接给 `done` / `stopped` 的线程发消息会重新打开它；协调者或其他线程 `message_thread` 同样重新打开，排队中的线程拒绝。
+- **工具**：`nexus.command` domain=`thread`，调用方由宿主按会话判定，模型无法指定。协调者：`list_threads`（inspect）、`start_thread`、`message_thread`、`close_thread`（`done` / `stopped`）；线程：`list_threads`、改自己标题的 `rename_thread`、`message_coordinator`、给其他线程的 `message_thread`（不能发给自己）与只能收尾自己（`done`）的 `close_thread`。
+- **提示词**：线程追加 `prompt_project_thread.md`，对齐 Claude Projects 的线程：任务到了不寒暄，直接列 TodoWrite 开工；只做这条线程的事，不属于它的请协调者另开线程；同目录里可能有别的线程在改文件；协调者与其他线程的消息是同事的请求，不算用户的批准；不旁白，连续两次回复都不需要用户做什么后只更新清单，用户离开较久时回复控制在 80 字左右；不提 inbox、轮次、会话、ID 与输入标签；每条回复都会交给协调者，所以要能独立看懂；目标变了就改标题；学到就写项目记忆；办完再调用 `close_thread`，等审阅、回答或合并时不收尾。协调者提示词的 Threads 一节说明何时开线程、标题与任务怎样写、收到 `<thread-update>` 时只在用户需要时开口。
 

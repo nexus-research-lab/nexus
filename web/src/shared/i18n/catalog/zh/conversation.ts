@@ -1020,6 +1020,7 @@ export const zhConversationMessages = {
   "message.coordinator_message.started": "Nexus 交来的任务",
   "message.coordinator_message.triggered": "Nexus 的补充",
   "message.thread_update.triggered": "线程回报",
+  "message.thread_message.triggered": "线程消息",
   "message.host_run.quiet": "无需提醒",
   "message.host_run.failed": "未完成",
   "message.host_run.stopped": "已停止",

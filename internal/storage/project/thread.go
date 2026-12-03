@@ -1,4 +1,4 @@
-// INPUT: owner 作用域内的线程写入、按条件的生命周期迁移与最近回复记录。
+// INPUT: owner 作用域内的线程写入、改标题、按条件的生命周期迁移与最近回复记录。
 // OUTPUT: 线程行；按项目、按对话标识读取；排队队首与当日新建数。
 // POS: project_threads 的唯一 SQL 边界；生命周期只经条件更新推进，并发下只有一方迁移成功。
 package project
@@ -118,6 +118,15 @@ func (r *Repository) TransitionThread(
 	}
 	affected, err := result.RowsAffected()
 	return affected > 0, err
+}
+
+// RenameThread 改线程标题。
+func (r *Repository) RenameThread(ctx context.Context, ownerUserID string, threadID string, title string) error {
+	d := r.dialect
+	_, err := r.db.ExecContext(ctx, `UPDATE project_threads SET title = `+d.Bind(1)+`, updated_at = `+d.Bind(2)+
+		` WHERE owner_user_id = `+d.Bind(3)+` AND thread_id = `+d.Bind(4),
+		title, d.TimestampValue(time.Now().UTC()), ownerUserID, threadID)
+	return err
 }
 
 // RecordThreadReply 记下线程一轮结束时给用户看的回复；同一轮重复记录无副作用。

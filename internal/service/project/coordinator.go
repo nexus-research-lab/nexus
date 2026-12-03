@@ -40,23 +40,33 @@ type Coordinators interface {
 	ResidentActivity(ctx context.Context, ownerUserID string, sessionKey string) ResidentActivity
 }
 
-// ThreadMessage 是协调者交给线程的一条输入；Start 表示这是开线程时的任务说明。
+// ThreadMessage 是交给线程的一条输入；Start 表示这是开线程时的任务说明，From 非空表示来自另一条线程而不是协调者。
 type ThreadMessage struct {
 	ThreadID string
 	Title    string
 	Content  string
 	Start    bool
+	From     *ThreadPeer
 	// DedupeKey 让同一条输入重复写入只留一条事件。
 	DedupeKey string
 }
 
-// ThreadUpdate 是线程一轮结束后交给协调者的结果：状态与线程给用户看的回复原文。
-type ThreadUpdate struct {
+// ThreadPeer 标明发消息的那条线程。
+type ThreadPeer struct {
 	ThreadID string
 	Title    string
-	RoundID  string
-	Status   protocol.ProjectThreadStatus
-	Reply    string
+}
+
+// ThreadUpdate 是线程交给协调者的输入：一轮结束时的结果（状态与线程给用户看的回复原文），
+// 或 Message 为真时线程直接捎给协调者的话（用户看不到）。DedupeKey 只用于后者，结果按 round_id 去重。
+type ThreadUpdate struct {
+	ThreadID  string
+	Title     string
+	RoundID   string
+	Status    protocol.ProjectThreadStatus
+	Reply     string
+	Message   bool
+	DedupeKey string
 }
 
 // ResidentActivity 是项目对话的运行时事实，线程状态据此推导。

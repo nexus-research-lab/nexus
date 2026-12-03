@@ -53,7 +53,7 @@ type promptBuilder struct {
 }
 
 // ProjectCoordinatorPrompt 是项目对话提示词需要的项目路径；随项目稳定，不随轮次变化，不破坏 prompt cache。
-// Thread 为真时是项目里的一条线程：换成线程语境，项目记忆只读。
+// Thread 为真时是项目里的一条线程：换成线程语境，工作目录与项目记忆和协调者相同。
 type ProjectCoordinatorPrompt struct {
 	WorkDir   string
 	MemoryDir string
@@ -253,12 +253,6 @@ func buildAgentProfileSections(agentValue *protocol.Agent, scope promptBuildScop
 		lines = append(lines, fmt.Sprintf("Identity: %s (%s)", identityName, agentID))
 	}
 	switch {
-	case scope.project != nil && scope.project.Thread:
-		lines = append(lines,
-			"WORKING DIRECTORY: "+strings.TrimSpace(scope.project.WorkDir),
-			"PROJECT MEMORY (read-only): "+strings.TrimSpace(scope.project.MemoryDir),
-			"Write only inside WORKING DIRECTORY.",
-		)
 	case scope.project != nil:
 		lines = append(lines,
 			"WORKING DIRECTORY: "+strings.TrimSpace(scope.project.WorkDir),
