@@ -66,12 +66,13 @@ type Payload struct {
 	Thread *ThreadSource `json:"thread,omitempty"`
 }
 
-// ThreadSource 标明线程事件属于哪条线程；Start 表示开线程时的任务说明，RoundID 与 Status 只在线程结果上出现。
+// ThreadSource 标明线程事件属于哪条线程；Start 表示开线程时的任务说明（ByUser 时是用户在任务面板自己开的），RoundID 与 Status 只在线程结果上出现。
 // FromThreadID / FromTitle 标出线程间消息的发送方；Message 标出线程直接捎给协调者的话（不是一轮的结果）。
 type ThreadSource struct {
 	ThreadID     string `json:"thread_id"`
 	Title        string `json:"title"`
 	Start        bool   `json:"start,omitempty"`
+	ByUser       bool   `json:"by_user,omitempty"`
 	RoundID      string `json:"round_id,omitempty"`
 	Status       string `json:"status,omitempty"`
 	FromThreadID string `json:"from_thread_id,omitempty"`

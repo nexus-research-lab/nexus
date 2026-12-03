@@ -1,6 +1,6 @@
 // INPUT: owner 作用域内的项目写入、带 revision 的修改与附加上下文条目。
 // OUTPUT: 项目与条目的行；工作目录冲突、revision 冲突与不存在分别以哨兵错误返回。
-// POS: projects / project_context_items 的唯一 SQL 边界（线程在 thread.go）；并发正确性来自唯一约束与条件更新。
+// POS: projects / project_context_items 的唯一 SQL 边界（线程在 storage/thread，删除项目时在同一事务里清掉项目线程）；并发正确性来自唯一约束与条件更新。
 package project
 
 import (
@@ -139,7 +139,7 @@ func (r *Repository) Delete(ctx context.Context, ownerUserID string, projectID s
 		if _, err := tx.ExecContext(ctx, `DELETE FROM project_context_items WHERE project_id = `+d.Bind(1), projectID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM project_threads WHERE project_id = `+d.Bind(1), projectID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM threads WHERE scope_kind = 'project' AND project_id = `+d.Bind(1), projectID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE owner_user_id = `+d.Bind(1)+

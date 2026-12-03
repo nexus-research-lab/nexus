@@ -55,10 +55,11 @@ func configureRealtimeInvalidation(
 			})
 		})
 	}
-	if services.Project != nil {
-		services.Project.SetThreadsChangedNotifier(func(ctx context.Context, _ string, projectID string) {
-			broadcaster.BroadcastResourceChanged(ctx, protocol.ResourceProjectThreads, map[string]any{
-				"project_id": projectID,
+	if services.Thread != nil {
+		services.Thread.SetChangedNotifier(func(ctx context.Context, _ string, scope protocol.ThreadScope) {
+			broadcaster.BroadcastResourceChanged(ctx, protocol.ResourceThreads, map[string]any{
+				"scope":      scope.Kind,
+				"project_id": scope.ProjectID,
 			})
 		})
 	}

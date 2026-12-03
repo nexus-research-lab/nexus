@@ -84,7 +84,7 @@ func inputSchema() map[string]any {
 				"type": "string", "enum": []string{DomainAutomation, DomainGoal, DomainExecution, DomainComputer, DomainSubagent, DomainFollowUp, DomainThread},
 			},
 			"action": map[string]any{
-				"description": "goal/execution：contract、inspect（固定读取，省略 operation）、invoke（提供 operation 和 request_id）；automation：contract、inspect（提供查询 operation）、plan、apply；subagent：contract、inspect（list）、invoke（其他 operation）；follow_up：contract、inspect（固定读取，省略 operation）、invoke；thread（仅项目对话）：contract、inspect（固定读取，省略 operation）、invoke。",
+				"description": "goal/execution：contract、inspect（固定读取，省略 operation）、invoke（提供 operation 和 request_id）；automation：contract、inspect（提供查询 operation）、plan、apply；subagent：contract、inspect（list）、invoke（其他 operation）；follow_up：contract、inspect（固定读取，省略 operation）、invoke；thread（仅主窗口、项目协调者与它们的线程）：contract、inspect（固定读取，省略 operation）、invoke。",
 				"type":        "string", "enum": []string{
 					ActionContract, ActionInspect, ActionInvoke, ActionPlan, ActionApply,
 				},

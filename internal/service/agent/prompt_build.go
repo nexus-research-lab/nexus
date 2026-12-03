@@ -1,5 +1,5 @@
-// INPUT: Agent 配置、workspace 提示文件、运行时身份，以及项目协调者的工作目录与记忆目录。
-// OUTPUT: Agent 基础提示与身份画像（主智能体另按主窗口 / 项目协调者追加语境段）；workspace 人设文件名单（nxs 按名加载）及其逐轮渲染退路。
+// INPUT: Agent 配置、workspace 提示文件、运行时身份，以及常驻会话的语境（主窗口线程、项目协调者、项目线程与项目路径）。
+// OUTPUT: Agent 基础提示与身份画像（主智能体另按主窗口 / 主窗口线程 / 项目协调者 / 项目线程追加语境段）；workspace 人设文件名单（nxs 按名加载）及其逐轮渲染退路。
 // POS: Agent 服务的运行时 prompt 装配入口。
 package agent
 
@@ -27,10 +27,13 @@ var defaultBaseSystemPrompt string
 //go:embed prompt_main_agent.md
 var defaultMainAgentSystemPrompt string
 
-// 主智能体按所在对话追加一段语境：主窗口负责分流，项目协调者就地在工作目录干活。
+// 主智能体按所在对话追加一段语境：主窗口是前厅，耗时工作交给后台线程；项目协调者就地在工作目录干活；线程只做自己的任务。
 //
 //go:embed prompt_main_window.md
 var mainWindowPrompt string
+
+//go:embed prompt_main_thread.md
+var mainThreadPrompt string
 
 //go:embed prompt_project_coordinator.md
 var projectCoordinatorPrompt string
@@ -52,12 +55,26 @@ type promptBuilder struct {
 	config config.Config
 }
 
-// ProjectCoordinatorPrompt 是项目对话提示词需要的项目路径；随项目稳定，不随轮次变化，不破坏 prompt cache。
-// Thread 为真时是项目里的一条线程：换成线程语境，工作目录与项目记忆和协调者相同。
-type ProjectCoordinatorPrompt struct {
+// ResidentKind 是主智能体除主窗口外的常驻对话语境。
+type ResidentKind string
+
+// 常驻对话语境。
+const (
+	ResidentMainThread         ResidentKind = "main_thread"
+	ResidentProjectCoordinator ResidentKind = "project_coordinator"
+	ResidentProjectThread      ResidentKind = "project_thread"
+)
+
+// ResidentPrompt 是常驻对话提示词需要的语境；随对话稳定，不随轮次变化，不破坏 prompt cache。
+// 项目对话的 WorkDir 与 MemoryDir 是项目目录与项目记忆；主窗口线程沿用主智能体 workspace，两者为空。
+type ResidentPrompt struct {
+	Kind      ResidentKind
 	WorkDir   string
 	MemoryDir string
-	Thread    bool
+}
+
+func (p *ResidentPrompt) inProject() bool {
+	return p != nil && (p.Kind == ResidentProjectCoordinator || p.Kind == ResidentProjectThread)
 }
 
 // BuildRuntimePrompt 构建运行时附加提示词；主智能体在这里拿到主窗口语境。
@@ -68,12 +85,12 @@ func (s *Service) BuildRuntimePrompt(ctx context.Context, agentValue *protocol.A
 	return s.prompts.Build(ctx, agentValue, nil)
 }
 
-// BuildProjectCoordinatorPrompt 构建项目协调者的附加提示词：主智能体人设加项目语境，工作目录换成项目目录。
-func (s *Service) BuildProjectCoordinatorPrompt(ctx context.Context, agentValue *protocol.Agent, project ProjectCoordinatorPrompt) (string, error) {
+// BuildResidentPrompt 构建主窗口以外常驻对话的附加提示词：主智能体人设加对话语境，项目对话的工作目录换成项目目录。
+func (s *Service) BuildResidentPrompt(ctx context.Context, agentValue *protocol.Agent, resident ResidentPrompt) (string, error) {
 	if s == nil || s.prompts == nil {
 		return "", nil
 	}
-	return s.prompts.Build(ctx, agentValue, &project)
+	return s.prompts.Build(ctx, agentValue, &resident)
 }
 
 // BuildRuntimeUserMessageSuffixForContext 按用户偏好构建指定情绪上下文的动态上下文。
@@ -94,22 +111,22 @@ type promptBuildScope struct {
 	ownerUserID   string
 	workspacePath string
 	workspaceRoot string
-	// project 只在项目协调者时非空：对模型展示的工作目录换成项目目录，人设文件仍从 Agent workspace 读。
-	project *ProjectCoordinatorPrompt
+	// resident 只在主窗口以外的常驻对话时非空：项目对话对模型展示的工作目录换成项目目录，人设文件仍从 Agent workspace 读。
+	resident *ResidentPrompt
 }
 
 func newPromptBuilder(cfg config.Config) *promptBuilder {
 	return &promptBuilder{config: cfg}
 }
 
-// Build 构建运行时附加系统提示词；project 非空时是项目协调者。
-func (b *promptBuilder) Build(ctx context.Context, agentValue *protocol.Agent, project *ProjectCoordinatorPrompt) (string, error) {
+// Build 构建运行时附加系统提示词；resident 非空时是主窗口以外的常驻对话。
+func (b *promptBuilder) Build(ctx context.Context, agentValue *protocol.Agent, resident *ResidentPrompt) (string, error) {
 	if agentValue == nil {
 		return "", nil
 	}
 
 	scope := b.newBuildScope(agentValue)
-	scope.project = project
+	scope.resident = resident
 	sections := make([]string, 0, 8)
 	sections = appendPromptSection(sections, b.loadStaticPrompt(scope))
 	sections = appendPromptSection(sections, scope.conversationPrompt())
@@ -163,15 +180,19 @@ func (b *promptBuilder) loadStaticPrompt(scope promptBuildScope) string {
 
 // conversationPrompt 是主智能体所在对话的语境段；普通 Agent 没有。
 func (scope promptBuildScope) conversationPrompt() string {
-	switch {
-	case !scope.isMainAgent:
+	if !scope.isMainAgent {
 		return ""
-	case scope.project != nil && scope.project.Thread:
-		return projectThreadPrompt
-	case scope.project != nil:
-		return projectCoordinatorPrompt
-	default:
+	}
+	if scope.resident == nil {
 		return mainWindowPrompt
+	}
+	switch scope.resident.Kind {
+	case ResidentMainThread:
+		return mainThreadPrompt
+	case ResidentProjectThread:
+		return projectThreadPrompt
+	default:
+		return projectCoordinatorPrompt
 	}
 }
 
@@ -253,10 +274,10 @@ func buildAgentProfileSections(agentValue *protocol.Agent, scope promptBuildScop
 		lines = append(lines, fmt.Sprintf("Identity: %s (%s)", identityName, agentID))
 	}
 	switch {
-	case scope.project != nil:
+	case scope.resident.inProject():
 		lines = append(lines,
-			"WORKING DIRECTORY: "+strings.TrimSpace(scope.project.WorkDir),
-			"PROJECT MEMORY: "+strings.TrimSpace(scope.project.MemoryDir),
+			"WORKING DIRECTORY: "+strings.TrimSpace(scope.resident.WorkDir),
+			"PROJECT MEMORY: "+strings.TrimSpace(scope.resident.MemoryDir),
 			"Write only inside WORKING DIRECTORY and PROJECT MEMORY.",
 		)
 	case strings.TrimSpace(scope.workspacePath) != "":

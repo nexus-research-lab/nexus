@@ -38,9 +38,9 @@ func (s *Service) acceptMainInbox(ctx context.Context, target residentTarget, in
 	if target.inProject() && !target.project.AcceptsInput() {
 		return inboxstore.Event{}, false, ErrProjectArchived
 	}
-	if target.isThread() && target.project.Thread.State != protocol.ProjectThreadOpen {
+	if target.isThread() && target.thread.State != protocol.ThreadOpen {
 		// 用户直接给已收尾的线程发消息即重新打开它。
-		if err := s.projects.ReopenThread(ctx, target.owner(), target.conversationID()); err != nil {
+		if err := s.threads.Reopen(ctx, target.owner(), target.conversationID()); err != nil {
 			return inboxstore.Event{}, false, err
 		}
 	}
@@ -152,7 +152,7 @@ func (s *Service) dispatchMainInboxLocked(ctx context.Context, target residentTa
 		return false
 	}
 	// 项目归档、工作目录失效（线程还有项目暂停）时不起 run，事件留在 inbox，等 Project 恢复后唤醒。
-	if target.inProject() && !target.project.Runnable() {
+	if !target.runnable() {
 		return false
 	}
 	for {

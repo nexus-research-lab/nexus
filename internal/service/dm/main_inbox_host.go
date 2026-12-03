@@ -76,7 +76,7 @@ func (s *Service) AppendMainWindowTask(ctx context.Context, agentID string, task
 	if err != nil {
 		return "", err
 	}
-	if !ok || target.inProject() {
+	if !ok || !target.isMainWindow() {
 		return "", fmt.Errorf("agent %s has no main window", agentID)
 	}
 	return target.sessionKey, s.appendScheduledTask(ctx, target, task)
@@ -88,7 +88,7 @@ func (s *Service) IsCoordinatorSession(ctx context.Context, sessionKey string, a
 		return false, nil
 	}
 	target, ok, err := s.resolveResidentTarget(ctx, sessionKey, agentID)
-	return ok && target.isCoordinator(), err
+	return ok && target.isProjectCoordinator(), err
 }
 
 // AppendCoordinatorTask 把绑定到 Project 协调者会话的定时任务写进协调者 inbox 并唤醒。
@@ -97,7 +97,7 @@ func (s *Service) AppendCoordinatorTask(ctx context.Context, sessionKey string, 
 	if err != nil {
 		return err
 	}
-	if !ok || !target.isCoordinator() {
+	if !ok || !target.isProjectCoordinator() {
 		return fmt.Errorf("session %s is not a project coordinator", sessionKey)
 	}
 	if !target.project.AcceptsInput() {

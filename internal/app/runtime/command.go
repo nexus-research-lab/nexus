@@ -489,7 +489,7 @@ func HandleFollowUpCommand(
 	return command.HandleSemantic(ctx, actor, command.DomainFollowUp, followupcommand.InspectOperation, operations, request)
 }
 
-// HandleThreadCommand 只对项目里的主智能体对话开放：调用方是协调者还是哪条线程由宿主 Actor 的会话决定，模型无法指定。
+// HandleThreadCommand 只对主智能体的常驻对话开放（主窗口、项目协调者与它们的线程）：调用方是谁、属于哪个作用域由宿主 Actor 的会话决定，模型无法指定。
 func HandleThreadCommand(
 	ctx context.Context,
 	svc threadcommand.Service,
@@ -500,15 +500,15 @@ func HandleThreadCommand(
 		return nil, errors.New("线程 command service 尚未装配")
 	}
 	if !actor.IsMainAgent {
-		return nil, errors.New("线程只能在项目对话中使用")
+		return nil, errors.New("线程只能在主窗口或项目对话中使用")
 	}
 	ctx = runtimehost.ContextWithExactOwner(ctx, actor.OwnerUserID)
-	scope, err := svc.ThreadCommandScopeOf(ctx, actor.OwnerUserID, protocol.ParseSessionKey(actor.SessionKey).Ref)
+	scope, err := svc.CommandScopeOf(ctx, actor.OwnerUserID, protocol.ParseSessionKey(actor.SessionKey).Ref)
 	if err != nil {
 		return nil, err
 	}
 	if scope == nil {
-		return nil, errors.New("线程只能在项目对话中使用")
+		return nil, errors.New("线程只能在主窗口或项目对话中使用")
 	}
 	operations := threadcommand.BuildAll(svc, *scope, actor.RoundID)
 	return command.HandleSemantic(ctx, actor, command.DomainThread, threadcommand.InspectOperation, operations, request)

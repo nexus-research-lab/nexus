@@ -20,9 +20,9 @@ const (
 	echoMaxOutputTokens = 400
 )
 
-// scheduleMainWindowEcho 只在主窗口一轮可见用户输入成功结束后安排 Echo；Project 协调者、宿主事件与 Echo 自身的轮次都不产生。
+// scheduleMainWindowEcho 只在主窗口一轮可见用户输入成功结束后安排 Echo；Project 协调者、线程、宿主事件与 Echo 自身的轮次都不产生。
 func (r *roundRunner) scheduleMainWindowEcho(result exec.RoundExecutionResult) {
-	if r == nil || r.inbox == nil || r.inbox.inProject() || r.service.echo == nil || r.service.inbox == nil || r.internal ||
+	if r == nil || r.inbox == nil || !r.inbox.isMainWindow() || r.service.echo == nil || r.service.inbox == nil || r.internal ||
 		!result.CompletedByAssistant || result.TerminalStatus != "finished" ||
 		(result.ResultSubtype != "" && result.ResultSubtype != "success") {
 		return

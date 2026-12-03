@@ -204,8 +204,11 @@ func (s *Server) mountProjectRoutes() {
 		s.prefixPath("/projects/{project_id}/context-items/{item_id}"),
 		s.handlers.project.HandleDeleteContextItem,
 	)
-	s.router.Get(s.prefixPath("/projects/{project_id}/threads"), s.handlers.project.HandleListThreads)
-	s.router.Post(s.prefixPath("/projects/{project_id}/threads/{thread_id}/close"), s.handlers.project.HandleCloseThread)
+	s.router.Get(s.prefixPath("/projects/{project_id}/threads"), s.handlers.thread.HandleListProject)
+	s.router.Post(s.prefixPath("/projects/{project_id}/threads/{thread_id}/close"), s.handlers.thread.HandleCloseProject)
+	s.router.Get(s.prefixPath("/main/threads"), s.handlers.thread.HandleListMain)
+	s.router.Post(s.prefixPath("/main/threads"), s.handlers.thread.HandleStartMain)
+	s.router.Post(s.prefixPath("/main/threads/{thread_id}/close"), s.handlers.thread.HandleCloseMain)
 	s.router.Get(s.prefixPath("/projects/{project_id}/files/tree"), s.handlers.project.HandleListWorkDir)
 	s.router.Get(s.prefixPath("/projects/{project_id}/files/file"), s.handlers.project.HandleWorkDirFile)
 	s.router.Get(s.prefixPath("/projects/{project_id}/memory"), s.handlers.project.HandleMemory)
