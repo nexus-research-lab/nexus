@@ -835,6 +835,7 @@
     box-shadow: 0 0 0 2px var(--surface-card-background);
   }
 
+
   /* 侧栏目录行之间的淡分隔线：从正文列起笔、不贯穿头像；悬停、选中及其上一行收起，避免线压在高亮底色边上。 */
   .sidebar-row-divider::after {
     content: "";
