@@ -70,7 +70,7 @@ type dmClientStart struct {
 	connectorContext    string
 	mcpServers          map[string]sdkmcp.ServerConfig
 
-	// 选项：常驻目标（协调者带运行环境覆盖）、本轮 runtime 选择与工具面指纹。
+	// 常驻目标在提示词阶段解析（协调者换项目语境），选项阶段再带上运行环境覆盖；另有本轮 runtime 选择与工具面指纹。
 	resident               *residentTarget
 	selection              runtimeselectionsvc.Selection
 	options                agentclient.Options
@@ -210,13 +210,20 @@ func (c *dmClientStart) resolvePermission() error {
 
 func (c *dmClientStart) resolvePrompts() error {
 	var err error
+	if c.resident, err = c.s.residentTargetOf(c.ctx, c.agent, c.sessionKey); err != nil {
+		return err
+	}
 	if !c.scopedPolicyActive || !c.scopedPolicy.DisableSkills {
 		c.skillNames, c.disabledSkillNames, err = c.s.AgentRuntimeSkills(*c.agent, c.scopedPolicy.AllowedSkillNames)
 		if err != nil {
 			return err
 		}
 	}
-	c.dynamicPrompt, err = c.s.Agents.BuildRuntimePrompt(c.ctx, c.agent)
+	if project := c.resident.coordinatorPrompt(); project != nil {
+		c.dynamicPrompt, err = c.s.Agents.BuildProjectCoordinatorPrompt(c.ctx, c.agent, *project)
+	} else {
+		c.dynamicPrompt, err = c.s.Agents.BuildRuntimePrompt(c.ctx, c.agent)
+	}
 	if err != nil {
 		return err
 	}
@@ -373,10 +380,6 @@ func (c *dmClientStart) resolveTools() error {
 
 // buildOptions 解析 runtime 选择并生成本轮 Options；fork 沿用源 Session 的 runtime 指纹。
 func (c *dmClientStart) buildOptions() error {
-	var err error
-	if c.resident, err = c.s.residentTargetOf(c.ctx, c.agent, c.sessionKey); err != nil {
-		return err
-	}
 	sessionWorkspace, err := c.resident.sessionWorkspace()
 	if err != nil {
 		return err

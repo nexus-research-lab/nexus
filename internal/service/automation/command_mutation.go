@@ -396,6 +396,9 @@ func (s *Service) runtimeCommandCreateInput(
 	if err != nil {
 		return automationdomain.CreateJobInput{}, input, err
 	}
+	if input, err = s.projectCoordinatorDefaults(ctx, actor, input); err != nil {
+		return automationdomain.CreateJobInput{}, input, err
+	}
 	target, delivery, err := runtimeCommandTargets(actor, input)
 	if err != nil {
 		return automationdomain.CreateJobInput{}, input, err

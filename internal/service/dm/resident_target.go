@@ -1,5 +1,5 @@
 // INPUT: 主智能体的 WebSocket DM 会话，以及 Project 对该会话的归属与生命周期事实。
-// OUTPUT: 常驻目标 residentTarget（主窗口或 Project 协调者）的唯一解析，协调者的生命周期闸门、运行环境覆盖、每轮项目头部，
+// OUTPUT: 常驻目标 residentTarget（主窗口或 Project 协调者）的唯一解析，协调者的生命周期闸门、运行环境覆盖、系统提示词里的项目路径、每轮项目头部，
 // 以及 Project 服务对协调者的控制（预建会话、唤醒、中断、撤销待处理事件）和写进协调者 inbox 的定时任务。
 // POS: 主窗口与协调者共用 inbox、安全点注入、宿主事件、跟进与恢复；两者的差别只在这里判定。
 package dm
@@ -15,6 +15,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
 	"github.com/nexus-research-lab/nexus/internal/runtime/clientopts"
+	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
 	projectsvc "github.com/nexus-research-lab/nexus/internal/service/project"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 	inboxstore "github.com/nexus-research-lab/nexus/internal/storage/inbox"
@@ -156,6 +157,17 @@ func (t *residentTarget) sessionWorkspace() (*clientopts.SessionWorkspace, error
 	}
 	workspace := t.coordinator.Workspace
 	return &workspace, nil
+}
+
+// coordinatorPrompt 是协调者系统提示词里的项目路径；主窗口返回 nil，沿用主窗口语境。
+func (t *residentTarget) coordinatorPrompt() *agentsvc.ProjectCoordinatorPrompt {
+	if t == nil || !t.isCoordinator() {
+		return nil
+	}
+	return &agentsvc.ProjectCoordinatorPrompt{
+		WorkDir:   t.coordinator.Workspace.CWD,
+		MemoryDir: t.coordinator.Workspace.MemoryDir,
+	}
 }
 
 // ensureCoordinatorSession 让协调者对话只经 Project 入口出现，不进主智能体的会话目录。

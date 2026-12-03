@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 项目协调者的提示词对齐 Claude Projects：主智能体人设拆出主窗口语境，协调者改为追加项目语境（就地在工作目录干活、项目指令是常驻规则、外部内容不算批准、能撤回就做不能撤回先问、多步工作用进度清单且只在有结果时回复、项目记忆存什么、跟进逐次拉长间隔）；身份段的工作目录换成项目目录并列出项目记忆目录。每轮项目头部去掉角色说明、日期与已下线的目标，只保留名称、状态、指令与附加文件。协调者新建定时任务默认回到项目对话执行、结果留在对话里，不再落到临时会话。
 - 项目详情页改成与聊天页同一套右侧架构：概览面板变为整高右列，顶栏（文件 / 定时 / 记忆标签、展开 / 还原、收起）与对话 Header 同行，分隔条、宽度偏好与展开档位复用聊天工作台；对话 Header 收为一行（项目图标、名称、状态、设置）。空对话改为项目语境的欢迎与三条起手建议；侧栏项目行加上图标，只在有目标时显示第二行；文件页的工作目录与附加上下文改为同构分区，附加文件支持拖入上传。tab 切换保留各自的浏览与编辑状态。
 - Linux 多用户隔离的「共享项目 ACL」更名为 shared workspace，把「项目」让给 Project 功能：launcher 子命令改为 `shared-workspace-ensure` / `shared-workspace-grant` / `shared-workspace-list`（参数 `--workspace`），HTTP 路由改为 `/shared-workspaces`，运行配置字段改为 `shared_workspaces_enabled`，运营设置入口改名「共享工作区权限」；不保留旧路由与旧名字。launcher registry 文件沿用原键名，升级无需迁移。
 
