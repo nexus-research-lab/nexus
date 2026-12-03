@@ -28,16 +28,16 @@ const PRIMARY_TAB_DEFINITIONS = [
     labelKey: "sidebar.tab_chat",
   },
   {
-    anchor: SIDEBAR_TOUR_ANCHORS.contacts_tab,
-    icon: Users2,
-    key: "contacts",
-    labelKey: "sidebar.tab_contacts",
-  },
-  {
     anchor: SIDEBAR_TOUR_ANCHORS.projects_tab,
     icon: FolderKanban,
     key: "projects",
     labelKey: "sidebar.tab_projects",
+  },
+  {
+    anchor: SIDEBAR_TOUR_ANCHORS.contacts_tab,
+    icon: Users2,
+    key: "contacts",
+    labelKey: "sidebar.tab_contacts",
   },
   {
     anchor: SIDEBAR_TOUR_ANCHORS.capabilities_tab,
