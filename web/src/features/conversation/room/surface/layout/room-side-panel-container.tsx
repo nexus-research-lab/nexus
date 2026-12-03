@@ -2,7 +2,7 @@
 // OUTPUT: 统一封装分隔条、宽度计算与容器语义的 Room 右栏外壳。
 // POS: 本地与在线 Room 共用的右栏几何容器；不持有业务面板状态。
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
@@ -18,6 +18,7 @@ interface RoomSidePanelContainerProps {
   /** 收起保活：视觉与交互完全隐藏，同时保持内部 Terminal/Browser/Files 实例不卸载。 */
   hidden?: boolean;
   kind: RoomSidePanelKind;
+  onResizingChange?: (resizing: boolean) => void;
   onSidePanelWidthChange: (percent: number) => void;
   sidePanelWidthPercent: number;
   /** 只在宽屏（lg）显示：分隔条与面板同步隐藏，不留下没有面板的拖动条。 */
@@ -30,6 +31,7 @@ export function RoomSidePanelContainer({
   compact = false,
   hidden = false,
   kind,
+  onResizingChange,
   onSidePanelWidthChange,
   sidePanelWidthPercent,
   wideOnly = false,
@@ -40,6 +42,15 @@ export function RoomSidePanelContainer({
     sidePanelWidthPercent,
     onSidePanelWidthChange,
   );
+
+  useEffect(() => {
+    onResizingChange?.(resize.isDragging);
+    return () => {
+      if (resize.isDragging) {
+        onResizingChange?.(false);
+      }
+    };
+  }, [onResizingChange, resize.isDragging]);
 
   if (compact) {
     return <aside className="contents">{children}</aside>;

@@ -6,7 +6,7 @@
  * POS: Room 桌面 Surface 的主内容装配层；对话视觉效果必须裁剪在聊天栏内。
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { WorkspaceSurfaceScaffold } from "@/shared/ui/workspace/surface/workspace-surface-scaffold";
 import { buildComposerDraftScopeKey } from "@/features/conversation/shared/composer/composer-draft-scope";
@@ -80,11 +80,13 @@ export function RoomSurfaceContent({
     roomId: isDm ? null : roomId,
     sessionKey: composerSessionKey,
   });
+  const [isSidePanelResizing, setIsSidePanelResizing] = useState(false);
   const layout = useRoomSurfaceLayoutController({
     conversationId,
     currentAgentId: currentAgent.agent_id,
     currentAgentSessionIdentity,
     isDm,
+    isSidePanelResizing,
     isThreadPanelOpen,
     onOpenWorkspaceFile,
     roomId,
@@ -210,6 +212,7 @@ export function RoomSurfaceContent({
               <RoomThreadInlinePanel
                 isWorkbenchOpen={layout.isWorkbenchOpen}
                 sidePanelWidthPercent={effectiveWidthPercent}
+                onSidePanelResizingChange={setIsSidePanelResizing}
                 onSidePanelWidthChange={handleWidthChange}
               />
             ) : null}
@@ -236,6 +239,7 @@ export function RoomSurfaceContent({
         onOpenWorkGraph={layout.handleOpenWorkGraph}
         onOpenWorkspaceFile={handleOpenWorkspaceFileAndFocus}
         onSelectTab={layout.handleSelectTab}
+        onSidePanelResizingChange={setIsSidePanelResizing}
         onSidePanelWidthChange={handleWidthChange}
         onToggleExpand={layout.handleToggleExpand}
         onUpdateBrowserTab={layout.handleUpdateBrowserTab}

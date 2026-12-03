@@ -11,9 +11,15 @@ import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 
 import { PanelResizeHandle } from "@/shared/ui/layout/panel-resize-handle";
 
-import { getRoomSidePanelWidthRange, getRoomSidePanelWidthStyle, type RoomSidePanelKind } from "./room-side-panel-width";
+import {
+  getRoomSidePanelRenderedWidth,
+  getRoomSidePanelWidthRange,
+  getRoomSidePanelWidthStyle,
+  type RoomSidePanelKind,
+} from "./room-side-panel-width";
 import { RoomSidePanelContainer } from "./room-side-panel-container";
 import { useRoomSidePanelResize } from "./use-room-side-panel-resize";
+import { shouldAutoCollapseWidePanel } from "./use-room-surface-layout-controller";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -134,4 +140,54 @@ it("shows the separator whenever its inline panel is shown, and hides both toget
   rerender(<RoomSidePanelContainer kind="thread" onSidePanelWidthChange={vi.fn()} sidePanelWidthPercent={56} wideOnly>panel</RoomSidePanelContainer>);
   expect(screen.getByRole("separator").className).toMatch(/\bhidden lg:block\b/);
   expect(document.getElementById(screen.getByRole("separator").getAttribute("aria-controls")!)?.className).toMatch(/\bhidden lg:flex\b/);
+});
+
+it("auto-collapses the wide panel with a restore hysteresis band instead of toggling at one pixel", () => {
+  // 1280px 视口 + 264px 宽侧栏：展开态分栏容器 952px。默认 56% 右栏约 533px，聊天栏约 419px < 440 -> 收起。
+  const base = { rightPanelKind: "auxiliary" as const, viewportWidth: 1280, widePanelWidth: 264 };
+  expect(shouldAutoCollapseWidePanel({ ...base, isCurrentlyCollapsed: false, widthPercent: 56 })).toBe(true);
+  expect(shouldAutoCollapseWidePanel({ ...base, isCurrentlyCollapsed: true, widthPercent: 56 })).toBe(true);
+
+  // 聊天栏 452px 落在 [440, 464) 滞回带：展开态不收起，收起态也不恢复。
+  const bandPercent = (952 - 452) / 952 * 100;
+  expect(shouldAutoCollapseWidePanel({ ...base, isCurrentlyCollapsed: false, widthPercent: bandPercent })).toBe(false);
+  expect(shouldAutoCollapseWidePanel({ ...base, isCurrentlyCollapsed: true, widthPercent: bandPercent })).toBe(true);
+
+  // 收起后把右栏拖窄到展开态也放得下（聊天栏 ≥ 464px），松手即可恢复，不会被卡在收起态。
+  expect(shouldAutoCollapseWidePanel({ ...base, isCurrentlyCollapsed: true, widthPercent: 30 })).toBe(false);
+});
+
+it("measures the expanded workbench by its rendered 72% width rather than the 56% drag ceiling", () => {
+  // 1440px 视口：展开态容器 1112px，72% 渲染约 800px，聊天栏只剩约 312px，必须收起。
+  expect(shouldAutoCollapseWidePanel({
+    isCurrentlyCollapsed: false,
+    rightPanelKind: "auxiliary-expanded",
+    viewportWidth: 1440,
+    widePanelWidth: 264,
+    widthPercent: 72,
+  })).toBe(true);
+  expect(getRoomSidePanelRenderedWidth("auxiliary-expanded", 72, 1112)).toBeCloseTo(800.64);
+});
+
+it("reports active resizing state on mousedown/mouseup so auto-collapse waits until drag completes", () => {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ right: 1000, width: 1000 } as DOMRect));
+  const onResizingChange = vi.fn();
+  render(
+    <RoomSidePanelContainer
+      kind="auxiliary"
+      onResizingChange={onResizingChange}
+      onSidePanelWidthChange={vi.fn()}
+      sidePanelWidthPercent={45}
+    >
+      panel
+    </RoomSidePanelContainer>,
+  );
+
+  const handle = screen.getByRole("separator");
+  onResizingChange.mockClear();
+  fireEvent.mouseDown(handle, { button: 0 });
+  expect(onResizingChange).toHaveBeenLastCalledWith(true);
+
+  fireEvent.mouseUp(window, { buttons: 0 });
+  expect(onResizingChange).toHaveBeenLastCalledWith(false);
 });

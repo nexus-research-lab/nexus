@@ -5,7 +5,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT } from "@/shared/ui/layout/home-layout";
+import {
+  HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT,
+  HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT,
+} from "@/shared/ui/layout/home-layout";
 import { useSidebarStore } from "@/store/sidebar";
 import {
   EMPTY_ROOM_WORKBENCH_STATE,
@@ -16,18 +19,21 @@ import type { RoomSurfaceTabKey } from "@/features/conversation/room/surface/hea
 
 import { resolveRoomSubagentTaskSource } from "../room-surface-model";
 import { useWorkbenchShortcuts } from "../workbench/use-workbench-shortcuts";
-import { getRoomSidePanelWidthRange, type RoomSidePanelKind } from "./room-side-panel-width";
+import { getRoomSidePanelRenderedWidth, type RoomSidePanelKind } from "./room-side-panel-width";
 
 /** 主侧栏一级导航 Dock 的固定宽度，与 features/navigation/sidebar 的布局合同一致。 */
 const SIDEBAR_DOCK_WIDTH = 64;
 /** 右栏打开后聊天栏至少保留的可读宽度；只有保不住时才收起主侧栏目录。 */
 const MIN_CHAT_COLUMN_WIDTH = 440;
+/** 自动收起后再自动恢复侧栏的额外余量，防止在临界像素附近来回切换。 */
+const WIDE_PANEL_RESTORE_HYSTERESIS_PX = 24;
 
 interface RoomSurfaceLayoutControllerOptions {
   conversationId: string | null;
   currentAgentId: string;
   currentAgentSessionIdentity: AgentConversationIdentity | null;
   isDm: boolean;
+  isSidePanelResizing?: boolean;
   isThreadPanelOpen: boolean;
   onOpenWorkspaceFile: (path: string | null, workspaceAgentId?: string | null) => void;
   roomId: string | null;
@@ -47,6 +53,7 @@ export function useRoomSurfaceLayoutController({
   currentAgentId,
   currentAgentSessionIdentity,
   isDm,
+  isSidePanelResizing = false,
   isThreadPanelOpen,
   onOpenWorkspaceFile,
   roomId,
@@ -88,7 +95,10 @@ export function useRoomSurfaceLayoutController({
   useWidePanelAutoCollapse(
     workbench.isOpen ? (workbench.isExpanded ? "auxiliary-expanded" : "auxiliary")
       : isThreadPanelOpen ? "thread" : null,
-    storedWidthPercent || HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT,
+    workbench.isOpen && workbench.isExpanded
+      ? HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT
+      : storedWidthPercent || HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT,
+    isSidePanelResizing,
   );
 
   const activeTab = workbench.tabs.find((tab) => tab.id === workbench.activeTabId) ?? null;
@@ -243,18 +253,59 @@ export function useRoomSurfaceLayoutController({
 }
 
 /**
- * 右栏打开时按真实几何决定是否收起主侧栏目录：先假设目录保持展开，
- * 用与右栏相同的宽度投影算出聊天栏剩余宽度，低于可读下限才收起，空间够就不动。
+ * 右栏打开时判断主侧栏是否应自动收起：始终按「主侧栏展开」时的分栏容器宽度，
+ * 用右栏实际渲染像素算出聊天栏剩余宽度。
+ * - 侧栏展开时：剩余低于可读下限即收起；
+ * - 侧栏已收起时：剩余需高于下限 + 滞回余量才恢复，在阈值附近形成死区，避免来回切换。
+ * 宽度偏好是百分比、与侧栏是否收起无关，所以两侧判断用同一几何即可保持单调。
+ */
+export function shouldAutoCollapseWidePanel({
+  isCurrentlyCollapsed,
+  rightPanelKind,
+  viewportWidth,
+  widePanelWidth,
+  widthPercent,
+}: {
+  isCurrentlyCollapsed: boolean;
+  rightPanelKind: RoomSidePanelKind | null;
+  viewportWidth: number;
+  widePanelWidth: number;
+  widthPercent: number;
+}): boolean {
+  if (rightPanelKind === null) {
+    return false;
+  }
+  const containerWithWide = viewportWidth - SIDEBAR_DOCK_WIDTH - widePanelWidth;
+  if (containerWithWide <= 0) {
+    return true;
+  }
+  const chatWidthIfExpanded = containerWithWide
+    - getRoomSidePanelRenderedWidth(rightPanelKind, widthPercent, containerWithWide);
+  const threshold = isCurrentlyCollapsed
+    ? MIN_CHAT_COLUMN_WIDTH + WIDE_PANEL_RESTORE_HYSTERESIS_PX
+    : MIN_CHAT_COLUMN_WIDTH;
+  return chatWidthIfExpanded < threshold;
+}
+
+/**
+ * 右栏打开时按真实几何决定是否收起主侧栏目录；拖动右栏分隔条期间暂停切换，
+ * 松手后再统一结算，避免拖动过程中侧栏突然收起/展开把分隔条从光标下推走。
  */
 function useWidePanelAutoCollapse(
   rightPanelKind: RoomSidePanelKind | null,
   widthPercent: number,
+  isResizing: boolean,
 ) {
   const viewportWidth = useViewportWidth();
   const widePanelWidth = useSidebarStore((state) => state.wide_panel_width);
-  const shouldAutoCollapse = rightPanelKind !== null
-    && resolveChatColumnWidth(rightPanelKind, widthPercent, viewportWidth - SIDEBAR_DOCK_WIDTH - widePanelWidth)
-      < MIN_CHAT_COLUMN_WIDTH;
+  const widePanelCollapsed = useSidebarStore((state) => Boolean(state.wide_panel_collapsed));
+  const shouldAutoCollapse = shouldAutoCollapseWidePanel({
+    isCurrentlyCollapsed: widePanelCollapsed,
+    rightPanelKind,
+    viewportWidth,
+    widePanelWidth,
+    widthPercent,
+  });
   const isRightPanelOpen = rightPanelKind !== null;
   const collapseWidePanel = useSidebarStore(
     (state) => state.collapse_wide_panel_for_right_panel,
@@ -264,25 +315,19 @@ function useWidePanelAutoCollapse(
   );
 
   useEffect(() => {
+    if (isResizing) {
+      return;
+    }
     if (isRightPanelOpen && shouldAutoCollapse) {
       collapseWidePanel();
       return;
     }
     restoreWidePanel();
-  }, [collapseWidePanel, isRightPanelOpen, restoreWidePanel, shouldAutoCollapse]);
+  }, [collapseWidePanel, isResizing, isRightPanelOpen, restoreWidePanel, shouldAutoCollapse]);
 
   useEffect(() => () => {
     restoreWidePanel();
   }, [restoreWidePanel]);
-}
-
-function resolveChatColumnWidth(
-  kind: RoomSidePanelKind,
-  widthPercent: number,
-  containerWidth: number,
-): number {
-  const range = getRoomSidePanelWidthRange(kind, widthPercent, containerWidth);
-  return range ? containerWidth - range.value : 0;
 }
 
 function useViewportWidth(): number {

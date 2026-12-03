@@ -58,6 +58,7 @@ interface RoomWorkbenchPanelProps {
   onOpenWorkGraph: () => void;
   onOpenWorkspaceFile: (path: string | null, workspaceAgentId?: string | null) => void;
   onSelectTab: (tabId: string) => void;
+  onSidePanelResizingChange?: (resizing: boolean) => void;
   onSidePanelWidthChange: (percent: number) => void;
   onToggleExpand: () => void;
   onUpdateBrowserTab?: (tabId: string, patch: { title?: string; url?: string }) => void;
@@ -91,6 +92,7 @@ export function RoomWorkbenchPanel({
   onOpenWorkGraph,
   onOpenWorkspaceFile,
   onSelectTab,
+  onSidePanelResizingChange,
   onSidePanelWidthChange,
   onToggleExpand,
   onUpdateBrowserTab,
@@ -242,6 +244,7 @@ export function RoomWorkbenchPanel({
       ariaLabel={t("workbench.panel_label")}
       hidden={!workbench.isOpen}
       kind={workbench.isExpanded ? "auxiliary-expanded" : "auxiliary"}
+      onResizingChange={onSidePanelResizingChange}
       onSidePanelWidthChange={onSidePanelWidthChange}
       sidePanelWidthPercent={
         workbench.isExpanded
