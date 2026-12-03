@@ -208,14 +208,10 @@ func followUpPrompt(event inboxstore.Event) string {
 }
 
 func followUpMetadata(event inboxstore.Event) map[string]string {
-	note := []rune(strings.Join(strings.Fields(event.Payload.Content), " "))
-	if len(note) > followUpDividerRune {
-		note = append(note[:followUpDividerRune], '…')
-	}
 	return map[string]string{
 		"input_kind":     followUpInputKind,
 		"follow_up_id":   event.EventID,
-		"follow_up_note": string(note),
+		"follow_up_note": dividerNote(event.Payload.Content, followUpDividerRune),
 	}
 }
 

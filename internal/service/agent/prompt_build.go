@@ -35,6 +35,9 @@ var mainWindowPrompt string
 //go:embed prompt_project_coordinator.md
 var projectCoordinatorPrompt string
 
+//go:embed prompt_project_thread.md
+var projectThreadPrompt string
+
 var defaultWorkspacePromptFiles = []string{
 	"USER.md",
 	"SOUL.md",
@@ -49,10 +52,12 @@ type promptBuilder struct {
 	config config.Config
 }
 
-// ProjectCoordinatorPrompt 是协调者提示词需要的项目路径；随项目稳定，不随轮次变化，不破坏 prompt cache。
+// ProjectCoordinatorPrompt 是项目对话提示词需要的项目路径；随项目稳定，不随轮次变化，不破坏 prompt cache。
+// Thread 为真时是项目里的一条线程：换成线程语境，工作目录与项目记忆和协调者相同。
 type ProjectCoordinatorPrompt struct {
 	WorkDir   string
 	MemoryDir string
+	Thread    bool
 }
 
 // BuildRuntimePrompt 构建运行时附加提示词；主智能体在这里拿到主窗口语境。
@@ -161,6 +166,8 @@ func (scope promptBuildScope) conversationPrompt() string {
 	switch {
 	case !scope.isMainAgent:
 		return ""
+	case scope.project != nil && scope.project.Thread:
+		return projectThreadPrompt
 	case scope.project != nil:
 		return projectCoordinatorPrompt
 	default:

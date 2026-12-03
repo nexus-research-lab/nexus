@@ -76,7 +76,7 @@ func (s *Service) AppendMainWindowTask(ctx context.Context, agentID string, task
 	if err != nil {
 		return "", err
 	}
-	if !ok || target.isCoordinator() {
+	if !ok || target.inProject() {
 		return "", fmt.Errorf("agent %s has no main window", agentID)
 	}
 	return target.sessionKey, s.appendScheduledTask(ctx, target, task)
@@ -100,7 +100,7 @@ func (s *Service) AppendCoordinatorTask(ctx context.Context, sessionKey string, 
 	if !ok || !target.isCoordinator() {
 		return fmt.Errorf("session %s is not a project coordinator", sessionKey)
 	}
-	if !target.coordinator.AcceptsInput() {
+	if !target.project.AcceptsInput() {
 		return ErrProjectArchived
 	}
 	// 暂停期间到点的事件会留到恢复后执行；同一任务只保留最近一次，恢复时不补跑积压的每一次。

@@ -1,5 +1,5 @@
 // INPUT: 常驻会话 inbox 的事件类型。
-// OUTPUT: 每类事件的一行规格：是否宿主代写、能否插进运行中的轮次、模型输入与分隔条元数据、是否受暂停闸门约束、是否只属于主窗口、怎样起轮。
+// OUTPUT: 每类事件的一行规格：是否宿主代写、能否插进运行中的轮次、模型输入与分隔条元数据、是否受暂停闸门约束、只属于主窗口 / 线程 / 协调者、怎样起轮。
 // POS: 主窗口 inbox 唯一的类型分派点；新增事件类型只在这里加一行，派发、安全点注入与快照只查表。
 package dm
 
@@ -40,9 +40,11 @@ type inboxKindSpec struct {
 	fixedRound bool
 	// gated 的事件受暂停闸门约束：用户停止后不再自动派发，除非入队时已获准越过。
 	gated bool
-	// mainOnly 的事件只属于主窗口，Project 协调者不处理（见 residentTarget.admitInboxEvents）。
-	mainOnly bool
-	start    inboxStartFunc
+	// mainOnly 的事件只属于主窗口，项目对话不处理；threadOnly / coordinatorOnly 只属于线程 / 协调者（见 residentTarget.admitInboxEvents）。
+	mainOnly        bool
+	threadOnly      bool
+	coordinatorOnly bool
+	start           inboxStartFunc
 }
 
 // inboxKinds 在 init 中构造：起轮函数会回查本表，包级变量直接引用会形成初始化环。
@@ -62,6 +64,14 @@ func init() {
 		inboxstore.KindEcho:         {host: true, mainOnly: true, start: (*Service).startEchoGate},
 		inboxstore.KindHostRecovery: {host: true, fixedRound: true, gated: true, start: (*Service).startRecoveryRound},
 		inboxstore.KindIMReply:      {host: true, mainOnly: true, start: (*Service).startIMReplyRound},
+		inboxstore.KindCoordinatorMessage: {
+			host: true, joinsRunning: true, threadOnly: true, prompt: coordinatorMessagePrompt, metadata: coordinatorMessageMetadata,
+			start: (*Service).startCoordinatorMessageRound,
+		},
+		inboxstore.KindThreadUpdate: {
+			host: true, joinsRunning: true, coordinatorOnly: true, prompt: threadUpdatePrompt, metadata: threadUpdateMetadata,
+			start: (*Service).startHostInboxRun,
+		},
 	}
 }
 

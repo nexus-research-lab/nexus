@@ -1,4 +1,4 @@
-// INPUT: 可信 runtime round、Nexus 内建工具组、Goal/Execution/Automation services、可信 Subagent control 与 runtime permission context。
+// INPUT: 可信 runtime round、Nexus 内建工具组、Goal/Execution/Automation/跟进/线程 services、可信 Subagent control 与 runtime permission context。
 // OUTPUT: 单一 round-scoped nexus MCP server、语义结果与 typed mutation receipt，并注入只读调用诊断。
 // POS: Nexus 内建工具的唯一 server 装配点；身份、责任、preview、Plan Mode 与真人确认均由宿主固定。
 package runtime
@@ -29,6 +29,7 @@ import (
 	goalcontract "github.com/nexus-research-lab/nexus/internal/mcp/command/goal/contract"
 	goaloperation "github.com/nexus-research-lab/nexus/internal/mcp/command/goal/operation"
 	subagentcommand "github.com/nexus-research-lab/nexus/internal/mcp/command/subagent"
+	threadcommand "github.com/nexus-research-lab/nexus/internal/mcp/command/thread"
 	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
@@ -66,6 +67,7 @@ func NewServerBuilder(
 	permissions *permissionctx.Context,
 	computerUse *computerusesvc.Service,
 	followUps followupcommand.Service,
+	threads threadcommand.Service,
 	builtInTools ToolBuilder,
 	workflowServices ...executioncontract.WorkflowService,
 ) func(context.Context, nexusmcp.RoundContext) (map[string]sdkmcp.ServerConfig, error) {
@@ -82,6 +84,7 @@ func NewServerBuilder(
 			permissions,
 			computerUse,
 			followUps,
+			threads,
 			round,
 			workflowServices...,
 		)
@@ -184,6 +187,7 @@ func buildNexusCommandMCPTool(
 	permissions *permissionctx.Context,
 	computerUse *computerusesvc.Service,
 	followUps followupcommand.Service,
+	threads threadcommand.Service,
 	round nexusmcp.RoundContext,
 	workflowServices ...executioncontract.WorkflowService,
 ) (sdktool.Tool, bool, error) {
@@ -258,6 +262,7 @@ func buildNexusCommandMCPTool(
 			permissions,
 			computerUse,
 			followUps,
+			threads,
 			actor,
 			request,
 			workflowServices...,
@@ -414,6 +419,7 @@ func dispatchNexusCommand(
 	permissions *permissionctx.Context,
 	computerUse *computerusesvc.Service,
 	followUps followupcommand.Service,
+	threads threadcommand.Service,
 	actor command.Actor,
 	request command.Request,
 	workflowServices ...executioncontract.WorkflowService,
@@ -434,6 +440,8 @@ func dispatchNexusCommand(
 		return HandleComputerCommand(ctx, computerUse, permissions, actor, request)
 	case command.DomainFollowUp:
 		return HandleFollowUpCommand(ctx, followUps, actor, request)
+	case command.DomainThread:
+		return HandleThreadCommand(ctx, threads, actor, request)
 	default:
 		return nil, fmt.Errorf("未知 Nexus command domain %q", request.Domain)
 	}
@@ -479,6 +487,31 @@ func HandleFollowUpCommand(
 	ctx = runtimehost.ContextWithExactOwner(ctx, actor.OwnerUserID)
 	operations := followupcommand.BuildAll(svc, actor.SessionKey, actor.AgentID)
 	return command.HandleSemantic(ctx, actor, command.DomainFollowUp, followupcommand.InspectOperation, operations, request)
+}
+
+// HandleThreadCommand 只对项目里的主智能体对话开放：调用方是协调者还是哪条线程由宿主 Actor 的会话决定，模型无法指定。
+func HandleThreadCommand(
+	ctx context.Context,
+	svc threadcommand.Service,
+	actor command.Actor,
+	request command.Request,
+) (any, error) {
+	if svc == nil {
+		return nil, errors.New("线程 command service 尚未装配")
+	}
+	if !actor.IsMainAgent {
+		return nil, errors.New("线程只能在项目对话中使用")
+	}
+	ctx = runtimehost.ContextWithExactOwner(ctx, actor.OwnerUserID)
+	scope, err := svc.ThreadCommandScopeOf(ctx, actor.OwnerUserID, protocol.ParseSessionKey(actor.SessionKey).Ref)
+	if err != nil {
+		return nil, err
+	}
+	if scope == nil {
+		return nil, errors.New("线程只能在项目对话中使用")
+	}
+	operations := threadcommand.BuildAll(svc, *scope)
+	return command.HandleSemantic(ctx, actor, command.DomainThread, threadcommand.InspectOperation, operations, request)
 }
 
 func handleAutomationCommand(

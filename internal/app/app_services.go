@@ -534,6 +534,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		permission,
 		computerUseService,
 		dmService,
+		projectService,
 		builtInTools,
 		workGraphWorkflowService,
 	)

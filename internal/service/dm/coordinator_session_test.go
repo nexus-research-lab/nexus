@@ -19,6 +19,14 @@ func (s stubCoordinatorProjects) CoordinatorByConversation(_ context.Context, _ 
 	return &projectsvc.Coordinator{ProjectID: "proj_test", Status: protocol.ProjectStatusActive, WorkDirState: protocol.ProjectWorkDirOK}, nil
 }
 
+func (stubCoordinatorProjects) ThreadByConversation(context.Context, string, string) (*projectsvc.Coordinator, error) {
+	return nil, nil
+}
+
+func (stubCoordinatorProjects) ThreadRoundFinished(context.Context, string, string, string, string) {}
+
+func (stubCoordinatorProjects) ReopenThread(context.Context, string, string) error { return nil }
+
 func TestPrepareCoordinatorCreatesHiddenSessionOnce(t *testing.T) {
 	f := newMainInboxFixture(t, "pconv_prepare")
 	f.service.SetCoordinatorProjects(stubCoordinatorProjects{conversationID: "pconv_prepare"})

@@ -12,15 +12,16 @@
 //   - im_delivery_reply.go：IM 反馈持久幂等入队（主窗口进 inbox，其他 DM 进 JSONL 队列）、派发前复核与一次领取；反馈新轮次不继承旧轮次权限。
 //   - service.go / request.go / guidance_input.go / round*.go：写请求阶段状态、直接或 queue/guide 物化的首条 Room DM 用户消息消费 conversation draft，与运行时轮次编排；同步准备响应请求与准入取消，持久受理由 round 持有；round 登记覆盖 runtime 准备，失败完成收尾，避免交接期间被空闲回收；完整回复落盘后写入独立摘要，编辑重发先失效旧摘要；/plan 在 runtime 准备阶段覆盖本轮权限。
 //   - input_queue.go / running_input.go / guidance_input.go / interrupt.go：durable 幂等受理、admission 暂时失败时保留并允许原请求重试恢复、先 ACK 后异步启动与下一轮队列、hook applied ACK 后消费引导、错过 hook 的接力与中断。
-//   - resident_target.go：常驻会话 residentTarget 的唯一判定——主窗口或 Project 协调者（主智能体在项目对话里的 DM）；协调者的生命周期闸门（归档只读、暂停暂不派发宿主事件、目录失效不起 run）、
+//   - resident_target.go：常驻会话 residentTarget 的唯一判定——主窗口、Project 协调者或项目线程（主智能体在项目对话里的 DM）；协调者的生命周期闸门（归档只读、暂停暂不派发宿主事件、目录失效不起 run）、
 //     运行环境覆盖（cwd / 项目记忆 / 附加上下文只读根）、隐藏会话标记、每轮项目头部，以及供 Project 服务调用的唤醒、中断与撤销待处理事件。
 //   - main_inbox.go：常驻会话（主窗口与项目协调者）的 inbox 路径——受理/撤回（用户开口即取消待定 Echo 并恢复暂停闸门）、空闲时按种类规格取批开跑、运行中投递（running_input_v1：input_consumed 回执后 consumed；未协商时 PostToolUse 安全点注入、applied 后 consumed）、轮末释放与续跑、启动恢复；不经过 input_queue.go 的队列与 admission。
-//   - main_inbox_kinds.go：inbox 事件种类规格表（是否宿主事件、能否交给运行中的轮次、提示词与分隔条元数据、轮次 ID 是否由事件派生、是否受暂停闸门约束、是否只属于主窗口、起轮入口），派发、合并与注入只查表不分支。
+//   - main_inbox_kinds.go：inbox 事件种类规格表（是否宿主事件、能否交给运行中的轮次、提示词与分隔条元数据、轮次 ID 是否由事件派生、是否受暂停闸门约束、是否只属于主窗口 / 线程 / 协调者、起轮入口），派发、合并与注入只查表不分支。
 //   - main_inbox_host.go：定时任务（主窗口与项目协调者两个入口，协调者同一任务只留最新一条待处理）与跟进的宿主 run 起轮、带来源包装的模型输入与时间线触发分隔条元数据；宿主事件独占一轮、不进入待发送列表。
 //     空闲独占的宿主 run 是 Announce + KeepTranscript 的延迟提交轮：只提交最终回复，沉默（HostNoReplyMarker）/失败/中断记为 host_run_outcome；宿主 run（含 Echo 轮）期间不接收运行中输入。
 //   - main_inbox_timer.go：启动退回遗留 delivering，按 inbox 最近 available_at 唤醒到点的未来事件（duework）。
 //   - main_inbox_follow_up.go：agent 自设跟进的设定/列出/取消（5 分钟–7 天、至多 10 条）、到点输入与分隔条元数据，以及待触发跟进的上下文告知。
 //   - main_inbox_recovery.go：主窗口的宿主恢复（host_recovery）与 IM 回执（im_reply）——暂停闸门的停止/恢复代数、幂等入队与同类合并、续跑代数校验、起轮前陈旧与重复检查、IM 回执先 consumed 后起轮。
+//   - main_inbox_thread.go：协调者 ↔ 线程的往来——协调者或其他线程的输入写进线程 inbox 并起可见轮（coordinator_message，带发送方时是线程间消息），线程每轮结果与线程捎的话写进协调者 inbox 作宿主 run（thread_update），项目对话的运行时事实（在跑 / 等用户），线程轮末回报项目服务。
 //   - main_inbox_echo.go：主窗口 Echo——可见用户轮成功后写入 echo 事件，到点认领后锁外跑 EchoPolicy 判断，CAS 确认后起隐藏无工具延迟提交轮，提交前遇无回复标记或待处理用户输入即丢弃。
 //   - deferred_assistant.go：延迟提交轮（DeferredAssistant）的终态收口、丢弃与广播。
 //   - goal_command.go：UI set_goal 与 `/goal` 共用的 Goal 写入、完成态控制 marker、会话 started/title 基础事实；不创建普通模型 round。

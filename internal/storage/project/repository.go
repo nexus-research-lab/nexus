@@ -1,6 +1,6 @@
 // INPUT: owner 作用域内的项目写入、带 revision 的修改与附加上下文条目。
 // OUTPUT: 项目与条目的行；工作目录冲突、revision 冲突与不存在分别以哨兵错误返回。
-// POS: projects / project_context_items 的唯一 SQL 边界；并发正确性来自唯一约束与条件更新。
+// POS: projects / project_context_items 的唯一 SQL 边界（线程在 thread.go）；并发正确性来自唯一约束与条件更新。
 package project
 
 import (
@@ -129,7 +129,7 @@ func (r *Repository) SetWorkDirState(ctx context.Context, ownerUserID string, pr
 	return err
 }
 
-// Delete 在一个事务里删除项目行及其附加上下文条目；文件由调用方随项目状态目录一起删除。
+// Delete 在一个事务里删除项目行及其附加上下文条目与线程；文件由调用方随项目状态目录一起删除。
 func (r *Repository) Delete(ctx context.Context, ownerUserID string, projectID string) error {
 	return r.inTx(ctx, func(tx *sql.Tx) error {
 		if _, err := r.get(ctx, tx, ownerUserID, projectID); err != nil {
@@ -137,6 +137,9 @@ func (r *Repository) Delete(ctx context.Context, ownerUserID string, projectID s
 		}
 		d := r.dialect
 		if _, err := tx.ExecContext(ctx, `DELETE FROM project_context_items WHERE project_id = `+d.Bind(1), projectID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM project_threads WHERE project_id = `+d.Bind(1), projectID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE owner_user_id = `+d.Bind(1)+

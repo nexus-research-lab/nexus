@@ -1,6 +1,6 @@
 /**
- * INPUT: projectId、工作目录路径与是否失效、项目指令，以及「编辑指令」「重新指定目录」入口。
- * OUTPUT: 「上下文」tab：顶栏是目录面包屑与上传 / 刷新；根目录下先是项目指令（一行预览，点开编辑）与附加上下文（拖入即上传），再是工作目录文件表（名称 / 修改时间，逐层进入、只读预览）。
+ * INPUT: projectId、工作目录是否失效、项目指令，以及「编辑指令」「重新指定目录」入口。
+ * OUTPUT: 「上下文」tab，没有顶栏：根目录下先是项目指令（一行预览，点开编辑）与附加上下文（拖入或点 + 上传），再是工作目录文件表（名称 / 修改时间，逐层进入、子目录与预览顶部有返回、只读预览）。
  * POS: 项目概览的上下文面；资源归 use-project-work-dir-browser / use-project-context-items，本文件只编排视图。
  */
 import { ArrowLeft, FileText, Folder, FolderSearch, Pencil, Plus, RefreshCw, ScrollText, Trash2 } from "lucide-react";
@@ -15,7 +15,6 @@ import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
 import { UiListActionButton } from "@/shared/ui/list/list-action";
 import { UiListRow } from "@/shared/ui/list/list-row";
-import { UiBreadcrumb } from "@/shared/ui/navigation/breadcrumb";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { formatProjectFileSize } from "../../directory/project-display-model";
@@ -27,7 +26,6 @@ interface ProjectContextTabProps {
   onEditInstructions: () => void;
   onRepickWorkDir: () => void;
   projectId: string;
-  workDir: string;
   workDirMissing: boolean;
 }
 
@@ -36,7 +34,6 @@ export function ProjectContextTab({
   onEditInstructions,
   onRepickWorkDir,
   projectId,
-  workDir,
   workDirMissing,
 }: ProjectContextTabProps) {
   const { t } = useI18n();
@@ -45,8 +42,7 @@ export function ProjectContextTab({
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const pickFiles = () => inputRef.current?.click();
-  const segments = browser.dir ? browser.dir.split("/").filter(Boolean) : [];
-  const atRoot = segments.length === 0 && !browser.preview;
+  const atRoot = !browser.dir && !browser.preview;
 
   // 整个 tab 都能接住拖入的文件，统一交给附加上下文。
   const acceptsDrop = (event: DragEvent) => !context.busy && event.dataTransfer.types.includes("Files");
@@ -70,55 +66,18 @@ export function ProjectContextTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" {...dropHandlers}>
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b divider-subtle pl-3 pr-2">
-        <UiBreadcrumb
-          ariaLabel={t("project.files_location")}
-          className="min-w-0 flex-1"
-          density="compact"
-          items={[
-            { id: "", label: t("project.files_all"), onSelect: () => browser.openDir(""), title: workDir },
-            ...segments.map((segment, index) => ({
-              id: segments.slice(0, index + 1).join("/"),
-              label: segment,
-              onSelect: () => browser.openDir(segments.slice(0, index + 1).join("/")),
-            })),
-          ]}
-        />
-        <UiIconButton
-          aria-busy={context.busy || undefined}
-          aria-label={t("project.context_upload")}
-          disabled={context.busy}
-          onClick={pickFiles}
-          size="sm"
-          tooltip={t("project.context_upload")}
-          variant="ghost"
-        >
-          <Plus aria-hidden className="h-4 w-4" />
-        </UiIconButton>
-        {workDirMissing ? null : (
-          <UiIconButton
-            aria-label={t("project.files_refresh")}
-            onClick={browser.reload}
-            size="sm"
-            tooltip={t("project.files_refresh")}
-            variant="ghost"
-          >
-            <RefreshCw aria-hidden className="h-3.5 w-3.5" />
-          </UiIconButton>
-        )}
-        <input
-          className="hidden"
-          multiple
-          onChange={(event) => {
-            const files = [...(event.target.files ?? [])];
-            event.target.value = "";
-            if (files.length > 0) void context.upload(files);
-          }}
-          ref={inputRef}
-          type="file"
-        />
-      </div>
-      <div className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4 pt-4">
+      <input
+        className="hidden"
+        multiple
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = "";
+          if (files.length > 0) void context.upload(files);
+        }}
+        ref={inputRef}
+        type="file"
+      />
+      <div className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4 pt-3">
         {context.errorKey ? <UiInlineNotice message={t(context.errorKey)} tone="danger" /> : null}
         {atRoot ? (
           <>
@@ -181,7 +140,22 @@ function ContextItems({
   const { locale, t } = useI18n();
   return (
     <section className="flex flex-col gap-2">
-      <h3 className={getUiTypographyClassName({ role: "metadata", tone: "muted" })}>{t("project.context_title")}</h3>
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <h3 className={getUiTypographyClassName({ role: "metadata", tone: "muted" })}>{t("project.context_title")}</h3>
+        {context.items.length > 0 ? (
+          <UiIconButton
+            aria-busy={context.busy || undefined}
+            aria-label={t("project.context_upload")}
+            disabled={context.busy}
+            onClick={onPick}
+            size="xs"
+            tooltip={t("project.context_upload")}
+            variant="ghost"
+          >
+            <Plus aria-hidden className="h-3.5 w-3.5" />
+          </UiIconButton>
+        ) : null}
+      </div>
       {context.loading ? (
         <UiResourceState size="sm" state="loading" title={t("common.loading")} variant="plain" />
       ) : context.loadFailed ? (
@@ -276,8 +250,20 @@ function WorkDirFiles({ browser }: { browser: ReturnType<typeof useProjectWorkDi
     );
   }
 
+  const parentDir = browser.dir.split("/").filter(Boolean).slice(0, -1).join("/");
   return (
     <section className="flex flex-col">
+      {browser.dir ? (
+        <div className="flex min-w-0 items-center gap-2 pb-2">
+          <UiButton onClick={() => browser.openDir(parentDir)} size="xs" variant="ghost">
+            <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
+            {t("project.files_back")}
+          </UiButton>
+          <span className={cn("min-w-0 truncate font-mono", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
+            {browser.dir}
+          </span>
+        </div>
+      ) : null}
       <div className={cn(
         "flex items-center justify-between gap-3 border-b divider-subtle px-2 pb-2",
         getUiTypographyClassName({ role: "metadata", tone: "muted" }),

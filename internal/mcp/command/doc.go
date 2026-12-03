@@ -11,7 +11,8 @@
 //   - goal/：Goal 服务窄契约与固定语义操作。
 //   - execution/：Execution/WorkGraph 服务窄契约与固定语义操作。
 //   - computer/：round-scoped Computer Use 能力、opaque target/observation 与 mutation reconcile 操作。
-//   - followup/：主窗口跟进的 list/schedule/cancel 操作；只对主智能体主窗口 round 开放，领域规则在 dm service。
+//   - followup/：常驻会话跟进的 list/schedule/cancel 操作；只对主智能体 round 开放，领域规则在 dm service。
+//   - thread/：项目线程的 list/start/message/close 操作；协调者全部可用，线程只能收尾自己，领域规则在 project service。
 //
 // physical-round 共用上下文、重试状态和 typed receipt 位于父级 internal/mcp；
 // 托管 Goal/Execution Skill 绑定目录位于 internal/service/agent。
