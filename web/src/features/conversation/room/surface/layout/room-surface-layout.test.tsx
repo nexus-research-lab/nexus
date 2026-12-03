@@ -5,8 +5,9 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { memo, useEffect, useMemo, useState, type ComponentProps } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { resetSharedWebSocketsOwnerScope } from "@/lib/websocket";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { resetWorkbenchOwnerScope } from "@/store/workbench";
@@ -96,6 +97,8 @@ function view(props: RoomSurfaceLayoutProps) {
   ) }}><RoomSurfaceLayout {...props} /></I18N_CONTEXT.Provider>;
 }
 beforeEach(() => { vi.clearAllMocks(); resetWorkbenchOwnerScope(); useRoomThreadLiveStore.getState().clearSource(); });
+// 卸载后共享 WebSocket 会留下 300ms 延迟释放 timer；环境拆除先于它触发时会抛 window is not defined。
+afterAll(() => { resetSharedWebSocketsOwnerScope(); });
 afterEach(() => { act(() => { resetWorkbenchOwnerScope(); useRoomThreadLiveStore.getState().clearSource(); }); vi.restoreAllMocks(); });
 
 it("keeps chat and workbench tabs mounted across collapse/reopen and delegates contact navigation", async () => {
