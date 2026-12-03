@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * INPUT: 当前 Agent、owner-scoped Memory 目录和 path-scoped 删除恢复状态。
- * OUTPUT: 目录/正文工作面、具名加载状态、删除确认及持久 Problem / Impact / Recovery。
+ * INPUT: 记忆来源（Agent workspace 或项目记忆目录）、owner-scoped Memory 目录和 path-scoped 删除恢复状态。
+ * OUTPUT: 目录/正文工作面、具名加载状态、删除确认及持久 Problem / Impact / Recovery；AgentMemoryView 为 Agent 来源的入口。
  * POS: Memory 页面装配层；删除结果分类和对账归 Catalog 控制器。
  */
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { RefreshCw } from "lucide-react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
@@ -15,20 +15,22 @@ import type { Agent } from "@/types/agent/agent";
 
 import { AgentMemoryCatalog } from "./catalog/agent-memory-catalog";
 import { MemoryDeletionIssueNotices } from "./catalog/memory-deletion-issue-notice";
-import { useAgentMemory } from "./catalog/use-agent-memory";
+import { useMemoryCatalog } from "./catalog/use-memory-catalog";
 import { MemoryDocumentPanel } from "./document/memory-document-panel";
+import { createAgentMemorySource, type MemorySource } from "./memory-source";
 import "./memory-view.css";
 
-interface AgentMemoryViewProps {
-  agent: Agent;
+type MemoryCatalogController = ReturnType<typeof useMemoryCatalog>;
+
+export function AgentMemoryView({ agent }: { agent: Agent }) {
+  const source = useMemo(() => createAgentMemorySource(agent.agent_id), [agent.agent_id]);
+  return <MemoryView source={source} />;
 }
 
-type AgentMemoryController = ReturnType<typeof useAgentMemory>;
-
-export function AgentMemoryView({ agent }: AgentMemoryViewProps) {
+export function MemoryView({ source }: { source: MemorySource }) {
   const { t } = useI18n();
-  const memory = useAgentMemory(
-    agent.agent_id,
+  const memory = useMemoryCatalog(
+    source,
     t("capability.memory_load_failed"),
     t("capability.memory_delete_failed"),
   );
@@ -46,7 +48,7 @@ export function AgentMemoryView({ agent }: AgentMemoryViewProps) {
         className="nexus-memory-view flex min-h-0 min-w-0 flex-1 flex-col"
         data-document-open={memory.document.compactDocumentOpen ? "true" : "false"}
       >
-        <MemoryContent agentId={agent.agent_id} memory={memory} />
+        <MemoryContent memory={memory} source={source} />
       </div>
       <ConfirmDialog
         confirmText={t(memory.document.deleteIntent === "new"
@@ -76,11 +78,11 @@ export function AgentMemoryView({ agent }: AgentMemoryViewProps) {
 }
 
 function MemoryContent({
-  agentId,
   memory,
+  source,
 }: {
-  agentId: string;
-  memory: AgentMemoryController;
+  memory: MemoryCatalogController;
+  source: MemorySource;
 }) {
   const { t } = useI18n();
   if (memory.resource.error?.access) {
@@ -159,7 +161,7 @@ function MemoryContent({
           truncated={memory.catalog.truncated}
         />
         <MemoryDocumentPanel
-          agentId={agentId}
+          source={source}
           deleteBusy={Boolean(memory.document.deletingPath)}
           deleting={
             memory.document.deleteAction === "delete"

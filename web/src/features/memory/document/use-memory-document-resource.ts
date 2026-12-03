@@ -1,9 +1,8 @@
-// INPUT: exact Memory scope、HTTP 读取和带 revision 的 workspace live 状态。
+// INPUT: exact Memory scope、来源读取和带 revision 的 workspace live 状态（仅 Agent 来源）。
 // OUTPUT: 旧请求隔离的读取/刷新，编辑期间的并发变更转为冲突。
 // POS: Memory 读资源边界；实时内容不覆盖编辑草稿。
 import { useCallback, useEffect, useRef } from "react";
 
-import { getWorkspaceFileContentApi } from "@/lib/api/agent/agent-api";
 import { getResourceFailure } from "@/lib/error-message";
 import type { WorkspaceLiveFileState } from "@/types/app/workspace-live";
 
@@ -62,7 +61,7 @@ export function useMemoryDocumentResource({
         : null,
     }));
     try {
-      const response = await getWorkspaceFileContentApi(scope.agentId, scope.document.path);
+      const response = await scope.source.readDocument(scope.document.path);
       if (!isCurrentRequest(scopeRef, scope.key, requestSequenceRef, requestSequence)) {
         return;
       }

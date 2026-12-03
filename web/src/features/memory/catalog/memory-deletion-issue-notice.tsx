@@ -46,7 +46,7 @@ export function MemoryDeletionIssueNotices({
           <UiResourceState
             className="min-h-0 py-3"
             impact={t(presentation.impactKey, { name: issue.title })}
-            key={`${issue.ownerGeneration}:${issue.agentId}:${issue.path}`}
+            key={`${issue.ownerGeneration}:${issue.sourceKey}:${issue.path}`}
             primaryAction={getRecoveryAction({
               action: presentation.primaryAction,
               busy: issueReconciling,

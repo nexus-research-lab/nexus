@@ -86,8 +86,15 @@ export function resolveMobileAppRoute({
         }
       : { mode: "directory" };
   }
-  if (pathname === APP_ROUTE_PATHS.capability) {
+  if (pathname === APP_ROUTE_PATHS.capability || pathname === APP_ROUTE_PATHS.projects) {
     return { mode: "directory" };
+  }
+  if (pathname.startsWith(`${APP_ROUTE_PATHS.projects}/`)) {
+    return {
+      backPath: AppRouteBuilders.projects(),
+      mode: "detail",
+      titleKey: "sidebar.tab_projects",
+    };
   }
 
   const capabilityRoute = MOBILE_CAPABILITY_ROUTES.find((route) => (

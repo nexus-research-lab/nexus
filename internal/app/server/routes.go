@@ -204,6 +204,12 @@ func (s *Server) mountProjectRoutes() {
 		s.prefixPath("/projects/{project_id}/context-items/{item_id}"),
 		s.handlers.project.HandleDeleteContextItem,
 	)
+	s.router.Get(s.prefixPath("/projects/{project_id}/files/tree"), s.handlers.project.HandleListWorkDir)
+	s.router.Get(s.prefixPath("/projects/{project_id}/files/file"), s.handlers.project.HandleWorkDirFile)
+	s.router.Get(s.prefixPath("/projects/{project_id}/memory"), s.handlers.project.HandleMemory)
+	s.router.Delete(s.prefixPath("/projects/{project_id}/memory"), s.handlers.project.HandleDeleteMemory)
+	s.router.Get(s.prefixPath("/projects/{project_id}/memory/file"), s.handlers.project.HandleMemoryFile)
+	s.router.Put(s.prefixPath("/projects/{project_id}/memory/file"), s.handlers.project.HandleUpdateMemoryFile)
 }
 
 // mountSharedWorkspaceRoutes 挂载 shared workspace ACL 控制面。

@@ -13,6 +13,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/handler/shared"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	projectsvc "github.com/nexus-research-lab/nexus/internal/service/project"
+	workspacesvc "github.com/nexus-research-lab/nexus/internal/service/workspace"
 )
 
 // Handlers 封装 Project HTTP handlers。
@@ -209,6 +210,13 @@ var projectFailures = []struct {
 	{projectsvc.ErrWorkDirOutOfScope, http.StatusBadRequest, "project.work_dir_out_of_scope", protocol.FailureCategoryValidation},
 	{projectsvc.ErrContextItemTooLarge, http.StatusRequestEntityTooLarge, "project.context_item_too_large", protocol.FailureCategoryValidation},
 	{projectsvc.ErrInvalidInput, http.StatusBadRequest, "project.invalid_input", protocol.FailureCategoryValidation},
+	{projectsvc.ErrWorkDirMissing, http.StatusConflict, "project.work_dir_missing", protocol.FailureCategoryConflict},
+	// 文件面沿用 workspace 的规则与 code，记忆编辑器按同一 code 识别冲突。
+	{workspacesvc.ErrFileNotFound, http.StatusNotFound, "workspace.file_not_found", protocol.FailureCategoryNotFound},
+	{workspacesvc.ErrFileRevisionConflict, http.StatusConflict, "workspace.file_revision_conflict", protocol.FailureCategoryConflict},
+	{workspacesvc.ErrFileTooLarge, http.StatusRequestEntityTooLarge, "workspace.file_too_large", protocol.FailureCategoryValidation},
+	{workspacesvc.ErrPathInvalid, http.StatusBadRequest, "workspace.path_invalid", protocol.FailureCategoryValidation},
+	{workspacesvc.ErrMutationInvalid, http.StatusBadRequest, "workspace.mutation_invalid", protocol.FailureCategoryValidation},
 }
 
 func (h *Handlers) writeError(writer http.ResponseWriter, request *http.Request, err error) {

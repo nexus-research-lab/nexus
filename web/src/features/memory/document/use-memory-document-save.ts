@@ -3,12 +3,9 @@
 // POS: Memory 保存可靠性边界；不自动合并、重放或改写 Agent/Session 身份。
 import { useCallback, useRef } from "react";
 
-import {
-  getWorkspaceFileContentApi,
-  updateWorkspaceFileContentApi,
-} from "@/lib/api/agent/agent-api";
 import { projectMutationFailure } from "@/lib/error-message";
 
+import type { MemorySource } from "../memory-source";
 import {
   classifyMemorySaveReconciliation,
   mergeSavedMemoryDocument,
@@ -19,7 +16,7 @@ import {
 } from "./use-memory-document-state";
 
 interface SaveToken {
-  agentId: string;
+  source: MemorySource;
   draft: string;
   expectedRevision: string;
   id: number;
@@ -71,12 +68,12 @@ function createSaveToken({
     return null;
   }
   return {
-    agentId: scope.agentId,
     draft: state.draft,
     expectedRevision: state.revision,
     id: nextId,
     path: scope.document.path,
     scopeKey: scope.key,
+    source: scope.source,
   };
 }
 
@@ -117,8 +114,7 @@ export function useMemoryDocumentSave({
         : current.saveIssue,
     }));
     try {
-      const response = await updateWorkspaceFileContentApi(
-        token.agentId,
+      const response = await token.source.writeDocument(
         token.path,
         token.draft,
         token.expectedRevision,
@@ -189,10 +185,7 @@ export function useMemoryDocumentSave({
       commandError: null,
     }));
     try {
-      const response = await getWorkspaceFileContentApi(
-        scope.agentId,
-        scope.document.path,
-      );
+      const response = await scope.source.readDocument(scope.document.path);
       if (
         scopeRef.current.key !== scope.key
         || reconcileSequenceRef.current !== requestId

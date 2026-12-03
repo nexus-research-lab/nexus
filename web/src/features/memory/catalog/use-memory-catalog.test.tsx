@@ -8,7 +8,8 @@ import { getWorkspaceFileContentApi } from "@/lib/api/agent/agent-api";
 import { ApiTransportError } from "@/lib/api/core/http-error";
 import { advanceAuthOwnerScopeGeneration, publishAuthOwnerScopeGeneration } from "@/shared/auth/auth-owner-generation";
 import type { MemorySnapshot } from "@/types/memory/memory";
-import { useAgentMemory } from "./use-agent-memory";
+import { createAgentMemorySource } from "../memory-source";
+import { useMemoryCatalog } from "./use-memory-catalog";
 
 vi.mock("@/lib/api/agent/memory-api", () => ({ deleteAgentMemoryDocumentApi: vi.fn(), getAgentMemorySnapshotApi: vi.fn() }));
 vi.mock("@/lib/api/agent/agent-api", () => ({ getWorkspaceFileContentApi: vi.fn() }));
@@ -20,7 +21,7 @@ beforeEach(() => {
   vi.mocked(deleteAgentMemoryDocumentApi).mockRejectedValue(new ApiTransportError("lost response", "timeout", "unknown"));
 });
 async function mounted() {
-  const hook = renderHook(({ agentId }) => useAgentMemory(agentId, "read failed", "delete failed"), { initialProps: { agentId: "a" } });
+  const hook = renderHook(({ agentId }) => useMemoryCatalog(createAgentMemorySource(agentId), "read failed", "delete failed"), { initialProps: { agentId: "a" } });
   await waitFor(() => expect(hook.result.current.resource.isLoading).toBe(false));
   return hook;
 }

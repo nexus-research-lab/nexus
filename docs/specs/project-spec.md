@@ -2,13 +2,14 @@
 
 Project 是一个人在一个工作目录里的一段长期工作。协调者（主智能体在项目语境中运行）和以后的 thread 都在这个目录里干活。
 
-本文只记录已落地的行为。分期方案见 #377；尚未实现的阶段（thread、按项目整理记忆、前端入口）在落地时再写入本文。
+本文只记录已落地的行为。分期方案见 #377；尚未实现的阶段（thread、按项目整理记忆）在落地时再写入本文。
 
 ## 1. 已实现范围
 
 - P1a：数据、接口、工作目录规则与项目状态目录。
 - P1b：会话级运行环境覆盖（cwd、项目记忆、写入根），见 §7。
 - P1c：协调者对话、每轮项目头部、项目定时任务与跟进、生命周期闸门，见 §8、§9。
+- P1d：前端入口、列表、新建、详情与设置，以及工作目录浏览与项目记忆读写接口，见 §5、§10。
 
 ## 2. 数据
 
@@ -56,8 +57,13 @@ users/<owner>/
 | `GET/POST /projects/{project_id}/context-items` | 列出 / 上传（multipart `file`，可选 `label`，单个 20 MiB） |
 | `DELETE /projects/{project_id}/context-items/{item_id}` | 删除附加文件 |
 | `GET/POST /projects/work-dir-candidates` | 列出 / 新建 `workspace/.projects/` 下的目录 |
+| `GET /projects/{project_id}/files/tree?dir=` | 工作目录单层只读列举，隐藏规则与 Agent workspace 相同（`.git`、`node_modules` 等） |
+| `GET /projects/{project_id}/files/file?path=` | 读取工作目录里的文本文件，返回 `content` 与 `revision` |
+| `GET /projects/{project_id}/memory` | 项目记忆快照（与 Agent 记忆同形状） |
+| `GET/PUT /projects/{project_id}/memory/file` | 读取 / 按 `expected_revision` 条件写入记忆文件 |
+| `DELETE /projects/{project_id}/memory?path=` | 删除 `memory/` 下的记忆文档并同步清理 `MEMORY.md` 索引行 |
 
-错误 code：`project.not_found`(404)、`project.revision_conflict` / `project.work_dir_taken` / `project.work_dir_exists`(409)、`project.work_dir_required` / `project.work_dir_not_found` / `project.work_dir_out_of_scope` / `project.invalid_input`(400)、`project.context_item_too_large`(413)。
+错误 code：`project.not_found`(404)、`project.revision_conflict` / `project.work_dir_taken` / `project.work_dir_exists`(409)、`project.work_dir_required` / `project.work_dir_not_found` / `project.work_dir_out_of_scope` / `project.invalid_input`(400)、`project.context_item_too_large`(413)、`project.work_dir_missing`(409，目录失效时浏览工作目录)。工作目录与记忆的文件面沿用 `workspace.*` code（`workspace.file_not_found`、`workspace.file_revision_conflict`、`workspace.file_too_large`、`workspace.path_invalid`、`workspace.mutation_invalid`）。
 
 ## 6. 命名
 
@@ -101,3 +107,15 @@ users/<owner>/
 - 恢复为 `active`、换目录或目录恢复为 `ok` 后，宿主唤醒协调者处理积压事件。
 - **删除项目**：先删除绑定协调者的定时任务，中断运行中的 run，撤销 inbox 里所有未处理事件（含待触发跟进），再删记录与状态目录；任一步失败都不删除项目，可重试。协调者的 transcript 与会话文件保留在主智能体 workspace。
 - 状态变化对协调者的作用只记日志：项目修改已提交，不因运行时动作失败而回滚。
+
+## 10. 前端
+
+- **入口**：主侧栏一级导航「项目」（聊天、联系人之后），侧栏列出未归档项目并可新建；`/projects` 列表显示名称、目标、工作目录、最近修改时间与状态，已归档默认隐藏，可切到「含已归档」。
+- **新建**：两步弹窗。第一步选工作目录：桌面端用原生文件夹选择器；网页端列出 `workspace/.projects/` 下的候选目录（已被其他项目使用的不可选），并可就地新建。第二步填名称（默认取目录名，用户改过后不再覆盖）、目标与指令。目录类错误回到第一步就地提示。
+- **详情 `/projects/:id`**：左侧协调者对话复用主窗口 DM 面板（主智能体 + `coordinator_session_key`，输入经 inbox）；右侧概览面板可开关（窄屏与对话二选一），含三个 tab：
+  - 文件：工作目录只读树（按目录懒加载、文本只读预览），附加上下文的上传与删除；
+  - 定时：绑定到协调者会话的定时任务，只读，管理跳到定时任务页；
+  - 记忆：复用 `features/memory` 的目录与文档组件，读写项目记忆目录，没有实时推送。
+- **设置**：头部齿轮打开。名称、目标、指令按 revision 保存；重新指定目录；暂停 / 恢复、归档 / 取消归档；删除需二次确认并说明工作目录不会被删除。`settings` 里的协调者模型等字段运行时尚未使用，界面暂不提供。
+- **一致性**：详情资源绑定 owner 代次与 `projectId`，旧响应丢弃；owner 切换时清空共享项目目录。版本冲突不自动重放，读回最新项目后由用户再次提交。
+- **已知限制**：Claude Code 把记忆写在项目记忆目录下的 `projects/<cwd-key>/memory/`，记忆 tab 只展示记忆目录根部（nxs 的 `MEMORY.md` 与 `memory/`），看不到这部分。

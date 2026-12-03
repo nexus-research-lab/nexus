@@ -14,6 +14,7 @@ import { zhCapabilityMessages } from "./capability";
 import { zhSettingsMessages } from "./settings";
 import { zhConversationMessages } from "./conversation";
 import { zhAgentMessages } from "./agent";
+import { zhProjectMessages } from "./project";
 
 export const zhMessages = {
   ...zhCoreMessages,
@@ -22,6 +23,7 @@ export const zhMessages = {
   ...zhSettingsMessages,
   ...zhConversationMessages,
   ...zhAgentMessages,
+  ...zhProjectMessages,
 } as const;
 
 export type TranslationKey = keyof typeof zhMessages;

@@ -3,7 +3,7 @@
  * OUTPUT: 一级导航、固定会话入口、账号菜单身份副标题和系统操作文案的纯展示模型。
  * POS: 主侧栏控制器与纯视图之间的唯一派生层。
  */
-import { MessageCircle, Puzzle, Users2 } from "lucide-react";
+import { FolderKanban, MessageCircle, Puzzle, Users2 } from "lucide-react";
 
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 import { SIDEBAR_TOUR_ANCHORS } from "@/features/onboarding/tours/sidebar-navigation-tour";
@@ -34,6 +34,12 @@ const PRIMARY_TAB_DEFINITIONS = [
     labelKey: "sidebar.tab_contacts",
   },
   {
+    anchor: SIDEBAR_TOUR_ANCHORS.projects_tab,
+    icon: FolderKanban,
+    key: "projects",
+    labelKey: "sidebar.tab_projects",
+  },
+  {
     anchor: SIDEBAR_TOUR_ANCHORS.capabilities_tab,
     icon: Puzzle,
     key: "capabilities",
@@ -49,6 +55,9 @@ const PRIMARY_TAB_DEFINITIONS = [
 export function deriveSidebarPrimaryTab(pathname: string): SidebarPrimaryTab {
   if (pathname.startsWith(AppRouteBuilders.contacts())) {
     return "contacts";
+  }
+  if (pathname.startsWith(AppRouteBuilders.projects())) {
+    return "projects";
   }
   if (pathname.startsWith("/capability")) {
     return "capabilities";

@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
+import { createAgentMemorySource } from "../memory-source";
 import { MemoryDocumentPanel } from "./memory-document-panel";
 import { useMemoryDocument } from "./use-memory-document";
 
@@ -32,7 +33,7 @@ function panel() {
   const onBack = vi.fn();
   const onDelete = vi.fn();
   const result = render(<I18N_CONTEXT.Provider value={{ locale: "en", setLocale: vi.fn(), t: (key) => MESSAGES.en[key] }}>
-    <MemoryDocumentPanel agentId="agent" deleteBusy={false} deleting={false}
+    <MemoryDocumentPanel source={createAgentMemorySource("agent")} deleteBusy={false} deleting={false}
       document={{ kind: "topic", indexed: true, modified_at: new Date().toISOString(), path: "memory/project.md", size: 20, title: "Project" }}
       onBack={onBack} onDelete={onDelete} onSaved={vi.fn()} onSelectPath={vi.fn()} />
   </I18N_CONTEXT.Provider>);

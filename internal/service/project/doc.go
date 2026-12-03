@@ -14,8 +14,9 @@
 //     workspace/.projects/ 下选择或新建；规范化、唯一性前置检查、目录失效探测（CheckWorkDir）与服务端候选目录。
 //   - state_dir.go：项目状态目录 users/<owner>/state/projects/<id>/（memory/、context/）的创建与删除，全部经 confinedfs。
 //   - context_item.go：附加上下文文件的上传、列出与删除；文件副本放在状态目录 context/ 下。
+//   - files.go：项目文件面——工作目录只读浏览与项目记忆（memory/）的快照、读取、条件写入、删除；规则沿用 service/workspace.Files。
 //
-// 暴露接口：Service、NewService、CreateInput、UpdateInput、Coordinator、MainAgents、Coordinators、CoordinatorTasks、Err*。
+// 暴露接口：Service、NewService、CreateInput、UpdateInput、Coordinator、MainAgents、Coordinators、CoordinatorTasks、ErrWorkDirMissing、Err*。
 //
 // [PROTOCOL]: 变更时更新此头部，然后检查父级入口 AGENTS.md（L1）
 package project

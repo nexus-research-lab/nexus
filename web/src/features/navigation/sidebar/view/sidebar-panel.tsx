@@ -13,6 +13,7 @@ import {
 import { CapabilitySidebarPanel } from "@/features/capability/sidebar/capability-sidebar-panel";
 import { ChatSidebarPanelContent } from "@/features/home/sidebar/chat-sidebar-panel";
 import { ContactsSidebarPanelContent } from "@/features/home/sidebar/contacts-sidebar-panel";
+import { ProjectsSidebarPanelContent } from "@/features/projects/sidebar/projects-sidebar-panel";
 import { SIDEBAR_TOUR_ANCHORS } from "@/features/onboarding/tours/sidebar-navigation-tour";
 import { HOME_SIDEBAR_PADDING_CLASS } from "@/shared/ui/layout/home-layout";
 import { cn } from "@/shared/ui/class-name";
@@ -78,6 +79,7 @@ const PANEL_CONTENT: Record<SidebarPrimaryTab, ComponentType> = {
   capabilities: CapabilityPanel,
   chat: ChatSidebarPanelContent,
   contacts: ContactsSidebarPanelContent,
+  projects: ProjectsSidebarPanelContent,
 };
 
 export function SidebarPanel({

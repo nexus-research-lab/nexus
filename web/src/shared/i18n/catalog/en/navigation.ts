@@ -89,6 +89,7 @@ export const enNavigationMessages = {
   "sidebar.expand_panel": "Expand sidebar",
   "sidebar.tab_chat": "Chats",
   "sidebar.tab_contacts": "Agents",
+  "sidebar.tab_projects": "Projects",
   "sidebar.tab_capabilities": "Library",
   "sidebar.pinned_conversations": "Pinned conversations",
   "sidebar.reorder_pinned_conversation": "Drag to reorder",

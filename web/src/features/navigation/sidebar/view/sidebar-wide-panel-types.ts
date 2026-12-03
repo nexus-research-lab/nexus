@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 
-export type SidebarPrimaryTab = "chat" | "contacts" | "capabilities";
+export type SidebarPrimaryTab = "chat" | "contacts" | "projects" | "capabilities";
 
 export interface SidebarPrimaryTabItem {
   anchor: string;

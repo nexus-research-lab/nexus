@@ -1,6 +1,6 @@
 /**
- * INPUT: exact owner generation + Agent 的 Memory 目录、用户选择与已确认删除意图。
- * OUTPUT: stale-preserving 目录读取（含工作区文件事件驱动的后台重读）、path-scoped 删除结果锁、只读对账和显式新意图入口。
+ * INPUT: exact owner generation + MemorySource（Agent workspace 或项目记忆）的目录、用户选择与已确认删除意图。
+ * OUTPUT: stale-preserving 目录读取（Agent 来源另有工作区文件事件驱动的后台重读）、path-scoped 删除结果锁、只读对账和显式新意图入口。
  * POS: Memory Catalog 控制器；删除提交与目录刷新分离，普通刷新不得解除未知写入。
  */
 import {
@@ -11,11 +11,6 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import {
-  deleteAgentMemoryDocumentApi,
-  getAgentMemorySnapshotApi,
-} from "@/lib/api/agent/memory-api";
-import { getWorkspaceFileContentApi } from "@/lib/api/agent/agent-api";
 import { ApiRequestError } from "@/lib/api/core/http-error";
 import {
   getResourceFailure,
@@ -29,6 +24,8 @@ import {
 } from "@/shared/auth/auth-owner-generation";
 import { useAppEventRefresh } from "@/lib/websocket/use-app-event-refresh";
 import type { MemorySnapshot } from "@/types/memory/memory";
+
+import type { MemorySource } from "../memory-source";
 
 import {
   type ScopedMemoryScope,
@@ -53,7 +50,7 @@ import {
 type MemoryDeleteIntent = "new" | "normal" | "retry";
 type MemoryDeletionAction = "delete" | "reconcile" | null;
 
-interface AgentMemoryState {
+interface MemoryCatalogState {
   compactDocumentOpen: boolean;
   deleteAction: MemoryDeletionAction;
   deleteIntent: MemoryDeleteIntent;
@@ -69,19 +66,20 @@ interface AgentMemoryState {
   scopeKey: string;
 }
 
-interface AgentMemoryScope extends ScopedMemoryScope {
-  agentId: string;
+interface MemoryCatalogScope extends ScopedMemoryScope {
   ownerGeneration: number;
+  source: MemorySource;
+  sourceKey: string;
 }
 
-interface MemoryDeletionCommandToken extends AgentMemoryScope {
+interface MemoryDeletionCommandToken extends MemoryCatalogScope {
   id: number;
   path: string;
   title: string;
 }
 
-export function useAgentMemory(
-  agentId: string,
+export function useMemoryCatalog(
+  source: MemorySource,
   fallbackError: string,
   fallbackDeleteError: string,
 ) {
@@ -90,13 +88,15 @@ export function useAgentMemory(
     captureAuthOwnerScopeGeneration,
     captureAuthOwnerScopeGeneration,
   );
-  const scopeKey = `${ownerGeneration}\u0000${agentId}`;
+  const sourceKey = source.key;
+  const liveAgentId = source.liveAgentId;
+  const scopeKey = `${ownerGeneration}\u0000${sourceKey}`;
   const directorySequenceRef = useRef(0);
   const commandSequenceRef = useRef(0);
   const activeCommandRef = useRef<MemoryDeletionCommandToken | null>(null);
   const { commit, scopeRef, state } = useScopedMemoryState(
-    { agentId, key: scopeKey, ownerGeneration },
-    createAgentMemoryState,
+    { key: scopeKey, ownerGeneration, source, sourceKey },
+    createMemoryCatalogState,
   );
 
   const refresh = useCallback(async () => {
@@ -109,7 +109,7 @@ export function useAgentMemory(
       isLoading: true,
     }));
     try {
-      const snapshot = await getAgentMemorySnapshotApi(expectedScope.agentId);
+      const snapshot = await expectedScope.source.loadSnapshot();
       if (!isCurrentDirectoryRequest(
         scopeRef,
         expectedScope,
@@ -156,12 +156,12 @@ export function useAgentMemory(
     };
   }, [refresh, scopeKey]);
 
-  // 记忆文件由 Agent 运行时写入；工作区文件事件命中记忆路径即后台重读目录。
+  // 记忆文件由 Agent 运行时写入；工作区文件事件命中记忆路径即后台重读目录。项目记忆没有实时通道。
   useAppEventRefresh({
-    enabled: Boolean(agentId),
-    onEvent: (event) => isMemoryCatalogChange(event, agentId),
+    enabled: Boolean(liveAgentId),
+    onEvent: (event) => isMemoryCatalogChange(event, liveAgentId ?? ""),
     refresh,
-    subscription: { type: "subscribe_workspace", agent_id: agentId },
+    subscription: { type: "subscribe_workspace", agent_id: liveAgentId ?? "" },
   });
 
   const projection = useMemo(
@@ -208,7 +208,7 @@ export function useAgentMemory(
     const issue = findExactDeletionIssue(
       state.deleteIssues,
       ownerGeneration,
-      agentId,
+      sourceKey,
       path,
     );
     const intentAllowed = intent === "normal"
@@ -225,11 +225,11 @@ export function useAgentMemory(
       deleteTargetPath: path,
     }));
   }, [
-    agentId,
     commit,
     ownerGeneration,
     projection.allDocuments,
     scopeKey,
+    sourceKey,
     state.deleteIssues,
     state.deletingPath,
   ]);
@@ -265,7 +265,7 @@ export function useAgentMemory(
       isLoading: true,
     }));
     try {
-      const snapshot = await getAgentMemorySnapshotApi(token.agentId);
+      const snapshot = await token.source.loadSnapshot();
       if (!isCurrentDeletionCommand(
         scopeRef,
         token,
@@ -275,7 +275,7 @@ export function useAgentMemory(
       }
       const targetPresent = await memoryDocumentStillExists(
         snapshot,
-        token.agentId,
+        token.source,
         token.path,
       );
       if (!isCurrentDeletionCommand(
@@ -333,7 +333,7 @@ export function useAgentMemory(
     const existingIssue = findExactDeletionIssue(
       state.deleteIssues,
       expectedScope.ownerGeneration,
-      expectedScope.agentId,
+      expectedScope.sourceKey,
       target.path,
     );
     const intentAllowed = state.deleteIntent === "normal"
@@ -365,7 +365,7 @@ export function useAgentMemory(
     }));
     try {
       try {
-        await deleteAgentMemoryDocumentApi(token.agentId, token.path);
+        await token.source.deleteDocument(token.path);
       } catch (error) {
         if (!isCurrentDeletionCommand(scopeRef, token, activeCommandRef)) {
           return;
@@ -429,7 +429,7 @@ export function useAgentMemory(
     const issue = findExactDeletionIssue(
       state.deleteIssues,
       expectedScope.ownerGeneration,
-      expectedScope.agentId,
+      expectedScope.sourceKey,
       path,
     );
     if (!issue || issue.kind === "not_applied") {
@@ -510,7 +510,7 @@ export function useAgentMemory(
   };
 }
 
-function createAgentMemoryState(scopeKey: string): AgentMemoryState {
+function createMemoryCatalogState(scopeKey: string): MemoryCatalogState {
   return {
     compactDocumentOpen: false,
     deleteAction: null,
@@ -531,19 +531,19 @@ function createAgentMemoryState(scopeKey: string): AgentMemoryState {
 function findExactDeletionIssue(
   issues: MemoryDeletionIssue[],
   ownerGeneration: number,
-  agentId: string,
+  sourceKey: string,
   path: string,
 ): MemoryDeletionIssue | null {
   return issues.find((issue) => (
     issue.ownerGeneration === ownerGeneration
-    && issue.agentId === agentId
+    && issue.sourceKey === sourceKey
     && issue.path === path
   )) ?? null;
 }
 
 function isCurrentDirectoryRequest(
-  currentScope: ScopedMemoryScopeRef<AgentMemoryScope>,
-  expectedScope: AgentMemoryScope,
+  currentScope: ScopedMemoryScopeRef<MemoryCatalogScope>,
+  expectedScope: MemoryCatalogScope,
   currentSequence: { current: number },
   expectedSequence: number,
 ): boolean {
@@ -553,7 +553,7 @@ function isCurrentDirectoryRequest(
 }
 
 function isCurrentDeletionCommand(
-  currentScope: ScopedMemoryScopeRef<AgentMemoryScope>,
+  currentScope: ScopedMemoryScopeRef<MemoryCatalogScope>,
   token: MemoryDeletionCommandToken,
   activeCommand: { current: MemoryDeletionCommandToken | null },
 ): boolean {
@@ -565,7 +565,7 @@ function isCurrentDeletionCommand(
 
 async function memoryDocumentStillExists(
   snapshot: MemorySnapshot,
-  agentId: string,
+  source: MemorySource,
   path: string,
 ): Promise<boolean> {
   if (snapshot.documents.some((document) => document.path === path)) {
@@ -576,7 +576,7 @@ async function memoryDocumentStillExists(
   }
   // 截断目录中的“未出现”不是缺失证据；只在这一小概率分支读取 exact path。
   try {
-    await getWorkspaceFileContentApi(agentId, path);
+    await source.readDocument(path);
     return true;
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 404) {

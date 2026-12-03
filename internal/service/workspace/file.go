@@ -1,4 +1,4 @@
-// INPUT: 已验证 Agent、workspace 相对路径与 confined-fd 文件读取。
+// INPUT: 已验证 Agent 或调用方已打开的文件根（Files）、相对路径与 confined-fd 文件读取。
 // OUTPUT: 文件树或带稳定正文 revision 的文件内容。
 // POS: workspace 读取边界；revision 由正文计算，不依赖时间戳或 inode。
 package workspace
@@ -95,16 +95,21 @@ func (s *Service) GetFile(ctx context.Context, agentID string, relativePath stri
 	if err != nil {
 		return nil, err
 	}
-	_, normalizedPath, err := resolveWorkspacePath(agentValue.WorkspacePath, relativePath)
-	if err != nil {
-		return nil, err
-	}
 	confinedRoot, err := s.openAgentWorkspace(agentValue, false)
 	if err != nil {
 		return nil, err
 	}
 	defer confinedRoot.Close()
-	content, err := readWorkspaceWholeFile(confinedRoot, normalizedPath)
+	return NewFiles(confinedRoot, agentValue.WorkspacePath).ReadFile(relativePath)
+}
+
+// ReadFile 读取根下一个文件的整段正文与稳定 revision。
+func (f Files) ReadFile(relativePath string) (*FileContent, error) {
+	_, normalizedPath, err := resolveWorkspacePath(f.rootPath, relativePath)
+	if err != nil {
+		return nil, err
+	}
+	content, err := readWorkspaceWholeFile(f.root, normalizedPath)
 	if err != nil {
 		return nil, err
 	}

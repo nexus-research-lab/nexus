@@ -1,5 +1,5 @@
 /**
- * INPUT: exact owner generation + Agent + Memory path 的删除结果证据与目录核对状态。
+ * INPUT: exact owner generation + 记忆来源 + Memory path 的删除结果证据与目录核对状态。
  * OUTPUT: 是否允许重试、核对或显式开始新删除意图的纯恢复投影。
  * POS: Memory Catalog 删除可靠性模型；普通目录刷新不得自行解除 outcome_unknown。
  */
@@ -16,7 +16,7 @@ export type MemoryDeletionIssueKind =
   | "outcome_unknown";
 
 export interface MemoryDeletionIssue {
-  agentId: string;
+  sourceKey: string;
   directoryCheck: MemoryDeletionDirectoryCheck;
   kind: MemoryDeletionIssueKind;
   ownerGeneration: number;
@@ -60,7 +60,7 @@ export interface MemoryDeletionRecoveryPresentation {
 
 export function projectMemoryDeletionFailure(
   failure: Pick<MutationFailure, "effect">,
-  identity: Pick<MemoryDeletionIssue, "agentId" | "ownerGeneration" | "path" | "title">,
+  identity: Pick<MemoryDeletionIssue, "sourceKey" | "ownerGeneration" | "path" | "title">,
 ): MemoryDeletionIssue {
   return {
     ...identity,
@@ -74,7 +74,7 @@ export function projectMemoryDeletionFailure(
 }
 
 export function projectCommittedMemoryDeletion(
-  identity: Pick<MemoryDeletionIssue, "agentId" | "ownerGeneration" | "path" | "title">,
+  identity: Pick<MemoryDeletionIssue, "sourceKey" | "ownerGeneration" | "path" | "title">,
 ): MemoryDeletionIssue {
   return {
     ...identity,

@@ -28,6 +28,7 @@ import {
 import { resetComposerDraftOwnerScope } from "@/features/conversation/shared/composer/composer-draft-store";
 import { resetComposerHistoryOwnerScope } from "@/features/conversation/shared/composer/composer-history-store";
 import { resetHomeDirectoryOwnerScope } from "@/features/home/home-directory-resource";
+import { resetProjectDirectoryOwnerScope } from "@/features/projects/directory/project-directory-resource";
 import { resetConversationOwnerScope } from "@/store/conversation";
 import { resetRoomNavigationOwnerScope, setRoomNavigationOwnerScope } from "@/store/room-navigation";
 import { resetWorkbenchOwnerScope } from "@/store/workbench";
@@ -85,6 +86,7 @@ function resetOwnerScopedClientState(
   resetVolatileConversationOwnerScope(nextOwnerScope);
   resetRuntimeOptionsForOwnerChange();
   resetHomeDirectoryOwnerScope(reloadHomeDirectory);
+  resetProjectDirectoryOwnerScope(reloadHomeDirectory);
   resetRoomActivityOwnerScope();
   resetAgentOwnerScope(nextOwnerScope);
   resetConversationOwnerScope();
