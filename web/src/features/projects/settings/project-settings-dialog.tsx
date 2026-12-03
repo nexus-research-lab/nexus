@@ -297,7 +297,7 @@ function ProfileForm({
               </p>
               {/* 记忆目录与正文编辑器占满栏目剩余高度；编辑在其内部保存，与底部保存无关。 */}
               <div className="-mx-3 flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden">
-                <MemoryView source={memorySource} />
+                <MemoryView catalog="files" source={memorySource} />
               </div>
             </>
           ) : null}

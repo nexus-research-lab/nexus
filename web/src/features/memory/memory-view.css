@@ -66,3 +66,37 @@
     padding-inline: 16px;
   }
 }
+
+/* 文件式目录（项目设置等）：无论容器宽窄都是「列表 → 点开正文 → 返回」的单栏。 */
+.nexus-memory-view[data-layout="files"] .nexus-memory-layout {
+  display: block;
+  height: 100%;
+}
+
+.nexus-memory-view[data-layout="files"] .nexus-memory-catalog {
+  height: 100%;
+}
+
+.nexus-memory-view[data-layout="files"] .nexus-memory-document {
+  display: none;
+  height: 100%;
+  background: transparent;
+  box-shadow: none;
+}
+
+.nexus-memory-view[data-layout="files"][data-document-open="true"] .nexus-memory-catalog {
+  display: none;
+}
+
+.nexus-memory-view[data-layout="files"][data-document-open="true"] .nexus-memory-document {
+  display: flex;
+}
+
+.nexus-memory-view[data-layout="files"] .nexus-memory-compact-only {
+  display: inline-flex;
+}
+
+.nexus-memory-view[data-layout="files"] .nexus-memory-document-content {
+  max-width: none;
+  padding-inline: 12px;
+}
