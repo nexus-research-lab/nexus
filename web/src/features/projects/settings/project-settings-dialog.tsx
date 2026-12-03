@@ -1,5 +1,5 @@
 /**
- * INPUT: 当前权威 Project、更新 / 删除成功回调与「重新指定目录」入口。
+ * INPUT: 当前权威 Project、打开时的栏目、更新 / 删除成功回调与「重新指定目录」入口。
  * OUTPUT: 左侧栏目、右侧内容的项目设置弹窗：常规（名称与图标、暂停、归档、删除）、指令、工作目录；名称与指令由底部保存按 revision 写入。
  * POS: 项目设置的唯一视图；修改走 use-project-update 的 revision 条件写入，版本冲突后草稿重置为最新内容。
  */
@@ -29,7 +29,7 @@ import { removeProjectFromDirectory } from "../directory/project-directory-resou
 import { ProjectInstructionsField, ProjectNameInput } from "./project-profile-fields";
 import { type ProjectPatch, useProjectUpdate } from "./use-project-update";
 
-type ProjectSettingsSection = "general" | "instructions" | "work_dir";
+export type ProjectSettingsSection = "general" | "instructions" | "work_dir";
 
 const SECTIONS = [
   { icon: Settings2, key: "general", labelKey: "project.settings_nav_general" },
@@ -38,6 +38,8 @@ const SECTIONS = [
 ] as const satisfies ReadonlyArray<{ key: ProjectSettingsSection; labelKey: TranslationKey; icon: unknown }>;
 
 interface ProjectSettingsDialogProps {
+  /** 打开时先显示的栏目；概览里的指令卡直接打开「指令」。 */
+  initialSection?: ProjectSettingsSection;
   onClose: () => void;
   onDeleted: () => void;
   onRepickWorkDir: () => void;
@@ -52,6 +54,7 @@ export function ProjectSettingsDialog(props: ProjectSettingsDialogProps) {
 }
 
 function ProjectSettingsDialogContent({
+  initialSection = "general",
   onClose,
   onDeleted,
   onRepickWorkDir,
@@ -61,7 +64,7 @@ function ProjectSettingsDialogContent({
   const { t } = useI18n();
   const titleId = useId();
   const command = useProjectUpdate(project, onUpdated);
-  const [section, setSection] = useState<ProjectSettingsSection>("general");
+  const [section, setSection] = useState<ProjectSettingsSection>(initialSection);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteErrorKey, setDeleteErrorKey] = useState<TranslationKey | null>(null);
