@@ -24,9 +24,9 @@
 
 ### 2.1 权限模式的配置归属
 
-- Agent 全局默认权限以数据库配置为权威，并投影到 workspace `.nexus/settings.json` 的 `permissions.defaultMode`；创建、更新及运行配置补齐共用此投影。
-- 托管 workspace 的 `.nexus/settings.local.json` 不再保存另一份默认权限；投影清除其 `permissions.defaultMode`，保留 `allow` / `ask` / `deny` 与其他设置。单文件原子写入，跨文件失败沿用已提交但待对账的更新语义，不声称整体原子提交。
-- Session 级权限只覆盖当前执行，不回写 Agent 默认或 workspace settings；宿主显式传给运行时的权限模式优先于文件默认值。
+- 权限模式的唯一权威在宿主：Agent 全局默认以数据库为准，Session 覆盖、自动化任务与后台维护各自的模式在启动时按调用方解析；宿主每次启动 runtime 都显式传入 `--permission-mode`，运行中经 `set_permission_mode` 热同步。
+- workspace settings 文件不承载权限模式。宿主项目 settings 投影（`.nexus/settings.json`）移除 `permissions.defaultMode`，不再写入；`.nexus/settings.local.json` 属于用户与 runtime，宿主运行期不读写，避免其解析失败或并发写影响 Agent 读取。两份文件中遗留的 `defaultMode` 由一次性尽力型工作区迁移清除，`allow` / `ask` / `deny` 与其他设置原样保留。
+- runtime 以显式启动模式为准，只有未指定时才继承 settings 的 `permissions.defaultMode`（独立运行 nxs 的场景）；显式 `ask` / `deny` 规则在任何模式下仍生效。Session 级权限只覆盖当前执行，不回写 Agent 默认或 workspace settings。
 
 ## 3. 人工交互流程
 

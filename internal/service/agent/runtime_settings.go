@@ -1,6 +1,6 @@
 // INPUT: Agent 权威配置与受限 workspace 文件根。
-// OUTPUT: 非敏感运行配置及唯一的项目级默认权限投影。
-// POS: Agent settings 投影；局部文件保留工具规则，不再覆盖宿主默认权限。
+// OUTPUT: nxs 可独立读取的非敏感项目 settings 投影。
+// POS: Agent settings 投影；权限模式不进入文件，由宿主每次启动显式传给 runtime。
 package agent
 
 import (
@@ -13,10 +13,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
 
-const (
-	runtimeSettingsRelativePath      = ".nexus/settings.json"
-	runtimeLocalSettingsRelativePath = ".nexus/settings.local.json"
-)
+const runtimeSettingsRelativePath = ".nexus/settings.json"
 
 // EnsureRuntimeSettingsProjection 幂等同步 Agent 的非敏感运行配置。
 func EnsureRuntimeSettingsProjection(agentValue protocol.Agent) error {
@@ -36,21 +33,7 @@ func ensureRuntimeSettingsProjectionAt(
 	root *confinedfs.Root,
 	agentValue protocol.Agent,
 ) error {
-	if err := updateRuntimeSettingsProjectionAt(root, runtimeSettingsRelativePath, func(settings map[string]any) {
-		projectAgentRuntimeSettings(settings, agentValue)
-		projectDefaultMemorySettings(settings)
-	}); err != nil {
-		return err
-	}
-	// 全局默认由 Agent 独占；清除更高优先级文件中的旧默认值，保留 ask/deny/allow。
-	return updateRuntimeSettingsProjectionAt(root, runtimeLocalSettingsRelativePath, func(settings map[string]any) {
-		delete(objectSetting(settings, "permissions"), "defaultMode")
-	})
-}
-
-// updateRuntimeSettingsProjectionAt 只在投影内容变化时原子替换单个文件，缺失的空投影不落盘。
-func updateRuntimeSettingsProjectionAt(root *confinedfs.Root, path string, project func(map[string]any)) error {
-	settings, err := readRuntimeSettingsProjectionAt(root, path)
+	settings, err := readRuntimeSettingsProjectionAt(root)
 	if err != nil {
 		return err
 	}
@@ -59,7 +42,8 @@ func updateRuntimeSettingsProjectionAt(root *confinedfs.Root, path string, proje
 		return err
 	}
 
-	project(settings)
+	projectAgentRuntimeSettings(settings, agentValue)
+	projectDefaultMemorySettings(settings)
 	updated, err := json.Marshal(settings)
 	if err != nil {
 		return err
@@ -67,7 +51,7 @@ func updateRuntimeSettingsProjectionAt(root *confinedfs.Root, path string, proje
 	if string(original) == string(updated) {
 		return nil
 	}
-	return writeRuntimeSettingsProjectionAt(root, path, settings)
+	return writeRuntimeSettingsProjectionAt(root, settings)
 }
 
 // LoadRuntimeSettingsProjection 从受限 workspace 根读取 nxs settings。
@@ -77,7 +61,7 @@ func LoadRuntimeSettingsProjection(workspacePath string) (map[string]any, error)
 		return nil, err
 	}
 	defer root.Close()
-	return readRuntimeSettingsProjectionAt(root, runtimeSettingsRelativePath)
+	return readRuntimeSettingsProjectionAt(root)
 }
 
 func ensureRuntimeVisionSettingsProjectionAt(
@@ -85,7 +69,7 @@ func ensureRuntimeVisionSettingsProjectionAt(
 	providerRef string,
 	model string,
 ) error {
-	settings, err := readRuntimeSettingsProjectionAt(root, runtimeSettingsRelativePath)
+	settings, err := readRuntimeSettingsProjectionAt(root)
 	if err != nil {
 		return err
 	}
@@ -110,11 +94,11 @@ func ensureRuntimeVisionSettingsProjectionAt(
 	if string(original) == string(updated) {
 		return nil
 	}
-	return writeRuntimeSettingsProjectionAt(root, runtimeSettingsRelativePath, settings)
+	return writeRuntimeSettingsProjectionAt(root, settings)
 }
 
-func readRuntimeSettingsProjectionAt(root *confinedfs.Root, path string) (map[string]any, error) {
-	payload, err := root.ReadFile(path)
+func readRuntimeSettingsProjectionAt(root *confinedfs.Root) (map[string]any, error) {
+	payload, err := root.ReadFile(runtimeSettingsRelativePath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return map[string]any{}, nil
@@ -132,9 +116,11 @@ func readRuntimeSettingsProjectionAt(root *confinedfs.Root, path string) (map[st
 }
 
 func projectAgentRuntimeSettings(settings map[string]any, agentValue protocol.Agent) {
-	permissions := objectSetting(settings, "permissions")
-	setOptionalString(permissions, "defaultMode", agentValue.Options.PermissionMode)
-	settings["permissions"] = permissions
+	// 权限模式的权威在宿主：每次启动按会话/任务/Agent 解析后显式传给 runtime。
+	// 项目 settings 不保存第二份默认值，以免旧 runtime 用它覆盖显式选择。
+	if permissions, ok := settings["permissions"].(map[string]any); ok {
+		delete(permissions, "defaultMode")
+	}
 	runtimeSettings := objectSetting(settings, "runtime")
 	runtimeSettings["managedBy"] = "nexus"
 	runtimeSettings["version"] = 1
@@ -185,7 +171,6 @@ func setOptionalString(settings map[string]any, key string, value string) {
 
 func writeRuntimeSettingsProjectionAt(
 	root *confinedfs.Root,
-	path string,
 	settings map[string]any,
 ) error {
 	payload, err := json.MarshalIndent(settings, "", "  ")
@@ -193,7 +178,7 @@ func writeRuntimeSettingsProjectionAt(
 		return err
 	}
 	return root.WriteFileAtomic(
-		path,
+		runtimeSettingsRelativePath,
 		append(payload, '\n'),
 		agentWorkspaceFileMode(0o600),
 	)
@@ -232,5 +217,5 @@ func (s *Service) LoadRuntimeSettingsProjection(
 		return nil, err
 	}
 	defer root.Close()
-	return readRuntimeSettingsProjectionAt(root, runtimeSettingsRelativePath)
+	return readRuntimeSettingsProjectionAt(root)
 }
