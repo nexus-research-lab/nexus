@@ -63,29 +63,4 @@ export interface ProjectUpdateInput {
   status?: ProjectStatus;
 }
 
-/** 线程界面状态：生命周期叠加运行时事实，由后端推导。 */
-export type ProjectThreadStatus =
-  | "queued"
-  | "working"
-  | "waiting_on_you"
-  | "ready"
-  | "idle"
-  | "done"
-  | "stopped";
-
-export interface ProjectThread {
-  thread_id: string;
-  title: string;
-  status: ProjectThreadStatus;
-  created_by: "coordinator" | "user";
-  /** 线程对话的 session key；主智能体不可用时缺省。 */
-  session_key?: string;
-  /** 线程最近一轮给用户看的回复。 */
-  last_reply?: string;
-  created_at: string;
-  updated_at: string;
-}
-
-/** 收尾结局：done 表示办完，stopped 同时中断线程正在做的事。 */
-export type ProjectThreadOutcome = "done" | "stopped";
 

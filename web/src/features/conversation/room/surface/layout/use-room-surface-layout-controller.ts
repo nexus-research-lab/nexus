@@ -1,5 +1,5 @@
 // INPUT: 当前 Room/Agent/Session 身份、Thread 开关与工作区文件打开回调。
-// OUTPUT: 多标签工作台命令、子任务来源、快捷键与按聊天栏剩余宽度联动收起宽侧栏的桌面布局控制器。
+// OUTPUT: 多标签工作台命令（含主窗口任务标签）、子任务来源、快捷键与按聊天栏剩余宽度联动收起宽侧栏的桌面布局控制器。
 // POS: Room 桌面导航编排；工作台多标签状态归 useWorkbenchStore，收起时保留标签实例。
 "use client";
 
@@ -68,6 +68,7 @@ export function useRoomSurfaceLayoutController({
   const openBrowserTabInStore = useWorkbenchStore((state) => state.openBrowserTab);
   const openFilesTabInStore = useWorkbenchStore((state) => state.openFilesTab);
   const openSingletonTabInStore = useWorkbenchStore((state) => state.openSingletonTab);
+  const openTasksTabInStore = useWorkbenchStore((state) => state.openTasksTab);
   const openTerminalTabInStore = useWorkbenchStore((state) => state.openTerminalTab);
   const setActiveTabInStore = useWorkbenchStore((state) => state.setActiveTab);
   const setWidthPercentInStore = useWorkbenchStore((state) => state.setWidthPercent);
@@ -141,6 +142,10 @@ export function useRoomSurfaceLayoutController({
   const handleOpenWorkGraph = useCallback(() => {
     openSingletonTabInStore(roomKey, "workgraph");
   }, [openSingletonTabInStore, roomKey]);
+
+  const handleOpenTasks = useCallback((threadId?: string | null) => {
+    openTasksTabInStore(roomKey, threadId);
+  }, [openTasksTabInStore, roomKey]);
 
   const handleOpenSubagents = useCallback(() => {
     setSubagentRequest((current) => ({
@@ -236,6 +241,7 @@ export function useRoomSurfaceLayoutController({
     handleOpenFiles,
     handleOpenSubagentTask,
     handleOpenSubagents,
+    handleOpenTasks,
     handleOpenTerminal,
     handleOpenWorkGraph,
     handleSelectTab,

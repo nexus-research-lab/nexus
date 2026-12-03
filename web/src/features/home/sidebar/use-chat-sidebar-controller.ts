@@ -1,5 +1,5 @@
 /**
- * INPUT: Home 聊天目录、活动路由、Room/DM 未读状态与用户列表命令。
+ * INPUT: Home 聊天目录、活动路由、Room/DM 未读状态、主窗口后台任务快照与用户列表命令。
  * OUTPUT: 侧栏筛选/创建/删除/导航控制器；Room 导航保留锚点给 Feed 消费。
  * POS: Home 聊天侧栏有状态装配入口。
  */
@@ -25,6 +25,8 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import { createUiSearchMatcher } from "@/shared/ui/form/search-query";
 import { useSidebarStore } from "@/store/sidebar";
 import { generateUuid } from "@/shared/lib/uuid";
+import { getThreadsActivity } from "@/features/conversation/shared/resident-threads/resident-thread-model";
+import { useResidentThreads } from "@/features/conversation/shared/resident-threads/resident-threads-resource";
 
 import { useRoomActivity } from "../room-activity-resource";
 import {
@@ -40,6 +42,8 @@ import {
   projectRoomDeletionFailure,
   type RoomDeletionFailure,
 } from "./room-deletion-recovery";
+
+const MAIN_THREAD_SCOPE = { kind: "main" } as const;
 
 interface DeleteTarget {
   directCommand?: { id: string; version: number; ownerGeneration: number };
@@ -75,6 +79,8 @@ export function useChatSidebarController({
     (state) => state.discard_chat_state_for_room,
   );
   const roomActivity = useRoomActivity();
+  const mainThreads = useResidentThreads(MAIN_THREAD_SCOPE);
+  const mainThreadsActivity = getThreadsActivity(mainThreads.threads);
   const onlineRooms = useTeamRooms();
   const teamInvitations = useTeamInvitations(onlineRooms.refresh);
   const teamMembers = useTeamMembers(onlineRooms.isAvailable);
@@ -115,11 +121,13 @@ export function useChatSidebarController({
     untitledRoomLabel,
     roomActivity,
     mainAgentId,
+    mainThreadsActivity,
   }), [
     agents,
     conversations,
     locale,
     mainAgentId,
+    mainThreadsActivity,
     roomActivity,
     rooms,
     untitledRoomLabel,

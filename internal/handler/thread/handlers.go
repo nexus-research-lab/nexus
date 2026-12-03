@@ -32,7 +32,7 @@ func (h *Handlers) HandleListMain(writer http.ResponseWriter, request *http.Requ
 	h.list(writer, request, protocol.MainThreadScope())
 }
 
-// HandleStartMain 由用户在任务面板直接开一条主窗口线程；任务说明即用户原话。
+// HandleStartMain 由用户在任务面板直接开一条主窗口线程；任务说明即用户原话，标题可省略（取任务第一行）。
 func (h *Handlers) HandleStartMain(writer http.ResponseWriter, request *http.Request) {
 	var payload struct {
 		Title string `json:"title"`

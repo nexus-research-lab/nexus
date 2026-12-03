@@ -20,9 +20,11 @@ import (
 const (
 	threadTitleMaxRunes = 80
 	threadReplyMaxRunes = 8000
+	// 用户直接开的任务没写标题时，取任务第一行的前 40 个字。
+	userTitleMaxRunes = 40
 )
 
-// StartInput 是开线程的输入；Title 与 Task 必填。QuoteRoundID 非空时，宿主把用户交给协调者那一轮的原话逐字附给线程。
+// StartInput 是开线程的输入；Task 必填，Title 只有用户直接开的任务可以留空（取任务第一行）。QuoteRoundID 非空时，宿主把用户交给协调者那一轮的原话逐字附给线程。
 type StartInput struct {
 	Title        string
 	Task         string
@@ -58,6 +60,9 @@ func (s *Service) List(ctx context.Context, ownerUserID string, scope protocol.T
 // Start 开一条线程：并发上限内立即启动，超出则排队，等有空位按先后启动；每日新建数有上限。
 func (s *Service) Start(ctx context.Context, ownerUserID string, scope protocol.ThreadScope, input StartInput) (protocol.ThreadView, error) {
 	title, task := strings.TrimSpace(input.Title), strings.TrimSpace(input.Task)
+	if title == "" && input.CreatedBy == protocol.ThreadByUser {
+		title = titleFromTask(task)
+	}
 	if !validTitle(title) || task == "" || utf8.RuneCountInString(task) > protocol.ThreadTaskMaxRunes {
 		return protocol.ThreadView{}, ErrInvalidInput
 	}
@@ -394,6 +399,12 @@ func (s *Service) roundUserQuotes(ctx context.Context, ownerUserID string, h hos
 
 func validTitle(title string) bool {
 	return title != "" && utf8.RuneCountInString(title) <= threadTitleMaxRunes && !strings.ContainsAny(title, "\r\n")
+}
+
+// titleFromTask 取任务第一行作标题，过长截断。
+func titleFromTask(task string) string {
+	line, _, _ := strings.Cut(task, "\n")
+	return clipRunes(strings.TrimSpace(line), userTitleMaxRunes)
 }
 
 func clipRunes(value string, limit int) string {

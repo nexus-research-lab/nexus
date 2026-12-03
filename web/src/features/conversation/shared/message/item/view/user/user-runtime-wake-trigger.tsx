@@ -1,8 +1,10 @@
 // INPUT: 已投影的触发事实（runtime 自唤醒、定时任务或跟进到点、Nexus 交给线程的任务或补充、线程回报）与紧凑/展开阅读布局。
-// OUTPUT: 位于 Assistant 阅读轴上的单行触发分隔条：24px 图标槽、触发文案、宿主 run 结局、可截断的任务摘要与时间。
+// OUTPUT: 位于 Assistant 阅读轴上的单行触发分隔条：24px 图标槽、触发文案、宿主 run 结局、可截断的任务摘要与时间；
+//         主窗口里线程回报的任务标题可点，打开右侧对应任务。
 // POS: 非用户输入的 round 起点；替代用户气泡，不提供编辑、重跑或复制动作。
 import { AlarmClock, BellRing, Hourglass, Split, SquareCheckBig } from "lucide-react";
 
+import { useConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
@@ -37,6 +39,8 @@ interface UserRuntimeWakeTriggerProps {
 
 export function UserRuntimeWakeTrigger({ compact, presentation }: UserRuntimeWakeTriggerProps) {
   const { t } = useI18n();
+  const { onOpenThread } = useConversationPresentation();
+  const openThreadId = onOpenThread && presentation.threadId ? presentation.threadId : null;
   // 复用 Assistant 的外侧节奏与阅读轴，让图标槽与 Agent 头像、正文左缘同列。
   const layout = resolveAssistantMessageLayout(compact);
   const Icon = TRIGGER_ICONS[presentation.source];
@@ -62,7 +66,19 @@ export function UserRuntimeWakeTrigger({ compact, presentation }: UserRuntimeWak
               {t(presentation.outcomeKey)}
             </span>
           ) : null}
-          {presentation.summary ? (
+          {presentation.summary && openThreadId ? (
+            <button
+              aria-label={`${t("thread.reference_open")}：${presentation.summary}`}
+              className={cn(
+                "min-w-0 truncate rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring)",
+                getUiTypographyClassName({ role: "metadata", tone: "muted" }),
+              )}
+              onClick={() => onOpenThread?.(openThreadId)}
+              type="button"
+            >
+              {presentation.summary}
+            </button>
+          ) : presentation.summary ? (
             <UiTooltip label={presentation.summary}>
               <span className={cn("min-w-0 truncate", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
                 {presentation.summary}

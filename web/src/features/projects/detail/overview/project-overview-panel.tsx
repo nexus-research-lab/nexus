@@ -1,7 +1,7 @@
 /**
  * INPUT: 当前项目、面板展开态、窄屏标识，以及「编辑指令」「重新指定目录」、展开 / 还原与收起命令。
- * OUTPUT: 详情右侧整高概览面板：与对话 Header 同行的工作台式顶栏（线程 / 上下文 / 定时标签、展开 / 还原、收起），下方是当前 tab 的内容。
- * POS: 项目概览编排层；默认打开线程 tab；各 tab 自管资源，首次打开才挂载、之后切换只隐藏，保留浏览与编辑状态；切换项目时整面板按 projectId 重挂载。
+ * OUTPUT: 详情右侧整高概览面板：与对话 Header 同行的工作台式顶栏（任务 / 上下文 / 定时标签、展开 / 还原、收起），下方是当前 tab 的内容。
+ * POS: 项目概览编排层；默认打开任务 tab；各 tab 自管资源，首次打开才挂载、之后切换只隐藏，保留浏览与编辑状态；切换项目时整面板按 projectId 重挂载。
  */
 import { BookOpen, CalendarClock, Maximize2, Minimize2, PanelRight, Split, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -47,7 +47,7 @@ export function ProjectOverviewPanel({
 }: ProjectOverviewPanelProps) {
   const { t } = useI18n();
   const idPrefix = useId();
-  // 默认先停在线程：协调者把事情交出去以后，用户回来先看各线程的进度。
+  // 默认先停在任务：协调者把事情交出去以后，用户回来先看各任务的进度。
   const [tab, setTab] = useState<ProjectOverviewTab>("threads");
   const [visited, setVisited] = useState<ReadonlySet<ProjectOverviewTab>>(() => new Set(["threads"]));
   const selectTab = (next: ProjectOverviewTab) => {

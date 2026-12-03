@@ -27,6 +27,7 @@ const OMNIBOX_SEARCH_DEBOUNCE_MS = 150;
 interface WorkbenchLauncherProps {
   agentId: string;
   hasSubagentTasks: boolean;
+  hasTasks: boolean;
   hasWorkGraph: boolean;
   onLaunch: (action: WorkbenchLaunchActionId) => void;
   onOpenBrowser: (url?: string) => void;
@@ -36,6 +37,7 @@ interface WorkbenchLauncherProps {
 export function WorkbenchLauncher({
   agentId,
   hasSubagentTasks,
+  hasTasks,
   hasWorkGraph,
   onLaunch,
   onOpenBrowser,
@@ -97,7 +99,7 @@ export function WorkbenchLauncher({
     return matches;
   }, [files, normalizedQuery, remoteHits]);
 
-  const actions = buildWorkbenchLaunchActions(t, { hasSubagentTasks, hasWorkGraph });
+  const actions = buildWorkbenchLaunchActions(t, { hasSubagentTasks, hasTasks, hasWorkGraph });
 
   const handleOmniboxKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;

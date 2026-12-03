@@ -76,6 +76,8 @@ export interface RuntimeWakePresentation {
   outcomeKey: HostRunOutcomeLabelKey | null;
   /** runtime 原文摘要、定时任务名称或跟进备注；没有证据时为空，视图不得补占位。 */
   summary: string;
+  /** 线程回报所属的线程；主窗口里分隔条的标题可点开这条后台任务。 */
+  threadId?: string;
   timestamp: string;
 }
 
@@ -130,11 +132,15 @@ export function projectRuntimeWakePresentation(
   const hostEvent = HOST_EVENT_TRIGGERS[String(metadata?.input_kind ?? "")];
   if (metadata && hostEvent) {
     const summary = metadata[hostEvent.summaryKey];
+    const threadId = hostEvent.source === "thread_update" && typeof metadata.thread_id === "string"
+      ? metadata.thread_id.trim()
+      : "";
     return {
       source: hostEvent.source,
       labelKey: typeof hostEvent.labelKey === "function" ? hostEvent.labelKey(metadata) : hostEvent.labelKey,
       outcomeKey,
       summary: typeof summary === "string" ? summary.trim() : "",
+      ...(threadId ? { threadId } : {}),
       timestamp: formatMessageTime(message.timestamp),
     };
   }

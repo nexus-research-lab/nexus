@@ -1,4 +1,4 @@
-// INPUT: Room/Conversation 目录、已订阅的主智能体身份与活动状态。
+// INPUT: Room/Conversation 目录、已订阅的主智能体身份、活动状态与主窗口后台任务的聚合状态。
 // OUTPUT: 主智能体禁删且优先置顶，其余聊天按最新活动排序；摘要复用消息协议清理。
 // POS: 聊天目录纯投影，不按名称猜测系统身份。
 import { stripRoomControlMarkers } from "@/features/conversation/shared/message/message-content-model";
@@ -43,6 +43,7 @@ export interface SidebarConversationItem {
 
 interface ConversationProjectionContext {
   mainAgentId: string;
+  mainThreadsActivity: RoomActivityStatus | null;
   roomActivity: ReadonlyMap<string, RoomActivityStatus>;
   agentById: Map<string, LauncherAgentSummary>;
   latestByRoomId: Map<string, LauncherConversationSummary>;
@@ -58,6 +59,7 @@ export function buildConversationItems({
   untitledRoomLabel,
   roomActivity = EMPTY_ROOM_ACTIVITY,
   mainAgentId = getDefaultAgentId(),
+  mainThreadsActivity = null,
 }: {
   agents: LauncherAgentSummary[];
   conversations: LauncherConversationSummary[];
@@ -66,10 +68,13 @@ export function buildConversationItems({
   untitledRoomLabel: string;
   mainAgentId?: string;
   roomActivity?: ReadonlyMap<string, RoomActivityStatus>;
+  /** 主窗口后台任务的聚合状态；主窗口本身空闲时点亮固定的 Nexus 行。 */
+  mainThreadsActivity?: RoomActivityStatus | null;
 }): SidebarConversationItem[] {
   const context: ConversationProjectionContext = {
     roomActivity,
     mainAgentId,
+    mainThreadsActivity,
     agentById: new Map(agents.map((agent) => [agent.id, agent])),
     latestByRoomId: buildLatestConversationByRoomId(conversations),
     locale,
@@ -164,7 +169,7 @@ function projectConversationItem(
     messageCount: latest.message_count ?? 0,
     roomId: room.id,
     routeRoomId: room.id,
-    activityStatus: context.roomActivity.get(room.id) ?? null,
+    activityStatus: context.roomActivity.get(room.id) ?? (isPinned ? context.mainThreadsActivity : null),
     sessionKey: latest.session_key,
     summary: stripRoomControlMarkers(latest.last_reply_preview ?? ""),
     timeLabel: formatSidebarTime(lastActivityAt, context.locale),

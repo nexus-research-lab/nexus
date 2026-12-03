@@ -2,10 +2,11 @@
 
 /**
  * INPUT: 当前 Room/DM 身份、任务快照、runtime 与会话命令。
- * OUTPUT: 绑定错误边界后把任务快照投影到对应 DM/Group 聊天面板。
+ * OUTPUT: 绑定错误边界后把任务快照投影到对应 DM/Group 聊天面板；主智能体 DM（主窗口）用个人助理呈现。
  * POS: Room Surface 到两类聊天面板之间的窄适配层。
  */
 
+import { isMainAgent } from "@/config/runtime-options";
 import { DmChatPanel } from "@/features/conversation/room/dm/panel/dm-chat-panel";
 import { GroupChatPanel } from "@/features/conversation/room/group/chat/panel/group-chat-panel";
 import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
@@ -39,6 +40,7 @@ interface RoomChatSurfaceProps {
     toolUseId: string,
     hostAgentId?: string | null,
   ) => void;
+  onOpenThread?: (threadId: string) => void;
   onOpenWorkGraph?: () => void;
   onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
@@ -64,6 +66,7 @@ export function RoomChatSurface({
   onForkConversation,
   onOpenAgentContact: onOpenAgentContact,
   onOpenSubagentTask,
+  onOpenThread,
   onOpenWorkGraph,
   onOpenWorkspaceFile: onOpenWorkspaceFile,
   onRoomEvent: onRoomEvent,
@@ -91,9 +94,11 @@ export function RoomChatSurface({
           onForkConversation={onForkConversation}
           onOpenAgentContact={onOpenAgentContact}
           onOpenSubagentTask={onOpenSubagentTask}
+          onOpenThread={onOpenThread}
           onOpenWorkGraph={onOpenWorkGraph}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
           onRoomEvent={onRoomEvent}
+          personal={isMainAgent(currentAgent.agent_id)}
           sessionIdentity={currentAgentSessionIdentity}
           runtimeKind={runtimeKind}
         />

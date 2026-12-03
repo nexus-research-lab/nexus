@@ -1,5 +1,5 @@
 // INPUT: 已装配的核心/automation/configuration 服务与 websocket broadcaster。
-// OUTPUT: Session、conversation 标题、定时任务、Channel 控制状态、Agent 私域、项目线程与 Room 配置变更的实时失效通知绑定。
+// OUTPUT: Session、conversation 标题、定时任务、Channel 控制状态、Agent 私域、线程（主窗口与项目）与 Room 配置变更的实时失效通知绑定。
 // POS: 各服务领域事件到前端实时刷新投影的统一应用装配点。
 package server
 

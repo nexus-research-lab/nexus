@@ -142,6 +142,22 @@ Thread 与 DM：
 - 失败、拒绝和替换的详细状态只属于可展开过程。
 - round 终态清除 summary 后，durable 工具只保留中性的“执行过程”审计入口；归档过程的外层思路、动作、异常与最近动作摘要在展开前后保持不变，避免与内层工具组标题重复。
 
+工具标题：
+
+- 工具标题只由 `web/src/features/conversation/shared/message/tool-activity.ts` 投影。Nexus 内建 MCP 工具（`mcp__nexus__deliver_files`、`send_message`、`generate_image`、`browser` 等）按裸名取本地化标题；`nexus.command` 的 goal / execution / computer / automation / subagent / follow_up / thread 各 domain 按 action 与 operation 取标题，`contract` 统一为「读取命令说明」。未登记的 MCP 工具只显示去掉 `mcp__<server>__` 前缀的工具名，任何界面都不出现 `mcp__*` 原名。
+
+主窗口个人助理呈现（只作用于主窗口与它的后台任务；普通 Agent DM、Room 与项目对话不变）：
+
+- 由 DM 面板的 `personal` 声明，经 `ConversationPresentationContext` 交给消息与 Composer 子树，不在各层透传。
+- 宿主管道工具（`deliver_files`，`thread` 与 `follow_up` domain 的全部操作）连同其结果从 direct、process 与 final 投影里移除，分别由回复尾部的交付文件卡、流内任务卡与跟进分隔条承接；交付文件仍从完整内容提取。
+- 回复尾部在交付文件卡之前列出本条回复开出的后台任务（只认 `outcome=applied` 的 `start_thread` 结果）：标题与状态点，状态以任务快照为准、随 `threads` 推送实时更新；点开即在右侧任务面板打开该任务。线程回报（`thread_update`）分隔条的任务标题同样可点。
+- 消息页脚不显示耗时、token、费用、缓存与模型，改为动作区的「详情」图标悬停查看；Composer 不显示权限模式、模型下拉与上下文占用环。
+
+任务条（TodoWrite）：
+
+- 任务条只来自同一轮的 TodoWrite / Task List 计划；`task_started` / `task_notification` 等一次性后台任务通知只给计划里同名的步骤收口状态，不追加步骤，没有计划的轮次不出任务条。
+- 轮次已收口（有 `result_summary`）且全部步骤完成时任务条退场，不钉在输入框上方。
+
 通用：
 
 - 只有真正位于回复尾部的最终正文进入独立 final surface，始终可见；不能折入过程或重复同一 summary。过程区不绘制时间线主轨或节点圆点，与正文共用同一左边线。

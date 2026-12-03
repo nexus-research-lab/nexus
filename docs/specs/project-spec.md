@@ -20,7 +20,7 @@ Project 是一个人在一个工作目录里的一段长期工作。协调者（
   - `name` 为空时取目录名；`instructions` 上限 16,000 字符。
   - `status`：`active` · `paused` · `archived`；`work_dir_state`：`ok` · `missing`。
   - `settings`：协调者模型，以及线程的默认执行 Agent、模型、effort、并发上限。目前只用并发上限（默认 3），执行者固定为主智能体。
-- `project_threads`（迁移 00178、00179）：`thread_id`（`pthr_`）、`owner_user_id`、`project_id`（随项目级联删除）、`conversation_id`（`ptconv_`，全库唯一）、`title`、`state`、`created_by`（`coordinator` · `user`）、`task`、`user_quotes`（随任务逐字附上的用户原话，JSON 数组）、`last_reply`、`last_round_id`、时间戳。
+- `threads`（迁移 00178、00179 建 `project_threads`，00180 泛化为主窗口与项目共用的 `threads`）：`thread_id`（`thr_`）、`owner_user_id`、`scope_kind`（`main` · `project`）、`project_id`（`project` 时必填、随项目级联删除；`main` 时为空）、`conversation_id`（`tconv_`，全库唯一）、`title`、`state`、`created_by`（`coordinator` · `user`）、`task`、`user_quotes`（随任务逐字附上的用户原话，JSON 数组）、`last_reply`、`last_round_id`、时间戳。
 - `project_context_items`：用户上传的附加文件，只存名称、大小和文件副本引用。
 - wire 视图与词汇的唯一来源是 `internal/protocol/project.go`。
 
@@ -64,10 +64,10 @@ users/<owner>/
 | `GET /projects/{project_id}/memory` | 项目记忆快照（与 Agent 记忆同形状） |
 | `GET/PUT /projects/{project_id}/memory/file` | 读取 / 按 `expected_revision` 条件写入记忆文件 |
 | `DELETE /projects/{project_id}/memory?path=` | 删除 `memory/` 下的记忆文档并同步清理 `MEMORY.md` 索引行 |
-| `GET /projects/{project_id}/threads` | 按开线程先后列出线程（`ProjectThreadView`：状态、`session_key`、最近回复） |
+| `GET /projects/{project_id}/threads` | 按开线程先后列出线程（`ThreadView`：状态、`session_key`、最近回复） |
 | `POST /projects/{project_id}/threads/{thread_id}/close` | 收尾：`outcome` 为 `done` 或 `stopped`（同时中断并撤销未处理输入） |
 
-错误 code：`project.not_found`(404)、`project.revision_conflict` / `project.work_dir_taken` / `project.work_dir_exists`(409)、`project.work_dir_required` / `project.work_dir_not_found` / `project.work_dir_out_of_scope` / `project.invalid_input`(400)、`project.context_item_too_large`(413)、`project.work_dir_missing`(409，目录失效时浏览工作目录)；线程另有 `project.not_active` / `project.thread_queued`(409)、`project.thread_limit`(429)、`project.threads_unavailable`(503)。工作目录与记忆的文件面沿用 `workspace.*` code（`workspace.file_not_found`、`workspace.file_revision_conflict`、`workspace.file_too_large`、`workspace.path_invalid`、`workspace.mutation_invalid`）。
+错误 code：`project.not_found`(404)、`project.revision_conflict` / `project.work_dir_taken` / `project.work_dir_exists`(409)、`project.work_dir_required` / `project.work_dir_not_found` / `project.work_dir_out_of_scope` / `project.invalid_input`(400)、`project.context_item_too_large`(413)、`project.work_dir_missing`(409，目录失效时浏览工作目录)；线程接口（主窗口与项目共用 `internal/handler/thread`）用 `thread.*` code：`thread.not_found`(404)、`thread.invalid_input`(400)、`thread.scope_not_active` / `thread.queued`(409)、`thread.limit`(429)、`thread.unavailable`(503)。工作目录与记忆的文件面沿用 `workspace.*` code（`workspace.file_not_found`、`workspace.file_revision_conflict`、`workspace.file_too_large`、`workspace.path_invalid`、`workspace.mutation_invalid`）。
 
 ## 6. 命名
 
@@ -126,8 +126,8 @@ users/<owner>/
 
 - **入口**：主侧栏一级导航「项目」（紧挨在聊天下面），侧栏列出未归档项目（只有图标与名称，不显示状态）并可新建；`/projects` 列表以两列卡片显示按名称生成的图标、名称、最近修改时间与状态，已归档默认隐藏，可切到「含已归档」。
 - **新建**：两步弹窗。第一步选工作目录：桌面端用原生文件夹选择器；网页端列出 `workspace/.projects/` 下的候选目录（已被其他项目使用的不可选），并可就地新建。第二步填名称（默认取目录名，用户改过后不再覆盖，旁边实时预览按名称生成的图标）与指令。目录类错误回到第一步就地提示。
-- **详情 `/projects/:id`**：与聊天页同构的两列。左列是共享 Workspace Header（项目图标、名称、状态、设置齿轮、概览开关）与协调者对话，对话复用主窗口 DM 面板（主智能体 + `coordinator_session_key`，输入经 inbox）；空对话按用户名打招呼（「Hi oocho 👋 欢迎来到新项目」，没有登录名时只说 Hi），说明可以给一件事或一整张清单，并附三条起手建议；界面文案统一把协调者称为 Nexus（梳理现状、制定计划、设每日跟进），点选即作为普通输入发给协调者。右列是可开关的整高概览面板（窄屏与对话二选一），与聊天工作台共用分隔条、宽度偏好、展开档位与同行顶栏，含线程、上下文、定时三个 tab，默认线程（首次打开才加载，切换保留状态）：
-  - 线程：新开的在上，每行是标题、状态徽标、最近回复的第一句与更新时间，由 `project_threads` 推送驱动重读（合并抖动、重连与回到前台补读，tab 隐藏时不读、切回补读一次）。点开在概览面板里显示线程对话：顶部是返回、标题、状态与「标为完成」「停止」，下面复用协调者同一套 DM 面板（执行过程默认收起，TodoWrite 进度条在输入框上方，最终回复即总结），用户可以直接在线程里说话；排队中的线程只显示说明。时间线里 Nexus 交来的任务与补充、协调者收到的线程回报都渲染为触发分隔条（`coordinator_message` 的摘要是原话，`thread_update` 的摘要是线程标题）；
+- **详情 `/projects/:id`**：与聊天页同构的两列。左列是共享 Workspace Header（项目图标、名称、状态、设置齿轮、概览开关）与协调者对话，对话复用主窗口 DM 面板（主智能体 + `coordinator_session_key`，输入经 inbox）；空对话按用户名打招呼（「Hi oocho 👋 欢迎来到新项目」，没有登录名时只说 Hi），说明可以给一件事或一整张清单，并附三条起手建议；界面文案统一把协调者称为 Nexus（梳理现状、制定计划、设每日跟进），点选即作为普通输入发给协调者。右列是可开关的整高概览面板（窄屏与对话二选一），与聊天工作台共用分隔条、宽度偏好、展开档位与同行顶栏，含任务（线程）、上下文、定时三个 tab，默认任务（首次打开才加载，切换保留状态）：
+  - 任务：复用主窗口右侧同一个任务面板（`conversation/room/resident-threads/`），按「待你处理 / 进行中 / 排队中 / 已完成」分组、组内新开的在上，每行是标题、状态徽标、最近回复的第一句与更新时间，由 `resource_changed{resource: "threads", scope: "project", project_id}` 推送驱动重读（合并抖动、重连与回到前台补读，tab 隐藏时不读、切回补读一次）。点开在概览面板里显示线程对话：顶部是返回、标题、状态与「标为完成」「停止」，下面复用协调者同一套 DM 面板（执行过程默认收起，TodoWrite 进度条在输入框上方，最终回复即总结），用户可以直接在线程里说话；排队中的线程只显示说明。时间线里 Nexus 交来的任务与补充、协调者收到的线程回报都渲染为触发分隔条（`coordinator_message` 的摘要是原话，`thread_update` 的摘要是线程标题）；
   - 上下文：没有顶栏。根目录先显示项目指令（一行预览，点开设置的记忆栏）和附加上下文（空时是虚线拖放区，可点选或拖入；有文件后标题旁的 + 继续上传，可删除），下面是工作目录的「名称 / 修改时间」表，文件夹在前、按修改时间倒序，点文件夹逐层进入（子目录顶部有返回与当前路径），点文件只读预览；目录失效时提示重新指定；
   - 定时：绑定到协调者会话的定时任务，只读，管理跳到定时任务页。
 - **设置**：头部齿轮打开，左侧分常规、记忆、工作目录三栏。记忆栏上半是项目指令（多行输入与字数），下半是自动记忆：`features/memory` 的文件式目录（「每次都会读取」的 MEMORY.md 与「记忆文件」列表，逐行是文件名、摘要与更新时间），点文件在原处打开正文，可编辑与删除，读写项目记忆目录，没有实时推送。界面不再提供「目标」，接口的 `goal` 字段保留、前端不再写入。名称、指令按 revision 保存；重新指定目录；暂停 / 恢复、归档 / 取消归档；删除需二次确认并说明工作目录不会被删除。`settings` 里的协调者模型等字段运行时尚未使用，界面暂不提供。
@@ -138,9 +138,9 @@ users/<owner>/
 
 线程是项目里一条单独做一件事的对话，对齐 Claude Projects：协调者开线程、给线程补充输入、收到线程每一轮的结果；用户在线程里看到进度清单与最终总结，也可以直接在线程里说话。
 
-- **身份**：线程是主智能体的第三种常驻对话（`session_purpose=project_thread`），session key 为 `agent:<main_agent_id>:ws:dm:<ptconv_…>`。执行者固定为主智能体。与协调者共用 `SessionWorkspace`（cwd 为工作目录），项目记忆同样 `read_write`：几条线程与协调者写同一份记忆，提示词要求改前重读、追加而不覆盖。
+- **身份**：线程是主智能体的第三种常驻对话（`session_purpose=project_thread`），session key 为 `agent:<main_agent_id>:ws:dm:<tconv_…>`。主窗口也能开线程（`scope=main`，见 [main-agent-spec](main-agent-spec.md) §3），两种线程共用本节的生命周期与往来规则，由 `internal/service/thread` 统一持有；项目只提供协调者会话、生命周期与并发设置。执行者固定为主智能体。与协调者共用 `SessionWorkspace`（cwd 为工作目录），项目记忆同样 `read_write`：几条线程与协调者写同一份记忆，提示词要求改前重读、追加而不覆盖。
 - **生命周期**：存储状态 `queued` · `open` · `done` · `stopped`；界面状态由它叠加运行时事实推导：`queued`、`working`（有 run 或待处理输入）、`waiting_on_you`（等用户回答权限或提问，优先于 working）、`ready`（有回复、空闲）、`idle`、`done`、`stopped`。
-- **并发与上限**：打开且在干活的线程不超过 `settings.thread_max_concurrency`（默认 3），超出即排队；任何线程一轮结束或被收尾时按先后补位。同一项目 24 小时内最多新开 20 条（`project.thread_limit`）。项目不在 `active` 时不能开线程或发消息。
+- **并发与上限**：打开且在干活的线程不超过 `settings.thread_max_concurrency`（默认 3），超出即排队；任何线程一轮结束或被收尾时按先后补位。同一项目 24 小时内最多新开 20 条（`thread.limit`）。项目不在 `active` 时不能开线程或发消息。
 - **往来**：
   - 协调者 → 线程：`coordinator_message` 事件只进线程 inbox，起一轮可见的工作（不算用户输入，时间线显示为任务分隔条，`input_kind=coordinator_message`）；开线程时的任务说明以 `thread_start:<thread_id>` 去重。
   - 用户原话：协调者 `start_thread` / `message_thread` 带 `quote_user=true` 时，宿主从协调者当前这一轮取用户交来的消息（inbox 里 round_id 相同的 `user_message`）逐字附上，线程看到的是 `<cited author="user">`，按用户本人的话对待，可以作为用户对其中明确要求的步骤的同意；协调者自己的转述不行。排队的线程把原话存在 `user_quotes`，启动时随任务一起交出。
@@ -150,6 +150,6 @@ users/<owner>/
   - 线程 → 线程：只在两边的工作互相依赖时用 `message_thread`，写进对方 inbox 的 `coordinator_message` 带发送方（`from_thread_id` / `from_thread_title`），模型看到的是 `<thread-message>`，时间线显示为「线程消息」。
   - 用户直接给 `done` / `stopped` 的线程发消息会重新打开它；协调者或其他线程 `message_thread` 同样重新打开，排队中的线程拒绝。
 - **工具**：`nexus.command` domain=`thread`，调用方由宿主按会话判定，模型无法指定。协调者：`list_threads`（inspect）、`start_thread`、`message_thread`、`close_thread`（`done` / `stopped`）；线程：`list_threads`、改自己标题的 `rename_thread`、`message_coordinator`、给其他线程的 `message_thread`（不能发给自己）与只能收尾自己（`done`）的 `close_thread`。
-- **实时刷新**：线程开合、改名、起轮、一轮结束、人工交互请求出现或收口，以及项目暂停恢复时，宿主广播 `resource_changed{resource: "project_threads", project_id}`（人工交互经 permission Context 的待处理请求观察者），前端据此重读线程列表，不轮询。
+- **实时刷新**：线程开合、改名、起轮、一轮结束、人工交互请求出现或收口，以及项目暂停恢复时，宿主广播 `resource_changed{resource: "threads", scope: "project", project_id}`（主窗口线程为 `scope: "main"`）（人工交互经 permission Context 的待处理请求观察者），前端据此重读线程列表，不轮询。
 - **提示词**：线程追加 `prompt_project_thread.md`，对齐 Claude Projects 的线程：任务到了不寒暄，直接列 TodoWrite 开工；只做这条线程的事，不属于它的请协调者另开线程；同目录里可能有别的线程在改文件；协调者与其他线程的消息是同事的请求，不算用户的批准；不旁白，连续两次回复都不需要用户做什么后只更新清单，用户离开较久时回复控制在 80 字左右；不提 inbox、轮次、会话、ID 与输入标签；每条回复都会交给协调者，所以要能独立看懂；目标变了就改标题；学到就写项目记忆；办完再调用 `close_thread`，等审阅、回答或合并时不收尾。`<cited author="user">` 是用户本人的话。协调者提示词的 Threads 一节对齐 Claude Projects 的协调者：何时开线程（一条消息里几件不相干的事可各开一条）、标题写目标不写步骤、任务要能独立成立；转交用户的要求时带 `quote_user`；开了线程就交给线程，只用一句话告诉用户是哪条线程接了；线程带来结果、阻塞或问题时用一两句话转告用户；线程自己收尾，`close_thread` 只在用户要放弃时用 `stopped`。协调者同样有回复额度、不提内部机制、提问时先按推荐选项往下做。
 
