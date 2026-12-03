@@ -65,3 +65,13 @@ func NewAgentRoundID() string {
 func NewContactID() string {
 	return "contact_" + randomIDSuffix()
 }
+
+// NewProjectID 生成 Project id。
+func NewProjectID() string {
+	return "proj_" + randomIDSuffix()
+}
+
+// NewProjectContextItemID 生成 Project 附加上下文条目 id。
+func NewProjectContextItemID() string {
+	return "pctx_" + randomIDSuffix()
+}

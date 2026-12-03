@@ -44,6 +44,7 @@ import (
 	memorymaintenancesvc "github.com/nexus-research-lab/nexus/internal/service/memorymaintenance"
 	orchestrationsvc "github.com/nexus-research-lab/nexus/internal/service/orchestration"
 	preferencessvc "github.com/nexus-research-lab/nexus/internal/service/preferences"
+	projectsvc "github.com/nexus-research-lab/nexus/internal/service/project"
 	providercfg "github.com/nexus-research-lab/nexus/internal/service/provider"
 	relaysvc "github.com/nexus-research-lab/nexus/internal/service/relay"
 	roomrealtime "github.com/nexus-research-lab/nexus/internal/service/room/realtime"
@@ -59,6 +60,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/storage/imdelivery"
 	inboxstore "github.com/nexus-research-lab/nexus/internal/storage/inbox"
 	orchestrationstore "github.com/nexus-research-lab/nexus/internal/storage/orchestration"
+	projectstore "github.com/nexus-research-lab/nexus/internal/storage/project"
 	queueadmissionstore "github.com/nexus-research-lab/nexus/internal/storage/queueadmission"
 	workgraphworkflowstore "github.com/nexus-research-lab/nexus/internal/storage/workgraphworkflow"
 )
@@ -73,6 +75,7 @@ type AppServices struct {
 	Workspace              *workspacepkg.Service
 	Terminal               *terminalsvc.Service
 	SharedWorkspace        *sharedworkspacesvc.Service
+	Project                *projectsvc.Service
 	Skills                 *skillsvc.Service
 	Connectors             *connectorsvc.Service
 	ConnectorAuthorization *connectorsvc.AuthorizationControl
@@ -228,6 +231,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	imagegenService.SetPreferences(preferencesService)
 	workspaceService := workspacepkg.NewService(cfg, core.Agent)
 	sharedWorkspaceService := sharedworkspacesvc.NewService(cfg)
+	projectService := projectsvc.NewService(projectstore.NewRepository(cfg, db))
 	skillService := skillsvc.NewServiceWithDB(cfg, db, core.Agent, workspaceService)
 	core.Room.SetSkillCatalog(skillService)
 	connectorService := connectorsvc.NewService(cfg, db)
@@ -545,6 +549,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		Workspace:              workspaceService,
 		Terminal:               terminalService,
 		SharedWorkspace:        sharedWorkspaceService,
+		Project:                projectService,
 		Skills:                 skillService,
 		Connectors:             connectorService,
 		ConnectorAuthorization: connectorAuthorization,

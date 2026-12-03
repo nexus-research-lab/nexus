@@ -20,6 +20,7 @@ import (
 	executionhandler "github.com/nexus-research-lab/nexus/internal/handler/execution"
 	goalhandler "github.com/nexus-research-lab/nexus/internal/handler/goal"
 	launcherhandler "github.com/nexus-research-lab/nexus/internal/handler/launcher"
+	projecthandler "github.com/nexus-research-lab/nexus/internal/handler/project"
 	providerhandler "github.com/nexus-research-lab/nexus/internal/handler/provider"
 	roomhandler "github.com/nexus-research-lab/nexus/internal/handler/room"
 	handlershared "github.com/nexus-research-lab/nexus/internal/handler/shared"
@@ -53,6 +54,7 @@ type handlerSet struct {
 	workspace       *workspacehandler.Handlers
 	terminal        *terminalhandler.Handlers
 	sharedWorkspace *sharedworkspacehandler.Handlers
+	project         *projecthandler.Handlers
 	team            *teamhandler.Handlers
 	websocket       *handlerwebsocket.Handler
 	browser         *browserhandler.Handler
@@ -122,6 +124,7 @@ func newHandlerSet(
 		workspace:       workspacehandler.New(api, services.Workspace),
 		terminal:        terminalhandler.New(api, services.Terminal, allowedWebSocketOrigins),
 		sharedWorkspace: sharedworkspacehandler.New(api, services.SharedWorkspace),
+		project:         projecthandler.New(api, services.Project),
 		team:            newTeamHandler(api, services),
 		websocket:       websocketHandler,
 		browser:         browserhandler.New(api, services.Browser),

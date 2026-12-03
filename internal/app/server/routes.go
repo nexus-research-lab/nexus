@@ -39,6 +39,7 @@ func (s *Server) mountRoutes() {
 	s.mountProviderRoutes()
 	s.mountAdminRoutes()
 	s.mountSharedWorkspaceRoutes()
+	s.mountProjectRoutes()
 	s.mountAgentRoutes()
 	s.mountRoomRoutes()
 	s.mountCapabilityRoutes()
@@ -186,6 +187,23 @@ func (s *Server) mountTeamRoutes() {
 		s.handlers.team.HandleDifference,
 	)
 	s.router.Get(s.prefixPath("/team/stream"), s.handlers.team.HandleStream)
+}
+
+// mountProjectRoutes 挂载 Project：一个人在一个工作目录里的长期工作。
+func (s *Server) mountProjectRoutes() {
+	s.router.Get(s.prefixPath("/projects"), s.handlers.project.HandleList)
+	s.router.Post(s.prefixPath("/projects"), s.handlers.project.HandleCreate)
+	s.router.Get(s.prefixPath("/projects/work-dir-candidates"), s.handlers.project.HandleListWorkDirCandidates)
+	s.router.Post(s.prefixPath("/projects/work-dir-candidates"), s.handlers.project.HandleCreateWorkDirCandidate)
+	s.router.Get(s.prefixPath("/projects/{project_id}"), s.handlers.project.HandleGet)
+	s.router.Patch(s.prefixPath("/projects/{project_id}"), s.handlers.project.HandleUpdate)
+	s.router.Delete(s.prefixPath("/projects/{project_id}"), s.handlers.project.HandleDelete)
+	s.router.Get(s.prefixPath("/projects/{project_id}/context-items"), s.handlers.project.HandleListContextItems)
+	s.router.Post(s.prefixPath("/projects/{project_id}/context-items"), s.handlers.project.HandleUploadContextItem)
+	s.router.Delete(
+		s.prefixPath("/projects/{project_id}/context-items/{item_id}"),
+		s.handlers.project.HandleDeleteContextItem,
+	)
 }
 
 // mountSharedWorkspaceRoutes 挂载 shared workspace ACL 控制面。

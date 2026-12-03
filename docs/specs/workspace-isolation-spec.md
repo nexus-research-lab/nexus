@@ -136,6 +136,7 @@ launcher 至少校验：
     <owner_user_id>/                  # 用户数据根，private group
       workspace/
         .rooms/                       # owner 级公共附件，runtime 可读写但不承载控制状态
+        .projects/                    # 服务端部署的 Project 工作目录可选根（桌面端可选任意本机目录）
         <agent_id>/                   # Agent 工作目录
       runtime/                        # <user_root>；= NEXUS_CONFIG_DIR = CLAUDE_CONFIG_DIR
         projects/                     # nxs/Claude transcript store
@@ -148,6 +149,7 @@ launcher 至少校验：
         tmp/
       state/                          # 宿主持久化的 owner 状态，不属于 runtime config 根
         rooms/                        # Room ledger：overlay、消息游标、handoff、延迟唤醒
+        projects/<project_id>/        # Project 状态：memory/（协调者记忆）与 context/（附加上下文）；不删除工作目录
 
   shared-workspaces/
     <shared_workspace_id>/            # shared workspace group/ACL 共享目录

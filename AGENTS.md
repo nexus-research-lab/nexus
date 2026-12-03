@@ -101,6 +101,7 @@ cmd -> app -> handler -> service -> domain/storage
 | --- | --- |
 | 账号、组织、订阅、在线 Team、Node | `docs/specs/online-team-spec.md` |
 | 状态根布局、Linux 隔离、宿主文件边界 | `docs/specs/workspace-isolation-spec.md` |
+| Project（工作目录、项目状态目录、协调者） | `docs/specs/project-spec.md` |
 | 桌面沙箱、macOS 进程恢复、记忆写入 | `docs/specs/desktop-sandbox-spec.md` |
 | Goal / Execution / WorkGraph / Subagent | `docs/specs/execution-orchestration-spec.md` · `docs/specs/execution-graph-spec.md` |
 | Room 持久化、侧栏活动、Room-backed Session | `docs/specs/room-spec.md` · `docs/specs/room-collaboration-spec.md` |
