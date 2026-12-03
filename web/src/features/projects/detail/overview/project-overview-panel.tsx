@@ -1,12 +1,11 @@
 /**
  * INPUT: 当前项目、面板展开态、窄屏标识，以及「编辑指令」「重新指定目录」、展开 / 还原与收起命令。
- * OUTPUT: 详情右侧整高概览面板：与对话 Header 同行的工作台式顶栏（上下文 / 定时 / 记忆标签、展开 / 还原、收起），下方是当前 tab 的内容。
+ * OUTPUT: 详情右侧整高概览面板：与对话 Header 同行的工作台式顶栏（线程 / 上下文 / 定时标签、展开 / 还原、收起），下方是当前 tab 的内容。
  * POS: 项目概览编排层；各 tab 自管资源，首次打开才挂载、之后切换只隐藏，保留浏览与编辑状态；切换项目时整面板按 projectId 重挂载。
  */
-import { BookOpen, Brain, CalendarClock, Maximize2, Minimize2, PanelRight, type LucideIcon } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { BookOpen, CalendarClock, Maximize2, MessagesSquare, Minimize2, PanelRight, type LucideIcon } from "lucide-react";
+import { useId, useState } from "react";
 
-import { MemoryView } from "@/features/memory/memory-view";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
@@ -15,16 +14,16 @@ import { WORKSPACE_PANEL_HEADER_ICON_CLASS } from "@/shared/ui/workspace/surface
 import { WorkspacePanelTab, WorkspacePanelTabBar } from "@/shared/ui/workspace/surface/workspace-panel-tab-bar";
 import type { Project } from "@/types/project/project";
 
-import { createProjectMemorySource } from "./project-memory-source";
 import { ProjectContextTab } from "./project-context-tab";
 import { ProjectScheduledTab } from "./project-scheduled-tab";
+import { ProjectThreadsTab } from "./project-threads-tab";
 
-type ProjectOverviewTab = "context" | "scheduled" | "memory";
+type ProjectOverviewTab = "threads" | "context" | "scheduled";
 
 const TABS: ReadonlyArray<{ icon: LucideIcon; labelKey: TranslationKey; value: ProjectOverviewTab }> = [
+  { icon: MessagesSquare, labelKey: "project.tab_threads", value: "threads" },
   { icon: BookOpen, labelKey: "project.tab_context", value: "context" },
   { icon: CalendarClock, labelKey: "project.tab_scheduled", value: "scheduled" },
-  { icon: Brain, labelKey: "project.tab_memory", value: "memory" },
 ];
 
 interface ProjectOverviewPanelProps {
@@ -48,9 +47,9 @@ export function ProjectOverviewPanel({
 }: ProjectOverviewPanelProps) {
   const { t } = useI18n();
   const idPrefix = useId();
+  // 线程还没有数据来源（#439 接入），默认先停在上下文。
   const [tab, setTab] = useState<ProjectOverviewTab>("context");
   const [visited, setVisited] = useState<ReadonlySet<ProjectOverviewTab>>(() => new Set(["context"]));
-  const memorySource = useMemo(() => createProjectMemorySource(project.project_id), [project.project_id]);
   const selectTab = (next: ProjectOverviewTab) => {
     setTab(next);
     setVisited((current) => (current.has(next) ? current : new Set(current).add(next)));
@@ -115,7 +114,9 @@ export function ProjectOverviewPanel({
           key={value}
           role="tabpanel"
         >
-          {value === "context" ? (
+          {value === "threads" ? (
+            <ProjectThreadsTab />
+          ) : value === "context" ? (
             <ProjectContextTab
               instructions={project.instructions}
               onEditInstructions={onEditInstructions}
@@ -124,10 +125,8 @@ export function ProjectOverviewPanel({
               workDir={project.work_dir}
               workDirMissing={project.work_dir_state === "missing"}
             />
-          ) : value === "scheduled" ? (
-            <ProjectScheduledTab sessionKey={project.coordinator_session_key} />
           ) : (
-            <MemoryView source={memorySource} />
+            <ProjectScheduledTab sessionKey={project.coordinator_session_key} />
           )}
         </div>
       ) : null))}

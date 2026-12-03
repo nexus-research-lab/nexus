@@ -1,11 +1,12 @@
 /**
  * INPUT: 当前权威 Project、打开时的栏目、更新 / 删除成功回调与「重新指定目录」入口。
- * OUTPUT: 左侧栏目、右侧内容的项目设置弹窗：常规（名称与图标、暂停、归档、删除）、指令、工作目录；名称与指令由底部保存按 revision 写入。
+ * OUTPUT: 左侧栏目、右侧内容的项目设置弹窗：常规（名称与图标、暂停、归档、删除）、指令、工作目录、记忆；名称与指令由底部保存按 revision 写入，记忆由 `features/memory` 的 MemoryView 各自保存。
  * POS: 项目设置的唯一视图；修改走 use-project-update 的 revision 条件写入，版本冲突后草稿重置为最新内容。
  */
-import { Archive, ArchiveRestore, FolderOpen, FolderSearch, LoaderCircle, Pause, Play, ScrollText, Settings2, Trash2 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { Archive, ArchiveRestore, Brain, FolderOpen, FolderSearch, LoaderCircle, Pause, Play, ScrollText, Settings2, Trash2 } from "lucide-react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 
+import { MemoryView } from "@/features/memory/memory-view";
 import { deleteProjectApi } from "@/lib/api/project/project-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";
@@ -26,15 +27,17 @@ import { PROJECT_INSTRUCTIONS_MAX_LENGTH, type Project } from "@/types/project/p
 
 import { getProjectErrorKey } from "../directory/project-display-model";
 import { removeProjectFromDirectory } from "../directory/project-directory-resource";
+import { createProjectMemorySource } from "./project-memory-source";
 import { ProjectInstructionsField, ProjectNameInput } from "./project-profile-fields";
 import { type ProjectPatch, useProjectUpdate } from "./use-project-update";
 
-export type ProjectSettingsSection = "general" | "instructions" | "work_dir";
+export type ProjectSettingsSection = "general" | "instructions" | "work_dir" | "memory";
 
 const SECTIONS = [
   { icon: Settings2, key: "general", labelKey: "project.settings_nav_general" },
   { icon: ScrollText, key: "instructions", labelKey: "project.settings_nav_instructions" },
   { icon: FolderOpen, key: "work_dir", labelKey: "project.work_dir_label" },
+  { icon: Brain, key: "memory", labelKey: "project.settings_nav_memory" },
 ] as const satisfies ReadonlyArray<{ key: ProjectSettingsSection; labelKey: TranslationKey; icon: unknown }>;
 
 interface ProjectSettingsDialogProps {
@@ -218,6 +221,7 @@ function ProfileForm({
 }) {
   const { t } = useI18n();
   const nameId = useId();
+  const memorySource = useMemo(() => createProjectMemorySource(project.project_id), [project.project_id]);
   const [name, setName] = useState(project.name);
   const [instructions, setInstructions] = useState(project.instructions);
   const patch: ProjectPatch = {
@@ -257,7 +261,7 @@ function ProfileForm({
             </UiButton>
           ))}
         </nav>
-        <div className="soft-scrollbar min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div className="soft-scrollbar flex min-h-0 min-w-0 flex-1 flex-col space-y-5 overflow-y-auto px-6 py-5">
           <h3 className={getUiTypographyClassName({ role: "sectionTitle", tone: "strong" })}>{sectionLabel}</h3>
           {command.errorKey ? (
             <UiInlineNotice message={t(command.errorKey)} title={t("project.update_failed")} tone="danger" />
@@ -285,6 +289,17 @@ function ProfileForm({
                 {t("project.work_dir_settings_description")}
               </p>
               {workDir}
+            </>
+          ) : null}
+          {section === "memory" ? (
+            <>
+              <p className={getUiTypographyClassName({ role: "supporting", tone: "muted" })}>
+                {t("project.memory_settings_description")}
+              </p>
+              {/* 记忆目录与正文编辑器占满栏目剩余高度；编辑在其内部保存，与底部保存无关。 */}
+              <div className="flex min-h-[320px] flex-1 min-w-0 flex-col overflow-hidden surface-radius-md border border-(--divider-subtle-color)">
+                <MemoryView source={memorySource} />
+              </div>
             </>
           ) : null}
         </div>

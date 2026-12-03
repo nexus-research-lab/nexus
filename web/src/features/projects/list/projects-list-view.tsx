@@ -121,19 +121,19 @@ export function ProjectsListView() {
                   muted={project.status === "archived"}
                   onClick={() => navigate(AppRouteBuilders.projectDetail(project.project_id))}
                   right={(
-                    // 状态徽标与「重新指定目录」同在右侧、整行垂直居中，两列卡片的徽标落在同一位置。
+                    // 状态徽标与「重新指定目录」同在右侧、整行垂直居中，两列卡片的徽标落在同一位置；两者同为 24px 高。
                     <div className="flex shrink-0 items-center gap-2">
-                      <ProjectStateBadge project={project} />
+                      <ProjectStateBadge className="min-h-6" project={project} />
                       {project.work_dir_state === "missing" ? (
                         <UiButton
                           onClick={(event) => {
                             event.stopPropagation();
                             setRepickTarget(project);
                           }}
-                          size="sm"
+                          size="2xs"
                           variant="outline"
                         >
-                          <FolderSearch aria-hidden className="h-4 w-4" />
+                          <FolderSearch aria-hidden className="h-3.5 w-3.5" />
                           {t("project.work_dir_repick")}
                         </UiButton>
                       ) : null}

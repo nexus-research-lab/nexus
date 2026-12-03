@@ -109,7 +109,7 @@ export function UiSeededAvatar({
             stroke="currentColor"
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeWidth={line ? "5" : "3.75"}
+            strokeWidth={line ? "3.25" : "3.75"}
           />
         </svg>
       )}
