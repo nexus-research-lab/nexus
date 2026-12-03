@@ -3,7 +3,7 @@
  * OUTPUT: 详情右侧整高概览面板：与对话 Header 同行的工作台式顶栏（线程 / 上下文 / 定时标签、展开 / 还原、收起），下方是当前 tab 的内容。
  * POS: 项目概览编排层；各 tab 自管资源，首次打开才挂载、之后切换只隐藏，保留浏览与编辑状态；切换项目时整面板按 projectId 重挂载。
  */
-import { BookOpen, CalendarClock, Maximize2, MessagesSquare, Minimize2, PanelRight, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarClock, Maximize2, Minimize2, PanelRight, Split, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import type { TranslationKey } from "@/shared/i18n/messages";
@@ -21,7 +21,7 @@ import { ProjectThreadsTab } from "./project-threads-tab";
 type ProjectOverviewTab = "threads" | "context" | "scheduled";
 
 const TABS: ReadonlyArray<{ icon: LucideIcon; labelKey: TranslationKey; value: ProjectOverviewTab }> = [
-  { icon: MessagesSquare, labelKey: "project.tab_threads", value: "threads" },
+  { icon: Split, labelKey: "project.tab_threads", value: "threads" },
   { icon: BookOpen, labelKey: "project.tab_context", value: "context" },
   { icon: CalendarClock, labelKey: "project.tab_scheduled", value: "scheduled" },
 ];
