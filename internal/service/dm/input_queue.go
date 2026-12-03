@@ -36,7 +36,7 @@ func (s *Service) HandleInputQueue(
 	ctx context.Context,
 	request InputQueueRequest,
 ) (protocol.InputQueueMutationResult, error) {
-	target, mainWindow, err := s.resolveMainInboxTarget(ctx, request.SessionKey, request.AgentID)
+	target, mainWindow, err := s.resolveResidentTarget(ctx, request.SessionKey, request.AgentID)
 	if err != nil {
 		return protocol.InputQueueMutationResult{}, err
 	}
@@ -161,7 +161,7 @@ func (s *Service) SendInputQueueSnapshot(ctx context.Context, sessionKey string,
 	if err != nil {
 		return err
 	}
-	target, mainWindow, err := s.resolveMainInboxTarget(ctx, normalizedSessionKey, agentID)
+	target, mainWindow, err := s.resolveResidentTarget(ctx, normalizedSessionKey, agentID)
 	if err != nil {
 		return err
 	}

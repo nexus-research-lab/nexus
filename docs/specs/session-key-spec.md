@@ -21,7 +21,7 @@
 agent:<agent_id>:<channel>:<chat_type>[:acct:<account_id>]:<ref>[:topic:<thread_id>]
 ```
 
-- 用途：普通 DM；Room 内某个 agent 的私有 runtime；外部通道映射到某个 agent 的私有会话。
+- 用途：普通 DM；Room 内某个 agent 的私有 runtime；外部通道映射到某个 agent 的私有会话；Project 协调者（`agent:<main_agent_id>:ws:dm:<projects.conversation_id>`，没有对应 Room，归属由 `projects.conversation_id` 唯一确定）。
 - 可绑定一个 `sdk_session_id`。
 - 历史真相源是 runtime transcript + Nexus overlay：`assistant` 来自 transcript，`result` 来自 overlay。
 

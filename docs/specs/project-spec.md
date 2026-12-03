@@ -2,15 +2,18 @@
 
 Project 是一个人在一个工作目录里的一段长期工作。协调者（主智能体在项目语境中运行）和以后的 thread 都在这个目录里干活。
 
-本文只记录已落地的行为。分期方案见 #377；尚未实现的阶段（协调者对话、thread、按项目整理记忆）在落地时再写入本文。
+本文只记录已落地的行为。分期方案见 #377；尚未实现的阶段（thread、按项目整理记忆、前端入口）在落地时再写入本文。
 
-## 1. 已实现范围（P1a）
+## 1. 已实现范围
 
-数据、接口与目录已经就绪，尚未接运行时：暂停、归档只改状态，协调者对话与定时任务由 P1c 接上。
+- P1a：数据、接口、工作目录规则与项目状态目录。
+- P1b：会话级运行环境覆盖（cwd、项目记忆、写入根），见 §7。
+- P1c：协调者对话、每轮项目头部、项目定时任务与跟进、生命周期闸门，见 §8、§9。
 
 ## 2. 数据
 
-- `projects`（迁移 00175）：`project_id`、`owner_user_id`、`work_dir`、`name`、`goal`、`instructions`、`status`、`work_dir_state`、`settings`（JSON）、`revision`、时间戳。
+- `projects`（迁移 00175、00176）：`project_id`、`owner_user_id`、`work_dir`、`name`、`goal`、`instructions`、`status`、`work_dir_state`、`settings`（JSON）、`conversation_id`、`revision`、时间戳。
+  - `conversation_id` 是协调者对话的 ID（新建为 `pconv_` 前缀，存量项目回填为 `project_id`），全库唯一。
   - `work_dir` 是规范化后的绝对路径（已解析符号链接），同一 owner 下唯一。
   - `name` 为空时取目录名；`instructions` 上限 16,000 字符。
   - `status`：`active` · `paused` · `archived`；`work_dir_state`：`ok` · `missing`。
@@ -24,7 +27,7 @@ Project 是一个人在一个工作目录里的一段长期工作。协调者（
 users/<owner>/
   workspace/.projects/<name>/        # 服务端部署的工作目录可选根
   state/projects/<project_id>/
-    memory/                          # 协调者的项目记忆（P1b 起作为 NEXUS_MEMORY_DIR）
+    memory/                          # 协调者的项目记忆（MEMORY.md 与主题文件）
     context/                         # 附加上下文文件副本
 ```
 
@@ -37,7 +40,7 @@ users/<owner>/
 - **桌面与本地单用户**（未要求认证）：任意本机已有目录。拒绝相对路径、不存在的路径、文件、系统根目录，以及 Nexus 宿主目录 `app/` 本身、其内部或其祖先。
 - **认证部署**：只能选 owner `workspace/.projects/` 下的已有目录（不含该根），越出即拒绝；可通过接口在该根下新建一个目录。放在 workspace 内，Linux 隔离下 runtime cwd 才属于当前 owner。本期不接 shared workspace ACL。
 - **唯一性**：创建和改目录都校验同一 owner 下不重复；数据库唯一约束是并发下的兜底。
-- **目录失效**：读取项目时探测，目录不存在即记为 `missing`；重新指定目录并通过校验后恢复为 `ok`。探测结果不推进 `revision`。`missing` 时不启动新 run（由 P1c 执行）。
+- **目录失效**：读取项目时探测，目录不存在即记为 `missing`；重新指定目录并通过校验后恢复为 `ok`。探测结果不推进 `revision`。`missing` 时协调者不起新 run，事件留在 inbox，恢复后处理（§9）。
 
 ## 5. HTTP
 
@@ -45,7 +48,7 @@ users/<owner>/
 
 | 方法与路径 | 说明 |
 | --- | --- |
-| `GET /projects?include_archived=true` | 列表，默认隐藏已归档 |
+| `GET /projects?include_archived=true` | 列表，默认隐藏已归档；每项带 `coordinator_session_key` |
 | `POST /projects` | 新建：`work_dir` 必填，`name`、`goal`、`instructions`、`settings` 可选 |
 | `GET /projects/{project_id}` | 读取，顺带探测目录状态 |
 | `PATCH /projects/{project_id}` | 带 `revision` 的条件更新；`status` 承担暂停 / 恢复、归档 / 取消归档 |
@@ -59,3 +62,42 @@ users/<owner>/
 ## 6. 命名
 
 「项目」只指本功能。Linux 多用户隔离的跨用户共享目录统一称 shared workspace（见 `workspace-isolation-spec` §10.2）。
+
+## 7. 会话级运行环境覆盖
+
+协调者 run 带一份 `clientopts.SessionWorkspace`，没有覆盖的会话行为不变：
+
+| 字段 | 协调者取值 |
+| --- | --- |
+| cwd | 项目工作目录；工作目录里的 `AGENTS.md` / `CLAUDE.md` 由 runtime 按 cwd 自己加载 |
+| 记忆目录 | `state/projects/<id>/memory`，`memory_mode=read_write` |
+| 只读根 | `state/projects/<id>/context`（附加文件） |
+| 写入根 | 工作目录 + 记忆目录（另有 runtime 临时目录） |
+
+- nxs：`NEXUS_MEMORY_DIR` 指向项目记忆目录，`MEMORY.md` 由 nxs 自己加载；`read_only` 时关闭记忆抽取与 AutoDream。
+- Claude Code：`CLAUDE_CODE_REMOTE_MEMORY_DIR` 指向项目记忆目录，记忆落在其下 `projects/<cwd-key>/memory/`（这是当前 CLI 唯一可指定的记忆根）。
+- 主智能体的 persona（`USER.md` 等）不再按 cwd 加载，改由宿主写进提示词；项目工作目录自身的 `AGENTS.md` / `CLAUDE.md` 照常由 runtime 加载。
+- 隔离与沙箱：主智能体的 workspace policy Hook 把写入根收窄到 cwd、显式写入根与临时目录（不再是整个 owner 根），见 `workspace-isolation-spec` §8.1；桌面沙箱的 AllowRead / AllowWrite 用同一组根。
+- 工作目录 `missing` 或项目归档时拒绝起 run。
+
+## 8. 协调者对话
+
+- 协调者是主智能体在项目语境里的 DM：session key 为 `agent:<main_agent_id>:ws:dm:<conversation_id>`，接口在项目视图的 `coordinator_session_key` 返回；主智能体不可用时为空。
+- 它是隐藏的文件会话：不建 Room、不进主智能体的会话目录（`session_hidden_from_directory`，`session_purpose=project_coordinator`），只经 Project 入口出现。
+- 与主窗口同为「常驻会话」：共用 inbox（用户输入、定时任务、跟进、宿主恢复）、运行中投递与恢复，规则见 `main-agent-spec` §3。Echo 与 IM 回执只属于主窗口；协调者的 IM 回执交给人处理（`needs_attention`）。
+- **每轮项目头部**：以宿主上下文告知 `project` 注入，内容为项目卡片（名称、状态、工作目录、日期）、`<goal>`、`<project_instructions>` 全文与 `<context_files>` 列表（标签、路径、大小）。内容变化才重发，compact 或新 SDK 会话后重新告知。项目记忆索引不放进头部，由 runtime 从项目记忆目录加载。
+- **定时任务**：目标为 `bound`、绑定到协调者 session key 的任务，到点写进协调者 inbox（`scheduled_task` 事件）后即收口 run；同一任务只留最新一条待处理。归档项目拒绝写入。
+- **跟进**：协调者轮次同样可用 `follow_up`，写进协调者自己的 inbox。
+
+## 9. 生命周期
+
+| 状态 | 用户输入 | 宿主事件（定时任务、跟进、恢复） | 运行中的 run | 定时任务 |
+| --- | --- | --- | --- | --- |
+| `active` | 照常 | 照常 | — | 照常 |
+| `paused` | 照常起轮 | 留在 inbox，恢复后处理 | 切到暂停时中断 | 照常写入 inbox，等待恢复 |
+| `archived` | 拒绝（只读） | 留在 inbox | 切到归档时中断 | 停用（保留配置） |
+| 工作目录 `missing` | 不起 run，留在 inbox | 留在 inbox | — | 照常写入 inbox |
+
+- 恢复为 `active`、换目录或目录恢复为 `ok` 后，宿主唤醒协调者处理积压事件。
+- **删除项目**：先删除绑定协调者的定时任务，中断运行中的 run，撤销 inbox 里所有未处理事件（含待触发跟进），再删记录与状态目录；任一步失败都不删除项目，可重试。协调者的 transcript 与会话文件保留在主智能体 workspace。
+- 状态变化对协调者的作用只记日志：项目修改已提交，不因运行时动作失败而回滚。

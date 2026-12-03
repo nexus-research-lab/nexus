@@ -1,5 +1,5 @@
 // INPUT: 已验证的 task/configuration/permission 快照、触发类型与可选人工 request identity。
-// OUTPUT: commit 后才派发的 main window/runtime/script execution，或 exact run 的幂等重放结果。
+// OUTPUT: commit 后才派发的主窗口 / 项目协调者 inbox、runtime 或 script execution，或 exact run 的幂等重放结果。
 // POS: Automation 执行启动编排；storage 原子 claim+run 是所有副作用前的唯一 durable acceptance。
 package automation
 
@@ -173,14 +173,37 @@ func (s *jobExecutionStarter) start() (*automationdomain.ExecutionResult, error)
 		return nil, err
 	}
 	if strings.TrimSpace(s.job.SessionTarget.Kind) == automationdomain.SessionTargetMain {
-		return s.startMainWindow()
+		return s.startResidentInbox("主窗口", func(ctx context.Context, task dmsvc.MainWindowTask) (string, error) {
+			return s.service.dm.AppendMainWindowTask(ctx, s.job.AgentID, task)
+		})
+	}
+	if sessionKey, ok, err := s.coordinatorSession(); err != nil {
+		s.failRuntime(err, s.service.nowFn())
+		return nil, err
+	} else if ok {
+		return s.startResidentInbox("项目协调者", func(ctx context.Context, task dmsvc.MainWindowTask) (string, error) {
+			return sessionKey, s.service.dm.AppendCoordinatorTask(ctx, sessionKey, s.job.AgentID, task)
+		})
 	}
 	return s.startRuntimeSession()
 }
 
-// startMainWindow 把指令写进主窗口 inbox：run 的职责到此为止，执行与结果都留在主窗口对话里，
-// 权限也沿用主窗口会话，不再有任务级主会话与权限恢复。
-func (s *jobExecutionStarter) startMainWindow() (*automationdomain.ExecutionResult, error) {
+// coordinatorSession 判定绑定目标是不是 Project 协调者：它与主窗口一样经 inbox 执行，不另起 runtime 会话。
+func (s *jobExecutionStarter) coordinatorSession() (string, bool, error) {
+	if strings.TrimSpace(s.job.SessionTarget.Kind) != automationdomain.SessionTargetBound || s.service.dm == nil {
+		return "", false, nil
+	}
+	sessionKey := strings.TrimSpace(s.job.SessionTarget.BoundSessionKey)
+	ok, err := s.service.dm.IsCoordinatorSession(contextForJobOwner(s.ctx, s.job), sessionKey, s.job.AgentID)
+	return sessionKey, ok, err
+}
+
+// startResidentInbox 把指令写进常驻会话（主窗口或 Project 协调者）的 inbox：run 的职责到此为止，
+// 执行与结果都留在那条对话里，权限也沿用该会话，不再有任务级主会话与权限恢复。
+func (s *jobExecutionStarter) startResidentInbox(
+	label string,
+	appendTask func(context.Context, dmsvc.MainWindowTask) (string, error),
+) (*automationdomain.ExecutionResult, error) {
 	s.runID = s.service.idFactory("run")
 	result, handled, err := s.claimRuntime(automationdomain.RunStatusRunning)
 	if handled || err != nil {
@@ -191,8 +214,8 @@ func (s *jobExecutionStarter) startMainWindow() (*automationdomain.ExecutionResu
 		s.failPendingRun(err)
 		return nil, err
 	}
-	// 主窗口按任务所有者解析：调度上下文本身不带登录身份。
-	sessionKey, err := s.service.dm.AppendMainWindowTask(contextForJobOwner(s.ctx, s.job), s.job.AgentID, dmsvc.MainWindowTask{
+	// 常驻会话按任务所有者解析：调度上下文本身不带登录身份。
+	sessionKey, err := appendTask(contextForJobOwner(s.ctx, s.job), dmsvc.MainWindowTask{
 		JobID:       s.job.JobID,
 		RunID:       s.runID,
 		Name:        s.job.Name,
@@ -201,20 +224,20 @@ func (s *jobExecutionStarter) startMainWindow() (*automationdomain.ExecutionResu
 	})
 	if err != nil {
 		s.failPendingRun(err)
-		s.logger.Error("自动化任务写入主窗口失败", "run_id", s.runID, "err", err)
+		s.logger.Error("自动化任务写入常驻对话失败", "target", label, "run_id", s.runID, "err", err)
 		return nil, err
 	}
 	run, _, err := s.service.commitObservedRunTerminal(backgroundContextForJobOwner(s.job), s.job, automationstore.RunFinishInput{
 		RunID:          s.runID,
 		Status:         automationdomain.RunStatusSucceeded,
 		FinishedAt:     s.service.nowFn(),
-		ResultSummary:  stringPointer("已交给主窗口执行"),
+		ResultSummary:  stringPointer("已交给" + label + "执行"),
 		DeliveryStatus: automationdomain.DeliveryStatusNotAttempted,
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.logger.Info("自动化任务已写入主窗口", "run_id", s.runID, "session_key", sessionKey)
+	s.logger.Info("自动化任务已写入常驻对话", "target", label, "run_id", s.runID, "session_key", sessionKey)
 	if run == nil {
 		return &automationdomain.ExecutionResult{JobID: s.job.JobID, RunID: &s.runID, Status: automationdomain.RunStatusSucceeded, SessionKey: sessionKey}, nil
 	}

@@ -1,5 +1,5 @@
 // INPUT: automation 配置、持久化连接、Agent/Room/统一 Session/投递依赖与 artifact 删除协调器。
-// OUTPUT: deadline/wake 调度、任务控制、Main Session 事件派发、运行态编排与 isolated Session tombstone 清理服务。
+// OUTPUT: deadline/wake 调度、任务控制、Main Session 与 Project 协调者 inbox 事件派发、按 Session 删除或停用任务、运行态编排与 isolated Session tombstone 清理服务。
 // POS: Automation 服务的依赖装配、deadline loop 与进程内 catalog 状态根。
 package automation
 
@@ -33,6 +33,9 @@ type dmRunner interface {
 	HandleChat(context.Context, dmsvc.Request) error
 	// AppendMainWindowTask 把 main 目标任务写进主智能体主窗口的 inbox，返回主窗口 session key。
 	AppendMainWindowTask(context.Context, string, dmsvc.MainWindowTask) (string, error)
+	// IsCoordinatorSession 判定绑定会话是不是 Project 协调者；是则任务改写进协调者 inbox。
+	IsCoordinatorSession(ctx context.Context, sessionKey string, agentID string) (bool, error)
+	AppendCoordinatorTask(ctx context.Context, sessionKey string, agentID string, task dmsvc.MainWindowTask) error
 }
 
 type dmInterruptRunner interface {

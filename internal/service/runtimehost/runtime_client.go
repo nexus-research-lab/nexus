@@ -109,12 +109,14 @@ type AgentRuntimeOptionsInput struct {
 	SkillIDs              []string
 	DisabledSkillIDs      []string
 	AdditionalDirectories []string
-	StablePrompt          string
-	DynamicPrompt         string
-	ResumeSessionID       string
-	MCPServers            map[string]sdkmcp.ServerConfig
-	ExtraEnv              map[string]string
-	ConfigurationEnv      map[string]string
+	// SessionWorkspace 是宿主为当前会话解析的运行环境覆盖；nil 时沿用 Agent workspace。
+	SessionWorkspace *clientopts.SessionWorkspace
+	StablePrompt     string
+	DynamicPrompt    string
+	ResumeSessionID  string
+	MCPServers       map[string]sdkmcp.ServerConfig
+	ExtraEnv         map[string]string
+	ConfigurationEnv map[string]string
 }
 
 // BuildAgentRuntimeOptions 用宿主配置与 Agent 设置补齐 runtime client 选项。
@@ -147,6 +149,7 @@ func (h *Host) BuildAgentRuntimeOptions(
 		DisabledSkillIDs:           input.DisabledSkillIDs,
 		SkillDirectories:           workspacepkg.SkillLibraryRoots(h.Config, agent.OwnerUserID),
 		AdditionalDirectories:      input.AdditionalDirectories,
+		SessionWorkspace:           input.SessionWorkspace,
 		SettingSources:             agent.Options.SettingSources,
 		AppendSystemPrompt:         JoinPromptSections(input.StablePrompt, input.DynamicPrompt),
 		AppendSystemPromptStatic:   input.StablePrompt,

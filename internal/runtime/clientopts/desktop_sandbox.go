@@ -79,8 +79,8 @@ func applyDesktopSandboxForPlatform(options agentclient.Options, input AgentClie
 		if filesystem == nil {
 			filesystem = &agentclient.SandboxFilesystemConfig{}
 		}
-		filesystem.AllowRead = appendDistinctStrings(filesystem.AllowRead, input.SkillDirectories...)
-		filesystem.AllowWrite = appendDistinctStrings(filesystem.AllowWrite, input.AdditionalDirectories...)
+		filesystem.AllowRead = appendDistinctStrings(filesystem.AllowRead, input.readOnlyRoots()...)
+		filesystem.AllowWrite = appendDistinctStrings(filesystem.AllowWrite, input.writableRoots()...)
 		settings.Filesystem = filesystem
 		options.Sandbox = settings
 		return options, nil
@@ -100,13 +100,13 @@ func applyDesktopSandboxForPlatform(options agentclient.Options, input AgentClie
 		// Explicit escape still passes the independent SDK approval boundary.
 		AllowUnsandboxedCommands: &yes,
 		Filesystem: &agentclient.SandboxFilesystemConfig{
-			AllowRead:  slices.Clone(input.SkillDirectories),
-			AllowWrite: slices.Clone(input.AdditionalDirectories),
+			AllowRead:  input.readOnlyRoots(),
+			AllowWrite: input.writableRoots(),
 		},
 		Network: &agentclient.SandboxNetworkConfig{AllowedDomains: []string{}},
 	}
 	if platform == "windows" {
-		resources, err := prepareWindowsSandboxResources(input.WorkspacePath, input.OwnerUserID)
+		resources, err := prepareWindowsSandboxResources(input.runtimeCWD(), input.OwnerUserID)
 		if err != nil {
 			return agentclient.Options{}, err
 		}

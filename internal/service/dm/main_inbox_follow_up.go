@@ -1,5 +1,5 @@
-// INPUT: 主智能体在主窗口轮次里经 nexus.command follow_up 提交的设定、列出与取消请求。
-// OUTPUT: 主窗口 inbox 的未来 follow_up 事件、到点时的模型输入与分隔条元数据，以及待触发跟进的上下文告知。
+// INPUT: 主智能体在常驻会话（主窗口或 Project 协调者）轮次里经 nexus.command follow_up 提交的设定、列出与取消请求。
+// OUTPUT: 该常驻会话 inbox 的未来 follow_up 事件、到点时的模型输入与分隔条元数据，以及待触发跟进的上下文告知。
 // POS: agent 自设跟进的唯一领域入口；到点后起轮与安全点注入走宿主事件的同一条路径。
 package dm
 
@@ -134,16 +134,16 @@ func (s *Service) CancelFollowUp(ctx context.Context, sessionKey string, agentID
 	return nil
 }
 
-func (s *Service) followUpTarget(ctx context.Context, sessionKey string, agentID string) (mainInboxTarget, error) {
+func (s *Service) followUpTarget(ctx context.Context, sessionKey string, agentID string) (residentTarget, error) {
 	if s.inbox == nil {
-		return mainInboxTarget{}, errors.New("main window inbox is not configured")
+		return residentTarget{}, errors.New("main window inbox is not configured")
 	}
-	target, ok, err := s.resolveMainInboxTarget(ctx, sessionKey, agentID)
+	target, ok, err := s.resolveResidentTarget(ctx, sessionKey, agentID)
 	if err != nil {
-		return mainInboxTarget{}, err
+		return residentTarget{}, err
 	}
 	if !ok || target.agent.AgentID != strings.TrimSpace(agentID) {
-		return mainInboxTarget{}, ErrFollowUpOutsideMainWindow
+		return residentTarget{}, ErrFollowUpOutsideMainWindow
 	}
 	return target, nil
 }

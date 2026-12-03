@@ -98,7 +98,9 @@ type AgentClientOptionsInput struct {
 	// SkillDirectories 是宿主授予 runtime 的平台与用户级资源根，不随 Agent workspace 变化。
 	SkillDirectories []string
 	// AdditionalDirectories 是用户为当前 Session 显式挂载的本机工作目录。
-	AdditionalDirectories     []string
+	AdditionalDirectories []string
+	// SessionWorkspace 是宿主为当前会话解析的运行环境覆盖；nil 时使用 Agent workspace。
+	SessionWorkspace          *SessionWorkspace
 	SettingSources            []string
 	AppendSystemPrompt        string
 	AppendSystemPromptStatic  string
@@ -163,6 +165,9 @@ func BuildAgentClientOptionsWithConfig(
 		return agentclient.Options{}, nil, err
 	}
 	if err := validateConfigurationEnvironment(input.ConfigurationEnv); err != nil {
+		return agentclient.Options{}, nil, err
+	}
+	if err := input.SessionWorkspace.validate(); err != nil {
 		return agentclient.Options{}, nil, err
 	}
 	effectiveRuntimeKind := resolveRuntimeKind(input.RuntimeKind, os.Getenv)
@@ -264,6 +269,7 @@ func BuildAgentClientOptionsWithConfig(
 		// Claude 仍内置 Cron，调用方不得通过 ExtraEnv 重新开启第二套调度器。
 		runtimeEnv = mergeRuntimeEnv(runtimeEnv, hostManagedScheduleRuntimeEnv(effectiveRuntimeKind))
 	}
+	runtimeEnv = mergeRuntimeEnv(runtimeEnv, sessionWorkspaceRuntimeEnv(input.SessionWorkspace, effectiveRuntimeKind))
 	unsetEnv := finalizeUnsetEnvKeys(unsetKeys, runtimeEnv)
 
 	var structuredRuntimeConfig *agentclient.RuntimeConfig
@@ -275,18 +281,19 @@ func BuildAgentClientOptionsWithConfig(
 	}
 
 	permissionMode := runtimepermission.NormalizeMode(input.PermissionMode)
-	additionalDirectories := appendDistinctStrings(
-		input.SkillDirectories,
-		input.AdditionalDirectories...,
+	writeDirectories := input.writableRoots()
+	additionalDirectories := appendDistinctStrings(input.readOnlyRoots(), writeDirectories...)
+	appendSystemPrompt, err := withWorkspaceInstructionPrompt(
+		input.runtimeLoadsWorkspaceInstructions(effectiveRuntimeKind),
+		input.AppendSystemPrompt,
+		input.WorkspaceInstructionPrompt,
 	)
-	writeDirectories := slices.Clone(input.AdditionalDirectories)
-	appendSystemPrompt, err := withWorkspaceInstructionPrompt(effectiveRuntimeKind, input.AppendSystemPrompt, input.WorkspaceInstructionPrompt)
 	if err != nil {
 		return agentclient.Options{}, nil, err
 	}
 	options := agentclient.Options{
 		MaxBufferSize:          runtimeMaxMessageBytes,
-		CWD:                    strings.TrimSpace(input.WorkspacePath),
+		CWD:                    input.runtimeCWD(),
 		SettingSources:         slices.Clone(input.SettingSources),
 		AdditionalDirectories:  additionalDirectories,
 		IncludePartialMessages: true,
@@ -360,9 +367,11 @@ func BuildAgentClientOptionsWithConfig(
 			OwnerUserID: ownerUserID,
 			IsMainAgent: input.IsMainAgent,
 			RuntimeKind: effectiveRuntimeKind,
-			CWD:         input.WorkspacePath,
+			CWD:         input.runtimeCWD(),
 			ReadRoots:   additionalDirectories,
 			WriteRoots:  writeDirectories,
+			// 会话覆盖只授予工作目录与记忆目录写权限，不继承主智能体的 owner 根写入。
+			ConfineWrites: input.SessionWorkspace != nil,
 		},
 	)
 	if err != nil {

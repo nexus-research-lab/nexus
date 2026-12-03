@@ -1,5 +1,5 @@
-// INPUT: Automation 到点写入的 main 目标定时任务，以及到点的 agent 自设跟进与 Echo。
-// OUTPUT: 主窗口 inbox 的定时任务事件、模型输入与触发分隔条元数据；空闲时独占的宿主 run
+// INPUT: Automation 到点写入的 main 目标定时任务与绑定到 Project 协调者会话的定时任务，以及到点的 agent 自设跟进与 Echo。
+// OUTPUT: 常驻会话 inbox 的定时任务事件（协调者同一任务只留最近一次）、模型输入与触发分隔条元数据；空闲时独占的宿主 run
 // 以延迟提交轮执行，只留一条回复或分隔条上的结局（无需提醒 / 未完成）。
 // POS: 定时任务与跟进这类宿主 run 的起轮与收口；类型规格在 main_inbox_kinds.go，起轮复用 main_inbox.go 的同一出口。
 package dm
@@ -72,14 +72,61 @@ func (s *Service) AppendMainWindowTask(ctx context.Context, agentID string, task
 		return "", err
 	}
 	sessionKey := protocol.BuildRoomAgentSessionKey(conversation.Conversation.ID, agentID, protocol.RoomTypeDM)
-	target, ok, err := s.resolveMainInboxTarget(ctx, sessionKey, agentID)
+	target, ok, err := s.resolveResidentTarget(ctx, sessionKey, agentID)
 	if err != nil {
 		return "", err
 	}
-	if !ok {
+	if !ok || target.isCoordinator() {
 		return "", fmt.Errorf("agent %s has no main window", agentID)
 	}
-	if _, _, err = s.inbox.Append(ctx, inboxstore.Event{
+	return target.sessionKey, s.appendScheduledTask(ctx, target, task)
+}
+
+// IsCoordinatorSession 判定绑定会话是不是 Project 协调者；是则定时任务改写进它的 inbox。
+func (s *Service) IsCoordinatorSession(ctx context.Context, sessionKey string, agentID string) (bool, error) {
+	if s.inbox == nil {
+		return false, nil
+	}
+	target, ok, err := s.resolveResidentTarget(ctx, sessionKey, agentID)
+	return ok && target.isCoordinator(), err
+}
+
+// AppendCoordinatorTask 把绑定到 Project 协调者会话的定时任务写进协调者 inbox 并唤醒。
+func (s *Service) AppendCoordinatorTask(ctx context.Context, sessionKey string, agentID string, task MainWindowTask) error {
+	target, ok, err := s.resolveResidentTarget(ctx, sessionKey, agentID)
+	if err != nil {
+		return err
+	}
+	if !ok || !target.isCoordinator() {
+		return fmt.Errorf("session %s is not a project coordinator", sessionKey)
+	}
+	if !target.coordinator.AcceptsInput() {
+		return ErrProjectArchived
+	}
+	// 暂停期间到点的事件会留到恢复后执行；同一任务只保留最近一次，恢复时不补跑积压的每一次。
+	if err = s.supersedeScheduledTask(ctx, target, task.JobID); err != nil {
+		return err
+	}
+	return s.appendScheduledTask(ctx, target, task)
+}
+
+func (s *Service) supersedeScheduledTask(ctx context.Context, target residentTarget, jobID string) error {
+	pending, err := s.inbox.ListPendingKind(ctx, target.sessionKey, inboxstore.KindScheduledTask)
+	if err != nil {
+		return err
+	}
+	stale := make([]string, 0, len(pending))
+	for _, event := range pending {
+		if event.Payload.Task != nil && event.Payload.Task.JobID == strings.TrimSpace(jobID) {
+			stale = append(stale, event.EventID)
+		}
+	}
+	_, err = s.inbox.Transition(ctx, target.sessionKey, stale, inboxstore.StatusPending, inboxstore.StatusCancelled, "")
+	return err
+}
+
+func (s *Service) appendScheduledTask(ctx context.Context, target residentTarget, task MainWindowTask) error {
+	if _, _, err := s.inbox.Append(ctx, inboxstore.Event{
 		EventID:     newInboxEventID(),
 		OwnerUserID: target.owner(),
 		InboxKey:    target.sessionKey,
@@ -94,20 +141,20 @@ func (s *Service) AppendMainWindowTask(ctx context.Context, agentID string, task
 			},
 		},
 	}); err != nil {
-		return "", err
+		return err
 	}
 	s.wakeMainInbox(target)
-	return target.sessionKey, nil
+	return nil
 }
 
 // startHostInboxRun 把到点的定时任务或跟进起成一轮独占的宿主 run。
-func (s *Service) startHostInboxRun(ctx context.Context, target mainInboxTarget, roundID string, batch []inboxstore.Event) inboxStart {
+func (s *Service) startHostInboxRun(ctx context.Context, target residentTarget, roundID string, batch []inboxstore.Event) inboxStart {
 	return s.startMainInboxBatch(ctx, target, batch, s.mainInboxHostRequest(target, roundID, batch[0]))
 }
 
 // mainInboxHostRequest 让宿主事件以内部轮次运行：不算用户输入、不排队、沿用主窗口会话的权限。
 // 它是延迟提交轮：照常公告分隔条与运行态、工具可用，但过程不推送；结束时只提交最终回复或记下结局。
-func (s *Service) mainInboxHostRequest(target mainInboxTarget, roundID string, event inboxstore.Event) Request {
+func (s *Service) mainInboxHostRequest(target residentTarget, roundID string, event inboxstore.Event) Request {
 	return Request{
 		SessionKey:           target.sessionKey,
 		AgentID:              target.agent.AgentID,
@@ -156,7 +203,7 @@ func isHostNoReply(message protocol.Message) bool {
 }
 
 // finishHostRun 为没有回复的宿主 run 结局留下一条记录。
-func (s *Service) finishHostRun(ctx context.Context, target mainInboxTarget, roundID string, outcome DeferredAssistantOutcome) {
+func (s *Service) finishHostRun(ctx context.Context, target residentTarget, roundID string, outcome DeferredAssistantOutcome) {
 	if outcome.Error != nil {
 		s.LoggerFor(ctx).Warn("宿主 run 未完成", "session_key", target.sessionKey, "round_id", roundID, "err", outcome.Error)
 	}
@@ -179,7 +226,7 @@ func (s *Service) finishHostRun(ctx context.Context, target mainInboxTarget, rou
 	s.broadcastEventWithTimeout(ctx, target.sessionKey, event)
 }
 
-func hostRunOutcomeMessage(target mainInboxTarget, roundID string, outcome string) protocol.Message {
+func hostRunOutcomeMessage(target residentTarget, roundID string, outcome string) protocol.Message {
 	return protocol.Message{
 		"message_id":  "host_outcome_" + roundID,
 		"session_key": target.sessionKey,

@@ -35,8 +35,16 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// noMainWindow 给只走隔离会话的测试 runner 补齐 dmRunner：这些测试不应触达主窗口。
+// noMainWindow 给只走隔离会话的测试 runner 补齐 dmRunner：这些测试不应触达主窗口或项目协调者。
 type noMainWindow struct{}
+
+func (noMainWindow) IsCoordinatorSession(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func (noMainWindow) AppendCoordinatorTask(context.Context, string, string, dmsvc.MainWindowTask) error {
+	return errors.New("project coordinator is not used by this test runner")
+}
 
 func (noMainWindow) AppendMainWindowTask(context.Context, string, dmsvc.MainWindowTask) (string, error) {
 	return "", errors.New("main window is not used by this test runner")
@@ -59,6 +67,14 @@ type fakeDMRunner struct {
 }
 
 // AppendMainWindowTask 记录写入主窗口的任务；mainErr 模拟主窗口不可用。
+func (f *fakeDMRunner) IsCoordinatorSession(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeDMRunner) AppendCoordinatorTask(context.Context, string, string, dmsvc.MainWindowTask) error {
+	return errors.New("project coordinator is not used by this test runner")
+}
+
 func (f *fakeDMRunner) AppendMainWindowTask(_ context.Context, agentID string, task dmsvc.MainWindowTask) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

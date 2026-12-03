@@ -54,7 +54,7 @@ func (s *Service) reconcileMainInboxes(ctx context.Context, now time.Time) (duew
 	}
 	for _, item := range inboxes {
 		ownerCtx := runtimehost.ContextWithExactOwner(ctx, item.OwnerUserID)
-		target, ok, resolveErr := s.resolveMainInboxTarget(ownerCtx, item.InboxKey, "")
+		target, ok, resolveErr := s.resolveResidentTarget(ownerCtx, item.InboxKey, "")
 		if resolveErr != nil {
 			s.LoggerFor(ctx).Warn("主窗口 inbox 无法解析，跳过唤醒", "inbox_key", item.InboxKey, "err", resolveErr)
 			continue

@@ -1,5 +1,5 @@
 // INPUT: runtime bridge options、部署隔离配置与宿主可信 owner/workspace/主体快照。
-// OUTPUT: 普通 Agent 全模式 raw nexusctl deny；主智能体 control-plane Hook 或普通 Agent enforce launcher/options。
+// OUTPUT: 普通 Agent 全模式 raw nexusctl deny；主智能体 control-plane Hook 或普通 Agent enforce launcher/options；会话覆盖时 Hook 写入根收窄到 cwd、显式写入根与临时目录。
 // POS: nxs/Claude runtime 隔离与 owner-scoped 主智能体控制面的统一装配入口。
 package workspaceisolation
 
@@ -57,6 +57,9 @@ func Apply(
 			if err != nil {
 				return agentclient.Options{}, err
 			}
+			if err = confinePolicyWrites(&policy, input); err != nil {
+				return agentclient.Options{}, err
+			}
 			return withWorkspacePolicyHook(options, mode, policy), nil
 		}
 		if err = validateEnforceOptions(options); err != nil {
@@ -85,6 +88,9 @@ func Apply(
 		if err != nil {
 			return agentclient.Options{}, err
 		}
+	}
+	if err = confinePolicyWrites(&policy, input); err != nil {
+		return agentclient.Options{}, err
 	}
 	return withWorkspacePolicyHook(options, mode, policy), nil
 }
@@ -210,4 +216,22 @@ func buildAuditPolicy(input Input) (Policy, error) {
 		return Policy{}, err
 	}
 	return policy, nil
+}
+
+// confinePolicyWrites 把 Hook 的写入根收窄到 cwd、显式写入根与临时目录；
+// launcher 授予的 OS 权限不变，越界写入由 Hook 在工具调用前拒绝。
+func confinePolicyWrites(policy *Policy, input Input) error {
+	if !input.ConfineWrites {
+		return nil
+	}
+	roots := append([]string{input.CWD, filepath.Join(appfs.UserRuntimeRoot(input.OwnerUserID), "tmp")}, input.WriteRoots...)
+	if sharedTempRoot := appfs.RuntimeSharedTempRoot(); sharedTempRoot != "" {
+		roots = append(roots, sharedTempRoot)
+	}
+	normalized, err := normalizePolicyRoots(roots)
+	if err != nil {
+		return err
+	}
+	policy.WriteRoots = normalized
+	return nil
 }

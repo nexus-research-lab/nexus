@@ -57,4 +57,7 @@ type Input struct {
 	// IsMainAgent 表示当前 runtime 是否属于 Nexus 主智能体。
 	// 主智能体是 owner-scoped 控制面主体；普通 Agent 永远不继承该能力。
 	IsMainAgent bool
+	// ConfineWrites 让 Hook 只放行 cwd、WriteRoots 与临时目录的写入，不再授予整个 owner 根；
+	// 读范围不变。用于宿主覆盖了运行环境的会话（如 Project 协调者）。
+	ConfineWrites bool
 }

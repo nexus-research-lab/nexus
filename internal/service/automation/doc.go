@@ -20,7 +20,7 @@
 //   - scheduler.go：基于内存最近 deadline、持久失败投递 deadline、变更唤醒与
 //     低频审计的阶段分发、数据库 leader 租约、过期/单次完成任务的窄字段停用 CAS、
 //     多实例目录收敛、已结束运行残留占用对账与超时恢复；不做每秒扫描。
-//   - execution*.go / run_terminal_delivery.go：脚本、主窗口、独立会话的分阶段执行、非交互来源标记、物理 attempt 收尾屏障、权限续跑证据、观测、重叠与 misfire 处理；main 目标把指令写入主窗口 inbox 后即收口 run（执行与权限归主窗口，不占用任务 running 指针）；task runtime claim 与首条 run ledger 按 exact owner/job/run/configuration/permission snapshot 原子受理，commit 后才 dispatch，人工 request 可重放 exact ExecutionResult；启动、删除、恢复和投递仅占用同任务分片 fence，不让 runtime dispatch 阻塞其他任务配置；execution terminal 与 exact task runtime 先原子提交，成功结果以 pending ledger 进入可恢复首次投递，删除态只保存 suppressed terminal 且不外投。
+//   - execution*.go / run_terminal_delivery.go：脚本、主窗口、独立会话的分阶段执行、非交互来源标记、物理 attempt 收尾屏障、权限续跑证据、观测、重叠与 misfire 处理；main 目标把指令写入主窗口 inbox 后即收口 run（执行与权限归主窗口，不占用任务 running 指针）；bound 目标指向 Project 协调者会话时同样写进协调者 inbox 后收口；task runtime claim 与首条 run ledger 按 exact owner/job/run/configuration/permission snapshot 原子受理，commit 后才 dispatch，人工 request 可重放 exact ExecutionResult；启动、删除、恢复和投递仅占用同任务分片 fence，不让 runtime dispatch 阻塞其他任务配置；execution terminal 与 exact task runtime 先原子提交，成功结果以 pending ledger 进入可恢复首次投递，删除态只保存 suppressed terminal 且不外投。
 //   - observability_health.go / observability_util.go / daily_report.go：状态查询、健康计算与日报；retrying 投递单独表达“结果未知、先核对”，不混成可普通重投的 failed。
 //   - delivery_retry.go：由最早 next-attempt deadline 驱动的投递重试；重试同样通过最新任务与动态权限复核，并在外投前 durable claim；人工重投可以配置版本+已见 attempts 防止过期页面二次外投，未确认的 retrying 不自动重放，只允许用户核对后的 exact 显式重投。
 //   - runtime_*.go：执行工件 / 投递 / 脚本 / 进程运行态；desktop 脚本只继承
@@ -29,7 +29,7 @@
 //     整棵本地脚本进程树停止；无法证明已停止时保持 review_required。
 //   - permission_snapshot.go / permission_policy.go / permission_scheduled.go / permission_decision.go / permission_recipient.go / permission_session.go：执行 Session/Agent 权限 copy-on-create、独立任务授权策略、启动期旧策略幂等回填、纯读取投影、运行时拦截、持久决策与 exact request 安全恢复；权限拒绝或策略修订产生的无结果终态明确标为 not_attempted，不进入投递恢复；待确认请求按 run 冻结接收目标投影及重放到 Nexus DM/Room/IM Session，没有接收目标时可冻结来源 Session 作为审批兜底。
 //   - permission_im_command.go / im_notification.go：只在会话内唯一请求上解析的无 ID `/y`、`/a`、`/d` IM 审批，以及面向 Nexus Session 与外部 IM、带任务身份的控制面通知；普通结果保持原文。
-//   - task_support.go：任务容量与 isolated Session 清理；Session 删除时保留任务、停用调度并持久标记待重绑，创建来源只保留 provenance。
+//   - task_support.go：任务容量、按 Session 删除或停用引用它的任务（项目删除 / 归档）与 isolated Session 清理；Session 删除时保留任务、停用调度并持久标记待重绑，创建来源只保留 provenance。
 //   - command_*.go / runtime_command_capability.go：nexus.command MCP 的严格
 //     contract/inspect/plan/apply、当前会话查询、跨 Agent/Session 路由、配置/run 双重
 //     revision/digest、durable command replay（run receipt 丢失时由 exact run ledger 对账）与只在唯一活跃 physical round 生效的 capability。
