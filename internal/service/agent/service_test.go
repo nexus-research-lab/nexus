@@ -4,9 +4,11 @@ package agent_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -20,6 +22,91 @@ import (
 	agentpkg "github.com/nexus-research-lab/nexus/internal/service/agent"
 	_ "modernc.org/sqlite"
 )
+
+// TestAgentPermissionUpdateProjectsWorkspaceDefault 验证全局保存修正旧默认值，保留局部规则且不伪报投影成功。
+func TestAgentPermissionUpdateProjectsWorkspaceDefault(t *testing.T) {
+	cfg := newTestConfig(t)
+	migrateSQLite(t, cfg.DatabaseURL)
+	service, _ := newAgentTestService(t, cfg)
+	ctx := context.Background()
+	item, err := service.CreateAgent(ctx, protocol.CreateRequest{Name: "permission-projection"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectPath := filepath.Join(item.WorkspacePath, ".nexus", "settings.json")
+	localPath := filepath.Join(item.WorkspacePath, ".nexus", "settings.local.json")
+	legacy := `{"permissions":{"defaultMode":"acceptEdits","ask":["Bash(rm:*)"],"deny":["Read(.env)"],"allow":["Bash(ls:*)"]},"env":{"USER_SETTING":"keep"}}`
+	for _, path := range []string{projectPath, localPath} {
+		if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	updated, err := service.UpdateAgent(ctx, item.AgentID, protocol.UpdateRequest{
+		Options: &protocol.Options{PermissionMode: "bypassPermissions"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{projectPath, localPath} {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings map[string]any
+		if err := json.Unmarshal(body, &settings); err != nil {
+			t.Fatal(err)
+		}
+		permissions := settings["permissions"].(map[string]any)
+		want := any(nil)
+		if path == projectPath {
+			want = "bypassPermissions"
+		}
+		if permissions["defaultMode"] != want {
+			t.Fatalf("%s defaultMode=%v, want %v", path, permissions["defaultMode"], want)
+		}
+		for key, rule := range map[string]string{"ask": "Bash(rm:*)", "deny": "Read(.env)", "allow": "Bash(ls:*)"} {
+			if !reflect.DeepEqual(permissions[key], []any{rule}) {
+				t.Fatalf("%s lost %s: %+v", path, key, permissions)
+			}
+		}
+		if settings["env"].(map[string]any)["USER_SETTING"] != "keep" {
+			t.Fatal("unrelated settings changed")
+		}
+		if err := service.EnsureRuntimeSettingsProjection(*updated); err != nil {
+			t.Fatal(err)
+		}
+		repeated, err := os.ReadFile(path)
+		if err != nil || string(repeated) != string(body) {
+			t.Fatalf("projection not idempotent: %v", err)
+		}
+	}
+	// 数据库先提交，坏的局部配置必须返回可对账错误，不能谎报整个修改成功。
+	if err := os.WriteFile(localPath, []byte(`{"permissions":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	updated, err = service.UpdateAgent(ctx, item.AgentID, protocol.UpdateRequest{
+		Options: &protocol.Options{PermissionMode: "default"},
+	})
+	if !agentpkg.AgentUpdateCommitted(err) || updated == nil || updated.Options.PermissionMode != "default" {
+		t.Fatalf("missing committed projection failure: item=%+v err=%v", updated, err)
+	}
+	if err := os.Remove(localPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.EnsureRuntimeSettingsProjection(*updated); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := service.LoadRuntimeSettingsProjection(*updated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings["permissions"].(map[string]any)["defaultMode"] != "default" {
+		t.Fatal("restricted mode not projected")
+	}
+	if _, err := os.Stat(localPath); !os.IsNotExist(err) {
+		t.Fatalf("unexpected local settings creation: %v", err)
+	}
+}
 
 func TestServiceKeepsBusinessTagsOutOfRuntimeProfile(t *testing.T) {
 	cfg := newTestConfig(t)

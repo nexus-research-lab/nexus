@@ -22,6 +22,12 @@
 - `session_status` 同步运行态和控制端归属，不定义消息历史。
 - WebSocket 入口固定为 `/nexus/v1/chat/ws`。
 
+### 2.1 权限模式的配置归属
+
+- Agent 全局默认权限以数据库配置为权威，并投影到 workspace `.nexus/settings.json` 的 `permissions.defaultMode`；创建、更新及运行配置补齐共用此投影。
+- 托管 workspace 的 `.nexus/settings.local.json` 不再保存另一份默认权限；投影清除其 `permissions.defaultMode`，保留 `allow` / `ask` / `deny` 与其他设置。单文件原子写入，跨文件失败沿用已提交但待对账的更新语义，不声称整体原子提交。
+- Session 级权限只覆盖当前执行，不回写 Agent 默认或 workspace settings；宿主显式传给运行时的权限模式优先于文件默认值。
+
 ## 3. 人工交互流程
 
 1. runtime 触发需要用户响应的请求。

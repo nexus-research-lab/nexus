@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - 修复拖动聊天与右侧工作台之间的分隔条跨过宽度阈值时右侧边栏与主侧栏持续闪烁的问题：拖动期间暂停主侧栏自动收起/恢复并在松手后统一结算，自动恢复在原收起阈值上增加 24px 滞回余量；收起判断改用右栏实际渲染宽度，工作台展开模式（72%）不再被低估为 56%。
+- 修改智能体全局权限时同步工作区 `permissions.defaultMode`，清除 `settings.local.json` 中遗留的默认权限覆盖，保留显式工具规则，避免界面已改为完全访问而配置仍为旧模式。
 
 ## [0.3.1] - 2026-12-02
 
