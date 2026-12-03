@@ -25,6 +25,8 @@ type MainAgents interface {
 
 // Coordinators 是协调者对话的运行时控制，由 DM 服务实现。
 type Coordinators interface {
+	// PrepareCoordinator 建好协调者对话的隐藏会话，让新项目在第一条输入之前也能读消息与会话设置。
+	PrepareCoordinator(ctx context.Context, ownerUserID string, sessionKey string) error
 	// WakeCoordinator 在项目重新可派发时处理 inbox 里积压的事件。
 	WakeCoordinator(ctx context.Context, ownerUserID string, sessionKey string)
 	// StopCoordinator 中断协调者正在运行的 run。
@@ -119,6 +121,17 @@ func (s *Service) mainAgentID(ctx context.Context) string {
 		return ""
 	}
 	return agent.AgentID
+}
+
+// prepareCoordinator 建好协调者对话的会话；新建与打开详情时调用，存量项目在第一次打开时补建。
+// 只记日志：会话没建好时前端读到的是可重试的失败，项目本身照常可用。
+func (s *Service) prepareCoordinator(ctx context.Context, value projectstore.Project, sessionKey string) {
+	if sessionKey == "" || s.coordinators == nil {
+		return
+	}
+	if err := s.coordinators.PrepareCoordinator(ctx, value.OwnerUserID, sessionKey); err != nil {
+		logx.FromContext(ctx).Warn("预建协调者会话失败", "project_id", value.ProjectID, "err", err)
+	}
 }
 
 // applyLifecycle 让已提交的状态或目录变化作用到协调者：暂停与归档中断运行中的 run，

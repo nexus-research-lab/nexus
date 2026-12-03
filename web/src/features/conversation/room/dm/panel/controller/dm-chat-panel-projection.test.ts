@@ -73,6 +73,7 @@ function build(embedded: boolean) {
         }
       : null,
     environment: { isMobileLayout: false, providerWarningVisible: false },
+    introduction: null,
     execution: {
       dismiss: vi.fn(),
       execution: { status: "running" } as unknown as ExecutionView,

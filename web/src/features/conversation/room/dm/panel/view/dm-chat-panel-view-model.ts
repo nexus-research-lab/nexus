@@ -7,6 +7,7 @@ import type { ComponentProps } from "react";
 
 import type { ComposerInteractionSurfaceProps } from "@/features/conversation/shared/composer/components/interaction/composer-interaction-surface";
 import type { ComposerPanel } from "@/features/conversation/shared/composer/composer-panel";
+import type { ConversationIntroductionContent } from "@/features/conversation/shared/conversation-empty-introduction";
 import type { ConversationPanelFrameModel } from "@/features/conversation/shared/conversation-panel-model";
 import type { ConversationFeed } from "@/features/conversation/shared/feed/conversation-feed";
 import type { ExecutionProcessPanel } from "@/features/conversation/shared/execution/execution-process-panel";
@@ -31,6 +32,8 @@ export interface DmChatPanelViewModel extends ConversationPanelFrameModel {
     agentAvatar: string | null;
     agentName: string;
   }) | null;
+  /** 宿主语境的空态内容；null 时按 Agent 身份显示通用空态。 */
+  introduction: ConversationIntroductionContent | null;
   composer: DmChatComposerModel;
   composerInteraction: ComposerInteractionSurfaceProps;
   feed: FeedModel;

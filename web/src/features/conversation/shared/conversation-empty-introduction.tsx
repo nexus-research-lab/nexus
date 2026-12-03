@@ -1,11 +1,13 @@
 /**
- * INPUT: 空会话身份、会话类型与建议文本选择动作。
- * OUTPUT: 居中的静态介绍与单行快捷建议，捕获建议发送失败并交给宿主诊断；主智能体只显示标题，起手建议由首页启动台提供；DM 头像离场时把位置交给顶栏头像接力。
+ * INPUT: 空会话身份、会话类型、可选的宿主语境介绍与建议文本选择动作。
+ * OUTPUT: 居中的静态介绍与快捷建议，捕获建议发送失败并交给宿主诊断；主智能体只显示标题，起手建议由首页启动台提供；DM 头像离场时把位置交给顶栏头像接力。
+ * 宿主（如 Project 协调者）提供 `content` 时改为该语境的标题、一句说明和一行紧凑建议，不显示头像、不参与头像接力。
  * POS: DM/Room canonical timeline 为空时的前端展示，不创建消息或 runtime round。
  */
 "use client";
 
 import {
+  type LucideIcon,
   Clock3,
   FilePenLine,
   ListChecks,
@@ -23,9 +25,17 @@ import { UiButton } from "@/shared/ui/button/button";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
+/** 宿主语境的空态：标题与说明说清在哪里工作，建议以短标签展示、以完整提示发送。 */
+export interface ConversationIntroductionContent {
+  description?: string;
+  suggestions: ReadonlyArray<{ icon: LucideIcon; label: string; prompt: string }>;
+  title: string;
+}
+
 interface ConversationEmptyIntroductionProps {
   agentAvatar?: string | null;
   agentName?: string | null;
+  content?: ConversationIntroductionContent | null;
   /** DM 的 exact 会话；提供时首条输入后中央头像飞入顶栏。 */
   conversationId?: string | null;
   isMain?: boolean;
@@ -52,6 +62,7 @@ const EMPTY_SUGGESTIONS = {
 export function ConversationEmptyIntroduction({
   agentAvatar,
   agentName,
+  content,
   conversationId,
   isMain = false,
   kind,
@@ -59,7 +70,7 @@ export function ConversationEmptyIntroduction({
 }: ConversationEmptyIntroductionProps) {
   const { t } = useI18n();
   const avatarRef = useRef<HTMLDivElement>(null);
-  useRecordIdentityAvatarDeparture(kind === "dm" ? conversationId : null, avatarRef);
+  useRecordIdentityAvatarDeparture(kind === "dm" && !content ? conversationId : null, avatarRef);
   const name = agentName?.trim() || "Nexus";
   const variant = kind === "room" ? "room" : isMain ? "main" : "agent";
   const title = variant === "room"
@@ -77,6 +88,10 @@ export function ConversationEmptyIntroduction({
       notifyDesktopDiagnostic("conversation.suggestion_failed", { kind }, error);
     }
   };
+
+  if (content) {
+    return <HostIntroduction content={content} onSelect={selectSuggestion} />;
+  }
 
   return (
     <section
@@ -122,6 +137,52 @@ export function ConversationEmptyIntroduction({
             );
           })}
         </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function HostIntroduction({
+  content,
+  onSelect,
+}: {
+  content: ConversationIntroductionContent;
+  onSelect: (prompt: string) => Promise<void>;
+}) {
+  return (
+    <section
+      aria-label={content.title}
+      className="flex min-h-[22rem] flex-1 items-center justify-center px-3 py-10 sm:py-12"
+      data-conversation-empty-introduction
+    >
+      <div className="flex w-full max-w-[40rem] flex-col items-center gap-3 text-center">
+        <h2 className={`max-w-[32rem] text-balance ${getUiTypographyClassName({
+          role: "featureTitle",
+          tone: "strong",
+          weight: "medium",
+        })}`}>
+          {content.title}
+        </h2>
+        {content.description ? (
+          <p className={`max-w-[32rem] text-balance break-words ${getUiTypographyClassName({ role: "supporting", tone: "muted" })}`}>
+            {content.description}
+          </p>
+        ) : null}
+        {content.suggestions.length > 0 ? (
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {content.suggestions.map(({ icon: Icon, label, prompt }) => (
+              <UiButton
+                key={label}
+                onClick={() => { void onSelect(prompt); }}
+                size="sm"
+                variant="surface"
+              >
+                <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-(--icon-muted)" />
+                {label}
+              </UiButton>
+            ))}
+          </div>
         ) : null}
       </div>
     </section>

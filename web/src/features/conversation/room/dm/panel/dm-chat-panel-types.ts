@@ -2,6 +2,7 @@ import type {
   AgentConversationIdentity,
   RoomEventPayload,
 } from "@/types/agent/agent-conversation";
+import type { ConversationIntroductionContent } from "@/features/conversation/shared/conversation-empty-introduction";
 import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import type { Agent } from "@/types/agent/agent";
@@ -28,6 +29,8 @@ export interface DmChatPanelProps {
     visibleAfterUnixMilli: number;
   };
   initialDraft?: string | null;
+  /** 宿主语境的空态（如 Project 协调者）；缺省时按 Agent 身份显示通用空态。 */
+  introduction?: ConversationIntroductionContent;
   onInitialDraftConsumed?: () => void;
   onExecutionTaskRunsChange?: (runs: ConversationTaskRun[]) => void;
   onBusyChange?: (busy: boolean) => void;

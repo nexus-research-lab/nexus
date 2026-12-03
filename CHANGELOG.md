@@ -15,10 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 项目详情页改成与聊天页同一套右侧架构：概览面板变为整高右列，顶栏（文件 / 定时 / 记忆标签、展开 / 还原、收起）与对话 Header 同行，分隔条、宽度偏好与展开档位复用聊天工作台；对话 Header 收为一行（项目图标、名称、状态、设置）。空对话改为项目语境的欢迎与三条起手建议；侧栏项目行加上图标，只在有目标时显示第二行；文件页的工作目录与附加上下文改为同构分区，附加文件支持拖入上传。tab 切换保留各自的浏览与编辑状态。
 - Linux 多用户隔离的「共享项目 ACL」更名为 shared workspace，把「项目」让给 Project 功能：launcher 子命令改为 `shared-workspace-ensure` / `shared-workspace-grant` / `shared-workspace-list`（参数 `--workspace`），HTTP 路由改为 `/shared-workspaces`，运行配置字段改为 `shared_workspaces_enabled`，运营设置入口改名「共享工作区权限」；不保留旧路由与旧名字。launcher registry 文件沿用原键名，升级无需迁移。
 
 ### Fixed
 
+- 修复新建项目后详情页堆出「会话内容没有加载完整」「加载 Session 设置失败」「本机文件夹暂时无法更新」三条报错的问题：协调者会话改为在新建项目时预建（存量项目打开详情时补建），不再等第一条输入。
 - 修复拖动聊天与右侧工作台之间的分隔条跨过宽度阈值时右侧边栏与主侧栏持续闪烁的问题：拖动期间暂停主侧栏自动收起/恢复并在松手后统一结算，自动恢复在原收起阈值上增加 24px 滞回余量；收起判断改用右栏实际渲染宽度，工作台展开模式（72%）不再被低估为 56%。
 - 修复修改智能体全局权限后工作区遗留的 `permissions.defaultMode` 覆盖所选模式、完全访问仍反复请求审批的问题：权限模式只由宿主在启动时显式传给 runtime，不再写入 workspace settings；启动迁移一次性清除 `.nexus/settings.json` 与 `settings.local.json` 中遗留的默认权限，保留显式工具规则。
 - 权限档位收敛为「默认审批 / 自动审核 / 完全访问」三种：移除 `acceptEdits`、`plan`、`dontAsk` 在智能体、会话、定时任务中的设置与文案，存量值迁移为自动审核（auto）；`/plan` 仍可对单次请求进入规划模式。
