@@ -1,3 +1,6 @@
+// INPUT: 记忆目录根（Agent workspace 或项目记忆目录）下的 MEMORY.md 与 memory/ 文档。
+// OUTPUT: 记忆布局快照（索引、文档元数据、截断标记）与保持索引一致的正文记忆删除。
+// POS: SDK 文件式记忆的只读投影与删除边界；不参与记忆写入或召回。
 package workspace
 
 import (
@@ -24,7 +27,7 @@ const (
 
 var memoryIndexLinkPattern = regexp.MustCompile(`\[[^\]]+\]\(([^)]+\.md)(?:#[^)]*)?\)`)
 
-// MemorySnapshot 是 SDK 文件式记忆在 Agent workspace 中的只读投影。
+// MemorySnapshot 是 SDK 文件式记忆在记忆目录（Agent workspace 或项目记忆目录）中的只读投影。
 type MemorySnapshot struct {
 	Documents []MemoryDocument `json:"documents"`
 	Index     *MemoryDocument  `json:"index,omitempty"`
@@ -51,16 +54,22 @@ func (s *Service) GetMemorySnapshot(ctx context.Context, agentID string) (*Memor
 	if err != nil {
 		return nil, err
 	}
-	snapshot := &MemorySnapshot{
-		Documents: []MemoryDocument{},
-		Layout:    "empty",
-	}
-	indexContent := ""
 	confinedRoot, err := s.openAgentWorkspace(agentValue, false)
 	if err != nil {
 		return nil, err
 	}
 	defer confinedRoot.Close()
+	return NewFiles(confinedRoot, agentValue.WorkspacePath).MemorySnapshot(ctx), nil
+}
+
+// MemorySnapshot 读取根下 MEMORY.md 与 memory/ 的记忆布局；根就是记忆目录本身（Agent workspace 或项目记忆目录）。
+func (f Files) MemorySnapshot(ctx context.Context) *MemorySnapshot {
+	snapshot := &MemorySnapshot{
+		Documents: []MemoryDocument{},
+		Layout:    "empty",
+	}
+	indexContent := ""
+	confinedRoot := f.root
 	if document, content, ok := readMemoryIndex(confinedRoot); ok {
 		snapshot.Index = &document
 		indexContent = content
@@ -74,7 +83,7 @@ func (s *Service) GetMemorySnapshot(ctx context.Context, agentID string) (*Memor
 	snapshot.Documents = documents
 	snapshot.Truncated = total > len(documents)
 	snapshot.Layout = memoryLayout(snapshot.Index != nil, documents)
-	return snapshot, nil
+	return snapshot
 }
 
 // DeleteMemoryDocument 删除一份正文记忆，并让短索引与文件系统保持一致。
@@ -87,19 +96,25 @@ func (s *Service) DeleteMemoryDocument(
 	if err != nil {
 		return nil, err
 	}
-	_, normalizedPath, err := resolveWorkspacePath(agentValue.WorkspacePath, relativePath)
+	confinedRoot, err := s.openAgentWorkspace(agentValue, false)
+	if err != nil {
+		return nil, err
+	}
+	defer confinedRoot.Close()
+	return s.agentFiles(agentValue, confinedRoot).DeleteMemoryDocument(relativePath)
+}
+
+// DeleteMemoryDocument 删除根下 memory/ 里的一份正文记忆，并同步去掉 MEMORY.md 里指向它的索引行；
+// 删除失败时回滚索引。
+func (f Files) DeleteMemoryDocument(relativePath string) (*EntryMutationResponse, error) {
+	_, normalizedPath, err := resolveWorkspacePath(f.rootPath, relativePath)
 	if err != nil {
 		return nil, invalidWorkspaceMutation(err)
 	}
 	if !isDeletableMemoryDocumentPath(normalizedPath) {
 		return nil, invalidWorkspaceMutation(errors.New("不支持删除 memory/ 之外的记忆文件"))
 	}
-
-	confinedRoot, err := s.openAgentWorkspace(agentValue, false)
-	if err != nil {
-		return nil, err
-	}
-	defer confinedRoot.Close()
+	confinedRoot := f.root
 	info, err := confinedRoot.Lstat(normalizedPath)
 	if os.IsNotExist(err) {
 		return nil, ErrFileNotFound
@@ -116,42 +131,28 @@ func (s *Service) DeleteMemoryDocument(
 		return nil, err
 	}
 	if indexChanged {
-		if s.live != nil {
-			s.live.SuppressWatcher(agentValue.AgentID, memoryEntrypointName)
-		}
-		if err = confinedRoot.WriteFileAtomic(
-			memoryEntrypointName,
-			indexContent.updated,
-			workspaceFileMode(),
-		); err != nil {
+		if err = f.writeMemoryIndex(indexContent.updated); err != nil {
 			return nil, err
 		}
-		s.emitMemoryIndexWrite(agentValue.AgentID, indexContent.updated)
 	}
-	if s.live != nil {
-		s.live.SuppressWatcher(agentValue.AgentID, normalizedPath)
-	}
+	f.observer.suppress(normalizedPath)
 	if err = confinedRoot.Remove(normalizedPath); err != nil {
 		if indexChanged {
-			if s.live != nil {
-				s.live.SuppressWatcher(agentValue.AgentID, memoryEntrypointName)
-			}
-			rollbackErr := confinedRoot.WriteFileAtomic(
-				memoryEntrypointName,
-				indexContent.original,
-				workspaceFileMode(),
-			)
-			if rollbackErr == nil {
-				s.emitMemoryIndexWrite(agentValue.AgentID, indexContent.original)
-			}
-			return nil, errors.Join(err, rollbackErr)
+			return nil, errors.Join(err, f.writeMemoryIndex(indexContent.original))
 		}
 		return nil, err
 	}
-	if s.live != nil {
-		s.live.EmitAPIDelete(agentValue.AgentID, normalizedPath)
-	}
+	f.observer.deleted(normalizedPath)
 	return &EntryMutationResponse{Path: normalizedPath}, nil
+}
+
+func (f Files) writeMemoryIndex(content []byte) error {
+	f.observer.suppress(memoryEntrypointName)
+	if err := f.root.WriteFileAtomic(memoryEntrypointName, content, workspaceFileMode()); err != nil {
+		return err
+	}
+	f.observer.wrote(memoryEntrypointName, string(content))
+	return nil
 }
 
 type memoryIndexContent struct {
@@ -176,13 +177,6 @@ func memoryIndexWithoutDocument(
 		return content, false, nil
 	}
 	return content, true, nil
-}
-
-func (s *Service) emitMemoryIndexWrite(agentID string, content []byte) {
-	if s.live == nil {
-		return
-	}
-	s.live.EmitAPIWrite(agentID, memoryEntrypointName, string(content))
 }
 
 func isDeletableMemoryDocumentPath(path string) bool {

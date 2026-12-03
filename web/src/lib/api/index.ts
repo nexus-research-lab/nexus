@@ -7,6 +7,7 @@
  * - `account/` 负责登录、个人账户和订阅运营接口。
  * - `capability/` 负责技能、连接器、频道和定时任务接口。
  * - `conversation/` 负责 Session、DM Echo 覆盖、Room、Goal 和子智能体任务接口。
+ * - `project/` 负责 Project、附加文件、候选工作目录、工作目录浏览与项目记忆接口。
  * - `settings/` 负责用户偏好、Provider、runtime、Browser 状态、全局 Echo 开关和系统版本接口。
  *
  * 消费者直接导入职责文件；内部重组不保留旧路径转发层。

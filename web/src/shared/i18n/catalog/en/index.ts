@@ -15,6 +15,7 @@ import { enCapabilityMessages } from "./capability";
 import { enSettingsMessages } from "./settings";
 import { enConversationMessages } from "./conversation";
 import { enAgentMessages } from "./agent";
+import { enProjectMessages } from "./project";
 
 export const enMessages = {
   ...enCoreMessages,
@@ -23,4 +24,5 @@ export const enMessages = {
   ...enSettingsMessages,
   ...enConversationMessages,
   ...enAgentMessages,
+  ...enProjectMessages,
 } satisfies Record<TranslationKey, string>;

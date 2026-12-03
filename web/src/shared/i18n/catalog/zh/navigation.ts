@@ -87,6 +87,7 @@ export const zhNavigationMessages = {
   "sidebar.expand_panel": "展开侧栏",
   "sidebar.tab_chat": "聊天",
   "sidebar.tab_contacts": "联系人",
+  "sidebar.tab_projects": "项目",
   "sidebar.tab_capabilities": "能力",
   "sidebar.pinned_conversations": "固定会话",
   "sidebar.reorder_pinned_conversation": "拖动调整顺序",

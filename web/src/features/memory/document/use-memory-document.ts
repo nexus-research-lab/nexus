@@ -6,12 +6,14 @@ import { useCallback } from "react";
 import type { WorkspaceLiveFileState } from "@/types/app/workspace-live";
 import type { MemoryDocument } from "@/types/memory/memory";
 
+import type { MemorySource } from "../memory-source";
+
 import { useMemoryDocumentResource } from "./use-memory-document-resource";
 import { useMemoryDocumentSave } from "./use-memory-document-save";
 import { useMemoryDocumentState } from "./use-memory-document-state";
 
 interface UseMemoryDocumentOptions {
-  agentId: string;
+  source: MemorySource;
   document: MemoryDocument | null;
   fallbackLoadError: string;
   fallbackSaveError: string;
@@ -21,7 +23,7 @@ interface UseMemoryDocumentOptions {
 }
 
 export function useMemoryDocument({
-  agentId,
+  source,
   document,
   fallbackLoadError,
   fallbackSaveError,
@@ -29,7 +31,7 @@ export function useMemoryDocument({
   onSaved,
   runtimeWriting,
 }: UseMemoryDocumentOptions) {
-  const { commit, scopeKey, scopeRef, state } = useMemoryDocumentState(agentId, document);
+  const { commit, scopeKey, scopeRef, state } = useMemoryDocumentState(source, document);
   const { reload } = useMemoryDocumentResource({
     accessBlocked: Boolean(state.resourceError?.access),
     commit,

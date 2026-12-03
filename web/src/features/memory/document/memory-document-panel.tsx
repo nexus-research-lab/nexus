@@ -1,4 +1,4 @@
-// INPUT: Memory 文档控制面、目录动作和 workspace live 状态。
+// INPUT: 记忆来源、Memory 文档控制面、目录动作和 workspace live 状态（仅 Agent 来源）。
 // OUTPUT: 既有正文布局、具名加载、访问失败返回、公共源码编辑与冲突双版决策。
 // POS: Memory 正文可视化；不自动合并或覆盖并发版本。
 "use client";
@@ -21,6 +21,8 @@ import { useWorkspaceLiveStore } from "@/store/workspace-live";
 import type { WorkspaceLiveFileState } from "@/types/app/workspace-live";
 import type { MemoryDocument } from "@/types/memory/memory";
 
+import type { MemorySource } from "../memory-source";
+
 import {
   MEMORY_STALE_AFTER_DAYS,
   memoryAgeDays,
@@ -32,7 +34,7 @@ import { MemoryDocumentHeader } from "./memory-document-header";
 import { useMemoryDocument } from "./use-memory-document";
 
 interface MemoryDocumentPanelProps {
-  agentId: string;
+  source: MemorySource;
   deleteBusy: boolean;
   deleting: boolean;
   document: MemoryDocument | null;
@@ -45,7 +47,7 @@ interface MemoryDocumentPanelProps {
 type MemoryDocumentController = ReturnType<typeof useMemoryDocument>;
 
 export function MemoryDocumentPanel({
-  agentId,
+  source,
   deleteBusy,
   deleting,
   document,
@@ -55,10 +57,10 @@ export function MemoryDocumentPanel({
   onSelectPath,
 }: MemoryDocumentPanelProps) {
   const { locale, t } = useI18n();
-  const liveState = useMemoryLiveFileState(agentId, document);
+  const liveState = useMemoryLiveFileState(source.liveAgentId, document);
   const runtimeWriting = isRuntimeWriting(liveState);
   const controller = useMemoryDocument({
-    agentId,
+    source,
     document,
     fallbackLoadError: t("capability.memory_load_failed"),
     fallbackSaveError: t("capability.memory_save_failed"),
@@ -111,7 +113,7 @@ export function MemoryDocumentPanel({
       />
       <div className="soft-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto">
         <MemoryDocumentBody
-          agentId={agentId}
+          liveAgentId={source.liveAgentId}
           controller={controller}
           document={document}
           onSelectPath={onSelectPath}
@@ -122,10 +124,10 @@ export function MemoryDocumentPanel({
 }
 
 function useMemoryLiveFileState(
-  agentId: string,
+  liveAgentId: string | null,
   document: MemoryDocument | null,
 ): WorkspaceLiveFileState | undefined {
-  const scopeKey = document ? `${agentId}:${document.path}` : null;
+  const scopeKey = liveAgentId && document ? `${liveAgentId}:${document.path}` : null;
   return useWorkspaceLiveStore((state) => (
     scopeKey ? state.file_states[scopeKey] : undefined
   ));
@@ -300,18 +302,18 @@ function MemorySaveIssueNotice({
 }
 
 function MemoryDocumentBody({
-  agentId,
+  liveAgentId,
   controller,
   document,
   onSelectPath,
 }: {
-  agentId: string;
+  liveAgentId: string | null;
   controller: MemoryDocumentController;
   document: MemoryDocument;
   onSelectPath: (path: string) => void;
 }) {
   const { t } = useI18n();
-  const { resolveFilePath, getFilePreviewUrl } = useWorkspaceMarkdown(agentId);
+  const { resolveFilePath, getFilePreviewUrl } = useWorkspaceMarkdown(liveAgentId);
   const indexEntries = useMemo(
     () => document.kind === "index"
       ? parseMemoryIndexEntries(controller.content)

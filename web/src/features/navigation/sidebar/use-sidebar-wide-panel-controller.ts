@@ -111,6 +111,10 @@ export function useSidebarWidePanelController({
         setActivePanelItem(null);
         navigate(AppRouteBuilders.contacts());
       },
+      projects: () => {
+        setActivePanelItem(null);
+        navigate(AppRouteBuilders.projects());
+      },
     };
     actions[tab]();
   }, [activeTab, navigate, navigationOnly, setActivePanelItem]);

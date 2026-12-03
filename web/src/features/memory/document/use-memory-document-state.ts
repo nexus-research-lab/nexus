@@ -1,9 +1,11 @@
-// INPUT: exact Agent + Memory 路径、正文 revision、草稿与恢复状态。
+// INPUT: exact 记忆来源（MemorySource）+ Memory 路径、正文 revision、草稿与恢复状态。
 // OUTPUT: scope 隔离的文档基线、草稿、保存问题与纯合并规则。
 // POS: Memory 文档状态真相；revision 只做条件写入前提。
 import type { MemoryDocument } from "@/types/memory/memory";
 import type { ResourceFailure } from "@/lib/error-message";
 import type { WorkspaceFileContent } from "@/types/agent/agent";
+
+import type { MemorySource } from "../memory-source";
 
 import {
   type ScopedMemoryCommit,
@@ -49,8 +51,8 @@ export interface MemoryDocumentState {
 }
 
 export interface MemoryDocumentScope extends ScopedMemoryScope {
-  agentId: string;
   document: MemoryDocument | null;
+  source: MemorySource;
 }
 
 export type MemoryDocumentScopeRef = ScopedMemoryScopeRef<MemoryDocumentScope>;
@@ -89,12 +91,12 @@ export function classifyMemorySaveReconciliation(
 }
 
 export function useMemoryDocumentState(
-  agentId: string,
+  source: MemorySource,
   document: MemoryDocument | null,
 ) {
-  const scopeKey = document ? `${agentId}:${document.path}` : "";
+  const scopeKey = document ? `${source.key}:${document.path}` : "";
   const { commit, scopeRef, state } = useScopedMemoryState(
-    { agentId, document, key: scopeKey },
+    { document, key: scopeKey, source },
     createMemoryDocumentState,
   );
   return { commit, scopeKey, scopeRef, state };

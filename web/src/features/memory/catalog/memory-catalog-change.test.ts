@@ -1,6 +1,6 @@
 // INPUT: Workspace 实时事件（写入完成、删除、流式增量）与不同 Agent/路径。
 // OUTPUT: 证明只有当前 Agent 的记忆文件落盘或删除才使目录失效。
-// POS: isMemoryCatalogChange 纯匹配回归；目录读取仍由 use-agent-memory 负责。
+// POS: isMemoryCatalogChange 纯匹配回归；目录读取仍由 use-memory-catalog 负责。
 
 import { describe, expect, it } from "vitest";
 

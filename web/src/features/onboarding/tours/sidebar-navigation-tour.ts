@@ -6,9 +6,11 @@ export const SIDEBAR_NAVIGATION_TOUR_ID = "sidebar-navigation";
 export const SIDEBAR_TOUR_ANCHORS = {
   chat_tab: "sidebar-chat-tab",
   contacts_tab: "sidebar-contacts-tab",
+  projects_tab: "sidebar-projects-tab",
   capabilities_tab: "sidebar-capabilities-tab",
   chat_list: "sidebar-chat-list",
   contacts_list: "sidebar-contacts-list",
+  projects_list: "sidebar-projects-list",
   capabilities_list: "sidebar-capabilities-list",
   restart: "sidebar-restart-button",
 } as const;

@@ -25,7 +25,7 @@ import type {
   AgentOptionsPersistenceState,
   AgentOptionsTabKey,
 } from "@/features/agents/options/agent-options-editor-model";
-import { AgentMemoryView } from "@/features/memory/agent-memory-view";
+import { AgentMemoryView } from "@/features/memory/memory-view";
 import { useMediaQuery } from "@/shared/lib/react/use-media-query";
 import { useResettableState } from "@/shared/lib/react/use-resettable-state";
 import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/home-layout";

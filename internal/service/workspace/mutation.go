@@ -1,4 +1,4 @@
-// INPUT: 已验证 Agent、workspace 路径、正文与可选的读取基线 revision。
+// INPUT: 已验证 Agent 或调用方已打开的文件根（Files）、相对路径、正文与可选的读取基线 revision。
 // OUTPUT: 原子文件修改、稳定新 revision，或可证明未落盘的 revision conflict。
 // POS: workspace 文件修改边界；Memory 等并发敏感客户端在此执行条件写入。
 package workspace
@@ -51,6 +51,20 @@ func (s *Service) UpdateFileIfRevision(
 	defer confinedRoot.Close()
 	unlock := s.lockFileMutation(agentValue.AgentID, normalizedPath)
 	defer unlock()
+	return s.agentFiles(agentValue, confinedRoot).WriteFileIfRevision(normalizedPath, content, expectedRevision)
+}
+
+// WriteFileIfRevision 原子写入根下一个普通文件；expectedRevision 非 nil 时只有正文仍等于读取基线才提交，
+// 否则返回 ErrFileRevisionConflict，调用方不得自动重放。并发串行由调用方负责（Agent workspace 用分片锁）。
+func (f Files) WriteFileIfRevision(relativePath string, content string, expectedRevision *string) (*FileContent, error) {
+	if int64(len(content)) > workspaceWholeFileMaxBytes {
+		return nil, ErrFileTooLarge
+	}
+	_, normalizedPath, err := resolveWorkspacePath(f.rootPath, relativePath)
+	if err != nil {
+		return nil, invalidWorkspaceMutation(err)
+	}
+	confinedRoot := f.root
 	if existingInfo, statErr := confinedRoot.Lstat(normalizedPath); statErr == nil {
 		if existingInfo.Mode()&os.ModeSymlink != 0 || !existingInfo.Mode().IsRegular() {
 			return nil, invalidWorkspaceMutation(errors.New("只能修改普通文件"))
@@ -76,9 +90,7 @@ func (s *Service) UpdateFileIfRevision(
 		return nil, mapWorkspaceMutationError(err)
 	}
 	if expectedRevision == nil {
-		if s.live != nil {
-			s.live.SuppressWatcher(agentValue.AgentID, normalizedPath)
-		}
+		f.observer.suppress(normalizedPath)
 		if err = confinedRoot.WriteFileAtomic(normalizedPath, []byte(content), workspaceFileMode()); err != nil {
 			return nil, mapWorkspaceMutationError(err)
 		}
@@ -97,9 +109,7 @@ func (s *Service) UpdateFileIfRevision(
 			return nil, ErrFileRevisionConflict
 		}
 	}
-	if s.live != nil {
-		s.live.EmitAPIWrite(agentValue.AgentID, normalizedPath, content)
-	}
+	f.observer.wrote(normalizedPath, content)
 	return &FileContent{
 		Path:     normalizedPath,
 		Content:  content,

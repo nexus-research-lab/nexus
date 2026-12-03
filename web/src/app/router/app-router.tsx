@@ -33,6 +33,12 @@ const JoinOrganizationPage = lazy(() =>
 const ContactsPage = lazy(() =>
   import("@/pages/contacts/contacts-page").then((m) => ({ default: m.ContactsPage })),
 );
+const ProjectsPage = lazy(() =>
+  import("@/pages/projects/projects-page").then((m) => ({ default: m.ProjectsPage })),
+);
+const ProjectDetailPage = lazy(() =>
+  import("@/pages/projects/project-detail-page").then((m) => ({ default: m.ProjectDetailPage })),
+);
 const HomePage = lazy(() =>
   import("@/pages/home/home-page").then((m) => ({ default: m.HomePage })),
 );
@@ -109,6 +115,10 @@ export function AppRouter() {
 
                   {/* Contacts 路由 */}
                   <Route element={<ContactsPage />} path={APP_ROUTE_PATHS.contacts} />
+
+                  {/* Projects 路由 */}
+                  <Route element={<ProjectsPage />} path={APP_ROUTE_PATHS.projects} />
+                  <Route element={<ProjectDetailPage />} path={APP_ROUTE_PATHS.projectDetail} />
 
                   {/* Skills 路由 */}
                   <Route

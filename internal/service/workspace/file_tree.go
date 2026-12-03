@@ -1,4 +1,4 @@
-// INPUT: 已验证 Agent、workspace 相对目录/查询串/路径列表与 confined-fd 只读根。
+// INPUT: 已验证 Agent 或调用方已打开的文件根（Files）、相对目录/查询串/路径列表与 confined-fd 只读根。
 // OUTPUT: 单目录浅层条目（含 has_children 探测）、有界剪枝搜索结果与批量路径 stat。
 // POS: workspace 高性能目录与检索边界；不递归扫描整个仓库，也不跨符号链接越出根。
 package workspace
@@ -37,16 +37,21 @@ func (s *Service) ListDirectory(
 	if err != nil {
 		return nil, err
 	}
-	normalizedDir, err := normalizeDirectoryQuery(agentValue.WorkspacePath, dirPath)
-	if err != nil {
-		return nil, err
-	}
 	confinedRoot, err := s.openAgentWorkspace(agentValue, false)
 	if err != nil {
 		return nil, err
 	}
 	defer confinedRoot.Close()
+	return NewFiles(confinedRoot, agentValue.WorkspacePath).ListDirectory(ctx, dirPath)
+}
 
+// ListDirectory 列举根下单个目录的直接子项，不递归展开子目录。
+func (f Files) ListDirectory(ctx context.Context, dirPath string) (*DirectoryListing, error) {
+	normalizedDir, err := normalizeDirectoryQuery(f.rootPath, dirPath)
+	if err != nil {
+		return nil, err
+	}
+	confinedRoot := f.root
 	targetRoot := confinedRoot
 	if normalizedDir != "" {
 		subRoot, openErr := confinedRoot.OpenRootNoSymlink(normalizedDir)

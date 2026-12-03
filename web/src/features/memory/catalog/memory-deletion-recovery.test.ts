@@ -7,7 +7,7 @@ import * as recovery from "./memory-deletion-recovery";
 
 test("Memory deletion recovery only retries not-applied and requires a new intent otherwise", () => {
   const identity = {
-    agentId: "agent-a",
+    sourceKey: "agent:agent-a",
     ownerGeneration: 7,
     path: "memory/project.md",
     title: "Project memory",
