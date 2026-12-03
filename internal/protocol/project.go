@@ -5,7 +5,8 @@ import "time"
 // ProjectStatus 是 Project 的生命周期状态。
 type ProjectStatus string
 
-// Project 生命周期：暂停与归档在 P1a 只改状态，对运行时的影响由协调者接入时生效。
+// Project 生命周期：暂停时协调者不再处理宿主事件（定时任务、跟进、恢复），用户消息照常；
+// 归档后协调者对话只读，定时任务停用。
 const (
 	ProjectStatusActive   ProjectStatus = "active"
 	ProjectStatusPaused   ProjectStatus = "paused"
@@ -43,9 +44,11 @@ type ProjectView struct {
 	Instructions string              `json:"instructions"`
 	Status       ProjectStatus       `json:"status"`
 	Settings     ProjectSettings     `json:"settings"`
-	Revision     int64               `json:"revision"`
-	CreatedAt    time.Time           `json:"created_at"`
-	UpdatedAt    time.Time           `json:"updated_at"`
+	// CoordinatorSessionKey 是协调者对话的 session key，前端用它收发消息；主智能体不可用时为空。
+	CoordinatorSessionKey string    `json:"coordinator_session_key,omitempty"`
+	Revision              int64     `json:"revision"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // ProjectContextItemView 是一个附加上下文文件；内容按需由协调者读取，不随列表返回。

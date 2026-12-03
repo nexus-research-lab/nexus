@@ -79,6 +79,7 @@ const (
 	ContextualInputNameTransport          = "transport"
 	ContextualInputNameConnectors         = "connectors"
 	ContextualInputNameFollowUps          = "follow_ups"
+	ContextualInputNameProject            = "project"
 	ContextualInputNameAutomation         = "automation"
 	ContextualInputNameAutomationDelivery = "automation_delivery"
 

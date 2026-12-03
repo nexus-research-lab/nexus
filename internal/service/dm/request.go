@@ -32,7 +32,7 @@ func (s *Service) HandleChat(ctx context.Context, request Request) error {
 
 // HandleRealtimeChat 持久化并 ACK 后，把 round 生命周期与实时连接分离。
 func (s *Service) HandleRealtimeChat(ctx context.Context, request Request) error {
-	target, mainWindow, err := s.resolveMainInboxTarget(ctx, request.SessionKey, request.AgentID)
+	target, mainWindow, err := s.resolveResidentTarget(ctx, request.SessionKey, request.AgentID)
 	if err != nil {
 		return err
 	}
@@ -124,8 +124,8 @@ type dmChatExecution struct {
 	session             protocol.Session
 	initialMessageCount int
 	deliveryPolicy      protocol.ChatDeliveryPolicy
-	// inbox 非空即主窗口：受理时判定一次，之后的路由、闸门与轮末都据此分流。
-	inbox       *mainInboxTarget
+	// inbox 非空即常驻会话（主窗口或 Project 协调者）：受理时判定一次，之后的路由、闸门与轮末都据此分流。
+	inbox       *residentTarget
 	runner      *roundRunner
 	roundCtx    context.Context
 	roundCancel context.CancelFunc
@@ -177,6 +177,13 @@ func (s *Service) prepareChatExecution(
 		protocol.ShouldGuideRunningRound(deliveryPolicy) {
 		deliveryPolicy = protocol.ChatDeliveryPolicyQueue
 	}
+	resident, err := s.residentTargetOf(ctx, agentValue, sessionKey)
+	if err != nil {
+		return nil, err
+	}
+	if sessionItem, err = s.ensureCoordinatorSession(resident, sessionItem); err != nil {
+		return nil, err
+	}
 	return &dmChatExecution{
 		service:             s,
 		ctx:                 ctx,
@@ -187,7 +194,7 @@ func (s *Service) prepareChatExecution(
 		session:             sessionItem,
 		initialMessageCount: sessionItem.MessageCount,
 		deliveryPolicy:      deliveryPolicy,
-		inbox:               mainInboxTargetOf(agentValue, sessionKey),
+		inbox:               resident,
 	}, nil
 }
 

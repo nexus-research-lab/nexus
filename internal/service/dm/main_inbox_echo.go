@@ -20,9 +20,9 @@ const (
 	echoMaxOutputTokens = 400
 )
 
-// scheduleMainWindowEcho 只在主窗口一轮可见用户输入成功结束后安排 Echo；宿主事件与 Echo 自身的轮次不递归产生。
+// scheduleMainWindowEcho 只在主窗口一轮可见用户输入成功结束后安排 Echo；Project 协调者、宿主事件与 Echo 自身的轮次都不产生。
 func (r *roundRunner) scheduleMainWindowEcho(result exec.RoundExecutionResult) {
-	if r == nil || r.inbox == nil || r.service.echo == nil || r.service.inbox == nil || r.internal ||
+	if r == nil || r.inbox == nil || r.inbox.isCoordinator() || r.service.echo == nil || r.service.inbox == nil || r.internal ||
 		!result.CompletedByAssistant || result.TerminalStatus != "finished" ||
 		(result.ResultSubtype != "" && result.ResultSubtype != "success") {
 		return
@@ -35,7 +35,7 @@ func (r *roundRunner) scheduleMainWindowEcho(result exec.RoundExecutionResult) {
 }
 
 // scheduleEcho 让新的 echo 取代旧的：同一主窗口最多一条待触发 Echo，锚定最近一轮对话。
-func (s *Service) scheduleEcho(ctx context.Context, target mainInboxTarget, anchorRoundID string, finishedAt time.Time) {
+func (s *Service) scheduleEcho(ctx context.Context, target residentTarget, anchorRoundID string, finishedAt time.Time) {
 	availableAt, ok, err := s.echo.ScheduleAfter(ctx, target.owner(), finishedAt)
 	if err != nil {
 		s.LoggerFor(ctx).Warn("Echo 计算到点时间失败", "session_key", target.sessionKey, "err", err)
@@ -63,14 +63,14 @@ func (s *Service) scheduleEcho(ctx context.Context, target mainInboxTarget, anch
 }
 
 // cancelMainWindowEcho 在用户开口时让 Echo 让路：pending 与正在 gate 的 delivering 一并失效。
-func (s *Service) cancelMainWindowEcho(ctx context.Context, target mainInboxTarget) {
+func (s *Service) cancelMainWindowEcho(ctx context.Context, target residentTarget) {
 	if _, err := s.inbox.CancelKind(ctx, target.sessionKey, inboxstore.KindEcho); err != nil {
 		s.LoggerFor(ctx).Warn("取消 Echo 失败", "session_key", target.sessionKey, "err", err)
 	}
 }
 
 // startEchoGate 把已认领的 echo 交给锁外的后台任务：gate 要调模型，事件已是 delivering，不会被重复认领。
-func (s *Service) startEchoGate(_ context.Context, target mainInboxTarget, roundID string, batch []inboxstore.Event) inboxStart {
+func (s *Service) startEchoGate(_ context.Context, target residentTarget, roundID string, batch []inboxstore.Event) inboxStart {
 	s.StartSessionBackgroundTask(target.sessionKey, target.owner(), func(taskCtx context.Context) {
 		s.runMainWindowEcho(taskCtx, target, roundID, batch[0])
 	})
@@ -79,7 +79,7 @@ func (s *Service) startEchoGate(_ context.Context, target mainInboxTarget, round
 
 // runMainWindowEcho 处理已认领（delivering）的 echo：gate 是一次模型调用，必须在派发锁外进行；
 // 开口前在锁内用条件迁移确认事件仍归自己，期间到来的用户输入已把它标为 cancelled。
-func (s *Service) runMainWindowEcho(ctx context.Context, target mainInboxTarget, roundID string, event inboxstore.Event) {
+func (s *Service) runMainWindowEcho(ctx context.Context, target residentTarget, roundID string, event inboxstore.Event) {
 	decision, err := s.echo.Decide(ctx, EchoCandidate{
 		OwnerUserID: target.owner(),
 		AgentID:     target.agent.AgentID,
@@ -99,7 +99,7 @@ func (s *Service) runMainWindowEcho(ctx context.Context, target mainInboxTarget,
 }
 
 // settleEcho 收口不开口的 echo：顺延的退回 pending 等下次到点，其余记为已处理。
-func (s *Service) settleEcho(ctx context.Context, target mainInboxTarget, roundID string, event inboxstore.Event, decision EchoDecision) {
+func (s *Service) settleEcho(ctx context.Context, target residentTarget, roundID string, event inboxstore.Event, decision EchoDecision) {
 	var err error
 	if !decision.DeferUntil.IsZero() {
 		if _, err = s.inbox.Defer(ctx, target.sessionKey, event.EventID, decision.DeferUntil); err == nil {
@@ -113,7 +113,7 @@ func (s *Service) settleEcho(ctx context.Context, target mainInboxTarget, roundI
 	}
 }
 
-func (s *Service) startEchoRound(ctx context.Context, target mainInboxTarget, roundID string, event inboxstore.Event, prompt string) bool {
+func (s *Service) startEchoRound(ctx context.Context, target residentTarget, roundID string, event inboxstore.Event, prompt string) bool {
 	unlock, lockErr := s.dispatchLocks.lock(ctx, target.sessionKey)
 	if lockErr != nil {
 		return false
@@ -136,7 +136,7 @@ func (s *Service) startEchoRound(ctx context.Context, target mainInboxTarget, ro
 	return true
 }
 
-func (s *Service) echoRequest(target mainInboxTarget, roundID string, event inboxstore.Event, prompt string) Request {
+func (s *Service) echoRequest(target residentTarget, roundID string, event inboxstore.Event, prompt string) Request {
 	return Request{
 		SessionKey:      target.sessionKey,
 		AgentID:         target.agent.AgentID,
@@ -161,7 +161,7 @@ func (s *Service) echoRequest(target mainInboxTarget, roundID string, event inbo
 }
 
 // admitEcho 是提交前复核：沉默，或生成期间用户已经开口，都丢弃本轮且不留痕迹（失败在准入前已分流）。
-func (s *Service) admitEcho(ctx context.Context, target mainInboxTarget, event inboxstore.Event, candidate DeferredAssistantCandidate) (protocol.Message, bool, error) {
+func (s *Service) admitEcho(ctx context.Context, target residentTarget, event inboxstore.Event, candidate DeferredAssistantCandidate) (protocol.Message, bool, error) {
 	if isHostNoReply(candidate.Message) {
 		return nil, false, nil
 	}

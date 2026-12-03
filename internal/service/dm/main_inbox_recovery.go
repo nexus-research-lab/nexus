@@ -22,7 +22,7 @@ import (
 const mainInboxExecutionOrigin = "inbox"
 
 // resumeMainInbox 在用户开口时恢复暂停闸门。未暂停时不推进代数，免得无故作废在途的续跑计划。
-func (s *Service) resumeMainInbox(ctx context.Context, target mainInboxTarget) error {
+func (s *Service) resumeMainInbox(ctx context.Context, target residentTarget) error {
 	gate, err := s.inbox.Gate(ctx, target.sessionKey)
 	if err != nil || !gate.Paused {
 		return err
@@ -32,17 +32,17 @@ func (s *Service) resumeMainInbox(ctx context.Context, target mainInboxTarget) e
 }
 
 // pauseMainInbox 记下用户停止：之后的宿主恢复输入不再自动派发，用户输入与定时事件不受影响。
-func (s *Service) pauseMainInbox(ctx context.Context, target mainInboxTarget) error {
+func (s *Service) pauseMainInbox(ctx context.Context, target residentTarget) error {
 	_, err := s.inbox.SetPaused(ctx, target.owner(), target.sessionKey, true)
 	return err
 }
 
 // mainInboxForExecution 解析 WorkGraph 指向的会话是否主窗口；ok=false 时调用方继续走 JSONL 队列。
-func (s *Service) mainInboxForExecution(ctx context.Context, sessionKey string, agentID string) (mainInboxTarget, bool, error) {
+func (s *Service) mainInboxForExecution(ctx context.Context, sessionKey string, agentID string) (residentTarget, bool, error) {
 	if s.inbox == nil {
-		return mainInboxTarget{}, false, nil
+		return residentTarget{}, false, nil
 	}
-	return s.resolveMainInboxTarget(ctx, sessionKey, agentID)
+	return s.resolveResidentTarget(ctx, sessionKey, agentID)
 }
 
 // enqueueMainInboxRecovery 幂等写入一条宿主恢复输入，返回承接它的事件。
@@ -50,7 +50,7 @@ func (s *Service) mainInboxForExecution(ctx context.Context, sessionKey string, 
 //   - 续跑计划读到的闸门代数已被取代（期间有过停止或恢复）即拒绝。
 //   - 带显式目标的输入在入队时获准越过当前暂停；之后再有停止或恢复即失效。
 //   - 同一 execution、同一目标与绑定的恢复还在等待时只保留那一条，本次只留一行入队记录供按键查找。
-func (s *Service) enqueueMainInboxRecovery(ctx context.Context, target mainInboxTarget, key string, content string, source inboxstore.RecoverySource) (inboxstore.Event, error) {
+func (s *Service) enqueueMainInboxRecovery(ctx context.Context, target residentTarget, key string, content string, source inboxstore.RecoverySource) (inboxstore.Event, error) {
 	dedupeKey := hashedInboxDedupeKey("host_recovery", key)
 	existing, found, err := s.inbox.FindByDedupe(ctx, target.sessionKey, dedupeKey)
 	if err != nil || found {
@@ -104,7 +104,7 @@ func (s *Service) enqueueMainInboxRecovery(ctx context.Context, target mainInbox
 
 // pendingRecoveryLike 找可以合并的待处理恢复：多个终态回执常需要同一次协调者检查。
 // 被闸门挡住的显式恢复不能吸收新的显式请求，否则用户这次的放行会丢失。
-func (s *Service) pendingRecoveryLike(ctx context.Context, target mainInboxTarget, source inboxstore.RecoverySource, gate inboxstore.Gate) (inboxstore.Event, bool, error) {
+func (s *Service) pendingRecoveryLike(ctx context.Context, target residentTarget, source inboxstore.RecoverySource, gate inboxstore.Gate) (inboxstore.Event, bool, error) {
 	open, err := s.inbox.ListOpen(ctx, target.sessionKey, time.Now().UTC())
 	if err != nil {
 		return inboxstore.Event{}, false, err
@@ -134,7 +134,7 @@ func sameRecoveryIntent(existing inboxstore.Event, content string, source inboxs
 }
 
 // findMainInboxRecovery 按入队键找回恢复目标；合并掉的入队也留有一行记录。
-func (s *Service) findMainInboxRecovery(ctx context.Context, target mainInboxTarget, key string) (*protocol.ExecutionRecoveryTarget, error) {
+func (s *Service) findMainInboxRecovery(ctx context.Context, target residentTarget, key string) (*protocol.ExecutionRecoveryTarget, error) {
 	event, found, err := s.inbox.FindByDedupe(ctx, target.sessionKey, hashedInboxDedupeKey("host_recovery", key))
 	if err != nil || !found || event.Payload.Recovery == nil {
 		return nil, err
@@ -144,7 +144,7 @@ func (s *Service) findMainInboxRecovery(ctx context.Context, target mainInboxTar
 
 // startRecoveryRound 起一轮隐藏的恢复轮。目标已陈旧、或上一进程已为它起过轮（轮次 ID 由 event_id 决定），
 // 就只把事件记为 consumed 并继续取下一批，不重复执行。
-func (s *Service) startRecoveryRound(ctx context.Context, target mainInboxTarget, roundID string, batch []inboxstore.Event) inboxStart {
+func (s *Service) startRecoveryRound(ctx context.Context, target residentTarget, roundID string, batch []inboxstore.Event) inboxStart {
 	event := batch[0]
 	recovery := event.Payload.Recovery
 	current := recovery != nil
@@ -180,7 +180,7 @@ func (s *Service) startRecoveryRound(ctx context.Context, target mainInboxTarget
 }
 
 // recoveryQueueItem 把恢复事件还原成 JSONL 队列项的形状：信封校验与陈旧检查两边共用同一套规则。
-func recoveryQueueItem(target mainInboxTarget, content string, source inboxstore.RecoverySource) protocol.InputQueueItem {
+func recoveryQueueItem(target residentTarget, content string, source inboxstore.RecoverySource) protocol.InputQueueItem {
 	return protocol.InputQueueItem{
 		Scope:                     protocol.InputQueueScopeDM,
 		SessionKey:                target.sessionKey,
@@ -200,7 +200,12 @@ func recoveryQueueItem(target mainInboxTarget, content string, source inboxstore
 
 // acceptMainInboxIMReply 把 IM 回执写进主窗口 inbox。入队已存在却不再待处理，说明上一次可能已执行过，
 // 不能推断可以再跑一次，交给人处理。
-func (s *Service) acceptMainInboxIMReply(ctx context.Context, target mainInboxTarget, reply imdelivery.Reply) error {
+func (s *Service) acceptMainInboxIMReply(ctx context.Context, target residentTarget, reply imdelivery.Reply) error {
+	if target.isCoordinator() {
+		// IM 回执只属于主窗口；协调者发出的投递收到回执时交给人处理。
+		_, err := s.imReplies.TransitionReply(ctx, reply.OwnerUserID, reply.ID, "pending", "needs_attention")
+		return err
+	}
 	event, _, err := s.inbox.Append(ctx, inboxstore.Event{
 		EventID:     newInboxEventID(),
 		OwnerUserID: target.owner(),
@@ -227,7 +232,7 @@ func (s *Service) acceptMainInboxIMReply(ctx context.Context, target mainInboxTa
 }
 
 // startIMReplyRound 先把事件记为 consumed 再起轮（至多一次）；起轮失败的回执交给人处理，继续取下一批。
-func (s *Service) startIMReplyRound(ctx context.Context, target mainInboxTarget, roundID string, batch []inboxstore.Event) inboxStart {
+func (s *Service) startIMReplyRound(ctx context.Context, target residentTarget, roundID string, batch []inboxstore.Event) inboxStart {
 	event := batch[0]
 	if moved := s.consumeMainInbox(ctx, target, roundID, batch); len(moved) == 0 {
 		return inboxStartNone
@@ -254,7 +259,7 @@ func (s *Service) startIMReplyRound(ctx context.Context, target mainInboxTarget,
 }
 
 // consumeMainInbox 把已认领却不必起轮的事件收口为 consumed，返回真正迁移成功的 event_id。
-func (s *Service) consumeMainInbox(ctx context.Context, target mainInboxTarget, roundID string, batch []inboxstore.Event) []string {
+func (s *Service) consumeMainInbox(ctx context.Context, target residentTarget, roundID string, batch []inboxstore.Event) []string {
 	moved, err := s.inbox.Transition(ctx, target.sessionKey, eventIDs(batch), inboxstore.StatusDelivering, inboxstore.StatusConsumed, roundID)
 	if err != nil {
 		s.LoggerFor(ctx).Error("主窗口 inbox 事件收口失败", "round_id", roundID, "err", err)

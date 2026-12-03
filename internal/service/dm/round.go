@@ -82,7 +82,7 @@ type roundRunner struct {
 	// runtimeWake 非空表示本轮承接 runtime 自行开启的 turn，不发送 query。
 	runtimeWake *runtimeWakeStart
 	// inbox 非空即主窗口轮次；inboxEventIDs 是起轮批次，轮末补记 consumed。
-	inbox         *mainInboxTarget
+	inbox         *residentTarget
 	inboxEventIDs []string
 	// idleWakeTrigger 由本轮结束后的 idle drain 写入，受 Mu 保护。
 	idleWakeTrigger messagepkg.RuntimeWakeTrigger

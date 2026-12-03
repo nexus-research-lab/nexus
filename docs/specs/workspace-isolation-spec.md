@@ -259,6 +259,12 @@ NEXUS_MEMORY_DIR=<agent_workspace>
 - SDK 读写、Web 只读投影与 workspace policy 因此引用同一个 owner/Agent 路径；SDK 独立运行时自己的记忆根不受此约束。
 - 会话摘要仍独立位于 owner 的 `runtime/projects/`。
 
+会话级运行环境覆盖（`clientopts.SessionWorkspace`，目前只有 Project 协调者使用）是唯一例外，由宿主从项目记录计算，模型与请求参数不能指定：
+
+- cwd 改为项目工作目录；记忆根改为 `state/projects/<id>/memory`（nxs 经 `NEXUS_MEMORY_DIR`，Claude 经 `CLAUDE_CODE_REMOTE_MEMORY_DIR`），宿主写入的值排在最后，继承环境与 `ExtraEnv` 都不能改写。
+- `memory_mode=read_only` 时记忆目录只进读根并关闭 nxs 记忆抽取；`read_write` 时进写入根。
+- 写入根只有工作目录与记忆目录（加 runtime 临时目录），其余附加目录只读。
+
 ## 8. Hook 与最终访问校验
 
 ### 8.1 Mandatory PreToolUse policy
@@ -268,6 +274,7 @@ NEXUS_MEMORY_DIR=<agent_workspace>
 - 绑定 `owner_user_id`、owner 数据根、当前 project roots 和 policy generation。
 - 对 `Read/Write/Edit/Glob/Grep` 等路径工具执行路径归一化和 root containment。
 - 当前 owner 的整棵 `users/<owner_user_id>` 统一允许读写，不为 transcript、session-memory 或 `state` 维护单文件例外；跨 owner 路径拒绝。
+- 带会话级覆盖的会话（`ConfineWrites`）：写入根收窄为 cwd、显式写入根、runtime `tmp` 与共享临时目录，读范围不变；OS 层授予不变，越界写入由 Hook 拒绝。目前只用于主智能体（Project 协调者）的 Hook-only 路径；普通 Agent 的 enforce launcher 仍要求 cwd 是 workspace 根的直接子目录，以项目目录为 cwd 的普通 Agent 留到 thread 阶段。
 - 对 Bash 只做显式绝对路径、`..` 路径和 `nexusctl` / `nexuscfg` 管理入口的早期检查；普通系统命令可运行，最终写入/删除/重命名由 OS DAC/ACL 与 Landlock 决定。
 - 控制面命令：
   - enforce Hook 早期拒绝普通 Agent 的 `nexusctl` 管理命令；打包部署额外把 `nexusctl` executable 设为宿主组专用。

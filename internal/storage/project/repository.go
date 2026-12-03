@@ -30,7 +30,7 @@ type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-const projectColumns = `project_id, owner_user_id, work_dir, name, goal, instructions, status, work_dir_state, settings, revision, created_at, updated_at`
+const projectColumns = `project_id, owner_user_id, work_dir, name, goal, instructions, status, work_dir_state, settings, conversation_id, revision, created_at, updated_at`
 
 // Create 写入新项目；同一 owner 下工作目录已被占用时返回 ErrWorkDirTaken。
 func (r *Repository) Create(ctx context.Context, value Project) error {
@@ -43,9 +43,9 @@ func (r *Repository) Create(ctx context.Context, value Project) error {
 			return err
 		}
 		d := r.dialect
-		_, err := tx.ExecContext(ctx, `INSERT INTO projects (`+projectColumns+`) VALUES (`+d.BindList(12)+`)`,
+		_, err := tx.ExecContext(ctx, `INSERT INTO projects (`+projectColumns+`) VALUES (`+d.BindList(13)+`)`,
 			value.ProjectID, value.OwnerUserID, value.WorkDir, value.Name, value.Goal, value.Instructions,
-			value.Status, value.WorkDirState, string(settings), value.Revision,
+			value.Status, value.WorkDirState, string(settings), value.ConversationID, value.Revision,
 			d.TimestampValue(value.CreatedAt), d.TimestampValue(value.UpdatedAt))
 		return err
 	})
@@ -54,6 +54,17 @@ func (r *Repository) Create(ctx context.Context, value Project) error {
 // Get 读取 owner 的一个项目。
 func (r *Repository) Get(ctx context.Context, ownerUserID string, projectID string) (Project, error) {
 	return r.get(ctx, r.db, ownerUserID, projectID)
+}
+
+// GetByConversation 按协调者对话标识读取 owner 的项目。
+func (r *Repository) GetByConversation(ctx context.Context, ownerUserID string, conversationID string) (Project, error) {
+	d := r.dialect
+	value, err := scanProject(r.db.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE owner_user_id = `+
+		d.Bind(1)+` AND conversation_id = `+d.Bind(2), ownerUserID, conversationID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Project{}, ErrNotFound
+	}
+	return value, err
 }
 
 // List 按最近更新倒序列出 owner 的全部项目，已归档的由调用方过滤。
@@ -238,7 +249,7 @@ func scanProject(scanner interface{ Scan(...any) error }) (Project, error) {
 		settings string
 	)
 	if err := scanner.Scan(&value.ProjectID, &value.OwnerUserID, &value.WorkDir, &value.Name, &value.Goal,
-		&value.Instructions, &value.Status, &value.WorkDirState, &settings, &value.Revision,
+		&value.Instructions, &value.Status, &value.WorkDirState, &settings, &value.ConversationID, &value.Revision,
 		&value.CreatedAt, &value.UpdatedAt); err != nil {
 		return Project{}, err
 	}

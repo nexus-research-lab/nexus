@@ -7,7 +7,7 @@
 //
 // 成员清单：
 //   - model.go：Project、ContextItem 行模型（状态词汇沿用 protocol.ProjectStatus / ProjectWorkDirState）。
-//   - repository.go：项目的增删查、按 owner + work_dir 查重、条件更新与附加上下文条目的增删列。
+//   - repository.go：项目的增删查、按 owner + work_dir 查重、按协调者对话 conversation_id 查找、条件更新与附加上下文条目的增删列。
 //
 // 暴露接口：Project、ContextItem、ErrNotFound、ErrRevisionConflict、ErrWorkDirTaken、Repository、NewRepository。
 //

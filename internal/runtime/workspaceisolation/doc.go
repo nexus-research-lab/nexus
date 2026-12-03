@@ -8,7 +8,7 @@
 //
 // 成员清单：
 //   - config.go：feature mode、launcher 环境契约与会话输入。
-//   - launcher.go：launcher policy 准备和 bridge options 装配。
+//   - launcher.go：launcher policy 准备、bridge options 装配，以及会话覆盖（ConfineWrites）时 Hook 写入根的收窄。
 //   - reaper.go：跨 UID 进程信号与 owner cgroup 回收命令装配。
 //   - launcher_linux.go / launcher_other.go：平台级 launcher 权限校验。
 //   - policy.go：路径 canonicalization、symlink 防护与读写授权。

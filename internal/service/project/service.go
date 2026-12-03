@@ -1,5 +1,5 @@
 // INPUT: owner 作用域内的创建、修改（带 revision）、删除请求。
-// OUTPUT: protocol.ProjectView；工作目录、指令长度与状态非法时返回可映射为 4xx 的哨兵错误。
+// OUTPUT: protocol.ProjectView（含协调者 session key）；工作目录、指令长度与状态非法时返回可映射为 4xx 的哨兵错误；状态变化交给 coordinator.go 作用到协调者。
 // POS: Project 领域入口；HTTP 与以后的协调者工具共用，所有读写按 owner 鉴权。
 package project
 
@@ -32,8 +32,11 @@ const nameMaxRunes = 120
 
 // Service 是 Project 领域服务。
 type Service struct {
-	repo *projectstore.Repository
-	now  func() time.Time
+	repo         *projectstore.Repository
+	now          func() time.Time
+	mainAgents   MainAgents
+	coordinators Coordinators
+	tasks        CoordinatorTasks
 }
 
 // NewService 创建 Project 服务。
@@ -77,18 +80,19 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (protocol.Proje
 	}
 	now := s.now()
 	value := projectstore.Project{
-		ProjectID:    protocol.NewProjectID(),
-		OwnerUserID:  ownerUserID,
-		WorkDir:      workDir,
-		Name:         name,
-		Goal:         input.Goal,
-		Instructions: input.Instructions,
-		Status:       protocol.ProjectStatusActive,
-		WorkDirState: protocol.ProjectWorkDirOK,
-		Settings:     input.Settings,
-		Revision:     1,
-		CreatedAt:    now,
-		UpdatedAt:    now,
+		ProjectID:      protocol.NewProjectID(),
+		OwnerUserID:    ownerUserID,
+		WorkDir:        workDir,
+		Name:           name,
+		Goal:           input.Goal,
+		Instructions:   input.Instructions,
+		Status:         protocol.ProjectStatusActive,
+		WorkDirState:   protocol.ProjectWorkDirOK,
+		Settings:       input.Settings,
+		ConversationID: protocol.NewProjectConversationID(),
+		Revision:       1,
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 	if err = ensureStateDir(ownerUserID, value.ProjectID); err != nil {
 		return protocol.ProjectView{}, err
@@ -97,7 +101,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (protocol.Proje
 		s.removeStateDir(ctx, ownerUserID, value.ProjectID)
 		return protocol.ProjectView{}, err
 	}
-	return projectView(value), nil
+	return projectView(value, s.mainAgentID(ctx)), nil
 }
 
 // List 返回 owner 的项目；includeArchived 为 false 时隐藏已归档的。
@@ -108,11 +112,12 @@ func (s *Service) List(ctx context.Context, includeArchived bool) ([]protocol.Pr
 		return nil, err
 	}
 	result := make([]protocol.ProjectView, 0, len(values))
+	mainAgentID := s.mainAgentID(ctx)
 	for _, value := range values {
 		if value.Status == protocol.ProjectStatusArchived && !includeArchived {
 			continue
 		}
-		result = append(result, projectView(s.refreshWorkDirState(ctx, value)))
+		result = append(result, projectView(s.refreshWorkDirState(ctx, value), mainAgentID))
 	}
 	return result, nil
 }
@@ -123,7 +128,7 @@ func (s *Service) Get(ctx context.Context, projectID string) (protocol.ProjectVi
 	if err != nil {
 		return protocol.ProjectView{}, err
 	}
-	return projectView(s.refreshWorkDirState(ctx, value)), nil
+	return projectView(s.refreshWorkDirState(ctx, value), s.mainAgentID(ctx)), nil
 }
 
 // Update 在 revision 匹配时应用 PATCH；改工作目录同样校验规则与唯一性，校验通过即恢复为 ok。
@@ -133,6 +138,7 @@ func (s *Service) Update(ctx context.Context, projectID string, input UpdateInpu
 	if err != nil {
 		return protocol.ProjectView{}, err
 	}
+	before := value
 	if input.WorkDir != nil {
 		if value.WorkDir, err = s.resolveWorkDir(ctx, ownerUserID, *input.WorkDir); err != nil {
 			return protocol.ProjectView{}, err
@@ -164,12 +170,20 @@ func (s *Service) Update(ctx context.Context, projectID string, input UpdateInpu
 	if err != nil {
 		return protocol.ProjectView{}, err
 	}
-	return projectView(updated), nil
+	s.applyLifecycle(ctx, before, updated)
+	return projectView(updated, s.mainAgentID(ctx)), nil
 }
 
-// Delete 删除项目记录、项目状态目录与附加文件；用户的工作目录原样保留。
+// Delete 先删定时任务、撤销协调者待处理事件，再删除项目记录、项目状态目录与附加文件；用户的工作目录原样保留。
 func (s *Service) Delete(ctx context.Context, projectID string) error {
 	ownerUserID := authctx.OwnerUserID(ctx)
+	value, err := s.repo.Get(ctx, ownerUserID, projectID)
+	if err != nil {
+		return err
+	}
+	if err = s.retireCoordinator(ctx, value); err != nil {
+		return err
+	}
 	if err := s.repo.Delete(ctx, ownerUserID, projectID); err != nil {
 		return err
 	}
@@ -206,18 +220,19 @@ func validStatus(status protocol.ProjectStatus) bool {
 	}
 }
 
-func projectView(value projectstore.Project) protocol.ProjectView {
+func projectView(value projectstore.Project, mainAgentID string) protocol.ProjectView {
 	return protocol.ProjectView{
-		ProjectID:    value.ProjectID,
-		Name:         value.Name,
-		WorkDir:      value.WorkDir,
-		WorkDirState: value.WorkDirState,
-		Goal:         value.Goal,
-		Instructions: value.Instructions,
-		Status:       value.Status,
-		Settings:     value.Settings,
-		Revision:     value.Revision,
-		CreatedAt:    value.CreatedAt,
-		UpdatedAt:    value.UpdatedAt,
+		CoordinatorSessionKey: coordinatorSessionKey(mainAgentID, value),
+		ProjectID:             value.ProjectID,
+		Name:                  value.Name,
+		WorkDir:               value.WorkDir,
+		WorkDirState:          value.WorkDirState,
+		Goal:                  value.Goal,
+		Instructions:          value.Instructions,
+		Status:                value.Status,
+		Settings:              value.Settings,
+		Revision:              value.Revision,
+		CreatedAt:             value.CreatedAt,
+		UpdatedAt:             value.UpdatedAt,
 	}
 }

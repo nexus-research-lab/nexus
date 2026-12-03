@@ -1,5 +1,5 @@
 // INPUT: owner-scoped Automation 任务、Agent workspace 与 Session artifact 删除协调器。
-// OUTPUT: 任务容量校验，以及 isolated Session 的统一 tombstone/runtime/transcript 清理。
+// OUTPUT: 任务容量校验、按 Session 删除或停用引用它的任务，以及 isolated Session 的统一 tombstone/runtime/transcript 清理。
 // POS: Automation CRUD 辅助阶段；禁止直接删除 Agent Session 目录。
 package automation
 
@@ -137,13 +137,7 @@ func (s *Service) DeleteTasksForSessions(
 	ownerUserID string,
 	sessionKeys []string,
 ) error {
-	keySet := make(map[string]struct{}, len(sessionKeys))
-	for _, sessionKey := range sessionKeys {
-		sessionKey = strings.TrimSpace(sessionKey)
-		if sessionKey != "" {
-			keySet[sessionKey] = struct{}{}
-		}
-	}
+	keySet := sessionKeySet(sessionKeys)
 	if len(keySet) == 0 {
 		return nil
 	}
@@ -160,6 +154,42 @@ func (s *Service) DeleteTasksForSessions(
 		}
 	}
 	return nil
+}
+
+// DisableTasksForSessions 停用引用这些 Session 的定时任务，保留配置以便用户以后重新启用；供项目归档时调用。
+func (s *Service) DisableTasksForSessions(
+	ctx context.Context,
+	ownerUserID string,
+	sessionKeys []string,
+) error {
+	keySet := sessionKeySet(sessionKeys)
+	if len(keySet) == 0 {
+		return nil
+	}
+	items, err := s.repository.ListScheduledTasks(ctx, strings.TrimSpace(ownerUserID), "")
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if !item.Enabled || !scheduledTaskReferencesSession(item, keySet) {
+			continue
+		}
+		if _, err = s.UpdateTaskStatus(contextForJobOwner(ctx, item), item.JobID, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func sessionKeySet(sessionKeys []string) map[string]struct{} {
+	keySet := make(map[string]struct{}, len(sessionKeys))
+	for _, sessionKey := range sessionKeys {
+		sessionKey = strings.TrimSpace(sessionKey)
+		if sessionKey != "" {
+			keySet[sessionKey] = struct{}{}
+		}
+	}
+	return keySet
 }
 
 // CountTasksReferencingSessions 返回每个结构化 Session 被现存任务引用的数量。

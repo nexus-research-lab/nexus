@@ -70,7 +70,8 @@ type dmClientStart struct {
 	connectorContext    string
 	mcpServers          map[string]sdkmcp.ServerConfig
 
-	// 选项：本轮 runtime 选择与工具面指纹。
+	// 选项：常驻目标（协调者带运行环境覆盖）、本轮 runtime 选择与工具面指纹。
+	resident               *residentTarget
 	selection              runtimeselectionsvc.Selection
 	options                agentclient.Options
 	runtimeProvider        string
@@ -373,6 +374,13 @@ func (c *dmClientStart) resolveTools() error {
 // buildOptions 解析 runtime 选择并生成本轮 Options；fork 沿用源 Session 的 runtime 指纹。
 func (c *dmClientStart) buildOptions() error {
 	var err error
+	if c.resident, err = c.s.residentTargetOf(c.ctx, c.agent, c.sessionKey); err != nil {
+		return err
+	}
+	sessionWorkspace, err := c.resident.sessionWorkspace()
+	if err != nil {
+		return err
+	}
 	c.selection, err = c.s.ResolveAgentRuntimeSelection(c.ctx, c.agent, c.session.Options)
 	if err != nil {
 		return err
@@ -402,6 +410,7 @@ func (c *dmClientStart) buildOptions() error {
 		SkillIDs:              c.skillNames,
 		DisabledSkillIDs:      c.disabledSkillNames,
 		AdditionalDirectories: scopedSessionAdditionalDirectories(c.session, c.scopedPolicyActive),
+		SessionWorkspace:      sessionWorkspace,
 		StablePrompt:          orchestration.StablePrompt(),
 		DynamicPrompt:         c.dynamicPrompt,
 		ResumeSessionID:       textutil.FirstNonEmpty(c.forkSourceSessionID, textutil.PointerValue(c.session.SessionID)),
@@ -432,10 +441,10 @@ func (c *dmClientStart) buildOptions() error {
 	return nil
 }
 
-// withGuidanceHook 给运行中输入挂 PostToolUse 引导：主窗口取 inbox，其余 DM 取 JSONL 待发送队列。
+// withGuidanceHook 给运行中输入挂 PostToolUse 引导：常驻会话取 inbox，其余 DM 取 JSONL 待发送队列。
 func (c *dmClientStart) withGuidanceHook(options agentclient.Options) agentclient.Options {
-	if target := mainInboxTargetOf(c.agent, c.sessionKey); target != nil {
-		return runtimectx.WithPostToolUseGuidanceHook(options, c.s.mainInboxGuidanceHook(*target))
+	if c.resident != nil {
+		return runtimectx.WithPostToolUseGuidanceHook(options, c.s.mainInboxGuidanceHook(*c.resident))
 	}
 	return c.s.withInputQueueGuidanceHook(options, c.sessionKey, workspacestore.InputQueueLocation{
 		OwnerUserID:   c.agent.OwnerUserID,

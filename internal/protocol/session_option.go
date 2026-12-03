@@ -51,6 +51,8 @@ const (
 const (
 	SessionPurposeWorkGraphEditor       = "workgraph_editor"
 	SessionPurposeWorkGraphDistillation = "workgraph_distillation"
+	// SessionPurposeProjectCoordinator 标出主智能体在 Project 语境里的协调者对话，它不进普通目录。
+	SessionPurposeProjectCoordinator = "project_coordinator"
 )
 
 // ScopedSessionRuntimePolicy 是宿主为精确业务 Session 签发的系统提示与完整工具覆盖。

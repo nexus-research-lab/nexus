@@ -369,9 +369,9 @@ func nxsHostManagedRuntimeEnv(runtimeKind string) map[string]string {
 	}
 }
 
-// withWorkspaceInstructionPrompt 只给不认识工作区指令约定的 runtime 逐轮拼入人设文件。
-func withWorkspaceInstructionPrompt(runtimeKind string, prompt string, render func() (string, error)) (string, error) {
-	if render == nil || runtimeProfileForKind(runtimeKind).isNXS() {
+// withWorkspaceInstructionPrompt 在 runtime 不按项目根加载人设文件时（Claude Code，或 cwd 被会话覆盖）把它拼进附加提示词。
+func withWorkspaceInstructionPrompt(runtimeLoadsFiles bool, prompt string, render func() (string, error)) (string, error) {
+	if render == nil || runtimeLoadsFiles {
 		return prompt, nil
 	}
 	workspacePrompt, err := render()
@@ -493,12 +493,14 @@ func buildNXSContextCacheConfig(getenv func(string) string) *agentclient.Runtime
 
 func buildNXSMemoryConfig(input AgentClientOptionsInput) *agentclient.RuntimeMemoryConfig {
 	wakeMode := "host"
+	// 只读记忆的会话不提取也不整理，避免写入它无权修改的记忆目录。
+	readOnly := input.SessionWorkspace != nil && input.SessionWorkspace.MemoryMode == MemoryReadOnly
 	cfg := &agentclient.RuntimeMemoryConfig{
-		AutoMemoryExtraction: boolPtr(!input.AutoMemoryDisabled),
+		AutoMemoryExtraction: boolPtr(!input.AutoMemoryDisabled && !readOnly),
 		AutoDreamWakeMode:    &wakeMode,
 	}
 	// 用户总开关关闭时显式禁止 AutoDream；未关闭时留空，仍由 Agent 自身 settings 决定。
-	if input.AutoDreamDisabled {
+	if input.AutoDreamDisabled || readOnly {
 		cfg.AutoDream = boolPtr(false)
 	}
 	return cfg
@@ -508,12 +510,13 @@ func buildNXSInstructionsToolsConfig(
 	input AgentClientOptionsInput,
 	getenv func(string) string,
 ) *agentclient.RuntimeInstructionsToolsConfig {
-	files := slices.Clone(input.WorkspaceInstructionFiles)
-	if files == nil {
-		files = []string{}
+	// Agent workspace 是 cwd 时只加载人设文件；会话覆盖 cwd 后加载工作目录里的 AGENTS.md / CLAUDE.md，人设改走附加提示词。
+	files := []string{}
+	if input.SessionWorkspace == nil && input.WorkspaceInstructionFiles != nil {
+		files = slices.Clone(input.WorkspaceInstructionFiles)
 	}
 	cfg := &agentclient.RuntimeInstructionsToolsConfig{
-		DisableProjectInstructions: boolPtr(true),
+		DisableProjectInstructions: boolPtr(input.SessionWorkspace == nil),
 		WorkspaceInstructionFiles:  &files,
 		EnableToolSearch:           boolPtr(input.ToolSearchEnabled),
 		HostSubagentControl:        boolPtr(true),

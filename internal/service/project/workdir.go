@@ -97,7 +97,9 @@ func (s *Service) refreshWorkDirState(ctx context.Context, value projectstore.Pr
 	if err := s.repo.SetWorkDirState(ctx, value.OwnerUserID, value.ProjectID, state); err != nil {
 		logx.FromContext(ctx).Warn("记录 Project 工作目录状态失败", "project_id", value.ProjectID, "err", err)
 	}
+	before := value
 	value.WorkDirState = state
+	s.applyLifecycle(ctx, before, value)
 	return value
 }
 

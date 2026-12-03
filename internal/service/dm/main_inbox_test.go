@@ -255,7 +255,7 @@ func TestUserInputCancelsPendingEcho(t *testing.T) {
 
 func (f mainInboxFixture) agentID(t *testing.T) string {
 	t.Helper()
-	target, ok, err := f.service.resolveMainInboxTarget(context.Background(), f.sessionKey, "")
+	target, ok, err := f.service.resolveResidentTarget(context.Background(), f.sessionKey, "")
 	if err != nil || !ok {
 		t.Fatalf("fixture 应是主窗口: ok=%v err=%v", ok, err)
 	}
@@ -264,7 +264,7 @@ func (f mainInboxFixture) agentID(t *testing.T) string {
 
 func (f mainInboxFixture) appendHostEvent(t *testing.T, id string, kind string, content string, availableAt time.Time) {
 	t.Helper()
-	target, _, err := f.service.resolveMainInboxTarget(context.Background(), f.sessionKey, "")
+	target, _, err := f.service.resolveResidentTarget(context.Background(), f.sessionKey, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +386,7 @@ func (f mainInboxFixture) reply(id string, text string) {
 func (f mainInboxFixture) history(t *testing.T) []protocol.Message {
 	t.Helper()
 	ctx := context.Background()
-	target, _, err := f.service.resolveMainInboxTarget(ctx, f.sessionKey, "")
+	target, _, err := f.service.resolveResidentTarget(ctx, f.sessionKey, "")
 	if err != nil {
 		t.Fatalf("解析主窗口失败: %v", err)
 	}
@@ -452,9 +452,9 @@ func testWorkBinding(execution string) protocol.ExecutionWorkBinding {
 	return protocol.ExecutionWorkBinding{ExecutionID: execution, PlanID: "p1", WorkItemID: "w1", SpecID: "s1", AssignmentID: "as1", AttemptID: "a1"}
 }
 
-func (f mainInboxFixture) target(t *testing.T) mainInboxTarget {
+func (f mainInboxFixture) target(t *testing.T) residentTarget {
 	t.Helper()
-	target, ok, err := f.service.resolveMainInboxTarget(context.Background(), f.sessionKey, "")
+	target, ok, err := f.service.resolveResidentTarget(context.Background(), f.sessionKey, "")
 	if err != nil || !ok {
 		t.Fatalf("解析主窗口失败: ok=%v err=%v", ok, err)
 	}

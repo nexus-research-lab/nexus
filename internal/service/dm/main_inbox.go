@@ -1,7 +1,7 @@
-// INPUT: 主窗口（主智能体的 WebSocket DM）的用户输入与已到点的宿主事件、PostToolUse 安全点、用户停止与 round 终态。
+// INPUT: 常驻会话（主窗口与 Project 协调者，见 resident_target.go）的用户输入与已到点的宿主事件、PostToolUse 安全点、用户停止与 round 终态。
 // OUTPUT: 先落库再 ACK 的 inbox 事件；空闲时按类型规格起轮（积压用户消息合并为一轮），运行中交给当前轮（running_input_v1 或 PostToolUse 安全点，宿主 run 除外）；
 // 只有 pending 可撤回；用户开口即取消 Echo 并恢复暂停闸门，用户停止即暂停宿主恢复输入。
-// POS: 主窗口输入的唯一入口；不经过 JSONL 待发送队列、投递策略与 queue admission。
+// POS: 常驻会话输入的唯一入口；不经过 JSONL 待发送队列、投递策略与 queue admission。协调者另受 Project 生命周期闸门约束。
 // 单进程部署：并发正确性全部来自 inbox 行的条件状态迁移，不需要租约或内存登记表。
 package dm
 
@@ -19,19 +19,12 @@ import (
 	conversationsvc "github.com/nexus-research-lab/nexus/internal/service/conversation"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 	inboxstore "github.com/nexus-research-lab/nexus/internal/storage/inbox"
-	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
 
 	sdkhook "github.com/nexus-research-lab/nexus-agent-sdk-bridge/hook"
 )
 
 // ErrInboxEventNotPending 表示消息已被 agent 取走（或已撤回），不能再撤回。
 var ErrInboxEventNotPending = errors.New("消息已被处理，无法撤回")
-
-// mainInboxTarget 是一个主窗口：主智能体 + 它唯一的 WebSocket DM 会话。
-type mainInboxTarget struct {
-	agent      *protocol.Agent
-	sessionKey string
-}
 
 type mainInboxInput struct {
 	content         string
@@ -40,59 +33,11 @@ type mainInboxInput struct {
 	trusted         bool
 }
 
-func isMainWindowSession(agent *protocol.Agent, parsed protocol.SessionKey) bool {
-	return agent != nil && agent.IsMain && dmRoomConversationID(parsed) != ""
-}
-
-// mainInboxTargetOf 在已解析出 Agent 的路径上判定主窗口；不是主窗口返回 nil。
-// 每轮只在受理时算一次，之后由 dmChatExecution 与 roundRunner 持有。
-func mainInboxTargetOf(agent *protocol.Agent, sessionKey string) *mainInboxTarget {
-	if !isMainWindowSession(agent, protocol.ParseSessionKey(sessionKey)) {
-		return nil
-	}
-	return &mainInboxTarget{agent: agent, sessionKey: sessionKey}
-}
-
-func (t mainInboxTarget) owner() string { return t.agent.OwnerUserID }
-
-func (t mainInboxTarget) location() workspacestore.InputQueueLocation {
-	return workspacestore.InputQueueLocation{
-		OwnerUserID:   t.agent.OwnerUserID,
-		Scope:         protocol.InputQueueScopeDM,
-		WorkspacePath: t.agent.WorkspacePath,
-		SessionKey:    t.sessionKey,
-	}
-}
-
-// resolveMainInboxTarget 只在会话是主窗口时返回 ok；其他 DM 继续走原有路径。
-func (s *Service) resolveMainInboxTarget(ctx context.Context, sessionKey string, agentID string) (mainInboxTarget, bool, error) {
-	normalized, err := protocol.RequireStructuredSessionKey(sessionKey)
-	if err != nil {
-		return mainInboxTarget{}, false, err
-	}
-	parsed := protocol.ParseSessionKey(normalized)
-	if dmRoomConversationID(parsed) == "" {
-		return mainInboxTarget{}, false, nil
-	}
-	resolvedAgentID, err := s.resolveChatAgentID(ctx, parsed, agentID)
-	if err != nil {
-		return mainInboxTarget{}, false, err
-	}
-	agent, err := s.Agents.GetAgent(ctx, resolvedAgentID)
-	if err != nil {
-		return mainInboxTarget{}, false, err
-	}
-	if !isMainWindowSession(agent, parsed) {
-		return mainInboxTarget{}, false, nil
-	}
-	if strings.TrimSpace(agent.OwnerUserID) != authctx.OwnerUserID(ctx) {
-		return mainInboxTarget{}, false, errors.New("agent owner does not match request owner")
-	}
-	return mainInboxTarget{agent: agent, sessionKey: normalized}, true, nil
-}
-
 // acceptMainInbox 落库即受理；同一 client_message_id 重复提交返回原事件。
-func (s *Service) acceptMainInbox(ctx context.Context, target mainInboxTarget, input mainInboxInput) (inboxstore.Event, bool, error) {
+func (s *Service) acceptMainInbox(ctx context.Context, target residentTarget, input mainInboxInput) (inboxstore.Event, bool, error) {
+	if target.isCoordinator() && !target.coordinator.AcceptsInput() {
+		return inboxstore.Event{}, false, ErrProjectArchived
+	}
 	attachments := s.normalizeChatAttachments(input.attachments, target.agent.AgentID)
 	if !protocol.HasChatInput(input.content, attachments) {
 		return inboxstore.Event{}, false, errors.New("content is required")
@@ -129,7 +74,7 @@ func (s *Service) acceptMainInbox(ctx context.Context, target mainInboxTarget, i
 }
 
 // acceptMainInboxChat 让主窗口的 chat 也进入 inbox；ACK 只确认落库，round 身份在被取走时才出现。
-func (s *Service) acceptMainInboxChat(ctx context.Context, target mainInboxTarget, request Request) error {
+func (s *Service) acceptMainInboxChat(ctx context.Context, target residentTarget, request Request) error {
 	_, _, err := s.acceptMainInbox(ctx, target, mainInboxInput{
 		content:         request.Content,
 		attachments:     request.Attachments,
@@ -146,7 +91,7 @@ func (s *Service) acceptMainInboxChat(ctx context.Context, target mainInboxTarge
 }
 
 // handleMainInboxControl 把主窗口的 input_queue 控制映射到 inbox：只有追加与撤回。
-func (s *Service) handleMainInboxControl(ctx context.Context, target mainInboxTarget, request InputQueueRequest) (protocol.InputQueueMutationResult, error) {
+func (s *Service) handleMainInboxControl(ctx context.Context, target residentTarget, request InputQueueRequest) (protocol.InputQueueMutationResult, error) {
 	switch request.Action {
 	case "", "enqueue":
 		event, duplicate, err := s.acceptMainInbox(ctx, target, mainInboxInput{
@@ -176,14 +121,14 @@ func inboxPrincipal(ctx context.Context, ownerUserID string, trusted bool) inbox
 	return inboxstore.Principal{UserID: binding.UserID, AuthMethod: binding.AuthMethod, SessionID: binding.SessionID}
 }
 
-func (s *Service) wakeMainInbox(target mainInboxTarget) {
+func (s *Service) wakeMainInbox(target residentTarget) {
 	s.StartSessionBackgroundTask(target.sessionKey, target.owner(), func(ctx context.Context) {
 		s.drainMainInbox(ctx, target)
 	})
 }
 
 // drainMainInbox 在会话空闲时把积压的 pending 合并成一轮启动；运行中交给安全点与轮末接续。
-func (s *Service) drainMainInbox(ctx context.Context, target mainInboxTarget) bool {
+func (s *Service) drainMainInbox(ctx context.Context, target residentTarget) bool {
 	unlock, lockErr := s.dispatchLocks.lock(ctx, target.sessionKey)
 	if lockErr != nil {
 		return false
@@ -194,7 +139,16 @@ func (s *Service) drainMainInbox(ctx context.Context, target mainInboxTarget) bo
 
 // dispatchMainInboxLocked 要求持有该会话的派发锁：空闲时按类型规格起轮，运行中则投给当前 turn。
 // 事件已收口却不必起轮时（目标陈旧、回执已处理）继续取下一批，直到起轮或无事可做。
-func (s *Service) dispatchMainInboxLocked(ctx context.Context, target mainInboxTarget) bool {
+func (s *Service) dispatchMainInboxLocked(ctx context.Context, target residentTarget) bool {
+	target, err := s.refreshResident(ctx, target)
+	if err != nil {
+		s.LoggerFor(ctx).Error("读取协调者项目失败", "session_key", target.sessionKey, "err", err)
+		return false
+	}
+	// 项目归档或工作目录失效时不起 run，事件留在 inbox，等 Project 恢复后唤醒。
+	if target.isCoordinator() && !target.coordinator.Runnable() {
+		return false
+	}
 	for {
 		if running := s.Runtime.GetRunningRoundIDs(target.sessionKey); len(running) > 0 {
 			s.deliverMainInboxRunningInput(ctx, target, running[0])
@@ -222,7 +176,7 @@ func (s *Service) dispatchMainInboxLocked(ctx context.Context, target mainInboxT
 }
 
 // startUserInboxRound 把合并后的用户消息起成一轮；真人身份随事件持久化，取走时还原配置能力。
-func (s *Service) startUserInboxRound(ctx context.Context, target mainInboxTarget, roundID string, batch []inboxstore.Event) inboxStart {
+func (s *Service) startUserInboxRound(ctx context.Context, target residentTarget, roundID string, batch []inboxstore.Event) inboxStart {
 	roundCtx := ctx
 	if principal := batch[0].Payload.Principal; principal.UserID != "" {
 		roundCtx = authctx.WithQueuedHumanPrincipalBinding(ctx, authctx.QueuedHumanPrincipalBinding(principal))
@@ -232,7 +186,7 @@ func (s *Service) startUserInboxRound(ctx context.Context, target mainInboxTarge
 
 // startMainInboxBatch 起一轮并把起轮批次标为 consumed；起轮失败时整批退回 pending 并提示用户。
 // 标记 consumed 失败也无妨：轮末会再补记一次，不会让已执行的批次重跑。
-func (s *Service) startMainInboxBatch(ctx context.Context, target mainInboxTarget, batch []inboxstore.Event, request Request) inboxStart {
+func (s *Service) startMainInboxBatch(ctx context.Context, target residentTarget, batch []inboxstore.Event, request Request) inboxStart {
 	request.inboxEventIDs = eventIDs(batch)
 	if err := s.startMainInboxRound(ctx, request); err != nil {
 		s.releaseMainInbox(ctx, target, request.RoundID)
@@ -312,7 +266,7 @@ func guidanceBatch(pending []inboxstore.Event) []inboxstore.Event {
 // roundID 为空时按首个事件的类型规格分配，认领结果的 RoundID 即这一轮的 ID。
 func (s *Service) claimMainInbox(
 	ctx context.Context,
-	target mainInboxTarget,
+	target residentTarget,
 	roundID string,
 	pick func([]inboxstore.Event) []inboxstore.Event,
 ) ([]inboxstore.Event, error) {
@@ -320,7 +274,7 @@ func (s *Service) claimMainInbox(
 	if err != nil {
 		return nil, err
 	}
-	picked := pick(pendingEvents(open))
+	picked := pick(target.admitInboxEvents(pendingEvents(open)))
 	if len(picked) == 0 {
 		return nil, nil
 	}
@@ -339,7 +293,7 @@ func (s *Service) claimMainInbox(
 }
 
 // mainInboxRequest 把合并后的用户消息还原成一轮可见输入；inbox 来源不经过运行中路由与 JSONL 队列。
-func (s *Service) mainInboxRequest(target mainInboxTarget, roundID string, batch []inboxstore.Event) Request {
+func (s *Service) mainInboxRequest(target residentTarget, roundID string, batch []inboxstore.Event) Request {
 	contents := make([]string, 0, len(batch))
 	var attachments []protocol.ChatAttachment
 	for _, event := range batch {
@@ -362,7 +316,7 @@ func (s *Service) mainInboxRequest(target mainInboxTarget, roundID string, batch
 // deliverMainInboxRunningInput 把 pending 逐条作为运行中输入交给当前 turn（running_input_v1）。
 // input_consumed 回执才算 consumed；没有回执的（turn 已收尾、被中断）随轮末退回 pending。
 // 未协商的 runtime 什么都不做，由 PostToolUse hook 在安全点取走。
-func (s *Service) deliverMainInboxRunningInput(ctx context.Context, target mainInboxTarget, roundID string) {
+func (s *Service) deliverMainInboxRunningInput(ctx context.Context, target residentTarget, roundID string) {
 	sender := runtimectx.RunningInputSenderOf(s.Runtime.SessionClient(target.sessionKey))
 	if sender == nil || !s.acceptsMidRunInput(roundID) {
 		return
@@ -403,7 +357,7 @@ func (s *Service) acceptsMidRunInput(roundID string) bool {
 }
 
 // confirmMainInboxInputs 处理 input_consumed：input_id 即 inbox event ID，按回执顺序确认并落盘为用户消息。
-func (s *Service) confirmMainInboxInputs(target mainInboxTarget, roundID string, inputIDs []string) {
+func (s *Service) confirmMainInboxInputs(target residentTarget, roundID string, inputIDs []string) {
 	ctx := runtimehost.ContextWithExactOwner(context.Background(), target.owner())
 	open, err := s.inbox.ListOpen(ctx, target.sessionKey, time.Now().UTC())
 	if err != nil {
@@ -416,7 +370,7 @@ func (s *Service) confirmMainInboxInputs(target mainInboxTarget, roundID string,
 // mainInboxGuidanceHook 在 PostToolUse 安全点取走 pending，作为用户补充注入当前 round；
 // runtime 确认 applied 后才算 consumed，未确认的在轮末退回 pending 并接续下一轮。
 // 协商了运行中输入的 runtime 不走这条路径。
-func (s *Service) mainInboxGuidanceHook(target mainInboxTarget) sdkhook.Callback {
+func (s *Service) mainInboxGuidanceHook(target residentTarget) sdkhook.Callback {
 	return func(ctx context.Context, input sdkhook.Input, _ string) (sdkhook.Output, error) {
 		if !runtimehost.IsGuidanceHookEvent(input) ||
 			runtimectx.RunningInputSenderOf(s.Runtime.SessionClient(target.sessionKey)) != nil {
@@ -463,7 +417,7 @@ func (s *Service) mainInboxGuidedInputs(ctx context.Context, events []inboxstore
 	return inputs, nil
 }
 
-func (s *Service) confirmMainInboxGuidance(target mainInboxTarget, roundID string, events []inboxstore.Event) {
+func (s *Service) confirmMainInboxGuidance(target residentTarget, roundID string, events []inboxstore.Event) {
 	ctx := runtimehost.ContextWithExactOwner(context.Background(), target.owner())
 	moved, err := s.inbox.Transition(ctx, target.sessionKey, eventIDs(events), inboxstore.StatusDelivering, inboxstore.StatusConsumed, roundID)
 	if err == nil {
@@ -475,7 +429,7 @@ func (s *Service) confirmMainInboxGuidance(target mainInboxTarget, roundID strin
 	s.broadcastMainInbox(ctx, target)
 }
 
-func (s *Service) persistMainInboxGuidance(ctx context.Context, target mainInboxTarget, roundID string, events []inboxstore.Event) error {
+func (s *Service) persistMainInboxGuidance(ctx context.Context, target residentTarget, roundID string, events []inboxstore.Event) error {
 	if len(events) == 0 {
 		return nil
 	}
@@ -508,7 +462,7 @@ func (s *Service) persistMainInboxGuidance(ctx context.Context, target mainInbox
 // finishMainInboxRound 在 round 终态后退回未确认的注入；用户主动停止时不自动接续。
 // 起轮批次先补记 consumed：起轮时那次标记若失败，退回会让已执行的输入再跑一遍。
 // 与运行中投递共用派发锁：投递要么先于退回完成，要么已看到本轮不再运行，不会遗留 delivering。
-func (s *Service) finishMainInboxRound(ctx context.Context, target mainInboxTarget, roundID string, startEventIDs []string, resume bool) bool {
+func (s *Service) finishMainInboxRound(ctx context.Context, target residentTarget, roundID string, startEventIDs []string, resume bool) bool {
 	unlock, lockErr := s.dispatchLocks.lock(ctx, target.sessionKey)
 	if lockErr != nil {
 		return false
@@ -522,14 +476,14 @@ func (s *Service) finishMainInboxRound(ctx context.Context, target mainInboxTarg
 	return resume && s.dispatchMainInboxLocked(ctx, target)
 }
 
-func (s *Service) releaseMainInbox(ctx context.Context, target mainInboxTarget, roundID string) {
+func (s *Service) releaseMainInbox(ctx context.Context, target residentTarget, roundID string) {
 	if err := s.inbox.ReleaseDelivering(ctx, target.sessionKey, roundID); err != nil {
 		s.LoggerFor(ctx).Error("退回主窗口 inbox 未确认事件失败", "round_id", roundID, "err", err)
 	}
 	s.broadcastMainInbox(ctx, target)
 }
 
-func (s *Service) reportMainInboxFailure(ctx context.Context, target mainInboxTarget, err error) {
+func (s *Service) reportMainInboxFailure(ctx context.Context, target residentTarget, err error) {
 	// 撞上 runtime 自唤醒时由那一轮的终态接续，不是用户可见失败。
 	var pending *runtimeWakePendingError
 	if errors.As(err, &pending) {
@@ -543,7 +497,7 @@ func (s *Service) reportMainInboxFailure(ctx context.Context, target mainInboxTa
 	s.broadcastEventWithTimeout(ctx, target.sessionKey, protocol.NewErrorEvent(target.sessionKey, message))
 }
 
-func (s *Service) withdrawMainInbox(ctx context.Context, target mainInboxTarget, eventID string) error {
+func (s *Service) withdrawMainInbox(ctx context.Context, target residentTarget, eventID string) error {
 	moved, err := s.inbox.Transition(ctx, target.sessionKey, []string{strings.TrimSpace(eventID)}, inboxstore.StatusPending, inboxstore.StatusWithdrawn, "")
 	if err != nil {
 		return err
@@ -556,7 +510,7 @@ func (s *Service) withdrawMainInbox(ctx context.Context, target mainInboxTarget,
 }
 
 // broadcastMainInbox 复用 input_queue 快照事件投影 pending 消息，前端以只读+撤回方式展示。
-func (s *Service) broadcastMainInbox(ctx context.Context, target mainInboxTarget) {
+func (s *Service) broadcastMainInbox(ctx context.Context, target residentTarget) {
 	open, err := s.inbox.ListOpen(ctx, target.sessionKey, time.Now().UTC())
 	if err != nil {
 		s.LoggerFor(ctx).Warn("读取主窗口 inbox 快照失败", "session_key", target.sessionKey, "err", err)

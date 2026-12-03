@@ -17,6 +17,7 @@
 //   - log_runtime.go：runtime 启动 Info 摘要（含 unset 计数与 RuntimeConfig 存在性）与 Debug 详表日志选项、诊断事件脱敏。
 //   - desktop_host_paths.go：受限 macOS/Windows 会话由宿主状态根生成 app 整树禁止写入、Skill 投影以外 app 条目禁止读取的词法/物理规则，额外保护状态根 sidecar 身份记录、本机 Control 目录与用户凭据位置；nxs 使用文件沙箱，Claude 使用原生命令沙箱与 Read/Edit，Full Access 不提供隔离保证。
 //   - desktop_sandbox.go：实验桌面执行策略装配，分别要求命令、原生 Read/Write/Edit、Glob/Grep、本地图片、远程图片网络、macOS 显式 HTTP/SSE MCP 端点网络、Notebook、Skill、指令/compact 文件读取与受控设置写入能力，区分 Skill 读取根与显式写入挂载，保留 Full Access 路径。
+//   - session_workspace.go：会话级运行环境覆盖（Project 协调者等）的唯一投影点：cwd、只读/可写授权根、记忆目录环境（nxs 用 NEXUS_MEMORY_DIR，Claude Code 用 CLAUDE_CODE_REMOTE_MEMORY_DIR）与人设改走附加提示词；没有覆盖时回落到 Agent workspace。
 //   - runtime_admission.go：认证转场到 Agent runtime admission 与强隔离要求的动态依赖边界。
 //   - desktop_sandbox_darwin_test.go：显式 opt-in 的 macOS 真实第三方 Provider、MCP 与升级回归；不属于普通测试或发布验收。
 //   - desktop_sandbox_command_test.go：显式 nxs 的 macOS/Windows 命令边界验收；脚本化模型夹具驱动真实 Bash/PowerShell，断言 TMPDIR/workspace 可写、app 树与凭据位置被拒绝。
