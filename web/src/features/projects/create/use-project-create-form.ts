@@ -41,8 +41,8 @@ export function useProjectCreateForm(onCreated: (project: Project) => void) {
     setDraft((current) => editProjectName(current, name));
   }, []);
 
-  const setField = useCallback((field: "goal" | "instructions", value: string) => {
-    setDraft((current) => ({ ...current, [field]: value }));
+  const setInstructions = useCallback((instructions: string) => {
+    setDraft((current) => ({ ...current, instructions }));
   }, []);
 
   const reset = useCallback(() => {
@@ -64,7 +64,7 @@ export function useProjectCreateForm(onCreated: (project: Project) => void) {
     } catch (error) {
       const key = getProjectErrorKey(error, "project.create_failed");
       if (isProjectWorkDirErrorKey(key)) {
-        // 目录问题回到第一步就地提示，已填的名称、目标和指令保留。
+        // 目录问题回到第一步就地提示，已填的名称和指令保留。
         setWorkDirErrorKey(key);
         setStep("work_dir");
       } else {
@@ -82,7 +82,7 @@ export function useProjectCreateForm(onCreated: (project: Project) => void) {
     errorKey,
     reset,
     selectWorkDir,
-    setField,
+    setInstructions,
     setName,
     setStep,
     step,

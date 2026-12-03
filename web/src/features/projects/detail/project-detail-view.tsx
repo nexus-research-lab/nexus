@@ -23,7 +23,7 @@ import { WorkspaceSurfaceHeader } from "@/shared/ui/workspace/surface/workspace-
 import { useWorkbenchStore } from "@/store/workbench";
 import type { Project } from "@/types/project/project";
 
-import { ProjectIcon } from "../directory/project-icon";
+import { ProjectAvatar } from "../directory/project-avatar";
 import { ProjectStateBadge } from "../directory/project-state-badge";
 import { ProjectSettingsDialog } from "../settings/project-settings-dialog";
 import { ProjectWorkDirRepickDialog } from "../work-dir/project-work-dir-repick-dialog";
@@ -111,7 +111,7 @@ function ProjectDetailLayout({
       {narrow && overviewOpen ? null : (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <WorkspaceSurfaceHeader
-            leading={<ProjectIcon aria-hidden className="h-4 w-4 text-(--icon-default)" />}
+            leading={<ProjectAvatar name={project.name} size="2xs" />}
             title={project.name}
             trailing={(
               <>
