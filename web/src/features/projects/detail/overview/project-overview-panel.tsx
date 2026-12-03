@@ -122,7 +122,6 @@ export function ProjectOverviewPanel({
               onEditInstructions={onEditInstructions}
               onRepickWorkDir={onRepickWorkDir}
               projectId={project.project_id}
-              workDir={project.work_dir}
               workDirMissing={project.work_dir_state === "missing"}
             />
           ) : (
