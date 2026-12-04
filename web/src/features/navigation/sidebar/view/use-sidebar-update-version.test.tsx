@@ -4,14 +4,14 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useSidebarUpdateVersion } from "./use-sidebar-update-version";
-const mocks = vi.hoisted(() => ({ desktop: vi.fn(), available: vi.fn(), read: vi.fn() }));
-vi.mock("@/config/desktop-runtime", () => ({ isDesktopRuntime: mocks.desktop }));
+const mocks = vi.hoisted(() => ({ desktop: vi.fn(), available: vi.fn(), read: vi.fn(), config: vi.fn() }));
+vi.mock("@/config/desktop-runtime", () => ({ isDesktopRuntime: mocks.desktop, getDesktopRuntimeConfig: mocks.config }));
 vi.mock("@/lib/desktop-bridge", () => ({ isDesktopBridgeAvailable: mocks.available, getDesktopPersistentState: mocks.read }));
 function stateFor(values: Record<string, string | null>) {
   return (key: string) => Promise.resolve({ key, value: values[key] ?? null });
 }
 beforeEach(() => {
-  vi.useFakeTimers(); mocks.desktop.mockReturnValue(true); mocks.available.mockReturnValue(true); mocks.read.mockReset();
+  vi.useFakeTimers(); mocks.desktop.mockReturnValue(true); mocks.available.mockReturnValue(true); mocks.read.mockReset(); mocks.config.mockReturnValue(null);
 });
 afterEach(() => { vi.useRealTimers(); });
 it.each([[false, true], [true, false]])("does not poll without desktop bridge (%s, %s)", async (desktop, available) => {
@@ -46,4 +46,14 @@ it("prefers a downloaded update and refreshes on window focus", async () => {
   mocks.read.mockImplementation(stateFor({ "desktop.update.available": "1.2.3", "desktop.update.ready": "1.2.3" }));
   await act(async () => { window.dispatchEvent(new Event("focus")); await vi.advanceTimersByTimeAsync(0); });
   expect(hook.result.current).toEqual({ version: "1.2.3", ready: true });
+});
+it("hides persisted versions that are not newer than the running app", async () => {
+  mocks.config.mockReturnValue({ appVersion: "0.3.1" });
+  mocks.read.mockImplementation(stateFor({ "desktop.update.available": "0.3.1", "desktop.update.ready": "v0.3.0" }));
+  const hook = renderHook(useSidebarUpdateVersion);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(hook.result.current).toBeNull();
+  mocks.read.mockImplementation(stateFor({ "desktop.update.available": "v0.3.10" }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  expect(hook.result.current).toEqual({ version: "v0.3.10", ready: false });
 });
