@@ -76,14 +76,14 @@ func NewProjectConversationID() string {
 	return "pconv_" + randomIDSuffix()
 }
 
-// NewProjectThreadID 生成 Project 线程 id。
-func NewProjectThreadID() string {
-	return "pthr_" + randomIDSuffix()
+// NewThreadID 生成常驻线程 id（主窗口与项目共用）。
+func NewThreadID() string {
+	return "thr_" + randomIDSuffix()
 }
 
-// NewProjectThreadConversationID 生成 Project 线程对话 id。
-func NewProjectThreadConversationID() string {
-	return "ptconv_" + randomIDSuffix()
+// NewThreadConversationID 生成常驻线程对话 id。
+func NewThreadConversationID() string {
+	return "tconv_" + randomIDSuffix()
 }
 
 // NewProjectContextItemID 生成 Project 附加上下文条目 id。

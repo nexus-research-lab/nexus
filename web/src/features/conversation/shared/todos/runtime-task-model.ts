@@ -136,6 +136,10 @@ function upsertRuntimeTask(
   return true;
 }
 
+/**
+ * Runtime 任务只给同一轮计划里同名的条目收口状态，不追加成新的计划步骤：一次性的后台命令或子智能体
+ * （`task_started` / `task_notification`）不是用户计划，混进去会变成「第 1 / 1 步」这类无意义的胶囊。
+ */
 export function mergeTodoPlanWithRuntimeTasks(
   plan: TodoItem[],
   runtimeTasks: TodoItem[],
@@ -143,15 +147,11 @@ export function mergeTodoPlanWithRuntimeTasks(
   if (runtimeTasks.length === 0) {
     return plan;
   }
-
   const runtimeByContent = new Map(
     runtimeTasks.map((task) => [normalizeTodoContent(task.content), task]),
   );
-  const mergedContent = new Set<string>();
-  const mergedPlan = plan.map((todo) => {
-    const contentKey = normalizeTodoContent(todo.content);
-    mergedContent.add(contentKey);
-    const runtimeTask = runtimeByContent.get(contentKey);
+  return plan.map((todo) => {
+    const runtimeTask = runtimeByContent.get(normalizeTodoContent(todo.content));
     return runtimeTask
       ? {
           ...todo,
@@ -160,25 +160,6 @@ export function mergeTodoPlanWithRuntimeTasks(
         }
       : todo;
   });
-
-  for (const runtimeTask of runtimeTasks) {
-    if (!mergedContent.has(normalizeTodoContent(runtimeTask.content))) {
-      mergedPlan.push(runtimeTask);
-    }
-  }
-  return mergedPlan;
-}
-
-export function completeOrphanRuntimeTasks(
-  tasks: TodoItem[],
-  isRoundComplete: boolean,
-): TodoItem[] {
-  if (!isRoundComplete) {
-    return tasks;
-  }
-  return tasks.map((task) => task.status === "completed"
-    ? task
-    : {...task, status: "completed"});
 }
 
 function normalizeTodoContent(content: string): string {

@@ -13,8 +13,9 @@
 //     owner-scoped reservation，再以 workspace stage/claim fence 和同事务 Agent 回执提交实现 exact 恢复；
 //     无 request ID 调用保留旧语义。
 //   - contacts.go：同 owner 普通 Agent 的双向联系人、别名与直聊 Room 绑定。
-//   - prompt_build.go：BuildRuntimePrompt / BuildProjectCoordinatorPrompt 运行时附加提示词、默认模板、显式文件交付与主智能体委派边界；
-//     主智能体共用 prompt_main_agent.md，主窗口追加 prompt_main_window.md（分流与定时），
+//   - prompt_build.go：BuildRuntimePrompt / BuildResidentPrompt 运行时附加提示词、默认模板、显式文件交付与主智能体委派边界；
+//     主智能体共用 prompt_main_agent.md，主窗口追加 prompt_main_window.md（前厅分流：秒回小事、耗时工作开后台线程、线程回报只报结论、定时），
+//     主窗口线程追加 prompt_main_thread.md（与项目线程共享核心约定，去掉项目目录与项目指令段落，写主智能体个人记忆），
 //     项目协调者追加 prompt_project_coordinator.md（就地干活、线程、指令与信任、进度清单、项目记忆、定时），
 //     项目线程追加 prompt_project_thread.md（不寒暄直接开工、只做本线程的事、同事消息不算批准、进度清单与回复额度、不提内部机制、
 //     与协调者和其他线程往来、改标题、写项目记忆、办完收尾）；

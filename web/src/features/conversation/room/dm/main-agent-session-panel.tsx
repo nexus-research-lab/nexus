@@ -1,7 +1,7 @@
 /**
- * INPUT: 项目对话（协调者或线程）的 session key 与可选空态、主智能体目录。
- * OUTPUT: 以主智能体身份复用主窗口 DM 面板（Composer、时间线、inbox 输入、宿主 run 投影、进度条）的项目对话；主智能体未加载时是加载态。
- * POS: 协调者与线程共用的对话装配；对话协议与投影全部归 conversation 域，这里只装配身份。
+ * INPUT: 主智能体常驻对话（项目协调者或后台线程）的 session key、可选空态与呈现方式、主智能体目录。
+ * OUTPUT: 以主智能体身份复用主窗口 DM 面板（Composer、时间线、inbox 输入、宿主 run 投影、进度条）的对话；主智能体未加载时是加载态。
+ * POS: 主窗口之外的主智能体常驻对话装配（项目协调者、项目与主窗口的后台线程）；对话协议与投影全部归 DM 面板，这里只装配身份。
  */
 import { useEffect, useMemo } from "react";
 
@@ -14,12 +14,13 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { useAgentStore } from "@/store/agent";
 
-interface ProjectConversationPanelProps {
+interface MainAgentSessionPanelProps {
   introduction?: ConversationIntroductionContent;
+  personal?: boolean;
   sessionKey: string;
 }
 
-export function ProjectConversationPanel({ introduction, sessionKey }: ProjectConversationPanelProps) {
+export function MainAgentSessionPanel({ introduction, personal, sessionKey }: MainAgentSessionPanelProps) {
   const { t } = useI18n();
   const runtimeKind = useDefaultAgentRuntimeKind();
   const agentId = getDefaultAgentId();
@@ -46,6 +47,7 @@ export function ProjectConversationPanel({ introduction, sessionKey }: ProjectCo
       introduction={introduction}
       key={sessionKey}
       layout="desktop"
+      personal={personal}
       runtimeKind={runtimeKind}
       sessionIdentity={sessionIdentity}
     />

@@ -1,17 +1,16 @@
 /**
  * INPUT: 当前项目（协调者 session key）与当前登录用户的显示名。
  * OUTPUT: 协调者对话，空态换成按用户名打招呼的欢迎（界面上统一称 Nexus）与起手建议；主智能体不可用时给出说明。
- * POS: 项目详情左栏；对话装配在 project-conversation-panel.tsx，这里只给项目空态文案。
+ * POS: 项目详情左栏；对话装配复用 conversation/room/dm/main-agent-session-panel.tsx，这里只给项目空态文案。
  */
 import { CalendarClock, ListChecks, MessageCircleOff, ScanSearch } from "lucide-react";
 import { useMemo } from "react";
 
+import { MainAgentSessionPanel } from "@/features/conversation/room/dm/main-agent-session-panel";
 import { useAuth } from "@/shared/auth/auth-context";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import type { Project } from "@/types/project/project";
-
-import { ProjectConversationPanel } from "./project-conversation-panel";
 
 export function ProjectCoordinatorPanel({ project }: { project: Project }) {
   const { t } = useI18n();
@@ -42,5 +41,5 @@ export function ProjectCoordinatorPanel({ project }: { project: Project }) {
       />
     );
   }
-  return <ProjectConversationPanel introduction={introduction} sessionKey={sessionKey} />;
+  return <MainAgentSessionPanel introduction={introduction} sessionKey={sessionKey} />;
 }

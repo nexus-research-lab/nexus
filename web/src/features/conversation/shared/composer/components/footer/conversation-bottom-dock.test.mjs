@@ -175,11 +175,28 @@ test("TodoWrite normalizes persisted task aliases and rejects malformed items", 
   ]);
 });
 
-test("terminal task notifications settle status without replacing task identity", async () => {
+test("background task notifications only settle matching plan steps and never add steps", async () => {
   const { projectConversationTodos } = await import("@/features/conversation/shared/todos/todo-projection-model.ts");
   const sessionKey = "agent:devin:ws:room:legacy";
   const longResult = "完整子 Agent 结果不属于任务标题。\n".repeat(800);
-  const todos = projectConversationTodos([
+  const plan = {
+    agent_id: "devin",
+    content: [{
+      id: "plan-write",
+      input: { todos: [
+        { content: "核对协同调度", status: "pending" },
+        { content: "整理结论", status: "pending" },
+      ] },
+      name: "TodoWrite",
+      type: "tool_use",
+    }],
+    message_id: "plan-assistant",
+    role: "assistant",
+    round_id: "round-1",
+    session_key: sessionKey,
+    timestamp: 0,
+  };
+  const notificationsOnly = [
     {
       agent_id: "devin",
       content: "核对并发模型",
@@ -255,20 +272,38 @@ test("terminal task notifications settle status without replacing task identity"
       session_key: sessionKey,
       timestamp: 5,
     },
-  ], sessionKey);
+  ];
 
-  assert.deepEqual(todos, [
-    {
-      active_form: undefined,
-      content: "核对协同调度",
-      status: "completed",
-    },
-    {
-      active_form: undefined,
-      content: "孤立子任务已完成",
-      status: "completed",
-    },
+  assert.deepEqual(projectConversationTodos(notificationsOnly, sessionKey), []);
+  assert.deepEqual(projectConversationTodos([plan, ...notificationsOnly], sessionKey), [
+    { active_form: undefined, content: "核对协同调度", status: "completed" },
+    { content: "整理结论", status: "pending" },
   ]);
+});
+
+test("a finished round with every plan step completed retires the task strip", async () => {
+  const { projectConversationTodos } = await import("@/features/conversation/shared/todos/todo-projection-model.ts");
+  const sessionKey = "agent:nexus:ws:dm:main";
+  const planMessage = (result_summary) => ({
+    agent_id: "nexus",
+    content: [{
+      id: "plan-write",
+      input: { todos: [{ content: "生成报告", status: "completed" }] },
+      name: "TodoWrite",
+      type: "tool_use",
+    }],
+    message_id: "plan-assistant",
+    role: "assistant",
+    round_id: "round-1",
+    session_key: sessionKey,
+    timestamp: 1,
+    ...(result_summary ? { result_summary } : {}),
+  });
+
+  assert.deepEqual(projectConversationTodos([planMessage(null)], sessionKey), [
+    { content: "生成报告", status: "completed" },
+  ]);
+  assert.deepEqual(projectConversationTodos([planMessage({ is_error: false })], sessionKey), []);
 });
 
 test("a new conversation round hides the previous successful TodoWrite plan", async () => {

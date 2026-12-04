@@ -1,6 +1,6 @@
 /**
  * INPUT: Room/DM 工作台作用域键、多标签操作命令与持久化宽度偏好。
- * OUTPUT: useWorkbenchStore（按 Room 维护多标签集合、激活项、展开/折叠保活状态；终端标签只在桌面 App 创建与恢复；
+ * OUTPUT: useWorkbenchStore（按 Room 维护多标签集合、激活项、展开/折叠保活状态；任务标签唯一并记住打开的任务；终端标签只在桌面 App 创建与恢复；
  *         Agent 浏览器标签按 Room+Agent 确定性 ID 唯一）、agentBrowserTabId 与 owner reset。
  * POS: 右侧工作台唯一状态源；视图只投影标签与收起态，不在组件内复制标签集合状态。
  */
@@ -21,7 +21,8 @@ export type WorkbenchTabKind =
   | "terminal"
   | "browser"
   | "workgraph"
-  | "subagents";
+  | "subagents"
+  | "tasks";
 
 export type WorkbenchTab =
   | {
@@ -56,6 +57,12 @@ export type WorkbenchTab =
   | {
     id: string;
     kind: "subagents";
+  }
+  | {
+    // 主窗口后台任务；threadId 非空时面板停在该任务的详情。
+    id: string;
+    kind: "tasks";
+    threadId: string | null;
   };
 
 export interface RoomWorkbenchState {
@@ -102,6 +109,8 @@ interface WorkbenchStoreState {
     roomKey: string,
     kind: "workgraph" | "subagents",
   ) => string;
+  /** 打开（或切到）唯一的任务标签；threadId 给出时同时打开该任务详情，null 回到列表。 */
+  openTasksTab: (roomKey: string, threadId?: string | null) => string;
   openTerminalTab: (
     roomKey: string,
     options?: {
@@ -458,6 +467,40 @@ export const useWorkbenchStore = create<WorkbenchStoreState>()(
             };
           }
           const created: WorkbenchTab = { id: createTabId(kind), kind };
+          targetId = created.id;
+          return {
+            byRoom: {
+              ...state.byRoom,
+              [roomKey]: insertOrReplaceLauncher(room, created, true),
+            },
+          };
+        });
+        return targetId;
+      },
+
+      openTasksTab: (roomKey, threadId) => {
+        let targetId = "";
+        set((state) => {
+          const room = getRoomState(state.byRoom, roomKey);
+          const existing = room.tabs.find((tab) => tab.kind === "tasks");
+          if (existing?.kind === "tasks") {
+            targetId = existing.id;
+            const nextThreadId = threadId !== undefined ? threadId : existing.threadId;
+            return {
+              byRoom: {
+                ...state.byRoom,
+                [roomKey]: {
+                  ...room,
+                  activeTabId: existing.id,
+                  isOpen: true,
+                  tabs: nextThreadId === existing.threadId
+                    ? room.tabs
+                    : room.tabs.map((tab) => (tab.id === existing.id ? { ...existing, threadId: nextThreadId } : tab)),
+                },
+              },
+            };
+          }
+          const created: WorkbenchTab = { id: createTabId("tasks"), kind: "tasks", threadId: threadId ?? null };
           targetId = created.id;
           return {
             byRoom: {

@@ -11,7 +11,6 @@ import type {
 import type { TodoItem } from "@/types/conversation/todo";
 
 import {
-  completeOrphanRuntimeTasks,
   mergeTodoPlanWithRuntimeTasks,
   upsertAssistantRuntimeTask,
   upsertSystemRuntimeTask,
@@ -26,10 +25,9 @@ interface MutableTodoRound {
   latestSummary: {isError: boolean} | null;
 }
 
-type TodoRoundProjectionKind = "hidden" | "plan" | "runtime";
+type TodoRoundProjectionKind = "hidden" | "plan";
 
 interface TodoRoundProjection {
-  completeRuntimeTasks: boolean;
   kind: TodoRoundProjectionKind;
   plan: TodoItem[];
   runtimeTasks: TodoItem[];
@@ -60,8 +58,6 @@ const TODO_ROUND_PROJECTORS: Record<
   hidden: () => [],
   plan: ({ plan, runtimeTasks }) =>
     mergeTodoPlanWithRuntimeTasks(plan, runtimeTasks),
-  runtime: ({ completeRuntimeTasks, runtimeTasks }) =>
-    completeOrphanRuntimeTasks(runtimeTasks, completeRuntimeTasks),
 };
 
 function createTodoRound(): MutableTodoRound {
@@ -240,17 +236,18 @@ function buildTodoRoundProjection(
   round: MutableTodoRound,
 ): TodoRoundProjection {
   const runtimeTasks = [...round.runtimeTasksById.values()];
+  // 没有计划的轮次只有一次性后台任务，不成任务条。
   if (!round.plan) {
-    return {
-      completeRuntimeTasks: round.latestSummary?.isError === false,
-      kind: "runtime",
-      plan: [],
-      runtimeTasks,
-    };
+    return { kind: "hidden", plan: [], runtimeTasks };
   }
 
+  const plan = mergeTodoPlanWithRuntimeTasks(round.plan, runtimeTasks);
+  // 轮次已收口且全部步骤完成：任务条退场，不长期钉在输入框上方。
+  const settled = round.latestSummary !== null
+    && plan.every((todo) => todo.status === "completed");
   const shouldHidePlan =
     round.plan.length === 0 ||
+    settled ||
     round.latestSummary?.isError === true ||
     hasLaterConversationRound(
       messages,
@@ -259,7 +256,6 @@ function buildTodoRoundProjection(
       roundId,
     );
   return {
-    completeRuntimeTasks: false,
     kind: shouldHidePlan ? "hidden" : "plan",
     plan: round.plan,
     runtimeTasks,

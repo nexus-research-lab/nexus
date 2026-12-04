@@ -68,8 +68,8 @@ const (
 const (
 	ResourceChannelControl     = "channel_control"
 	ResourceAgentPrivateDomain = "agent_private_domain"
-	// ResourceProjectThreads 带 project_id：该项目的线程列表或某条线程的状态可能变了。
-	ResourceProjectThreads = "project_threads"
+	// ResourceThreads 带 scope（main · project）与 project_id（仅 project）：该作用域的线程列表或某条线程的状态可能变了。
+	ResourceThreads = "threads"
 )
 
 const (

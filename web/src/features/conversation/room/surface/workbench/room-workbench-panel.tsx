@@ -1,5 +1,5 @@
 // INPUT: 当前 Room 工作台状态、Agent/成员上下文、Execution/Subagent 资源与业务回调。
-// OUTPUT: 多标签、收起保活的右侧工作台面板（含顶部标签栏、启动页与懒加载业务面）。
+// OUTPUT: 多标签、收起保活的右侧工作台面板（含顶部标签栏、启动页与懒加载业务面；主窗口另有后台任务标签）。
 // POS: 桌面聊天右侧工作台总装配层；标签集合归 useWorkbenchStore，子业务面按首次挂载懒加载。
 
 "use client";
@@ -36,9 +36,14 @@ const RoomSubagentTaskSurface = lazy(() => import("../room-subagent-task-surface
 const WorkbenchBrowserView = lazy(() => import(
   "@/features/conversation/shared/browser/workbench-browser-view"
 ).then((module) => ({ default: module.WorkbenchBrowserView })));
+const ResidentThreadsPanel = lazy(() => import(
+  "@/features/conversation/room/resident-threads/resident-threads-panel"
+).then((module) => ({ default: module.ResidentThreadsPanel })));
 const WorkbenchTerminalView = lazy(() => import(
   "@/features/conversation/shared/terminal/workbench-terminal-view"
 ).then((module) => ({ default: module.WorkbenchTerminalView })));
+
+const MAIN_THREAD_SCOPE = { kind: "main" } as const;
 
 interface RoomWorkbenchPanelProps {
   activeWorkspacePath: string | null;
@@ -47,6 +52,8 @@ interface RoomWorkbenchPanelProps {
   executionResource: ExecutionResource;
   executionTaskRuns: ConversationTaskRun[];
   hasSubagentTasks: boolean;
+  /** 主窗口才有后台任务标签。 */
+  hasTasks: boolean;
   hasWorkGraph: boolean;
   isDm: boolean;
   onClosePanel: () => void;
@@ -54,6 +61,7 @@ interface RoomWorkbenchPanelProps {
   onOpenBrowser: (url?: string) => void;
   onOpenFiles: (path?: string | null) => void;
   onOpenSubagents: () => void;
+  onOpenTasks: (threadId?: string | null) => void;
   onOpenTerminal: () => void;
   onOpenWorkGraph: () => void;
   onOpenWorkspaceFile: (path: string | null, workspaceAgentId?: string | null) => void;
@@ -81,6 +89,7 @@ export function RoomWorkbenchPanel({
   executionResource,
   executionTaskRuns,
   hasSubagentTasks,
+  hasTasks,
   hasWorkGraph,
   isDm,
   onClosePanel,
@@ -88,6 +97,7 @@ export function RoomWorkbenchPanel({
   onOpenBrowser,
   onOpenFiles,
   onOpenSubagents,
+  onOpenTasks,
   onOpenTerminal,
   onOpenWorkGraph,
   onOpenWorkspaceFile,
@@ -122,6 +132,9 @@ export function RoomWorkbenchPanel({
 
   const handleLaunch = useCallback((action: WorkbenchLaunchActionId) => {
     switch (action) {
+      case "tasks":
+        onOpenTasks();
+        return;
       case "files":
         onOpenFiles(null);
         return;
@@ -138,7 +151,7 @@ export function RoomWorkbenchPanel({
         onOpenSubagents();
         return;
     }
-  }, [onOpenBrowser, onOpenFiles, onOpenSubagents, onOpenTerminal, onOpenWorkGraph]);
+  }, [onOpenBrowser, onOpenFiles, onOpenSubagents, onOpenTasks, onOpenTerminal, onOpenWorkGraph]);
 
   // 没有任何已打开标签且面板关闭时无需挂载容器；有存活标签时折叠仅隐藏以保活。
   if (!workbench.isOpen && workbench.tabs.length === 0) {
@@ -165,6 +178,7 @@ export function RoomWorkbenchPanel({
           <WorkbenchLauncher
             agentId={currentAgent.agent_id}
             hasSubagentTasks={hasSubagentTasks}
+            hasTasks={hasTasks}
             hasWorkGraph={hasWorkGraph}
             onLaunch={handleLaunch}
             onOpenBrowser={onOpenBrowser}
@@ -190,6 +204,18 @@ export function RoomWorkbenchPanel({
             onOpenWorkspaceFile={onOpenWorkspaceFile}
             resource={executionResource}
             taskRuns={executionTaskRuns}
+          />,
+        );
+      case "tasks":
+        if (!hasTasks) {
+          return null;
+        }
+        return suspend(
+          <ResidentThreadsPanel
+            onOpenThread={onOpenTasks}
+            openThreadId={tab.threadId}
+            scope={MAIN_THREAD_SCOPE}
+            visible={workbench.isOpen && isActive}
           />,
         );
       case "subagents":
@@ -256,6 +282,7 @@ export function RoomWorkbenchPanel({
         activeTabId={activeTabId}
         isExpanded={workbench.isExpanded}
         hasSubagentTasks={hasSubagentTasks}
+        hasTasks={hasTasks}
         hasWorkGraph={hasWorkGraph}
         onClosePanel={onClosePanel}
         onCloseTab={handleCloseTab}

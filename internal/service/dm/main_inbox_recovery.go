@@ -201,8 +201,8 @@ func recoveryQueueItem(target residentTarget, content string, source inboxstore.
 // acceptMainInboxIMReply 把 IM 回执写进主窗口 inbox。入队已存在却不再待处理，说明上一次可能已执行过，
 // 不能推断可以再跑一次，交给人处理。
 func (s *Service) acceptMainInboxIMReply(ctx context.Context, target residentTarget, reply imdelivery.Reply) error {
-	if target.inProject() {
-		// IM 回执只属于主窗口；项目对话发出的投递收到回执时交给人处理。
+	if !target.isMainWindow() {
+		// IM 回执只属于主窗口；项目对话与线程发出的投递收到回执时交给人处理。
 		_, err := s.imReplies.TransitionReply(ctx, reply.OwnerUserID, reply.ID, "pending", "needs_attention")
 		return err
 	}

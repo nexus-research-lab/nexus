@@ -219,8 +219,8 @@ func (c *dmClientStart) resolvePrompts() error {
 			return err
 		}
 	}
-	if project := c.resident.coordinatorPrompt(); project != nil {
-		c.dynamicPrompt, err = c.s.Agents.BuildProjectCoordinatorPrompt(c.ctx, c.agent, *project)
+	if resident := c.resident.residentPrompt(); resident != nil {
+		c.dynamicPrompt, err = c.s.Agents.BuildResidentPrompt(c.ctx, c.agent, *resident)
 	} else {
 		c.dynamicPrompt, err = c.s.Agents.BuildRuntimePrompt(c.ctx, c.agent)
 	}

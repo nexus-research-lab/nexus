@@ -1,6 +1,7 @@
 /**
  * INPUT: Tool 名称与动态输入参数。
- * OUTPUT: 用户可读的工具标题、完整输入摘要与折叠态紧凑摘要。
+ * OUTPUT: 用户可读的工具标题（Nexus 内建工具与命令各 domain 都有本地化标题，未登记的 MCP 工具也不露出 `mcp__*` 原名）、
+ *         完整输入摘要、折叠态紧凑摘要，以及主窗口要隐藏的宿主管道工具判定。
  * POS: 工具执行块、过程摘要和 Composer 权限面的文本投影真相源。
  */
 import type { TranslationKey } from "@/shared/i18n/messages";
@@ -99,7 +100,49 @@ const TOOL_TITLE_KEY_MAP: Readonly<Record<string, TranslationKey>> = {
   perform_action: "message.tool_computer_perform_action",
   verify_state: "message.tool_computer_verify_state",
   close_target: "message.tool_computer_close_target",
+  deliver_files: "message.tool_deliver_files",
+  send_message: "message.tool_send_message",
+  list_targets: "message.tool_list_targets",
+  generate_image: "message.tool_generate_image",
+  edit_image: "message.tool_edit_image",
+  browser: "message.tool_browser",
+  show_widget: "message.tool_show_widget",
+  read_terminal: "message.tool_read_terminal",
+  channel_authorization: "message.tool_channel_authorization",
+  connector_authorization: "message.tool_connector_authorization",
+  command_contract: "message.tool_command_contract",
+  start_thread: "message.tool_thread_start",
+  message_thread: "message.tool_thread_message",
+  close_thread: "message.tool_thread_close",
+  rename_thread: "message.tool_thread_rename",
+  list_threads: "message.tool_thread_list",
+  message_coordinator: "message.tool_thread_report",
+  schedule_follow_up: "message.tool_follow_up_schedule",
+  cancel_follow_up: "message.tool_follow_up_cancel",
+  list_follow_ups: "message.tool_follow_up_list",
+  subagent_spawn: "message.tool_subagent_spawn",
+  subagent_list: "message.tool_subagent_list",
+  subagent_get: "message.tool_subagent_get",
+  subagent_wait: "message.tool_subagent_wait",
+  subagent_send: "message.tool_subagent_send",
+  subagent_stop: "message.tool_subagent_stop",
 };
+
+// 主窗口里由更好的产品载体承接的宿主管道工具：交付文件卡、流内任务卡、跟进分隔条；线程与跟进的其余操作同属宿主机制。
+const PERSONAL_PIPELINE_TOOLS: ReadonlySet<string> = new Set([
+  "deliver_files",
+  "start_thread",
+  "message_thread",
+  "close_thread",
+  "rename_thread",
+  "list_threads",
+  "message_coordinator",
+  "thread_contract",
+  "schedule_follow_up",
+  "cancel_follow_up",
+  "list_follow_ups",
+  "follow_up_contract",
+]);
 
 const INPUT_SUMMARY_KEYS = [
   "file_path",
@@ -120,7 +163,7 @@ const COMMAND_SUMMARY_LIMIT = 50;
 
 export function getToolTitle(toolName: string, input?: unknown): string {
   const semanticToolName = getSemanticToolName(toolName, input);
-  return TOOL_TITLE_MAP[semanticToolName] ?? TOOL_TITLE_MAP[toolName] ?? toolName;
+  return TOOL_TITLE_MAP[semanticToolName] ?? TOOL_TITLE_MAP[toolName] ?? humanizeToolName(semanticToolName);
 }
 
 export function getLocalizedToolTitle(
@@ -129,8 +172,23 @@ export function getLocalizedToolTitle(
   input?: unknown,
 ): string {
   const semanticToolName = getSemanticToolName(toolName, input);
-  const titleKey = TOOL_TITLE_KEY_MAP[semanticToolName];
+  const titleKey = TOOL_TITLE_KEY_MAP[semanticToolName]
+    ?? (semanticToolName.endsWith("_contract") && !TOOL_TITLE_MAP[semanticToolName] ? TOOL_TITLE_KEY_MAP.command_contract : undefined);
   return titleKey ? t(titleKey) : getToolTitle(semanticToolName);
+}
+
+/** 主窗口个人助理呈现里不显示的宿主管道工具（已有交付文件卡、任务卡或跟进分隔条承接）。 */
+export function isPersonalPipelineTool(toolName: string, input?: unknown): boolean {
+  return PERSONAL_PIPELINE_TOOLS.has(getSemanticToolName(toolName, input));
+}
+
+const MCP_TOOL_NAME_PATTERN = /^mcp__.+?__(.+)$/;
+
+// 未登记的 MCP 工具不露出 `mcp__server__tool` 原名：取工具名本身，下划线换成空格。
+function humanizeToolName(toolName: string): string {
+  const match = toolName.match(MCP_TOOL_NAME_PATTERN);
+  const bare = match?.[1] ?? toolName;
+  return match ? bare.replace(/_+/g, " ").trim() || bare : toolName;
 }
 
 export function getLocalizedToolActivityLabel(
@@ -187,6 +245,17 @@ function formatCommandSummary(command: string): string {
 
 const RUNTIME_COMMAND_PATTERN = /^\s*(?:"\$\{NEXUS_COMMAND_PATH\}"|&\s+"\$\{env:NEXUS_COMMAND_PATH\}")\s+--json\s+(goal|execution)\s+(contract|inspect|invoke)(?:\s|$)/;
 const RUNTIME_COMMAND_OPERATION_PATTERN = /(?:^|\s)--operation\s+([a-z][a-z0-9_]*)(?:\s|$)/;
+// Nexus 内建 MCP 服务的工具（交付文件、发消息、生图、浏览器等）按裸名识别。
+const NEXUS_MCP_PREFIX = "mcp__nexus__";
+const RUNTIME_COMMAND_DOMAINS: ReadonlySet<string> = new Set([
+  "automation",
+  "goal",
+  "execution",
+  "computer",
+  "subagent",
+  "follow_up",
+  "thread",
+]);
 const RUNTIME_COMMAND_TOOL_NAMES = new Set([
   "mcp__nexus__command",
   "nexus__command",
@@ -206,12 +275,21 @@ export function getSemanticToolName(toolName: string, input?: unknown): string {
     if (action === "contract") {
       return `${domain}_contract`;
     }
+    if (domain === "subagent") {
+      return `subagent_${action === "inspect" ? "list" : operation ?? action}`;
+    }
     if (action === "inspect") {
       if (domain === "goal") return "get_goal";
       if (domain === "computer") return "get_computer";
+      if (domain === "thread") return "list_threads";
+      if (domain === "follow_up") return "list_follow_ups";
       return "get_execution";
     }
     return operation ?? toolName;
+  }
+  const builtIn = toolName.startsWith(NEXUS_MCP_PREFIX) ? toolName.slice(NEXUS_MCP_PREFIX.length) : null;
+  if (builtIn && builtIn !== "command") {
+    return builtIn;
   }
   if (toolName !== "Bash" && toolName !== "PowerShell") {
     return toolName;
@@ -237,8 +315,7 @@ export function getSemanticToolName(toolName: string, input?: unknown): string {
 function isRuntimeCommandInput(record: Record<string, unknown> | null): record is Record<string, unknown> {
   const domain = getStringField(record, "domain");
   const action = getStringField(record, "action");
-  return (domain === "automation" || domain === "goal" || domain === "execution" || domain === "computer") &&
-    action !== null;
+  return domain !== null && RUNTIME_COMMAND_DOMAINS.has(domain) && action !== null;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

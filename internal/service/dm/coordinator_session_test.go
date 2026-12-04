@@ -19,24 +19,18 @@ func (s stubCoordinatorProjects) CoordinatorByConversation(_ context.Context, _ 
 	return &projectsvc.Coordinator{ProjectID: "proj_test", Status: protocol.ProjectStatusActive, WorkDirState: protocol.ProjectWorkDirOK}, nil
 }
 
-func (stubCoordinatorProjects) ThreadByConversation(context.Context, string, string) (*projectsvc.Coordinator, error) {
+func (stubCoordinatorProjects) ProjectResident(context.Context, string, string) (*projectsvc.Coordinator, error) {
 	return nil, nil
 }
 
-func (stubCoordinatorProjects) ThreadRoundFinished(context.Context, string, string, string, string) {}
-
-func (stubCoordinatorProjects) ReopenThread(context.Context, string, string) error { return nil }
-
-func (stubCoordinatorProjects) ThreadActivityChanged(context.Context, string, string) {}
-
 func TestPrepareCoordinatorCreatesHiddenSessionOnce(t *testing.T) {
 	f := newMainInboxFixture(t, "pconv_prepare")
-	f.service.SetCoordinatorProjects(stubCoordinatorProjects{conversationID: "pconv_prepare"})
+	f.service.SetResidentScopes(stubCoordinatorProjects{conversationID: "pconv_prepare"}, nil)
 	ctx := context.Background()
 	workspacePath := mainAgentWorkspace(t, f.service)
 
 	for range 2 {
-		if err := f.service.PrepareCoordinator(ctx, authctx.SystemUserID, f.sessionKey); err != nil {
+		if err := f.service.PrepareResident(ctx, authctx.SystemUserID, f.sessionKey); err != nil {
 			t.Fatalf("预建协调者会话失败: %v", err)
 		}
 	}
@@ -54,10 +48,10 @@ func TestPrepareCoordinatorCreatesHiddenSessionOnce(t *testing.T) {
 
 func TestPrepareCoordinatorIgnoresMainWindow(t *testing.T) {
 	f := newMainInboxFixture(t, "main_prepare")
-	f.service.SetCoordinatorProjects(stubCoordinatorProjects{conversationID: "pconv_other"})
+	f.service.SetResidentScopes(stubCoordinatorProjects{conversationID: "pconv_other"}, nil)
 	workspacePath := mainAgentWorkspace(t, f.service)
 
-	if err := f.service.PrepareCoordinator(context.Background(), authctx.SystemUserID, f.sessionKey); err != nil {
+	if err := f.service.PrepareResident(context.Background(), authctx.SystemUserID, f.sessionKey); err != nil {
 		t.Fatalf("主窗口会话不应报错: %v", err)
 	}
 	item, _, err := f.service.Files.ForOwner(authctx.SystemUserID).FindSession([]string{workspacePath}, f.sessionKey)

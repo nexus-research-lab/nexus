@@ -34,6 +34,7 @@ interface RoomSurfaceHeaderProps {
   onManageRoom: (submission: RoomDialogSubmission) => Promise<void>;
   onOpenAgentContact?: (agentId: string) => void;
   onOpenMemberManager: () => Promise<void>;
+  onOpenTasks?: () => void;
   onSelectConversation: (conversationId: string) => void;
   onToggleWorkbench: () => void;
   onUpdateConversationTitle?: (conversationId: string, title: string) => Promise<void>;
@@ -65,6 +66,7 @@ export function RoomSurfaceHeader({
   onManageRoom,
   onOpenAgentContact,
   onOpenMemberManager,
+  onOpenTasks,
   onSelectConversation,
   onToggleWorkbench,
   onUpdateConversationTitle,
@@ -108,6 +110,7 @@ export function RoomSurfaceHeader({
       onOpenAgentContact={onOpenAgentContact
         ? () => onOpenAgentContact(currentAgent.agent_id)
         : undefined}
+      onOpenTasks={onOpenTasks}
       singleConversation={isMainAgent(currentAgent.agent_id)}
     />
   ) : (

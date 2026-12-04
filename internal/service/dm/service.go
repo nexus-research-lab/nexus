@@ -205,8 +205,9 @@ type Service struct {
 	threadSessions        sync.Map
 	threadPermissionWatch sync.Once
 	mainWindowRooms       mainWindowRooms
-	// projects 判定主智能体的 DM 是不是 Project 协调者，见 resident_target.go。
-	projects coordinatorProjects
+	// projects 与 threads 判定主智能体的 DM 是主窗口、Project 协调者还是线程，见 resident_target.go。
+	projects residentProjects
+	threads  residentThreads
 	// dispatchLocks 按会话串行化显式输入、队列与 inbox 派发、引导注入和 Goal 续跑的「检查是否在跑 → 起轮」边界。
 	dispatchLocks dispatchLocks
 	// ponytail: one lock is enough for low-volume DM hooks; split per session only if contention is measured.

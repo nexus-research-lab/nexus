@@ -8,6 +8,7 @@ import {
   Bot,
   Folder,
   Globe,
+  ListChecks,
   Maximize2,
   Minimize2,
   PanelRight,
@@ -43,6 +44,7 @@ import {
 interface WorkbenchTabBarProps {
   activeTabId: string | null;
   hasSubagentTasks: boolean;
+  hasTasks: boolean;
   hasWorkGraph: boolean;
   isExpanded: boolean;
   onClosePanel: () => void;
@@ -65,6 +67,8 @@ function getTabIcon(kind: WorkbenchTab["kind"]) {
       return Workflow;
     case "subagents":
       return Bot;
+    case "tasks":
+      return ListChecks;
     case "launcher":
     default:
       return Search;
@@ -93,12 +97,15 @@ function resolveTabTitle(
       return t("workbench.tab_workgraph");
     case "subagents":
       return t("workbench.tab_subagents");
+    case "tasks":
+      return t("thread.tab");
   }
 }
 
 export function WorkbenchTabBar({
   activeTabId,
   hasSubagentTasks,
+  hasTasks,
   hasWorkGraph,
   isExpanded,
   onClosePanel,
@@ -111,7 +118,7 @@ export function WorkbenchTabBar({
   const { t } = useI18n();
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const [isLaunchMenuOpen, setIsLaunchMenuOpen] = useState(false);
-  const launchActions = buildWorkbenchLaunchActions(t, { hasSubagentTasks, hasWorkGraph });
+  const launchActions = buildWorkbenchLaunchActions(t, { hasSubagentTasks, hasTasks, hasWorkGraph });
 
   return (
     <WorkspacePanelTabBar

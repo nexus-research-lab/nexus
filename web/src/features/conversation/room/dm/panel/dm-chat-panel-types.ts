@@ -42,6 +42,10 @@ export interface DmChatPanelProps {
   ) => void;
   onOpenWorkGraph?: () => void;
   onOpenWorkspaceFile?: (path: string) => void;
+  /** 打开一条主窗口后台任务；与 `personal` 一起提供时流内任务卡可点。 */
+  onOpenThread?: (threadId: string) => void;
+  /** 主窗口与它的后台任务用个人助理呈现；普通 Agent DM 缺省为开发态。 */
+  personal?: boolean;
   onConversationSnapshotChange?: (snapshot: SessionSnapshotPayload) => void;
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
 }

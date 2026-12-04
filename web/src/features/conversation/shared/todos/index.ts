@@ -23,12 +23,13 @@
  * - 一旦观察到 Task List 工具，以它的列表快照和增量更新为真相，不再回退到旧 TodoWrite 计划。
  * - Task List 优先消费结构化结果；文本只作为旧历史与非标准 runtime 的稳定降级路径。
  * - TodoWrite 在消费边界校验每个任务，并把当前 `content` 与历史 transcript 的 `task`、`activeForm` 统一投影为 `TodoItem`；未知或残缺任务不得进入 UI。
- * - 同一轮 TodoWrite 计划与 runtime task 始终合并，不根据消息 role 改变规则。
+ * - runtime task（`task_started` / `task_notification` / `task_progress` 等一次性后台命令与子智能体）只给同一轮计划里同名的步骤收口状态，不追加步骤；没有计划的轮次不出任务条。
+ * - 轮次已收口（有 `result_summary`）且全部步骤完成时任务条退场。
  * - 消息源只解析身份、内容候选和状态；旧内容、旧表单与 Map 写入规则不得重复实现。
  * - 状态事件只有显式结构化描述可以改写任务标题；`task_notification` 只收口状态并保留已有任务身份，孤立通知最多使用短 `summary`，不得把结果正文投影进任务条。
  * - 状态别名用数据表维护，不在视图或轮次扫描中复制分支。
  * - Room 进程与 Task run 按 Agent / Agent round 分组投影；组内消息逐个同一引用时复用上次结果，流式帧只重算变化分组。缓存只是性能手段，结果必须与无缓存投影完全一致。
- * - 无计划 runtime、有效计划和隐藏计划使用统一策略表；轮次选择不参与展示规则判断。
+ * - 有效计划和隐藏计划使用统一策略表；轮次选择不参与展示规则判断。
  *
  * L2 | 父级: features/conversation/shared/index.ts
  *

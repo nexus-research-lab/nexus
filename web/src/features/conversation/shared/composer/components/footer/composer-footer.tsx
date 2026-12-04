@@ -1,8 +1,10 @@
 /**
  * INPUT: Composer 动作、运行态、输入元数据与提交投影。
- * OUTPUT: 普通模式左右两栏、Goal 模式控制/提交分栏及下一行状态。
+ * OUTPUT: 普通模式左右两栏、Goal 模式控制/提交分栏及下一行状态；主窗口（个人助理呈现）收起权限模式、模型与上下文占用环。
  * POS: Composer 壳内唯一的底部动作与状态布局。
  */
+
+import { useConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
 
 import { COMPOSER_FOOTER_CLASS_NAME } from "../../composer-styles";
 import { ComposerSubmitButton } from "../composer-submit-button";
@@ -19,6 +21,8 @@ import {
 } from "./composer-footer-status";
 
 export function ComposerFooter(props: ComposerFooterProps) {
+  // 主窗口是个人助理：不放权限模式、模型下拉与上下文占用环，模型与权限留在设置里。
+  const { personal } = useConversationPresentation();
   return (
     <div
       className={COMPOSER_FOOTER_CLASS_NAME}
@@ -49,10 +53,12 @@ export function ComposerFooter(props: ComposerFooterProps) {
             toolSurfaceLocked={props.toolSurfaceLocked}
           />
         ) : null}
-        <ComposerSessionControls
-          controller={props.sessionSettingsController}
-          slot="leading"
-        />
+        {personal ? null : (
+          <ComposerSessionControls
+            controller={props.sessionSettingsController}
+            slot="leading"
+          />
+        )}
         <ComposerModeIndicator mode="plan" visible={props.isPlanMode} onCancel={props.onPlanToggle} extra={null} isCreating={false} scopeLabel="" />
         <ComposerModeIndicator
           mode="goal"
@@ -71,14 +77,18 @@ export function ComposerFooter(props: ComposerFooterProps) {
         />
       </div>
       <div className="nexus-chat-composer-footer-trailing flex min-w-0 items-center justify-self-end gap-2 overflow-hidden">
-        <ComposerContextUsage
-          items={props.contextUsageItems}
-          usage={props.contextUsage}
-        />
-        <ComposerSessionControls
-          controller={props.sessionSettingsController}
-          slot="trailing"
-        />
+        {personal ? null : (
+          <>
+            <ComposerContextUsage
+              items={props.contextUsageItems}
+              usage={props.contextUsage}
+            />
+            <ComposerSessionControls
+              controller={props.sessionSettingsController}
+              slot="trailing"
+            />
+          </>
+        )}
         <ComposerFooterMetadata
           charCount={props.charCount}
           historyIndex={props.historyIndex}

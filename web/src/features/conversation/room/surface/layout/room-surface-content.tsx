@@ -2,12 +2,13 @@
 
 /**
  * INPUT: 桌面 Room 会话、任务快照、右侧工作台与页面命令。
- * OUTPUT: 将任务快照交给聊天 Bottom Dock；聊天列（Header + 正文 + Thread）与整高的多标签工作台列并排。
+ * OUTPUT: 将任务快照交给聊天 Bottom Dock；聊天列（Header + 正文 + Thread）与整高的多标签工作台列并排；主窗口接通后台任务入口、流内任务卡与工作台任务标签。
  * POS: Room 桌面 Surface 的主内容装配层；对话视觉效果必须裁剪在聊天栏内。
  */
 
 import { useCallback, useMemo, useState } from "react";
 
+import { isMainAgent } from "@/config/runtime-options";
 import { WorkspaceSurfaceScaffold } from "@/shared/ui/workspace/surface/workspace-surface-scaffold";
 import { buildComposerDraftScopeKey } from "@/features/conversation/shared/composer/composer-draft-scope";
 import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
@@ -70,6 +71,8 @@ export function RoomSurfaceContent({
 }: RoomSurfaceContentProps) {
   const { t } = useI18n();
   const isDm = currentRoomType === "dm";
+  // 主窗口（主智能体 DM）才有后台任务：顶栏入口、流内任务卡与工作台任务标签。
+  const isMainWindow = isDm && isMainAgent(currentAgent.agent_id);
   const composerSessionKey = isDm
     ? currentAgentSessionIdentity?.session_key?.trim() || null
     : conversationId
@@ -142,6 +145,7 @@ export function RoomSurfaceContent({
                 onManageRoom={onManageRoom}
                 onOpenAgentContact={onOpenAgentContact}
                 onOpenMemberManager={onOpenMemberManager}
+                onOpenTasks={isMainWindow ? () => layout.handleOpenTasks(null) : undefined}
                 onSelectConversation={onSelectConversation}
                 onToggleWorkbench={layout.handleToggleWorkbench}
                 onUpdateConversationTitle={onUpdateConversationTitle}
@@ -195,6 +199,7 @@ export function RoomSurfaceContent({
                   onOpenSubagentTask={layout.subagentTaskSource
                     ? layout.handleOpenSubagentTask
                     : undefined}
+                  onOpenThread={isMainWindow ? layout.handleOpenTasks : undefined}
                   onOpenWorkGraph={layout.handleOpenWorkGraph}
                   onOpenWorkspaceFile={handleOpenWorkspaceFileAndFocus}
                   onRoomEvent={onRoomEvent}
@@ -228,6 +233,7 @@ export function RoomSurfaceContent({
         executionResource={executionResource}
         executionTaskRuns={executionTaskRuns}
         hasSubagentTasks={hasSubagentTasks !== false}
+        hasTasks={isMainWindow}
         hasWorkGraph={hasWorkGraph}
         isDm={isDm}
         onClosePanel={layout.handleCloseWorkbench}
@@ -235,6 +241,7 @@ export function RoomSurfaceContent({
         onOpenBrowser={layout.handleOpenBrowser}
         onOpenFiles={layout.handleOpenFiles}
         onOpenSubagents={layout.handleOpenSubagents}
+        onOpenTasks={layout.handleOpenTasks}
         onOpenTerminal={layout.handleOpenTerminal}
         onOpenWorkGraph={layout.handleOpenWorkGraph}
         onOpenWorkspaceFile={handleOpenWorkspaceFileAndFocus}

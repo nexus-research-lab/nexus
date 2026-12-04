@@ -1,14 +1,15 @@
 "use client";
 
 // INPUT: 文件 Artifact 协议、workspace 身份与紧凑展示开关。
-// OUTPUT: 文件身份、共享来源资格的预览/外部动作与缺失身份说明；不读取全局 Agent。
+// OUTPUT: 文件身份、共享来源资格的预览/外部动作与缺失身份说明；能预览时「预览」是主操作（在右侧预览面打开，HTML、图片、Markdown 等直接渲染），下载 / 在文件夹中显示退为图标；不读取全局 Agent。
 // POS: File Artifact 视图；纯模型只投影身份与资格，内容几何来自 file-artifact-layout。
 
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import { memo, useId } from "react";
-import { FileText, FolderOpen } from "lucide-react";
+import { Eye, FileText, FolderOpen } from "lucide-react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
+import { UiButton } from "@/shared/ui/button/button";
 import { resolveFileArtifactLayout } from "./file-artifact-layout";
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
@@ -77,9 +78,22 @@ function FileArtifactBlockComponent({
           path={path}
           projection={projection}
         />
+        {projection.canOpen ? (
+          <UiButton
+            aria-label={`${t("workspace_file.preview")} ${projection.fileName}`}
+            className="shrink-0"
+            onClick={() => onOpenWorkspaceFile?.(path, projection.openAgentId)}
+            size={compact ? "2xs" : "xs"}
+            variant="text"
+          >
+            <Eye aria-hidden="true" className={compact ? "h-3 w-3" : "h-3.5 w-3.5"} />
+            <span>{t("workspace_file.preview")}</span>
+          </UiButton>
+        ) : null}
         <WorkspaceArtifactExternalActionButton
           action={projection.action}
           className="content-artifact-external-action shrink-0"
+          iconOnly={projection.canOpen}
           size={compact ? "2xs" : "xs"}
         />
       </div>

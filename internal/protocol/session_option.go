@@ -55,6 +55,8 @@ const (
 	SessionPurposeProjectCoordinator = "project_coordinator"
 	// SessionPurposeProjectThread 标出项目里的线程对话，同样只经 Project 入口出现。
 	SessionPurposeProjectThread = "project_thread"
+	// SessionPurposeMainThread 标出主窗口开的后台线程对话，只经主窗口任务面板出现。
+	SessionPurposeMainThread = "main_thread"
 )
 
 // ScopedSessionRuntimePolicy 是宿主为精确业务 Session 签发的系统提示与完整工具覆盖。

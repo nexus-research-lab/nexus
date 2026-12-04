@@ -1,11 +1,11 @@
 /**
  * INPUT: 权威 Project、失败值与当前操作的兜底文案键。
- * OUTPUT: 项目状态徽标、线程状态徽标、工作目录名、附加文件体积、目录筛选与 `project.*` / `workspace.*` 错误到文案键的纯投影。
+ * OUTPUT: 项目状态徽标、工作目录名、附加文件体积、目录筛选与 `project.*` / `workspace.*` 错误到文案键的纯投影。
  * POS: 项目前端唯一的展示派生层；视图不得维护平行的状态或错误映射。
  */
 import { projectMutationFailure } from "@/lib/error-message";
 import type { TranslationKey } from "@/shared/i18n/messages";
-import type { Project, ProjectThreadStatus } from "@/types/project/project";
+import type { Project } from "@/types/project/project";
 
 export interface ProjectStateBadge {
   labelKey: TranslationKey;
@@ -24,26 +24,6 @@ export function getProjectStateBadge(project: Project): ProjectStateBadge | null
     return { labelKey: "project.state_archived", tone: "default" };
   }
   return null;
-}
-
-export interface ProjectThreadStatusBadge {
-  labelKey: TranslationKey;
-  tone: "danger" | "default" | "idle" | "running" | "success" | "warning";
-}
-
-// 线程状态到徽标的完整映射：等用户最醒目，在跑用运行色，有结果用成功色，其余中性。
-const THREAD_STATUS_BADGES: Record<ProjectThreadStatus, ProjectThreadStatusBadge> = {
-  done: { labelKey: "project.thread_status_done", tone: "default" },
-  idle: { labelKey: "project.thread_status_idle", tone: "idle" },
-  queued: { labelKey: "project.thread_status_queued", tone: "idle" },
-  ready: { labelKey: "project.thread_status_ready", tone: "success" },
-  stopped: { labelKey: "project.thread_status_stopped", tone: "default" },
-  waiting_on_you: { labelKey: "project.thread_status_waiting_on_you", tone: "warning" },
-  working: { labelKey: "project.thread_status_working", tone: "running" },
-};
-
-export function getProjectThreadStatusBadge(status: ProjectThreadStatus): ProjectThreadStatusBadge {
-  return THREAD_STATUS_BADGES[status] ?? THREAD_STATUS_BADGES.idle;
 }
 
 export function filterProjects(

@@ -1,13 +1,23 @@
 "use client";
 
+import { useMemo } from "react";
+
+import { ConversationPresentationContext } from "@/features/conversation/shared/conversation-presentation";
+
 import type { DmChatPanelProps } from "./dm-chat-panel-types";
 import { useDmChatPanelModel } from "./controller/use-dm-chat-panel-model";
 import { DmChatPanelView } from "./view/dm-chat-panel-view";
 
 export type { DmChatPanelProps } from "./dm-chat-panel-types";
 
-/** DM 入口只连接控制器与视图，领域阶段由子目录独立维护。 */
+/** DM 入口只连接控制器与视图，并把宿主声明的呈现方式交给消息与 Composer 子树。 */
 export function DmChatPanel(props: DmChatPanelProps) {
   const model = useDmChatPanelModel(props);
-  return <DmChatPanelView model={model} />;
+  const { onOpenThread, personal = false } = props;
+  const presentation = useMemo(() => ({ onOpenThread, personal }), [onOpenThread, personal]);
+  return (
+    <ConversationPresentationContext.Provider value={presentation}>
+      <DmChatPanelView model={model} />
+    </ConversationPresentationContext.Provider>
+  );
 }

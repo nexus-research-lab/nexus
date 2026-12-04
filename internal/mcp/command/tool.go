@@ -40,7 +40,7 @@ func NewTool(handler Handler, diagnostics ...*Diagnostics) sdktool.Tool {
 	}
 	return sdktool.Tool{
 		Name: ToolName,
-		Description: "调用 Nexus 托管的 Goal、Execution、Computer Use、Automation、Subagent、跟进（follow_up）或项目线程（thread）命令。" +
+		Description: "调用 Nexus 托管的 Goal、Execution、Computer Use、Automation、Subagent、跟进（follow_up）或后台线程（thread）命令。" +
 			"用 contract 获取操作目录和精确输入 schema，再按对应 domain 使用 inspect/invoke 或 plan/apply；Execution 本轮已返回或宿主内联的 exact schema 可直接复用，权限仍以最新 binding 和 allowed_actions 为准。",
 		SearchHint:  "nexus goal execution computer use automation subagent follow up thread contract inspect invoke plan apply 目标 执行 电脑 自动化 跟进 线程",
 		AlwaysLoad:  true,
@@ -84,7 +84,7 @@ func inputSchema() map[string]any {
 				"type": "string", "enum": []string{DomainAutomation, DomainGoal, DomainExecution, DomainComputer, DomainSubagent, DomainFollowUp, DomainThread},
 			},
 			"action": map[string]any{
-				"description": "goal/execution：contract、inspect（固定读取，省略 operation）、invoke（提供 operation 和 request_id）；automation：contract、inspect（提供查询 operation）、plan、apply；subagent：contract、inspect（list）、invoke（其他 operation）；follow_up：contract、inspect（固定读取，省略 operation）、invoke；thread（仅项目对话）：contract、inspect（固定读取，省略 operation）、invoke。",
+				"description": "goal/execution：contract、inspect（固定读取，省略 operation）、invoke（提供 operation 和 request_id）；automation：contract、inspect（提供查询 operation）、plan、apply；subagent：contract、inspect（list）、invoke（其他 operation）；follow_up：contract、inspect（固定读取，省略 operation）、invoke；thread（仅主窗口、项目协调者与它们的线程）：contract、inspect（固定读取，省略 operation）、invoke。",
 				"type":        "string", "enum": []string{
 					ActionContract, ActionInspect, ActionInvoke, ActionPlan, ActionApply,
 				},

@@ -1,6 +1,7 @@
 /**
  * INPUT: Assistant 统计、Goal 完成回执、模型与记忆引用投影。
- * OUTPUT: 可压缩的消息尾部元数据（桌面 hover/焦点才显现，Goal 回执常显）、共享微型动作与语义记忆引用浮层。
+ * OUTPUT: 可压缩的消息尾部元数据（桌面 hover/焦点才显现，Goal 回执常显）、共享微型动作与语义记忆引用浮层；
+ *         主窗口（个人助理呈现）不铺耗时 / token / 费用 / 缓存 / 模型，只在动作区留一个「详情」图标按需查看。
  * POS: Assistant 消息正文下方的唯一统计与回执展示面。
  */
 import {
@@ -9,6 +10,7 @@ import {
   CircleCheck,
   Copy,
   GitFork,
+  Info,
   LoaderCircle,
 } from "lucide-react";
 import {
@@ -18,6 +20,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { useConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
@@ -56,6 +59,7 @@ export function AssistantMessageStats({
   stats: AssistantFooterStats | null;
 }) {
   const { locale, t } = useI18n();
+  const { personal } = useConversationPresentation();
   const statsItems = [
     stats?.duration,
     stats?.tokens,
@@ -65,7 +69,9 @@ export function AssistantMessageStats({
       : null,
   ].filter((item): item is string => Boolean(item));
   const modelName = model?.trim() || null;
-  const hasSecondaryMetadata = statsItems.length > 0 || Boolean(modelName);
+  // 主窗口不铺技术遥测（耗时、token、费用、缓存、模型）：收进一个「详情」图标的悬停提示，按需查看。
+  const details = personal ? [...statsItems, ...(modelName ? [modelName] : [])].join(" · ") : "";
+  const hasSecondaryMetadata = !personal && (statsItems.length > 0 || Boolean(modelName));
   const receiptItems = goalCompletionReceipt
     ? buildGoalCompletionReceiptItems(goalCompletionReceipt, locale, t)
     : [];
@@ -89,6 +95,7 @@ export function AssistantMessageStats({
           {!hasSecondaryMetadata ? (
             <AssistantStatsTrailing
               copied={copied}
+              details={details}
               memories={memories}
               onCopy={onCopy}
               onFork={onFork}
@@ -138,6 +145,7 @@ export function AssistantMessageStats({
 
           <AssistantStatsTrailing
             copied={copied}
+            details={details}
             memories={memories}
             onCopy={onCopy}
             onFork={onFork}
@@ -150,11 +158,13 @@ export function AssistantMessageStats({
 
 function AssistantStatsTrailing({
   copied,
+  details,
   memories,
   onCopy,
   onFork,
 }: {
   copied: boolean;
+  details: string;
   memories: RecalledMemoryReference[];
   onCopy?: () => Promise<void>;
   onFork?: () => Promise<void>;
@@ -167,8 +177,23 @@ function AssistantStatsTrailing({
       <div className="flex items-center opacity-100 transition-opacity duration-(--motion-duration-fast) sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 [@media(hover:none)]:opacity-100">
         {onCopy ? <AssistantCopyAction copied={copied} onCopy={onCopy} /> : null}
         {onFork ? <AssistantForkAction onFork={onFork} /> : null}
+        {details ? <AssistantDetailsAction details={details} /> : null}
       </div>
     </div>
+  );
+}
+
+function AssistantDetailsAction({ details }: { details: string }) {
+  const { t } = useI18n();
+  return (
+    <UiIconButton
+      aria-label={`${t("message.details")}：${details}`}
+      size="2xs"
+      tooltip={details}
+      variant="ghost"
+    >
+      <Info className="h-3 w-3" />
+    </UiIconButton>
   );
 }
 

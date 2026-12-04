@@ -1,6 +1,6 @@
 /**
  * INPUT: owner 作用域的项目 ID、创建 / 修改载荷、附加文件与工作目录 / 记忆的相对路径。
- * OUTPUT: `/projects` 系列接口的类型化客户端：项目增删改查、附加文件、候选工作目录、工作目录浏览、项目记忆读写与线程的列出、收尾。
+ * OUTPUT: `/projects` 系列接口的类型化客户端：项目增删改查、附加文件、候选工作目录、工作目录浏览与项目记忆读写；项目线程在 `lib/api/conversation/thread-api.ts`。
  * POS: Project HTTP 传输边界；不读取 Store，不解释状态或错误文案。
  */
 import { getAgentApiBaseUrl } from "@/config/runtime-endpoints";
@@ -14,8 +14,6 @@ import type {
   Project,
   ProjectContextItem,
   ProjectCreateInput,
-  ProjectThread,
-  ProjectThreadOutcome,
   ProjectUpdateInput,
   ProjectWorkDirCandidate,
 } from "@/types/project/project";
@@ -134,19 +132,3 @@ export async function updateProjectMemoryFileApi(
 export async function deleteProjectMemoryDocumentApi(projectId: string, path: string): Promise<void> {
   await requestApi<unknown>(withQuery(projectUrl(projectId, "/memory"), { path }), { method: "DELETE" });
 }
-
-export async function listProjectThreadsApi(projectId: string): Promise<ProjectThread[]> {
-  return requestApi<ProjectThread[]>(projectUrl(projectId, "/threads"), { method: "GET" });
-}
-
-export async function closeProjectThreadApi(
-  projectId: string,
-  threadId: string,
-  outcome: ProjectThreadOutcome,
-): Promise<ProjectThread> {
-  return requestApi<ProjectThread>(projectUrl(projectId, `/threads/${encodeURIComponent(threadId)}/close`), {
-    method: "POST",
-    body: JSON.stringify({ outcome }),
-  });
-}
-

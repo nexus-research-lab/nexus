@@ -26,6 +26,7 @@
 //   - SQL 00177：权限档位只保留 default/auto/bypassPermissions，Agent、定时任务与 Session 覆盖中退役的 acceptEdits/plan/dontAsk 迁为 auto。
 //   - SQL 00178：project_threads，项目里协调者或用户开的线程（生命周期、任务说明与最近一次回复）。
 //   - SQL 00179：project_threads.user_quotes，开线程时逐字附上的用户原话。
+//   - SQL 00180：project_threads 泛化为 threads，scope_kind 区分主窗口（main）与项目（project）线程，已有线程迁为 project 作用域。
 //   - SQL 00159：删除无状态沙箱后已无读取方的启动记录、策略回执与 scratch 恢复表。
 //   - state_root.go / state_root_metadata.go：桌面整体状态根复制后的数据库、transcript、Room 与 Session 删除恢复路径提交。
 //
