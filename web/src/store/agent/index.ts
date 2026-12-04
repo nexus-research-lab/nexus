@@ -6,7 +6,6 @@
  * [INPUT]: Agent API、当前 owner scope 与可选创建 request ID
  * [OUTPUT]: useAgentStore，以及创建/删除对账、兼容加载与 owner reset 入口
  * [POS]: owner-scoped Agent 目录与副作用恢复边界；服务端 receipt 是创建结果真相。
- * [PROTOCOL]: 变更时更新此头部，然后检查 web/CLAUDE.md（L1）
  */
 
 import { create } from "zustand";

@@ -91,6 +91,17 @@ func checkArchitecturalInvariants(root string) error {
 			}
 		}
 
+		// 5. doc.go 仅保留简短标准 GoDoc，禁止重新引入 L2 / [PROTOCOL] / 成员清单模板。
+		if entry.Name() == "doc.go" {
+			raw, rerr := os.ReadFile(path)
+			if rerr == nil {
+				text := string(raw)
+				if strings.Contains(text, "L2 |") || strings.Contains(text, "[PROTOCOL]:") || strings.Contains(text, "成员清单") {
+					violations = append(violations, fmt.Sprintf("%s: 禁止在 doc.go 中写入 L2/[PROTOCOL]/成员清单模板，保持简短标准 GoDoc 即可", rel))
+				}
+			}
+		}
+
 		return nil
 	})
 	if err != nil {

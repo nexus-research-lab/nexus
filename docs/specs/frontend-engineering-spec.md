@@ -1,6 +1,6 @@
 # Web 前端工程与设计系统治理规范
 
-以下静态约束已由 `web/eslint.config.mjs` 与 `web/scripts/*.test.mjs` 机械门禁，不再在文档中展开：层级依赖方向（`entries → app → pages → widgets → features → entities → shared`）、零模块循环依赖、`INPUT/OUTPUT/POS` 文件契约、目录 `index.ts` L2 头部、`no-alert`、语义样式归属（禁止业务层任意阴影、数字 z-index、硬编码 Tailwind 动效时长与原始 hex 颜色）、禁止业务层导入原语内部样式/定位模型、设置页禁止原生 `input`/`textarea`/`select`、`*/api/*` 禁止引入 React、禁止 `export *`、禁止 `utils`/`helpers`/`common` 兜底文件名、单元测试禁止 `fs`/`vite`/`typescript` 与内部 `data-recovery-*`/`data-resource-state-*` 选择器、`ui-gallery` 禁止进入生产构建、输入框零焦点态、CSS Token 完整性及 Windows 主题一致性。
+以下静态约束已由 `web/eslint.config.mjs` 与 `web/scripts/*.test.mjs` 机械门禁，不再在文档中展开：层级依赖方向（`entries → app → pages → widgets → features → entities → shared`）、零模块循环依赖、禁止 `src/` 下出现 `CLAUDE.md`/`AGENTS.md` 或纯文档 `export {};` 的 `index.ts`、`no-alert`、语义样式归属（禁止业务层任意阴影、数字 z-index、硬编码 Tailwind 动效时长与原始 hex 颜色）、禁止业务层导入原语内部样式/定位模型、设置页禁止原生 `input`/`textarea`/`select`、`*/api/*` 禁止引入 React、禁止 `export *`、禁止 `utils`/`helpers`/`common` 兜底文件名、单元测试禁止 `fs`/`vite`/`typescript` 与内部 `data-recovery-*`/`data-resource-state-*` 选择器、`ui-gallery` 禁止进入生产构建、输入框零焦点态、CSS Token 完整性及 Windows 主题一致性。
 
 本文件只保留不可机械替代的工程判断。
 
