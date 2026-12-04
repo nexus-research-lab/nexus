@@ -390,7 +390,7 @@ function TeamPageContent({ roomId }: { roomId: string | null }) {
               defaultDeliveryPolicy="queue" queueWhenSessionBusy={false}
               roomMembers={agentDirectory.filter((agent) => activeAgentIDs.has(agent.agent_id))}
               onSendMessage={sendMessage} onEnqueueMessage={sendMessage}
-              inputQueueItems={[]} onDeleteQueuedMessage={() => {}} onGuideQueuedMessage={() => {}} onReorderQueueMessages={() => {}}
+              inputQueueItems={[]} onGuideQueuedMessage={() => {}}
               onPrepareAttachments={prepareAttachments} goalScopeLabel="" tourAnchor=""
               interactionIdentity={interactions[0]?.permission.request_id ?? null}
               interactionSurface={interactions.length ? <ComposerInteractionSurface

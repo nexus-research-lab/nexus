@@ -65,17 +65,14 @@ export interface ComposerPanelProps {
     attachments?: MessageAttachment[],
     targetAgentIDs?: string[],
   ) => void | Promise<void>;
-  onDeleteQueuedMessage: (itemId: string) => void | Promise<void>;
+  /** 恢复暂停的待处理输入（发送位置的「继续」动作）。 */
   onGuideQueuedMessage: (itemId: string) => void | Promise<void>;
-  onReorderQueueMessages: (orderedIds: string[]) => void | Promise<void>;
   /** DM 停止当前会话；Room 可把点击时的精确 Agent target 快照聚合到此入口。 */
   onStop?: () => void;
   /** 默认沿用单会话“停止生成”，Room 可显式显示“全部停止”。 */
   stopLabel?: string;
   defaultDeliveryPolicy: AgentConversationDefaultDeliveryPolicy;
   queueWhenSessionBusy?: boolean;
-  /** inbox：主窗口输入一律交给服务端 inbox（空闲立即开跑、运行中在安全点注入），待发送只能撤回。 */
-  queueMode?: ComposerQueueMode;
   roomMembers?: Pick<Agent, "agent_id" | "name" | "avatar">[];
   onPrepareAttachments: (
     files: File[],
@@ -144,8 +141,6 @@ export function isWithinCompositionEndEnterGuard(
     eventTime - compositionEndTime <= COMPOSITION_END_ENTER_GUARD_MS,
   ].every(Boolean);
 }
-
-export type ComposerQueueMode = "queue" | "inbox";
 
 export function resolveComposerDelivery(
   busy: boolean,

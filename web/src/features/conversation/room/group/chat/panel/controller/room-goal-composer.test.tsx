@@ -54,9 +54,9 @@ describe("Room Goal host dispatch", () => {
     return {
       messages: [], ws_state: "connected", is_session_loading: false, is_history_loading: false,
       command_catalog: { status: "ready", commands: [] }, context_usage: null, context_usage_by_agent: {},
-      delete_input_queue_message: vi.fn(async () => {}), enqueue_input_queue_message: vi.fn(async () => {}),
+      enqueue_input_queue_message: vi.fn(async () => {}),
       guide_input_queue_message: vi.fn(async () => {}), input_queue_items: [], is_loading: false,
-      pending_agent_slots: [], reorder_input_queue_messages: vi.fn(async () => {}), room_agent_execution_states: [],
+      pending_agent_slots: [], room_agent_execution_states: [],
       runtime_phase: "idle", send_message: vi.fn(async () => {}), set_goal: vi.fn(async () => {}),
       stop_generation: vi.fn(), stopping_agent_round_ids: [],
     };

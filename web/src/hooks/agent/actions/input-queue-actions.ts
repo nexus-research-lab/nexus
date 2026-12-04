@@ -9,6 +9,8 @@ import {
   sendConversationCommand,
   type AgentConversationActionContext,
 } from "./conversation-action-context";
+import { upsertMessage } from "../message/message-collection-model";
+import { buildOptimisticUserMessage } from "./conversation-chat-actions";
 import { buildConversationScope } from "./conversation-command-builders";
 import {
   createOutboundClientMessageId,
@@ -74,9 +76,20 @@ export function enqueueInputQueueMessage(
   attachments: AgentConversationSendOptions["attachments"] = [],
   targetAgentIDs: string[] = [],
   request: OutboundInputQueueRequest = createOutboundRequestDescriptor(),
+  optimistic = false,
 ): OutboundInputQueueRequest | null {
   if (!content.trim() && attachments.length === 0) {
     return null;
+  }
+  // 主窗口 inbox：发出即在对话里显示本地行，服务端用户行带同一 client_message_id 到达时原位收口。
+  if (optimistic) {
+    const optimisticMessage = buildOptimisticUserMessage(
+      content,
+      requireConversationActionContext(context),
+      request,
+      { attachments, delivery_policy: deliveryPolicy, target_agent_ids: targetAgentIDs },
+    );
+    context.setMessages((messages) => upsertMessage(messages, optimisticMessage));
   }
   sendInputQueueCommand(context, {
     action: "enqueue",
@@ -90,15 +103,6 @@ export function enqueueInputQueueMessage(
   return request;
 }
 
-export function deleteInputQueueMessage(
-  itemId: string,
-  context: AgentConversationActionContext,
-): void {
-  if (itemId.trim()) {
-    sendInputQueueCommand(context, { action: "delete", item_id: itemId });
-  }
-}
-
 export function guideInputQueueMessage(
   itemId: string,
   context: AgentConversationActionContext,
@@ -106,14 +110,4 @@ export function guideInputQueueMessage(
   if (itemId.trim()) {
     sendInputQueueCommand(context, { action: "guide", item_id: itemId });
   }
-}
-
-export function reorderInputQueueMessages(
-  orderedIds: string[],
-  context: AgentConversationActionContext,
-): void {
-  sendInputQueueCommand(context, {
-    action: "reorder",
-    ordered_ids: orderedIds,
-  });
 }

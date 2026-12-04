@@ -397,7 +397,7 @@ A 完成后：
 - 单目标 guide：用户消息只保留一份，以紧凑的“补充要求”样式紧贴目标 Agent 卡片之前。
 - 多目标或无法安全归组的 guide：用户消息保留在原始公区位置，旁边只显示目标 Agent 头像/名称摘要，不为每个目标复制正文。
 - guide 的 ACK、fallback、`guided_input` 等控制事件合并为目标卡片的一行轻量状态；详细过程放入 Thread，不生成独立大气泡。
-- 尚未消费的用户 queue item 只出现在 composer 的待发送队列；消费后才进入时间线，且只进入一次。
+- 尚未消费的用户 queue item 作为用户行接在时间线末尾（DM 发出即显示本地行，Room 按队列快照投影），输入框上方不再有待发送队列，也不提供排序、引导或删除；消费后由服务端用户行原位接替（按 `client_message_id` 或 `queue_<item_id>` 认领），只出现一次。
 - 派发失败回滚按持久日志中的原位置恢复队列项，保留 QueueOrder 与身份；不得用普通 Enqueue 追加到队尾，或改变相对其他 Room 成员队列的排序时间。
 - 用户入队请求只有收到 `input_queue_ack` 后才能清空 composer。队列项即使在 ACK 前后被立即派发，重试也必须由持久化幂等记录返回原 `item_id`，不得创建第二轮。
 - Agent public handoff 的 `detected/queued/running` 不生成“系统发言”气泡。源消息中的 `@Agent` chip 是唯一的交接正文；目标卡片只显示排队/运行状态；目标 final reply 到达后才显示完整回复。

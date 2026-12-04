@@ -121,10 +121,10 @@ export interface UseAgentConversationReturn {
     deliveryPolicy?: AgentConversationDeliveryPolicy,
     attachments?: MessageAttachment[],
     targetAgentIDs?: string[],
+    /** 发出即在对话里显示本地用户行，等服务端用户行带同一 client_message_id 原位收口。 */
+    optimistic?: boolean,
   ) => Promise<void>;
-  delete_input_queue_message: (itemId: string) => Promise<void>;
   guide_input_queue_message: (itemId: string) => Promise<void>;
-  reorder_input_queue_messages: (orderedIds: string[]) => Promise<void>;
   bind_session_key: (key: string | null) => void;
   start_session: () => void;
   load_session: (key: string) => Promise<void>;

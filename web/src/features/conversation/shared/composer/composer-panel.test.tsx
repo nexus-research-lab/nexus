@@ -17,7 +17,6 @@ vi.mock("./components/workgraph-distillation-picker/workgraph-distillation-picke
 vi.mock("./components/footer/composer-session-settings-reliability", () => ({ ComposerSessionSettingsReliability: () => null }));
 vi.mock("./components/composer-input-row", () => ({ ComposerInputRow: () => <textarea aria-label="composer input" /> }));
 vi.mock("./components/composer-local-directories", () => ({ ComposerLocalDirectories: () => null }));
-vi.mock("./components/pending-queue/composer-pending-queue", () => ({ ComposerPendingQueue: () => null }));
 vi.mock("./attachments/composer-local-attachments", () => ({ ComposerAttachmentList: () => null }));
 
 describe("Composer picker scope", () => {

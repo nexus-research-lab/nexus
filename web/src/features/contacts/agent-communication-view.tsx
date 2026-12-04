@@ -486,11 +486,9 @@ function ContactConversation({
           historyScopeKey={`contact:${agent.agent_id}:${targetId}`}
           inputQueueItems={EMPTY_INPUT_QUEUE}
           isLoading={isSending}
-          onDeleteQueuedMessage={ignoreQueuedMessage}
           onEnqueueMessage={onSend}
           onGuideQueuedMessage={ignoreQueuedMessage}
           onPrepareAttachments={prepareNoAttachments}
-          onReorderQueueMessages={ignoreQueueOrder}
           onSendMessage={onSend}
           queueWhenSessionBusy={false}
           roomMembers={[]}
@@ -633,7 +631,6 @@ async function ignoreConversationDelete(): Promise<null> {
 
 async function ignoreQueuedMessage(): Promise<void> {}
 
-async function ignoreQueueOrder(_orderedIds: string[]): Promise<void> {}
 
 async function prepareNoAttachments(): Promise<[]> {
   return [];

@@ -28,10 +28,8 @@ import {
 } from "./conversation-control-actions";
 import {
   createInputQueueDraftFingerprint,
-  deleteInputQueueMessage,
   enqueueInputQueueMessage,
   guideInputQueueMessage,
-  reorderInputQueueMessages,
   resolveInputQueueClientMessageId,
 } from "./input-queue-actions";
 import type { OutboundRequestDescriptor } from "./outbound-request";
@@ -401,6 +399,7 @@ export function useAgentConversationActions({
       deliveryPolicy: AgentConversationDeliveryPolicy = "queue",
       attachments: AgentConversationSendOptions["attachments"] = [],
       targetAgentIDs: string[] = [],
+      optimistic = false,
     ): Promise<void> => {
       const fingerprint = createInputQueueDraftFingerprint(
         content,
@@ -426,11 +425,17 @@ export function useAgentConversationActions({
           attachments,
           targetAgentIDs,
           request,
+          optimistic,
         ),
-        (request, error) => settleRequestAckWaitFailure(
-          request.client_request_id,
-          error,
-        ),
+        (request, error) => {
+          // 明确未受理时撤掉本地行；结果未知时留着，等服务端用户行或历史收口。
+          if (optimistic && !(error instanceof RequestAcceptanceUnknownError)) {
+            actionContextRef.current.setMessages((messages) => messages.filter(
+              (message) => message.message_id !== request.client_message_id,
+            ));
+          }
+          settleRequestAckWaitFailure(request.client_request_id, error);
+        },
         {},
         clientMessageId,
       );
@@ -439,23 +444,9 @@ export function useAgentConversationActions({
     [inputQueueClientMessageIDs, sendDurableSubmission, settleRequestAckWaitFailure],
   );
 
-  const deleteQueueMessage = useCallback(
-    async (itemId: string): Promise<void> => {
-      deleteInputQueueMessage(itemId, actionContextRef.current);
-    },
-    [],
-  );
-
   const guideQueueMessage = useCallback(
     async (itemId: string): Promise<void> => {
       guideInputQueueMessage(itemId, actionContextRef.current);
-    },
-    [],
-  );
-
-  const reorderQueueMessages = useCallback(
-    async (orderedIds: string[]): Promise<void> => {
-      reorderInputQueueMessages(orderedIds, actionContextRef.current);
     },
     [],
   );
@@ -512,10 +503,8 @@ export function useAgentConversationActions({
   );
 
   return {
-    deleteQueueMessage,
     enqueueQueueMessage,
     guideQueueMessage,
-    reorderQueueMessages,
     rewriteLastMessage,
     sendMessage,
     sendPermissionResponse,
