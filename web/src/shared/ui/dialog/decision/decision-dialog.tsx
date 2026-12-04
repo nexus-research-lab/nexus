@@ -122,17 +122,19 @@ export function ConfirmDialog({
         >
           {message}
         </p>
-        {failure ? (
+        {failure ? (() => {
+          const failureUrgency = failure.urgency ?? "assertive";
+          return (
           <div
             aria-atomic="true"
-            aria-live={failure.urgency ?? "polite"}
+            aria-live={failureUrgency}
             className={cn(
               "flex items-start gap-2.5 border-l-2 py-1 pl-3",
               failure.tone === "warning"
                 ? "border-[color:color-mix(in_srgb,var(--warning)_42%,transparent)]"
                 : "border-[color:color-mix(in_srgb,var(--destructive)_38%,transparent)]",
             )}
-            role={failure.urgency === "assertive" ? "alert" : "status"}
+            role={failureUrgency === "assertive" ? "alert" : "status"}
           >
             <CircleAlert className={cn(
               "mt-0.5 h-3.5 w-3.5 shrink-0",
@@ -153,7 +155,8 @@ export function ConfirmDialog({
               />
             </div>
           </div>
-        ) : null}
+          );
+        })() : null}
       </UiDialogBody>
       <DecisionDialogActions
         busy={busy}

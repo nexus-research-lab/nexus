@@ -170,6 +170,13 @@ export default tseslint.config(
           ],
         },
       ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Literal[value=/data-(?:recovery|resource-state)-/]",
+          message: "行为测试禁止按内部 data-recovery-*/data-resource-state-* 属性定位，请使用用户可感知的 ARIA role 或文本断言。",
+        },
+      ],
     },
   },
 );
