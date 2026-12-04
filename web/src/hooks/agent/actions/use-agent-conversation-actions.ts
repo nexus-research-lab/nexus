@@ -401,6 +401,7 @@ export function useAgentConversationActions({
       deliveryPolicy: AgentConversationDeliveryPolicy = "queue",
       attachments: AgentConversationSendOptions["attachments"] = [],
       targetAgentIDs: string[] = [],
+      optimistic = false,
     ): Promise<void> => {
       const fingerprint = createInputQueueDraftFingerprint(
         content,
@@ -426,11 +427,17 @@ export function useAgentConversationActions({
           attachments,
           targetAgentIDs,
           request,
+          optimistic,
         ),
-        (request, error) => settleRequestAckWaitFailure(
-          request.client_request_id,
-          error,
-        ),
+        (request, error) => {
+          // 明确未受理时撤掉本地行；结果未知时留着，等服务端用户行或历史收口。
+          if (optimistic && !(error instanceof RequestAcceptanceUnknownError)) {
+            actionContextRef.current.setMessages((messages) => messages.filter(
+              (message) => message.message_id !== request.client_message_id,
+            ));
+          }
+          settleRequestAckWaitFailure(request.client_request_id, error);
+        },
         {},
         clientMessageId,
       );

@@ -29,6 +29,7 @@
   - 空闲时立即起一轮；积压的 pending 输入合并成一轮（正文以空行拼接、附件按序合并），斜杠命令独占一轮，不同真人身份的输入不合并。
   - 运行中把斜杠命令之前的全部 pending 输入交给当前轮。runtime 协商了 `running_input_v1`（默认 nxs）时逐条作为运行中输入发送（`input_id` 即 event ID），runtime 在下一次模型请求前回执 `system/input_consumed` 才标记 consumed，模型收尾时到达的输入也会让同一轮多请求一次；未协商时（Claude Code）在 PostToolUse 安全点注入，runtime 确认 applied 后才标记 consumed。consumed 的输入作为 durable 用户消息写入当前轮。轮次结束前未确认的输入退回 pending，本轮结束后立即开下一轮；用户主动停止的轮次结束后不自动开跑。运行中投递与轮末退回共用该会话的派发锁（按会话串行，不同会话互不阻塞），不会遗留 delivering。
   - 只有 pending 输入可以撤回；已取走注入或已开跑的输入拒绝撤回。主窗口不提供排队/引导选择与重排。
+  - 前端发出即在对话里显示本地用户行（空闲首条与运行中追加都一样），服务端用户行带同一 `client_message_id` 到达时原位收口；已在对话里显示的输入不进输入框上方的待发送列表，只有刷新后丢了本地行的 pending 输入仍在列表里可撤回。
   - 状态只经条件更新迁移（pending → delivering → consumed，pending → withdrawn，宿主事件另有 → cancelled），不依赖内存登记；进程启动时 delivering 退回 pending。
   - 事件可带 `available_at`：未到点的事件对取走、合并与注入都不可见。dm service 的 inbox 定时器（duework）在启动时立即 reconcile，之后按全部 inbox 最近的 `available_at` 唤醒到点且有 pending 的主窗口；写入或取消未来事件后主动通知。
   - 宿主也可代写事件进入同一 inbox：目标为 main 的定时任务到点时写入 `scheduled_task` 事件（payload 带 job/run/任务名，按「任务 + 计划时刻」或 run 去重）。宿主事件空闲时独占一轮、不与用户原话合并，运行中与用户输入一样交给当前轮；它沿用主窗口会话的权限，不进入待发送列表、不可撤回。

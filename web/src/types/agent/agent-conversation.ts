@@ -121,6 +121,8 @@ export interface UseAgentConversationReturn {
     deliveryPolicy?: AgentConversationDeliveryPolicy,
     attachments?: MessageAttachment[],
     targetAgentIDs?: string[],
+    /** 主窗口 inbox：发出即在对话里显示本地用户行。 */
+    optimistic?: boolean,
   ) => Promise<void>;
   delete_input_queue_message: (itemId: string) => Promise<void>;
   guide_input_queue_message: (itemId: string) => Promise<void>;

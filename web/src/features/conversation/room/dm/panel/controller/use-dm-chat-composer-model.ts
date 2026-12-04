@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
 import { prepareWorkspaceAttachments } from "@/features/conversation/shared/composer/attachments/composer-attachments";
 import { useConversationComposerHandlers } from "@/features/conversation/shared/composer/use-conversation-composer-handlers";
@@ -13,8 +13,10 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import type { Agent } from "@/types/agent/agent";
 import type {
   AgentConversationSendOptions,
+  InputQueueItem,
   UseAgentConversationReturn,
 } from "@/types/agent/agent-conversation";
+import type { Message } from "@/types/conversation/message/entity";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 
 import type { DmChatComposerModel } from "../view/dm-chat-panel-view-model";
@@ -70,11 +72,18 @@ export function useDmChatComposerModel({
   const sendDirect = conversation.send_message;
   // 主窗口的所有输入（Composer、空态建议、初始草稿）都追加到服务端 inbox：
   // 空闲立即开跑、运行中在安全点注入，前端不在 chat 与队列之间做选择。
+  // 发出即在对话里显示（本地行等服务端用户行原位收口），不在输入框上方的队列里闪一下。
   const sendMessage = useCallback(
     (content: string, options?: AgentConversationSendOptions) => queueMode === "inbox"
-      ? enqueueInput(content, options?.delivery_policy, options?.attachments, options?.target_agent_ids)
+      ? enqueueInput(content, options?.delivery_policy, options?.attachments, options?.target_agent_ids, true)
       : sendDirect(content, options),
     [enqueueInput, queueMode, sendDirect],
+  );
+  const inputQueueItems = useMemo(
+    () => queueMode === "inbox"
+      ? withoutItemsShownInConversation(conversation.input_queue_items, conversation.messages)
+      : conversation.input_queue_items,
+    [conversation.input_queue_items, conversation.messages, queueMode],
   );
   const draftScopeKey = buildComposerDraftScopeKey({ agentId, sessionKey });
   const historyScopeKey = buildComposerHistoryScopeKey({ agentId });
@@ -120,7 +129,7 @@ export function useDmChatComposerModel({
     draftScopeKey,
     goalScopeLabel,
     historyScopeKey,
-    inputQueueItems: conversation.input_queue_items,
+    inputQueueItems,
     isLoading: conversation.is_loading,
     localDirectorySessionKey: embeddedPlaceholder ? undefined : sessionKey ?? undefined,
     workGraphSessionKey: embeddedPlaceholder ? undefined : sessionKey ?? undefined,
@@ -154,4 +163,19 @@ export function useDmChatComposerModel({
     showActionMenu: !embeddedPlaceholder,
     tourAnchor: CONVERSATION_TOUR_ANCHORS.composer,
   };
+}
+
+/** inbox 里已在对话中显示的输入不再进待发送队列；刷新后丢了本地行的仍留在队列里可撤回。 */
+function withoutItemsShownInConversation(
+  items: InputQueueItem[],
+  messages: readonly Message[],
+): InputQueueItem[] {
+  if (items.length === 0) {
+    return items;
+  }
+  const shown = new Set(messages.flatMap((message) => (
+    message.role === "user" && message.client_message_id ? [message.client_message_id] : []
+  )));
+  const visible = items.filter((item) => !item.client_message_id || !shown.has(item.client_message_id));
+  return visible.length === items.length ? items : visible;
 }
