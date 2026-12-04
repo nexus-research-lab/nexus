@@ -240,10 +240,11 @@ function ProfileForm({
         if (dirty && valid) void command.update(patch, "project.update_failed");
       }}
       size="xl"
-      viewport="adaptiveMax"
+      viewport="adaptive"
     >
       <UiDialogHeader appearance="plain" onClose={onClose} title={t("project.settings_title")} titleId={titleId} />
-      <div className="flex min-h-[420px] flex-1 border-t border-(--divider-subtle-color) max-md:min-h-0 max-md:flex-col">
+      {/* 弹窗高度固定，切换栏目不跳动；栏目内容超出时只在右侧内容区内滚动，上下分隔线收住滚动边缘。 */}
+      <div className="flex min-h-0 flex-1 border-y border-(--divider-subtle-color) max-md:flex-col">
         <nav
           aria-label={t("project.settings_title")}
           className="flex w-52 shrink-0 flex-col gap-1 border-r border-(--divider-subtle-color) p-3 max-md:w-full max-md:flex-row max-md:overflow-x-auto max-md:border-r-0 max-md:border-b"
@@ -326,7 +327,7 @@ function ProfileForm({
           ) : null}
         </div>
       </div>
-      <UiDialogFooter appearance="plain" className="gap-2">
+      <UiDialogFooter appearance="plain" className="gap-2 py-4">
         <UiButton disabled={busy} onClick={onClose} size="sm" variant="surface">
           {t("common.close")}
         </UiButton>
