@@ -1,60 +1,60 @@
-# Nexus Visual & Interaction Design System
+# Nexus 视觉与交互设计规范
 
-Token definitions live in `web/src/styles/theme-tokens.css` and `web/src/styles/theme-recipes.css` (parity with Windows `NexusNativeTheme.cs` is contract-tested). Text-field focus neutrality, token resolution, arbitrary shadow/z-index/duration/raw-hex bans, and native-dialog bans are mechanically enforced by ESLint and `web/scripts/*.test.mjs`. This document records only irreducible visual and interaction judgment calls.
+Token 数值定义在 `web/src/styles/theme-tokens.css` 与 `web/src/styles/theme-recipes.css`（与 Windows `NexusNativeTheme.cs` 的一致性由合同测试保证）。输入框无激活焦点态、Token 解析、业务层禁止任意阴影/z-index/硬编码动效时长/原始 hex 颜色以及原生弹窗禁止已由 ESLint 与 `web/scripts/*.test.mjs` 机械门禁。本文只保留不可机械替代的视觉与交互判断。
 
-## 1. Visual Thesis — Quiet Blue Collaborative Workbench
+## 1. 视觉主张——安静的蓝色协作工作台
 
-1. **Task > Chrome**: Navigation, toolbars, and chrome stay quiet neutral grays so conversation prose, artifacts, and forms own visual attention.
-2. **One Accent Color (Brand Blue)**: Brand blue (`--primary` / `--accent`) is reserved strictly for primary actions (send, save, create, connect), active execution, explicit selected modes, and awaiting-reply emphasis. Never paint navigation active rows, card borders, or decorative surfaces blue. Red/green/yellow signal danger, success, and warning only.
-3. **One Primary Focus per Viewport**: Every surface has at most one primary action button and one clear focal task plane.
+1. **任务大于壳层**：导航、工具栏与外壳保持克制的中性灰阶，让对话正文、Artifact 与表单成为视觉主角。
+2. **全局唯一强调色（品牌蓝）**：品牌蓝（`--primary` / `--accent`）严格限定于主行动（发送、保存、创建、连接）、活跃运行态、明确选中模式与等待你回复提示；禁止用于导航选中行、卡片边框或装饰面。红/绿/黄只表达危险、成功与警告。
+3. **单页单一主焦点**：每个视图最多一个主行动按钮与一个清晰的核心任务面。
 
-## 2. Spatial Hierarchy & Page Roles
+## 2. 空间层级与页面角色
 
-- **Depth ladder**: `canvas (#f9f9f7 light) → rail / directory → work plane → focused surface (composer / permission card) → popover / dialog`.
-- **Splits**: Use adjacent neutral tones and single opaque 1px hairline dividers—never stack parallel vertical borders or permanent panel drop shadows.
-- **Collapsed rail**: When the main sidebar collapses, both the sidebar and its divider exit the canvas completely; the restore trigger sits in the native window safe area and surface headers yield only the actual offset.
-- **Desktop window plane**: Native titlebar controls and `--desktop-window-trailing-control-inset` stay symmetric; drag regions use `data-desktop-window-drag-region`.
-- **Page roles**:
-  - **Conversation / Room / Home**: Prose-first workbench; Composer is the primary task surface; timeline, feed, and thread stay visually distinct.
-  - **Capability / Contacts / Memory / Workspace**: Flat, scannable list/catalog tool surfaces—no marketing hero cards or decorative elevation.
-  - **Settings**: Single-column neutral form workbench using shared `UiInput`/`UiTextarea`/`UiCheckboxRow`/`UiSegmentedControl` primitives.
+- **深度阶梯**：`画布（Light #f9f9f7）→ 导航轨/目录 → 工作面 → 焦点面（Composer / 权限卡）→ 浮层/弹窗`。
+- **分界方式**：依靠相邻中性灰阶与单根不透明 1px hairline 分区，禁止叠加平行竖线或常驻面板外投影。
+- **侧栏折叠**：主侧栏折叠时，侧栏与分界线完全退出画布；恢复触点进入原生窗口控制安全区，Surface Header 只让出实际间距，不留独立空栏。
+- **桌面窗口平面**：原生标题栏控制与 `--desktop-window-trailing-control-inset` 保持对称；拖拽区使用 `data-desktop-window-drag-region`。
+- **页面角色**：
+  - **对话 / Room / 首页**：正文优先的工作台；Composer 为核心任务面；时间线、Feed 与 Thread 保持视觉区隔。
+  - **能力 / 联系人 / 记忆 / 工作区**：平铺、可扫描的列表/目录工具面，不放营销首屏卡或装饰性抬升。
+  - **设置**：单栏中性表单工作台，使用共享 `UiInput` / `UiTextarea` / `UiCheckboxRow` / `UiSegmentedControl` 原语。
 
-## 3. Color & Typography Judgment
+## 3. 色彩与排版判断
 
-- **Three themes** (`light`, `dark`, `rain`): Never use color as the sole status signal; maintain ≥4.5:1 WCAG text/placeholder contrast and pair `--success`/`--destructive` backgrounds with their matching `-foreground` tokens.
-- **Active navigation rows**: Use warm/neutral surface fill, not brand blue.
-- **Icons**: Monochrome 1.5px Lucide icons in chrome; no multi-color icon sprawl.
-- **Typography discipline**: Use the shared 5-step scale (`12/13/14/16/20px`) and two weights (`400`/`600`) via `typography-styles.ts`. Avoid uppercase wide-tracking overlines, redundant subtitles, and `font-bold` in chrome.
-- **Avatars**: Square rounded avatars (not `rounded-full`).
+- **三套主题**（`light`、`dark`、`rain`）：禁止仅靠颜色传达状态；正文与占位符保持 ≥4.5:1 WCAG 对比度，`--success` / `--destructive` 背景必须搭配对应的 `-foreground` Token。
+- **导航选中行**：使用暖/中性灰阶表面填充，不使用品牌蓝。
+- **图标**：壳层统一单色 1.5px Lucide 图标，禁止彩色图标泛滥。
+- **排版纪律**：通过 `typography-styles.ts` 使用 5 档字号（`12/13/14/16/20px`）与 2 档字重（`400`/`600`）；壳层避免全大写宽字距眉标、冗余副标题与 `font-bold`。
+- **头像**：圆角方形（禁止 `rounded-full`）。
 
-## 4. Surfaces, Actions & Overlays
+## 4. 表面、动作与叠层
 
-- **Surface selection**: `desktop-rail` (navigation), `surface-panel` (flat workbench panes), `surface-popover` (elevated transient layers), `input-shell` / `composer-shell` (quiet inputs; cursor = focus, zero focus paint).
-- **Shadows & gradients**: Shadows communicate elevation (popovers/dialogs), never importance. Avoid gratuitous decorative gradients.
-- **Action states**:
-  - ≤1 primary action per context; primary blue appears only when actionable (disabled primary degrades to neutral, while danger/success keep their tone at reduced contrast).
-  - Pass explicit `aria-busy` for in-flight actions; never infer busy state from `disabled` or label text.
-- **Tooltips & native surfaces**: Use `UiTooltip` only when label text isn't visible (avoid raw browser `title` tooltips on icon buttons); set `data-ui-native-surface` when overlaying native surfaces.
-- **Keyboard & escape stacking**: `Escape` closes only the topmost popover/dialog and restores focus to its trigger.
+- **表面选用**：`desktop-rail`（导航轨）、`surface-panel`（平铺工作区）、`surface-popover`（短暂抬升浮层）、`input-shell` / `composer-shell`（静默输入区；光标即焦点，零焦点描边）。
+- **阴影与渐变**：阴影只表达叠层高度（浮层/弹窗），不表达重要性；避免无意义的装饰渐变。
+- **动作状态**：
+  - 同一上下文最多 1 个主行动；品牌蓝仅在可执行时出现（不可用的 primary 降为中性色，danger/success 保持语义色并降低对比度）。
+  - 执行中动作必须显式传 `aria-busy`，禁止从 `disabled` 或按钮文案反推进行态。
+- **Tooltip 与原生表面**：仅在无可见文字标签时使用 `UiTooltip`（图标按钮避免原生 `title` 属性）；覆盖原生表面时标注 `data-ui-native-surface`。
+- **键盘与 Escape 栈**：`Escape` 只关闭最顶层浮层/弹窗，并将焦点恢复到触发元素。
 
-## 5. Content Rendering & Non-Obvious Layout Pitfalls
+## 5. 内容渲染与非显而易见的布局陷阱
 
-- **Prose-first hierarchy**: Assistant answers render as bubbleless editable prose (never chat cards); user messages render in compact subtle bubbles with hover-revealed turn actions; tool execution rows stay quiet; AskUserQuestion and Permission prompts elevate into a single focused task surface.
-- **Room differentiation**: Distinguish Room participants by name/avatar headers without assigning per-agent brand colors.
-- **Code, tables, media, artifacts**: Light neutral code blocks, flat borderless tables, natural-aspect media, compact artifact rows (not giant bubbles).
-- **Non-obvious layout & interaction pitfalls (do not regress)**:
-  - **Flex-child 85% bubble trap**: User bubbles capped at `max-w-[85%]` inside flex containers need explicit shrink/min-width handling so long tokens wrap instead of overflowing the container.
-  - **Grid `align-content: start`**: Multi-column catalog/workspace grids must align rows to `start` so sparse results don't stretch vertically across the viewport.
-  - **Feed disclosure motion**: Use instant (non-animated) disclosure transitions inside scrolling feeds to avoid `ResizeObserver` / scroll-anchoring feedback loops.
-  - **PDF iframe `load` event**: A PDF `<iframe>` firing `load` does not prove the document rendered successfully—never treat it as verified render completion.
-  - **Anti-flicker & reduced motion**: Avoid pulsing container layouts during streaming; respect `prefers-reduced-motion` and `:focus-visible`.
+- **正文优先层级**：助手回复渲染为无气泡的可编辑正文（不做聊天卡片）；用户消息使用紧凑轻气泡与悬停操作；工具执行过程保持低噪行；`AskUserQuestion` 与权限审批抬升为单一聚焦任务面。
+- **Room 成员区分**：通过姓名与头像头部区分成员，不为每个 Agent 分配独立品牌色。
+- **代码、表格、媒体与 Artifact**：浅色中性代码块、平铺无外框表格、自然比例媒体、紧凑 Artifact 行（不做巨型气泡）。
+- **必须守住的布局与交互陷阱**：
+  - **Flex 子项 85% 气泡溢出**：限宽 `max-w-[85%]` 的用户气泡在 flex 容器内必须处理 shrink 与 `min-w-0`，防止长词撑破容器。
+  - **网格 `align-content: start`**：多列目录/工作区网格必须顶部对齐行，避免稀疏条目被纵向拉伸占满视口。
+  - **Feed 展开动效**：滚动 Feed 内的折叠展开使用即时切换（无过渡动画），避免触发 `ResizeObserver` 与滚动锚定振荡循环。
+  - **PDF iframe `load` 不可作成功凭证**：`<iframe>` 触发 `load` 不代表 PDF 实际渲染成功，不得作为完成校验依据。
+  - **防频闪与减弱动效**：流式输出期间禁止整块容器脉动；尊重 `prefers-reduced-motion` 与 `:focus-visible`。
 
-## 6. Six-Point Visual Review Checklist
+## 6. 六点视觉复核清单
 
-Before finishing any UI change, verify across narrow + desktop widths and all three themes (`light`, `dark`, `rain`):
-1. Does the first viewport answer what this surface is and what single action matters most?
-2. Is brand blue used only for primary actions, active runs, or explicit selected modes?
-3. Are adjacent panes separated by neutral tone shifts and single hairlines without double borders or stray shadows?
-4. Do text fields remain completely unpainted on focus while buttons/controls retain clear `:focus-visible` rings?
-5. Do popovers, dialogs, and Escape stacking restore focus cleanly without clipping at narrow viewports?
-6. Did you remove any redundant wrappers, subtitles, or decorative chrome that doesn't earn its pixels?
+每次 UI 变更完成后，在窄屏 + 桌面宽度及三套主题（`light`、`dark`、`rain`）下核对：
+1. 首屏能否一眼看清“这是什么页面”以及“唯一最重要的下一步动作”？
+2. 品牌蓝是否仅用于主行动、活跃运行态或明确选中模式？
+3. 相邻区域是否仅靠灰阶与单根 hairline 分区，无双竖线或游离阴影？
+4. 文本输入框聚焦是否完全无描边/无底色变化，而按钮与选择器保留清晰 `:focus-visible` 焦点环？
+5. 浮层、弹窗与 Escape 栈关闭后是否正确恢复焦点，窄屏下无裁切？
+6. 是否删掉了没有信息增量的冗余包装、副标题或装饰壳层？

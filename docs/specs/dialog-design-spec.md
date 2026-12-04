@@ -1,12 +1,12 @@
-# Web Dialog Design Contract
+# Web 弹窗设计规范
 
-Browser native `alert`/`confirm`/`prompt` are banned by ESLint (`no-alert`), and numeric `z-index` utilities are banned by `nexus/semantic-style-owners`. `UiDialogBackdrop` owns modality, auto-title, and unique IDs; use the shared IME helper in `src/shared/lib/` rather than ad-hoc `isComposing`/`keyCode === 229` checks.
+浏览器原生 `alert`/`confirm`/`prompt` 已由 ESLint `no-alert` 禁止，数字 `z-index` 已由 `nexus/semantic-style-owners` 禁止。`UiDialogBackdrop` 统一拥有模态、自动标题与唯一 ID；IME 组合输入统一使用 `src/shared/lib/` 中的共享辅助，禁止散落手写 `isComposing`/`keyCode === 229`。`ConfirmDialog` 的 `failure` 与 `UiResourceState(state="error")` 默认以 `urgency="assertive"`（`role="alert"`）播报错误。
 
-## Dialog Archetypes & UX Rules
+## 弹窗类型与交互规则
 
-- **Decision / confirmation (`ConfirmDialog`)**: Short concrete title + exact consequence + clear action verbs. Avoid boilerplate ("请确认" / "不可恢复"); communicate danger through copy and button tone, not decorative warning cards or giant icons.
-- **Connection, auth & compact forms**: Plain header/footer, show only fields needed for the current step, collapse setup tutorials, use a single functional container for QR/pairing codes, and never surface generic `"服务内部错误"`.
-- **Pickers & workbenches**: Use compact lists or segmented controls for few options, flat rows (never card-wrapped options) for catalogs, a workbench layout for sustained browsing, and single-column collapse on narrow screens.
-- **Media / file previewers**: Filename-only header (no `"图片预览"` chrome); chromeless canvas previews must retain a visually hidden accessible name and an explicit close action.
-- **Management catalogs & history**: Lead with identity, status, and actions; push diagnostics on demand and drop redundant labels.
-- **Close vs. Cancel vs. Submit**: Keep close (dismiss), cancel (abort pending intent), and submit semantics distinct; display async in-flight/failure states in place without silently dismissing or losing user input.
+- **决策确认框（`ConfirmDialog`）**：短标题 + 具体后果 + 明确动词按钮。去掉空话套话（如 `"请确认"` / `"不可恢复"`）；用文案与按钮语义色传达危险，不堆叠装饰警告卡或大号警示图标。
+- **连接、授权与紧凑表单**：朴素头尾结构，只呈现当前步骤所需字段，折叠前置教程，二维码/配对码只用单一功能容器，禁止展示泛化 `"服务内部错误"`。
+- **选择器与工作台**：少量选项用紧凑列表或分段控件；目录列表用平铺行（不用卡片包裹每个选项）；需要持续浏览时用工作台布局，窄屏自然折叠为单列。
+- **媒体 / 文件预览器**：头部只显示文件名（不加 `"图片预览"` 装饰词）；无边框画布预览仍须保留视觉隐藏的可访问名称与明确关闭入口。
+- **管理目录与历史**：身份、状态与操作置顶；诊断信息按需展开，去掉冗余标签。
+- **关闭、取消与提交语义分离**：区分关闭（dismiss）、取消（中止意图）与提交；异步进行中与失败态就地展示，不静默关闭或丢失用户输入。

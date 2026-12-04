@@ -1,22 +1,22 @@
-# Web Surface Information Density Contract
+# Web 页面信息层级规范
 
-## 1. Default Information Budget
+## 1. 默认信息预算
 
-The first viewport of any surface must answer five questions without hunting: (1) what this surface is, (2) current status, (3) key differences between choices, (4) what action happens next, and (5) what went wrong + how to recover.
+任何页面的首屏必须直接回答五个问题，无需用户翻找：（1）这是什么页面，（2）当前状态，（3）各选项的核心差异，（4）下一步可执行动作，（5）出错原因与恢复路径。
 
-| Default Layer (Always Visible) | On-Demand Layer (Detail / Drawer / Diagnostics) |
+| 默认层（始终可见） | 按需层（详情 / 抽屉 / 诊断） |
 | --- | --- |
-| Purpose, 1–2 line summary, choice differences, trigger/schedule summary, actionable error, human identity | Protocol names, binding keys, session keys, request IDs, raw filesystem paths, stack traces |
+| 用途说明、1–2 行摘要、选项差异、触发/定时摘要、可操作错误提示、人类可读身份 | 协议名、绑定键、session key、request ID、原始文件路径、堆栈信息 |
 
-Never shrink font size or hit targets just to cram more metadata onto the default layer.
+严禁为了在默认层硬塞更多元数据而缩小字号或压缩点击热区。
 
-## 2. Page Copy & Surface Rules
+## 2. 页面文案与表面规则
 
-- Use stable noun page titles—no marketing slogans or decorative taglines.
-- Avoid duplicating page identity on mobile (do not repeat the mobile app bar title as an identical H1 immediately below).
-- Show real 1–2 line summaries: leave blank when missing on capability/admin cards, and use `"暂无描述"` in the contacts sidebar.
-- Surface choice differences inline so users don't have to open every item to compare options.
-- Keep `AGENTS.md` / instruction context visible where relevant rather than hiding it behind opaque toggles.
-- Empty states and errors must state impact + next step with at most one primary action; never leak raw stack traces, internal request IDs, or generic `"服务内部错误"` / `"Internal Server Error"` copy.
-- Keep action hierarchy clear; ellipsis menus contain only real, currently applicable actions (never disabled placeholders).
-- Narrow viewports must preserve decision-critical information rather than silently truncating it away.
+- 页面标题使用稳定名词，不写营销口号或装饰性副标题。
+- 移动端避免重复页面标题（不在顶部导航栏标题正下方再重复完全相同的 H1）。
+- 摘要保持真实简洁（1–2 行）：能力与管理卡片缺省时留空，联系人侧栏缺省时显示 `"暂无描述"`。
+- 选项差异直接内联呈现，无需逐条点开详情对比。
+- 在相关页面保持 `AGENTS.md` / 指令上下文可见，不隐藏在晦涩开关后。
+- 空态与错误态必须说清影响与下一步动作，最多配一个主行动按钮；禁止暴露原始堆栈、内部 request ID 或泛化的 `"服务内部错误"` / `"Internal Server Error"` 文案。
+- 保持清晰的动作主次；更多（`...`）菜单只保留当前真实可用的动作，不放不可用占位项。
+- 窄屏下必须保留影响用户决策的关键信息，不得静默裁切。

@@ -1,14 +1,14 @@
-# Internal Boundaries
+# Internal 模块边界
 
-Static import layering, `textutil` copy bans, `*sql.Tx` commit ownership, `SQLDialect` centralization, no-`testing`-in-prod, no closed-source SDK imports, and single-entry `strings.TrimSpace` are enforced mechanically by `scripts/check-architecture` and `make check-normalization` (`tools/trimcheck`). Package maps live in each Go package's `doc.go`.
+静态导入分层、`textutil` 私有复制、`*sql.Tx` 提交归属、`SQLDialect` 集中化、生产代码禁止 `import "testing"`、闭源 SDK 隔离以及单入口 `strings.TrimSpace` 已由 `scripts/check-architecture` 与 `make check-normalization`（`tools/trimcheck`）机械门禁；包职责地图维护在各 Go 包的 `doc.go`。
 
-## Irreducible Ownership Decisions
+## 不可机械替代的所有权决策
 
-- **MCP server identity**:
-  - All host-owned model tools register under the single `nexus` MCP server (`internal/mcp/`). Never write temporary JSON files for model control.
-  - Third-party MCP servers keep their own server identity and never get generic proxy REST endpoints.
-  - Do not expose `manager` or `configuration` MCP servers; `internal/mcp/command/computer` consumes only a narrow `Service` interface from `service/computeruse`.
-- **Shared DM/Room host**: Both `service/dm.Service` and `service/room/realtime.Service` embed `service/runtimehost.Host` so shared turn/runtime stages exist once (non-reversal enforced by `scripts/check-architecture`).
-- **Session deletion & history projection**:
-  - Cross-table session deletion runs inside a single caller-owned `*sql.Tx`; SQL stays in domain repositories (enforced by `checkTxOwnershipFile`).
-  - Keep a single canonical history projection path; do not reintroduce parallel projection stacks.
+- **MCP 服务身份边界**：
+  - 所有宿主自研模型工具统一注册在单一 `nexus` MCP 服务下（`internal/mcp/`）；禁止通过临时 JSON 文件控制模型行为。
+  - 第三方 MCP 服务保留独立身份，不提供通用代理 REST 端点。
+  - 不暴露 `manager` 或 `configuration` MCP 服务；`internal/mcp/command/computer` 仅消费 `service/computeruse` 的窄 `Service` 接口。
+- **DM 与 Room 共用宿主**：`service/dm.Service` 与 `service/room/realtime.Service` 共同内嵌 `service/runtimehost.Host`，共享轮次与运行时阶段只实现一次（禁止反向依赖已由 `scripts/check-architecture` 门禁）。
+- **会话删除与历史投影**：
+  - 跨表会话清理在调用方单一 `*sql.Tx` 内完成，SQL 留在领域仓储（仓储禁止自行 `Commit`/`Rollback` 已由 `checkTxOwnershipFile` 门禁）。
+  - 历史投影只保留唯一规范链路，禁止重建平行投影栈。
