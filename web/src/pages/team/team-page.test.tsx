@@ -134,10 +134,9 @@ it("renders online execution statistics through the shared Room footer", async (
       execution: {model: "glm-5.3-flash", result_summary: {duration_ms: 53400, duration_api_ms: 50000, num_turns: 1, total_cost_usd: 0.0785, usage: {input_tokens: 3500, output_tokens: 1600, cache_read_input_tokens: 40000}}}},
     created_at: "2026-09-09T01:00:00Z"}];
   render(page());
-  expect(await screen.findByText("53.4s")).toBeTruthy();
-  expect(screen.getByText("3.5k↑ 1.6k↓")).toBeTruthy();
-  expect(screen.getByText("$0.0785")).toBeTruthy();
-  expect(screen.getByText("glm-5.3-flash")).toBeTruthy();
+  // 统计不铺在消息尾部，收进悬浮工具条的「详情」图标。
+  const details = (await screen.findByRole("button", {name: /53\.4s/})).getAttribute("aria-label") ?? "";
+  for (const item of ["53.4s", "3.5k↑ 1.6k↓", "$0.0785", "glm-5.3-flash"]) expect(details).toContain(item);
 });
 it("shows remote delivery progress and failure without exposing a private Thread", async () => {
   model.agents.mockResolvedValue([{agent_id: "agent", name: "Amy"}]);

@@ -37,7 +37,7 @@ const base: Props = {
   executionTaskRuns: [], executionResource: { dismiss: vi.fn(), error: null, execution: null, isLoading: false, isStale: false, lastSuccessfulAt: null, refresh: vi.fn(), sessionKey: null },
   externalSessionsReliability: { failure: null, isLoading: false, isStale: false, refresh: vi.fn() },
   onBackToDirectory: vi.fn(), onConversationSnapshotChange: vi.fn(), onCreateConversation: vi.fn(async () => null), onDeleteConversation: vi.fn(async () => null),
-  onExecutionTaskRunsChange: vi.fn(), onForkConversation: vi.fn(async () => undefined), onManageRoom: vi.fn(async () => undefined),
+  onExecutionTaskRunsChange: vi.fn(), onManageRoom: vi.fn(async () => undefined),
   onOpenMemberManager: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(),
   onSelectConversation: vi.fn(), onUpdateConversationTitle: vi.fn(async () => undefined),
 };

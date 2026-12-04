@@ -1,6 +1,6 @@
 /**
  * INPUT: Assistant 时间、统计、Goal 完成回执、模型与记忆引用投影。
- * OUTPUT: 消息尾部时间（桌面 hover/焦点才显现；Goal 回执常显）与右上角悬浮动作工具条（记忆、复制、分支、详情）；
+ * OUTPUT: 消息尾部时间（桌面 hover/焦点才显现；Goal 回执常显）与右上角悬浮动作工具条（记忆、复制、详情）；
  *         耗时 / token / 费用 / 缓存 / 模型不铺在尾部，只收进工具条「详情」图标的悬停提示。
  * POS: Assistant 消息正文下方的唯一统计与回执展示面。
  */
@@ -9,9 +9,7 @@ import {
   Check,
   CircleCheck,
   Copy,
-  GitFork,
   Info,
-  LoaderCircle,
 } from "lucide-react";
 import {
   useCallback,
@@ -23,7 +21,6 @@ import { createPortal } from "react-dom";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
-import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import { useAnchoredOverlayLayer } from "@/shared/ui/overlay/anchored-overlay-layer";
 import { resolveUiAnchoredOverlayPosition } from "@/shared/ui/overlay/anchored-overlay-layout";
 import { OPEN_OVERLAY_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contract";
@@ -48,7 +45,6 @@ export function AssistantMessageStats({
   memories = [],
   model,
   onCopy,
-  onFork,
   stats,
   timestamp,
 }: {
@@ -57,7 +53,6 @@ export function AssistantMessageStats({
   memories: RecalledMemoryReference[];
   model?: string;
   onCopy?: () => Promise<void>;
-  onFork?: () => Promise<void>;
   stats: AssistantFooterStats | null;
   timestamp?: number;
 }) {
@@ -83,7 +78,6 @@ export function AssistantMessageStats({
       details={details}
       memories={memories}
       onCopy={onCopy}
-      onFork={onFork}
     />
   );
 
@@ -132,15 +126,13 @@ function AssistantToolbar({
   details,
   memories,
   onCopy,
-  onFork,
 }: {
   copied: boolean;
   details: string;
   memories: RecalledMemoryReference[];
   onCopy?: () => Promise<void>;
-  onFork?: () => Promise<void>;
 }) {
-  if (memories.length === 0 && !onCopy && !onFork && !details) {
+  if (memories.length === 0 && !onCopy && !details) {
     return null;
   }
   return (
@@ -149,7 +141,6 @@ function AssistantToolbar({
         <AssistantMemoryReferences memories={memories} />
       ) : null}
       {onCopy ? <AssistantCopyAction copied={copied} onCopy={onCopy} /> : null}
-      {onFork ? <AssistantForkAction onFork={onFork} /> : null}
       {details ? <AssistantDetailsAction details={details} /> : null}
     </MessageHoverToolbar>
   );
@@ -165,47 +156,6 @@ function AssistantDetailsAction({ details }: { details: string }) {
       variant="ghost"
     >
       <Info className="h-3.5 w-3.5" />
-    </UiIconButton>
-  );
-}
-
-function AssistantForkAction({
-  onFork,
-}: {
-  onFork: () => Promise<void>;
-}) {
-  const { t } = useI18n();
-  const [state, setState] = useState<"failed" | "idle" | "pending">("idle");
-  const label = state === "failed"
-    ? t("message.fork_failed")
-    : state === "pending"
-    ? t("message.forking")
-    : t("message.fork_to_new_chat");
-  const handleFork = useCallback(async () => {
-    setState("pending");
-    try {
-      await onFork();
-      setState("idle");
-    } catch {
-      setState("failed");
-    }
-  }, [onFork]);
-  const Icon = state === "pending" ? LoaderCircle : GitFork;
-  return (
-    <UiIconButton
-      aria-label={label}
-      disabled={state === "pending"}
-      onClick={() => void handleFork()}
-      size="xs"
-      tone={state === "failed" ? "danger" : "default"}
-      tooltip={label}
-      variant="ghost"
-    >
-      <Icon
-        className={state === "pending"
-          ? getUiSpinnerClassName({ size: "sm" })
-          : "h-3.5 w-3.5"}
-      />
     </UiIconButton>
   );
 }

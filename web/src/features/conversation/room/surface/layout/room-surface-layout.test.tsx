@@ -85,7 +85,7 @@ function baseProps(): RoomSurfaceLayoutProps {
     sidePanelWidthPercent: 42,
     onExecutionTaskRunsChange: vi.fn(), onCreateConversation: vi.fn(async () => null),
     onReplaceFinalConversation: vi.fn(async () => undefined), onSelectConversation: vi.fn(), onCloseConversation: vi.fn(async () => undefined),
-    onDeleteConversation: vi.fn(async () => null), onForkConversation: vi.fn(async () => undefined),
+    onDeleteConversation: vi.fn(async () => null),
     onManageRoom: vi.fn(async () => undefined), onOpenAgentContact: vi.fn(), onOpenMemberManager: vi.fn(async () => undefined),
     onUpdateConversationTitle: vi.fn(async () => undefined), onOpenWorkspaceFile: vi.fn(),
     onSidePanelWidthChange: vi.fn(), onConversationSnapshotChange: vi.fn(),

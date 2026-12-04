@@ -27,7 +27,6 @@ export interface ConversationRoundRenderer {
   currentAgentName: string | null;
   historyDividerLabel?: string;
   onEditLastUserMessage?: (messageId: string, newContent: string) => void;
-  onForkRound?: (roundId: string) => Promise<void>;
   onOpenAgentContact?: (agentId: string) => void;
   onOpenSubagentTask?: (
     toolUseId: string,
