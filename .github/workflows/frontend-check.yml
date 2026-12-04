@@ -7,7 +7,7 @@ on:
       - "!web/**/*.md"
       - "desktop/windows/Nexus.Desktop/Theme/**"
       - "docs/guides/room-skill-authoring*.md"
-      - "Makefile"
+      - "makefile"
       - ".github/workflows/frontend-check.yml"
   push:
     branches: [main, master]
@@ -16,7 +16,7 @@ on:
       - "!web/**/*.md"
       - "desktop/windows/Nexus.Desktop/Theme/**"
       - "docs/guides/room-skill-authoring*.md"
-      - "Makefile"
+      - "makefile"
       - ".github/workflows/frontend-check.yml"
   workflow_dispatch:
 

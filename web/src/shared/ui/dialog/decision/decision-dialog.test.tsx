@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { I18nProvider } from "@/shared/i18n/i18n-provider";
-import { PromptDialog } from "@/shared/ui/dialog/decision/decision-dialog";
+import { ConfirmDialog, PromptDialog } from "@/shared/ui/dialog/decision/decision-dialog";
 
 
 beforeEach(() => {
@@ -19,6 +19,30 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.style.overflow = "";
+});
+
+describe("ConfirmDialog", () => {
+  it("announces failure feedback as an assertive alert by default", () => {
+    render(
+      <I18nProvider>
+        <ConfirmDialog
+          failure={{
+            impact: "Local cache could not be cleared.",
+            nextStep: "Try again after closing active tabs.",
+            title: "Reset failed",
+          }}
+          isOpen
+          message="Clear cached entries."
+          onCancel={vi.fn()}
+          onConfirm={vi.fn()}
+          title="Clear cache"
+        />
+      </I18nProvider>,
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert.getAttribute("aria-live")).toBe("assertive");
+    expect(alert.textContent).toContain("Reset failed");
+  });
 });
 
 describe("PromptDialog", () => {

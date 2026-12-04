@@ -1,37 +1,12 @@
-# Frontend Agent entry
+# Frontend Agent Entry
 
-Use the pinned pnpm version in `package.json`; `pnpm-lock.yaml` is the only frontend dependency lockfile.
+Read the owning module before changing code. Canonical visual and engineering contracts:
+- [Visual design system](../design.md)
+- [Engineering contract](../docs/specs/frontend-engineering-spec.md)
 
-Read the existing owner before changing code. Follow these canonical sources:
+## Irreducible Rules
 
-- [Engineering contract](../docs/specs/frontend-engineering-spec.md): ownership,
-  dependencies, public APIs, file contracts, tests and migration procedure.
-- [Design system](../design.md): visual and interaction decisions; token and
-  recipe implementation remains in the files it names.
-- [Current code map](CLAUDE.md), then the L2 header at the top of the affected
-  directory's `index.ts` (the TypeScript counterpart of a Go `doc.go`): existing
-  owners, consumers and business boundaries. These maps do not define a second
-  engineering or design standard.
-
-Run `pnpm run check` (`make check-web`) for lint and types, plus
-`pnpm test <file-or-directory>` for the behavior affected by the change. A plain
-`pnpm test` runs every Vitest file; do not use it as the default for local edits.
-`pnpm run check:full` (`make check-web-full`) adds all tests and a production build;
-use it for CI, releases, test environment/build configuration changes or explicit full validation.
-To see what shared components look like, open the dev-only
-`ui-gallery.html` from `pnpm run dev`; it is a viewing page, not a gate. `pnpm run test:browser`
-runs the small set of real-browser flow tests (scroll, auth, DM/Team, settings) on one Chromium
-project; run it manually when touching those flows (`pnpm exec playwright install chromium` first).
-Report remaining migration debt without claiming untested native-host behavior.
-
-Behavior tests use Vitest beside their owners (`*.test.ts`, `*.test.tsx`, or
-`*.test.mjs`; Node-only tests declare their environment). Do not start Vite SSR
-servers or manually transpile TypeScript in tests. Assert behavior, requests and
-accessible state, not source text, comment wording, Tailwind classes or decorative
-styles. Computed geometry, scroll locking and user preferences remain behavioral
-contracts. Test a behavior once at its owner; a component, wrapper or file does not
-need a separate suite. Extend an existing interaction case before adding another
-render fixture. Architecture and file-header structure belong to ESLint; CSS token
-integrity remains an AST/CSS tool check. Gallery registration is voluntary.
-Real-backend smoke runs through `TestBrowserSmoke`; see
-[`test-system.md`](../docs/testing/test-system.md).
+- **Validation budget**: Run `pnpm run check` (`make check-web`) plus targeted `pnpm test <file-or-dir>`. Do **not** run full `pnpm test` or `pnpm run check:full` (`make check-web-full`) for routine edits; reserve `check:full` for CI, releases, or build/test-config changes.
+- **Automated gates** (enforced by ESLint & `pnpm run test:contracts`): layer dependency direction, zero module cycles, no `CLAUDE.md`/`AGENTS.md` or doc-only `export {}` `index.ts` under `src/`, `no-alert`, no arbitrary shadows/z-index/hardcoded motion durations/raw hex Tailwind colors in features/pages, no primitive internal-style imports, no native form inputs in `features/settings/`, no `react` in `*/api/*`, no `fs`/`vite`/`typescript` or internal `data-recovery-*`/`data-resource-state-*` selectors in unit tests, text-field focus contract, CSS token & Windows theme parity.
+- **Behavioral tests**: Assert user-observable behavior, network/WS calls, and accessible state—never decorative classes or internal structure. Test once at the owning module and extend an existing test before adding a new fixture.
+- **Honest scope**: Report remaining migration debt clearly; never claim untested macOS/Windows native-host behavior.

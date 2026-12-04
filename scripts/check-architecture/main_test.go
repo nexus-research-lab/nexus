@@ -13,9 +13,14 @@ func TestDependencyBoundaries(t *testing.T) {
 		from, to string
 		reject   bool
 	}{
-		{"protocol", "config", true}, {"relay", "service/relay", true}, {"runtime", "protocol", false}, {"runtime", "infra/confinedfs", false}, {"runtime", "infra/authctx", true}, {"runtime", "infra/textutil", false}, {"infra/textutil", "protocol", true}, {"runtime", "service/goal", true},
+		{"protocol", "config", true}, {"relay", "service/relay", true}, {"runtime", "protocol", false}, {"runtime", "infra/confinedfs", true}, {"runtime", "infra/authctx", true}, {"runtime", "infra/textutil", false}, {"infra/textutil", "protocol", true}, {"runtime", "service/goal", true},
+		{"runtime/clientopts", "infra/confinedfs", false}, {"runtime/clientopts", "service/goal", true},
+		{"handler/room", "app", true},
+		{"service/room", "service/room/realtime", true}, {"service/room/realtime", "service/room", false},
+		{"service/runtimehost", "service/dm", true}, {"service/runtimehost", "service/room/realtime", true},
+		{"chat", "service/dm", true}, {"echo", "service/echo", true}, {"automation", "handler/automation", true},
 		{"service/team", "handler/team", true}, {"service/team", "app", true}, {"service/team", "relay", false},
-		{"storage/teamrelay", "service/relay", true}, {"storage/teamrelay", "relay", false},
+		{"storage/teamrelay", "service/relay", true}, {"storage/teamrelay", "relay", false}, {"storage/goal", "runtime", true}, {"storage/goal", "mcp", true},
 		{"service/orchestration", "mcp/command", true}, {"service/orchestration/runtimehook", "mcp/command", false},
 		{"app", "app/server", true}, {"app/server", "app", false}, {"message", "storage/workspace", true},
 		{"infra/authctx", "service/auth", true},
@@ -23,6 +28,22 @@ func TestDependencyBoundaries(t *testing.T) {
 		if got := forbidden(item.from, item.to); got != item.reject {
 			t.Errorf("%s -> %s: reject=%v", item.from, item.to, got)
 		}
+	}
+}
+
+func TestTxOwnershipRejectsCommitInRepo(t *testing.T) {
+	source := `package sample
+import "database/sql"
+func DeleteGood(tx *sql.Tx) error { _, err := tx.Exec("DELETE FROM t"); return err }
+func DeleteBad(tx *sql.Tx) error { return tx.Commit() }
+`
+	file, err := parser.ParseFile(token.NewFileSet(), "sample.go", source, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	violations := checkTxOwnershipFile("internal/storage/sample/repo.go", file)
+	if len(violations) != 1 || !strings.Contains(violations[0], "DeleteBad") {
+		t.Fatalf("expected 1 violation for DeleteBad, got %v", violations)
 	}
 }
 

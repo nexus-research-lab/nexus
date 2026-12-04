@@ -17,10 +17,6 @@
  * - Session 消费者必须通过共享通道租约 bind；cleanup 只释放自己的租约，禁止直接发送可能解绑其他消费者的 `unbind_session`。
  * - 请求 ACK 所有权只取本地 mint 的 exact `client_request_id`，与当前路由无关；raw 请求收口先于页面广播，foreign ACK 和重复 cleanup 都必须 no-op。
  * - owner scope reset 后，旧 React subscriber 即使尚未 cleanup，也不得接收 raw event/state、继续发送或执行请求租约回调；generation 不进入连接 key、协议或业务 identity，也不得触发额外连接或读取。
- *
- * L2 | 父级: lib/index.ts
- *
- * [PROTOCOL]: 变更时更新此头部，然后检查父级 lib/index.ts（L2）
  */
 export * from "@/types/system/websocket";
 export * from "./use-app-event-refresh";

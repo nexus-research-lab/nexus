@@ -1,6 +1,6 @@
 # Nexus 文档
 
-中文是主要维护语言。规范（specs）只描述已实现行为，文档与实现不一致时以代码和测试为准；explorations 是 non-normative 的在研资料，不能当作已交付行为引用。
+中文是主要维护语言。规范（specs）只描述已实现行为，文档与实现不一致时以代码和测试为准。
 
 ## 入口
 
@@ -11,10 +11,10 @@
 | 测试 | [测试体系与运行入口](./testing/test-system.md) |
 | 模块边界 | [Internal 模块边界](./specs/internal-boundaries.md) |
 | 前端 | [工程与设计系统治理](./specs/frontend-engineering-spec.md) · [视觉与交互](../design.md) · [Agent 入口](../web/AGENTS.md) |
-| 权限与沙箱 | [帮我批准](./auto-review.md) · [桌面沙箱与一次性审批](./guides/desktop-sandbox.md) · [macOS / Windows 沙箱实现导读](./guides/desktop-sandbox-implementation.zh-CN.md) |
+| 权限与沙箱 | [桌面沙箱与一次性审批](./guides/desktop-sandbox.md) · [桌面沙箱规范](./specs/desktop-sandbox-spec.md) |
 | Computer Use | [能力规范](./specs/computer-use-spec.md) · [macOS 接入](./guides/computer-use.md) |
 | Room Skill 编写 | [中文](./guides/room-skill-authoring.md) · [英文](./guides/room-skill-authoring.en.md) |
-| WorkGraph | [设计原则](./guides/workgraph-design-principles.zh-CN.md) · [实现方案](./guides/workgraph-implementation-design.zh-CN.md) · [代码解读](./guides/workgraph-code-reading-report.zh-CN.md) · [方法论模板](./guides/workgraph-methodology-templates.zh-CN.md) |
+| WorkGraph | [执行编排规范](./specs/execution-orchestration-spec.md) · [执行图规范](./specs/execution-graph-spec.md) · [方法论模板](./guides/workgraph-methodology-templates.zh-CN.md) |
 | 运维 | [Linux Runtime 隔离](./operations/runtime-isolation.md) · [Control 部署与账号迁移](./operations/control-migration.md) |
 
 ## 规范
@@ -62,4 +62,4 @@
 
 - 规范只写已实现行为，注明部署前提与安全边界；链接代码真相源，不复制会漂移的清单。
 - 一条规则只写在一处，其他文档链接过去，不转述。
-- 提案、迁移草稿和评审记录放在 issue 或 PR；已授权的在研专题放 explorations 并标注 non-normative。
+- 提案、迁移草稿和评审记录放在 issue 或 PR，不提交到公开文档目录。

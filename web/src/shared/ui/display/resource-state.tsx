@@ -130,11 +130,12 @@ export function UiResourceState({
   state,
   title,
   tone = "danger",
-  urgency = "polite",
+  urgency,
   variant,
   ...props
 }: UiResourceStateProps) {
   const failure = state === "error";
+  const resolvedUrgency = urgency ?? (failure ? "assertive" : "polite");
   const decision = state === "decision";
   const recovery = failure || decision;
   const compactFailure = recovery && size === "sm";
@@ -147,13 +148,13 @@ export function UiResourceState({
   return (
     <UiStateBlock
       aria-atomic="true"
-      aria-live={urgency}
+      aria-live={resolvedUrgency}
       aria-busy={state === "loading"}
       className={cn(className, compactState && "items-start text-left")}
       data-resource-state={state}
       description={recovery ? undefined : description}
       icon={compactState ? undefined : resolvedIcon}
-      role={urgency === "assertive" ? "alert" : "status"}
+      role={resolvedUrgency === "assertive" ? "alert" : "status"}
       size={size}
       title={compactState ? (
         <span className="inline-flex max-w-full items-center gap-2">
