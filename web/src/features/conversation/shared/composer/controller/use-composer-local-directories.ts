@@ -18,7 +18,7 @@ import {
   getResourceFailure,
   projectMutationFailure,
 } from "@/lib/error-message";
-import { subscribeSessionRuntimeSettingsUpdated } from "@/lib/conversation/session-runtime-settings-events";
+import { subscribeSessionRuntimeSettingsUpdated } from "@/lib/conversation/conversation-events";
 import { useI18n } from "@/shared/i18n/i18n-context";
 
 export function useComposerLocalDirectories(sessionKey?: string) {

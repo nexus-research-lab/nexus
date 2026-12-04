@@ -1,4 +1,4 @@
-import { getSkillCategoryLabel } from "@/lib/skill-category";
+import { getSkillCategoryLabel } from "@/lib/skill-description";
 import {
   projectMutationFailure,
   type MutationFailureEffect,

@@ -16,7 +16,7 @@ import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiSearchInput } from "@/shared/ui/form/form-control";
 import { UiSegmentedControl } from "@/shared/ui/form/segmented-control";
 import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
-import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { UiListRow } from "@/shared/ui/list/list-row";
 import type { Project } from "@/types/project/project";
 

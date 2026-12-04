@@ -2,7 +2,7 @@
 // OUTPUT: 判断偏移是否位于行内代码或未闭合围栏代码内的查询函数。
 // POS: 预处理保护边界的单次 O(N) 索引；流式正文每帧重算时避免逐匹配点全文重扫。
 
-import { readMarkdownFenceMarker, type MarkdownFenceMarker } from "./markdown-fence";
+import { readMarkdownFenceMarker, type MarkdownFenceMarker } from "./markdown-code-model";
 
 interface MarkdownRange { start: number; end: number }
 

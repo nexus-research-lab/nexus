@@ -6,7 +6,7 @@
 
 import { useMemo } from "react";
 
-import { isAutomationTriggerUserMessage } from "@/types/conversation/automation-message";
+import { isAutomationTriggerUserMessage } from "@/types/conversation/conversation";
 import type {
   AssistantMessage,
   Message,

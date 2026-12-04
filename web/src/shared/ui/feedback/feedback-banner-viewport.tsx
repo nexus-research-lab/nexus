@@ -2,7 +2,7 @@
 // OUTPUT: 贴近页面右上角、保留安全区边距且不裁切正文的固定反馈视口。
 // POS: 只管理视口位置，不持有反馈队列或业务状态。
 import { cn } from "@/shared/ui/class-name";
-import { getUiOverlayLayerClassName } from "@/shared/ui/overlay/layer-styles";
+import { getUiOverlayLayerClassName } from "@/shared/ui/overlay/overlay-contract";
 
 import {
   FeedbackBanner,

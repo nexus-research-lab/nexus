@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from "react";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { UserQuestion } from "@/types/conversation/interaction/ask-user-question";
 import type { ToolResultContent } from "@/types/conversation/message/content";
 

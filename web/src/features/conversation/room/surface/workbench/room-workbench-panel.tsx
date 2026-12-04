@@ -12,14 +12,14 @@ import type { ConversationTaskRun } from "@/features/conversation/shared/todos/t
 import { isTerminalDesktopRuntime } from "@/config/desktop-runtime";
 import { closeTerminalApi } from "@/lib/api/agent/terminal-api";
 import { destroyDesktopBrowserPane, isDesktopBrowserPaneCreated } from "@/lib/desktop-bridge";
-import { HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT } from "@/shared/ui/layout/home-layout";
+import { HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT } from "@/shared/ui/layout/layout-constants";
 import { SurfaceVisibilityProvider } from "@/shared/ui/layout/surface-visibility";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { WorkspaceLoadingState } from "@/shared/ui/workspace/frame/workspace-loading-state";
 import type { RoomWorkbenchState, WorkbenchTab } from "@/store/workbench";
 import type { Agent } from "@/types/agent/agent";
-import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
+import type { SubagentTaskSource } from "@/types/conversation/conversation";
 
 import { RoomSidePanelContainer } from "../layout/room-side-panel-container";
 import type { WorkbenchLaunchActionId } from "./workbench-launch-actions";

@@ -3,7 +3,10 @@
 // POS: WorkGraph 模板、提取、查询、对话编辑、版本选择、用户确认后的直接保存、Slash 目录和 runtime prompt 展开共用的跨边界协议。
 package protocol
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // WorkGraphWorkflowNodeRole 表示模板节点在复用流程中的语义权重。
 type WorkGraphWorkflowNodeRole string
@@ -292,4 +295,83 @@ type ReviseWorkGraphWorkflowPreviewRequest struct {
 	CompletionCriteria []string                      `json:"completion_criteria,omitempty"`
 	Nodes              []WorkGraphWorkflowNode       `json:"nodes"`
 	Dependencies       []WorkGraphWorkflowDependency `json:"dependencies,omitempty"`
+}
+
+type WorkGraphParameter struct {
+	Name        string   `json:"name"`
+	Type        string   `json:"type"`
+	Description string   `json:"description,omitempty"`
+	Required    bool     `json:"required,omitempty"`
+	Default     any      `json:"default,omitempty"`
+	Enum        []string `json:"enum,omitempty"`
+	Minimum     *float64 `json:"minimum,omitempty"`
+	Maximum     *float64 `json:"maximum,omitempty"`
+}
+type WorkGraphWorkflowSource struct {
+	ID         string         `json:"id" yaml:"id"`
+	Version    int64          `json:"version" yaml:"version"`
+	Parameters map[string]any `json:"parameters,omitempty" yaml:"parameters,omitempty"`
+}
+type WorkGraphWorkflowStatistics struct {
+	Version                 int64 `json:"version"`
+	Runs                    int   `json:"runs"`
+	Completed               int   `json:"completed"`
+	ClosedWithoutCompletion int   `json:"closed_without_completion"`
+	Active                  int   `json:"active"`
+	Attempts                int   `json:"attempts"`
+	FailedAttempts          int   `json:"failed_attempts"`
+	ElapsedSamples          int   `json:"elapsed_samples"`
+	ElapsedMilliseconds     int64 `json:"elapsed_milliseconds"`
+}
+
+const ContentBlockTypeWorkGraphArtifact = "workgraph_artifact"
+
+const (
+	WorkGraphArtifactStateDraft = "draft"
+	WorkGraphArtifactStateSaved = "saved"
+)
+
+// WorkGraphArtifactBlock 保存生成该消息时的完整图快照；历史消息不依赖当前 Draft head。
+type WorkGraphArtifactBlock struct {
+	ID               string                    `json:"id,omitempty"`
+	Type             string                    `json:"type"`
+	State            string                    `json:"state"`
+	Operation        string                    `json:"operation"`
+	HeadRevision     int64                     `json:"head_revision,omitempty"`
+	SelectedRevision int64                     `json:"selected_revision,omitempty"`
+	VersionCount     int                       `json:"version_count,omitempty"`
+	Preview          *WorkGraphWorkflowPreview `json:"preview,omitempty"`
+	Workflow         *WorkGraphWorkflow        `json:"workflow,omitempty"`
+	SourceToolUseID  string                    `json:"source_tool_use_id,omitempty"`
+}
+
+// Map 转成现有 transcript 使用的动态内容块。
+func (b WorkGraphArtifactBlock) Map() map[string]any {
+	result := map[string]any{
+		"type":      ContentBlockTypeWorkGraphArtifact,
+		"state":     strings.TrimSpace(b.State),
+		"operation": strings.TrimSpace(b.Operation),
+	}
+	if value := strings.TrimSpace(b.ID); value != "" {
+		result["id"] = value
+	}
+	if b.HeadRevision > 0 {
+		result["head_revision"] = b.HeadRevision
+	}
+	if b.SelectedRevision > 0 {
+		result["selected_revision"] = b.SelectedRevision
+	}
+	if b.VersionCount > 0 {
+		result["version_count"] = b.VersionCount
+	}
+	if b.Preview != nil {
+		result["preview"] = b.Preview
+	}
+	if b.Workflow != nil {
+		result["workflow"] = b.Workflow
+	}
+	if value := strings.TrimSpace(b.SourceToolUseID); value != "" {
+		result["source_tool_use_id"] = value
+	}
+	return result
 }

@@ -3,7 +3,7 @@
 // POS: Private-domain identity geometry; the 14px counter is part of the 40px avatar stack, not ordinary metadata or an action.
 
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import { AgentPrivateParticipant } from "@/types/agent/private-domain";
 import { cn } from "@/shared/ui/class-name";

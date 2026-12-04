@@ -13,7 +13,7 @@ import { persist } from "zustand/middleware";
 import {
   clampHomeSidePanelWidthPercent,
   HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT,
-} from "@/shared/ui/layout/home-layout";
+} from "@/shared/ui/layout/layout-constants";
 
 export type WorkbenchTabKind =
   | "launcher"

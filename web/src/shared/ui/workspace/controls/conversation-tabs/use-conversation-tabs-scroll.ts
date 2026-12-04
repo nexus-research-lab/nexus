@@ -12,7 +12,7 @@ import {
   type RefObject,
 } from "react";
 
-import { usePrefersReducedMotion } from "@/shared/lib/react/use-prefers-reduced-motion";
+import { usePrefersReducedMotion } from "@/shared/lib/react/dom-hooks";
 
 import { CONVERSATION_TABS_VIEWPORT_INSET } from "./conversation-tabs-model";
 

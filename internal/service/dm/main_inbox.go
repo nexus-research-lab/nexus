@@ -12,15 +12,17 @@ import (
 	"strings"
 	"time"
 
+	sdkhook "github.com/nexus-research-lab/nexus-agent-sdk-bridge/hook"
+	sdkprotocol "github.com/nexus-research-lab/nexus-agent-sdk-bridge/protocol"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
+	"github.com/nexus-research-lab/nexus/internal/infra/duework"
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
+	"github.com/nexus-research-lab/nexus/internal/runtime/exec"
 	conversationsvc "github.com/nexus-research-lab/nexus/internal/service/conversation"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 	inboxstore "github.com/nexus-research-lab/nexus/internal/storage/inbox"
-
-	sdkhook "github.com/nexus-research-lab/nexus-agent-sdk-bridge/hook"
 )
 
 // ErrInboxEventNotPending 表示消息已被 agent 取走（或已撤回），不能再撤回。
@@ -578,4 +580,343 @@ func selectEvents(events []inboxstore.Event, ids []string) []inboxstore.Event {
 		}
 	}
 	return selected
+}
+
+// inboxStart 是一次起轮尝试的结局，决定派发循环是否继续取下一批。
+type inboxStart uint8
+
+const (
+	// inboxStartNone：没有起轮——失败已退回待处理，或已交给后台任务；本次不再取。
+	inboxStartNone inboxStart = iota
+	// inboxStartRound：已起轮。
+	inboxStartRound
+	// inboxStartNext：事件已收口但不必起轮（目标已陈旧、轮次已存在、回执已处理），继续取下一批。
+	inboxStartNext
+)
+
+type inboxStartFunc func(s *Service, ctx context.Context, target residentTarget, roundID string, batch []inboxstore.Event) inboxStart
+
+// inboxKindSpec 描述一类 inbox 事件；派发、安全点注入、快照与时间线都只查这张表。
+type inboxKindSpec struct {
+	// host 标出宿主代写的事件：独占一轮、不与用户原话合并、不进可撤回的待发送列表。
+	host bool
+	// joinsRunning 的事件可在安全点作为补充插进别的轮次；宿主事件因此必须有 prompt。
+	joinsRunning bool
+	// prompt 是宿主事件交给模型的输入，带来源包装；用户消息为 nil，用原话。
+	prompt func(inboxstore.Event) string
+	// metadata 写入用户行，时间线据此渲染触发分隔条。
+	metadata func(inboxstore.Event) map[string]string
+	// fixedRound 让轮次 ID 由 event_id 决定：进程重启后凭轮次标记认出已经起过的轮，不重复执行。
+	fixedRound bool
+	// gated 的事件受暂停闸门约束：用户停止后不再自动派发，除非入队时已获准越过。
+	gated bool
+	// mainOnly 的事件只属于主窗口，项目对话不处理；threadOnly / coordinatorOnly 只属于线程 / 协调者（见 residentTarget.admitInboxEvents）。
+	mainOnly        bool
+	threadOnly      bool
+	coordinatorOnly bool
+	start           inboxStartFunc
+}
+
+// inboxKinds 在 init 中构造：起轮函数会回查本表，包级变量直接引用会形成初始化环。
+var inboxKinds map[string]inboxKindSpec
+
+func init() {
+	inboxKinds = map[string]inboxKindSpec{
+		inboxstore.KindUserMessage: {joinsRunning: true, start: (*Service).startUserInboxRound},
+		inboxstore.KindScheduledTask: {
+			host: true, joinsRunning: true, prompt: scheduledTaskPrompt, metadata: scheduledTaskMetadata,
+			start: (*Service).startHostInboxRun,
+		},
+		inboxstore.KindFollowUp: {
+			host: true, joinsRunning: true, prompt: followUpPrompt, metadata: followUpMetadata,
+			start: (*Service).startHostInboxRun,
+		},
+		inboxstore.KindEcho:         {host: true, mainOnly: true, start: (*Service).startEchoGate},
+		inboxstore.KindHostRecovery: {host: true, fixedRound: true, gated: true, start: (*Service).startRecoveryRound},
+		inboxstore.KindIMReply:      {host: true, mainOnly: true, start: (*Service).startIMReplyRound},
+		inboxstore.KindCoordinatorMessage: {
+			host: true, joinsRunning: true, threadOnly: true, prompt: coordinatorMessagePrompt, metadata: coordinatorMessageMetadata,
+			start: (*Service).startCoordinatorMessageRound,
+		},
+		inboxstore.KindThreadUpdate: {
+			host: true, joinsRunning: true, coordinatorOnly: true, prompt: threadUpdatePrompt, metadata: threadUpdateMetadata,
+			start: (*Service).startHostInboxRun,
+		},
+	}
+}
+
+func inboxKindOf(event inboxstore.Event) inboxKindSpec {
+	return inboxKinds[event.Kind]
+}
+
+// isHostInboxEvent 区分宿主代写的事件。
+func isHostInboxEvent(event inboxstore.Event) bool {
+	return inboxKindOf(event).host
+}
+
+// joinsRunningRound 标出可在安全点插进别的轮次的事件。
+func joinsRunningRound(event inboxstore.Event) bool {
+	return inboxKindOf(event).joinsRunning
+}
+
+// hostEventPrompt 是模型看到的宿主输入：说明来源，避免被当成用户此刻说的话。
+func hostEventPrompt(event inboxstore.Event) string {
+	return inboxKindOf(event).prompt(event)
+}
+
+// hostEventMetadata 写入用户行，时间线据此显示触发分隔条。
+func hostEventMetadata(event inboxstore.Event) map[string]string {
+	if metadata := inboxKindOf(event).metadata; metadata != nil {
+		return metadata(event)
+	}
+	return nil
+}
+
+func isInboxCommand(event inboxstore.Event) bool {
+	return !isHostInboxEvent(event) && conversationsvc.IsSlashCommandInput(event.Payload.Content)
+}
+
+// isSoloInboxEvent 标出空闲时必须单独起轮的事件：命令要独占执行，宿主事件不与用户原话混在一轮。
+func isSoloInboxEvent(event inboxstore.Event) bool {
+	return isInboxCommand(event) || isHostInboxEvent(event)
+}
+
+// inboxRoundID 为一批事件分配轮次 ID；fixedRound 的事件由 event_id 推出（两者同源于 NewRoundID）。
+func inboxRoundID(first inboxstore.Event) string {
+	if inboxKindOf(first).fixedRound {
+		return strings.Replace(first.EventID, "inbox_", "round_", 1)
+	}
+	return protocol.NewRoundID()
+}
+
+func (s *Service) newMainInboxTimer() *duework.Loop {
+	return duework.New(duework.Options{
+		OnError: func(err error) {
+			s.LoggerFor(context.Background()).Warn("主窗口 inbox 定时唤醒失败，等待重试", "err", err)
+		},
+	})
+}
+
+// StartMainInboxTimer 退回上一进程遗留的 delivering 后启动定时器；首轮 reconcile 即唤醒仍有积压的主窗口。
+func (s *Service) StartMainInboxTimer(ctx context.Context) (func(), error) {
+	if s.inbox == nil || s.inboxTimer == nil {
+		return nil, nil
+	}
+	if err := s.inbox.ReleaseDelivering(ctx, "", ""); err != nil {
+		return nil, err
+	}
+	loopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = s.inboxTimer.Run(loopCtx, s.reconcileMainInboxes)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}, nil
+}
+
+// notifyMainInboxTimer 在写入未来事件后让定时器重算最近到点时间。
+func (s *Service) notifyMainInboxTimer() {
+	if s.inboxTimer != nil {
+		s.inboxTimer.Notify()
+	}
+}
+
+// reconcileMainInboxes 唤醒所有已有到点事件的主窗口；单个主窗口解析失败只记录，不拖住其他主窗口。
+func (s *Service) reconcileMainInboxes(ctx context.Context, now time.Time) (duework.Result, error) {
+	inboxes, err := s.inbox.ListPendingInboxes(ctx, now)
+	if err != nil {
+		return duework.Result{}, err
+	}
+	for _, item := range inboxes {
+		ownerCtx := runtimehost.ContextWithExactOwner(ctx, item.OwnerUserID)
+		target, ok, resolveErr := s.resolveResidentTarget(ownerCtx, item.InboxKey, "")
+		if resolveErr != nil {
+			s.LoggerFor(ctx).Warn("主窗口 inbox 无法解析，跳过唤醒", "inbox_key", item.InboxKey, "err", resolveErr)
+			continue
+		}
+		if ok {
+			s.wakeMainInbox(target)
+		}
+	}
+	next, err := s.inbox.NextAvailableAt(ctx, now)
+	if err != nil {
+		return duework.Result{}, err
+	}
+	return duework.Result{NextDueAt: next}, nil
+}
+
+const (
+	echoPurpose         = "echo_followup"
+	echoMaxOutputTokens = 400
+)
+
+// scheduleMainWindowEcho 只在主窗口一轮可见用户输入成功结束后安排 Echo；Project 协调者、线程、宿主事件与 Echo 自身的轮次都不产生。
+func (r *roundRunner) scheduleMainWindowEcho(result exec.RoundExecutionResult) {
+	if r == nil || r.inbox == nil || !r.inbox.isMainWindow() || r.service.echo == nil || r.service.inbox == nil || r.internal ||
+		!result.CompletedByAssistant || result.TerminalStatus != "finished" ||
+		(result.ResultSubtype != "" && result.ResultSubtype != "success") {
+		return
+	}
+	target := *r.inbox
+	anchorRoundID, finishedAt := r.roundID, time.Now().UTC()
+	r.service.StartSessionBackgroundTask(r.sessionKey, r.ownerUserID, func(ctx context.Context) {
+		r.service.scheduleEcho(ctx, target, anchorRoundID, finishedAt)
+	})
+}
+
+// scheduleEcho 让新的 echo 取代旧的：同一主窗口最多一条待触发 Echo，锚定最近一轮对话。
+func (s *Service) scheduleEcho(ctx context.Context, target residentTarget, anchorRoundID string, finishedAt time.Time) {
+	availableAt, ok, err := s.echo.ScheduleAfter(ctx, target.owner(), finishedAt)
+	if err != nil {
+		s.LoggerFor(ctx).Warn("Echo 计算到点时间失败", "session_key", target.sessionKey, "err", err)
+		return
+	}
+	if !ok {
+		return
+	}
+	if _, err = s.inbox.CancelKind(ctx, target.sessionKey, inboxstore.KindEcho); err != nil {
+		s.LoggerFor(ctx).Warn("取消旧 Echo 失败", "session_key", target.sessionKey, "err", err)
+		return
+	}
+	if _, _, err = s.inbox.Append(ctx, inboxstore.Event{
+		EventID:     newInboxEventID(),
+		OwnerUserID: target.owner(),
+		InboxKey:    target.sessionKey,
+		Kind:        inboxstore.KindEcho,
+		DedupeKey:   "echo:" + anchorRoundID,
+		AvailableAt: availableAt,
+	}); err != nil {
+		s.LoggerFor(ctx).Warn("写入 Echo 失败", "session_key", target.sessionKey, "err", err)
+		return
+	}
+	s.notifyMainInboxTimer()
+}
+
+// cancelMainWindowEcho 在用户开口时让 Echo 让路：pending 与正在 gate 的 delivering 一并失效。
+func (s *Service) cancelMainWindowEcho(ctx context.Context, target residentTarget) {
+	if _, err := s.inbox.CancelKind(ctx, target.sessionKey, inboxstore.KindEcho); err != nil {
+		s.LoggerFor(ctx).Warn("取消 Echo 失败", "session_key", target.sessionKey, "err", err)
+	}
+}
+
+// startEchoGate 把已认领的 echo 交给锁外的后台任务：gate 要调模型，事件已是 delivering，不会被重复认领。
+func (s *Service) startEchoGate(_ context.Context, target residentTarget, roundID string, batch []inboxstore.Event) inboxStart {
+	s.StartSessionBackgroundTask(target.sessionKey, target.owner(), func(taskCtx context.Context) {
+		s.runMainWindowEcho(taskCtx, target, roundID, batch[0])
+	})
+	return inboxStartNone
+}
+
+// runMainWindowEcho 处理已认领（delivering）的 echo：gate 是一次模型调用，必须在派发锁外进行；
+// 开口前在锁内用条件迁移确认事件仍归自己，期间到来的用户输入已把它标为 cancelled。
+func (s *Service) runMainWindowEcho(ctx context.Context, target residentTarget, roundID string, event inboxstore.Event) {
+	decision, err := s.echo.Decide(ctx, EchoCandidate{
+		OwnerUserID: target.owner(),
+		AgentID:     target.agent.AgentID,
+		SessionKey:  target.sessionKey,
+	})
+	if err != nil || decision.Prompt == "" {
+		if err != nil {
+			s.LoggerFor(ctx).Warn("Echo 判断失败，本次保持沉默", "session_key", target.sessionKey, "err", err)
+		}
+		s.settleEcho(ctx, target, roundID, event, decision)
+		s.drainMainInbox(ctx, target)
+		return
+	}
+	if !s.startEchoRound(ctx, target, roundID, event, decision.Prompt) {
+		s.drainMainInbox(ctx, target)
+	}
+}
+
+// settleEcho 收口不开口的 echo：顺延的退回 pending 等下次到点，其余记为已处理。
+func (s *Service) settleEcho(ctx context.Context, target residentTarget, roundID string, event inboxstore.Event, decision EchoDecision) {
+	var err error
+	if !decision.DeferUntil.IsZero() {
+		if _, err = s.inbox.Defer(ctx, target.sessionKey, event.EventID, decision.DeferUntil); err == nil {
+			s.notifyMainInboxTimer()
+		}
+	} else {
+		_, err = s.inbox.Transition(ctx, target.sessionKey, []string{event.EventID}, inboxstore.StatusDelivering, inboxstore.StatusConsumed, roundID)
+	}
+	if err != nil {
+		s.LoggerFor(ctx).Warn("Echo 收口失败", "session_key", target.sessionKey, "reason", decision.Reason, "err", err)
+	}
+}
+
+func (s *Service) startEchoRound(ctx context.Context, target residentTarget, roundID string, event inboxstore.Event, prompt string) bool {
+	unlock, lockErr := s.dispatchLocks.lock(ctx, target.sessionKey)
+	if lockErr != nil {
+		return false
+	}
+	defer unlock()
+	// gate 期间若有别的轮次起跑，对话已不安静，本次作废。
+	if len(s.Runtime.GetRunningRoundIDs(target.sessionKey)) > 0 {
+		_, _ = s.inbox.Transition(ctx, target.sessionKey, []string{event.EventID}, inboxstore.StatusDelivering, inboxstore.StatusCancelled, "")
+		return false
+	}
+	moved, err := s.inbox.Transition(ctx, target.sessionKey, []string{event.EventID}, inboxstore.StatusDelivering, inboxstore.StatusConsumed, roundID)
+	if err != nil || len(moved) == 0 {
+		return false
+	}
+	// Echo 也是延迟提交的宿主 run：生成期间用户开口要留在 inbox，好让提交前复核丢弃这次 Echo。
+	if err = s.startMainInboxRound(ctx, s.echoRequest(target, roundID, event, prompt)); err != nil {
+		s.LoggerFor(ctx).Warn("Echo 起轮失败", "session_key", target.sessionKey, "err", err)
+		return false
+	}
+	return true
+}
+
+func (s *Service) echoRequest(target residentTarget, roundID string, event inboxstore.Event, prompt string) Request {
+	return Request{
+		SessionKey:      target.sessionKey,
+		AgentID:         target.agent.AgentID,
+		Content:         prompt,
+		RoundID:         roundID,
+		Internal:        true,
+		ExecutionOrigin: "echo",
+		InputOptions: sdkprotocol.OutboundMessageOptions{
+			HiddenFromUser:  true,
+			Synthetic:       true,
+			Purpose:         echoPurpose,
+			ToolAccess:      "none",
+			MaxOutputTokens: echoMaxOutputTokens,
+			Metadata:        map[string]string{"echo_event_id": event.EventID},
+		},
+		DeferredAssistant: &DeferredAssistantHooks{
+			Admit: func(admitCtx context.Context, candidate DeferredAssistantCandidate) (protocol.Message, bool, error) {
+				return s.admitEcho(admitCtx, target, event, candidate)
+			},
+		},
+	}
+}
+
+// admitEcho 是提交前复核：沉默，或生成期间用户已经开口，都丢弃本轮且不留痕迹（失败在准入前已分流）。
+func (s *Service) admitEcho(ctx context.Context, target residentTarget, event inboxstore.Event, candidate DeferredAssistantCandidate) (protocol.Message, bool, error) {
+	if isHostNoReply(candidate.Message) {
+		return nil, false, nil
+	}
+	ctx = runtimehost.ContextWithExactOwner(ctx, target.owner())
+	open, err := s.inbox.ListOpen(ctx, target.sessionKey, time.Now().UTC())
+	if err != nil {
+		return nil, false, err
+	}
+	for _, pending := range open {
+		if pending.Kind == inboxstore.KindUserMessage {
+			return nil, false, nil
+		}
+	}
+	message := admittedAssistantMessage(candidate)
+	metadata := map[string]any{}
+	if current, ok := message["metadata"].(map[string]any); ok {
+		for key, value := range current {
+			metadata[key] = value
+		}
+	}
+	metadata["source"] = "echo"
+	metadata["echo_event_id"] = event.EventID
+	message["metadata"] = metadata
+	return message, true, nil
 }

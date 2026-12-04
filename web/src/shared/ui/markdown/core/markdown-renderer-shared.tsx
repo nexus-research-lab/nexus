@@ -14,7 +14,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import type { PluggableList } from "unified";
 
-import { readMarkdownFenceMarker } from "./markdown-fence";
+import { readMarkdownFenceMarker } from "./markdown-code-model";
 import { createMarkdownProtectedRegionMatcher } from "./markdown-protected-regions";
 import { stabilizeStreamingMarkdownUrlTail } from "./markdown-link-model";
 import {

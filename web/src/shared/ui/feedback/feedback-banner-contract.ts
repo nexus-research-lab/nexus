@@ -112,3 +112,26 @@ export function completeFeedbackBanner(
     tone: input.tone,
   };
 }
+
+interface FeedbackBannerPolicy {
+  autoDismissMs: number | null;
+}
+
+const FEEDBACK_AUTO_DISMISS_MS: Record<
+  FeedbackBannerTone,
+  number | null
+> = {
+  error: null,
+  info: 5000,
+  success: 4000,
+  warning: null,
+};
+
+export function resolveFeedbackBannerPolicy(
+  tone: FeedbackBannerTone,
+  hasAction: boolean,
+): FeedbackBannerPolicy {
+  return {
+    autoDismissMs: hasAction ? null : FEEDBACK_AUTO_DISMISS_MS[tone],
+  };
+}

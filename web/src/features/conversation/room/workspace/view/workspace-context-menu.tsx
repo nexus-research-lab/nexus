@@ -40,7 +40,7 @@ import type {
   DesktopWorkspaceFileOpenTarget,
 } from "@/lib/desktop-bridge/desktop-bridge";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { cn } from "@/shared/ui/class-name";
 import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import { UiMenuActionRow } from "@/shared/ui/menu/menu-action-row";
@@ -49,7 +49,7 @@ import { getMenuContentHeight, getMenuItemLayout, MENU_LIST_CLASS_NAME, MENU_SEP
 import { useAnchoredOverlayLayer } from "@/shared/ui/overlay/anchored-overlay-layer";
 import { resolveUiPointOverlayPosition, resolveUiSideOverlayPosition } from "@/shared/ui/overlay/anchored-overlay-layout";
 import { OPEN_OVERLAY_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contract";
-import { ANCHORED_OVERLAY_MOTION_CLASS_NAME, OVERLAY_SURFACE_CLASS_NAME } from "@/shared/ui/overlay/overlay-styles";
+import { ANCHORED_OVERLAY_MOTION_CLASS_NAME, OVERLAY_SURFACE_CLASS_NAME } from "@/shared/ui/overlay/overlay-contract";
 import type { WorkspaceFileEntry } from "@/types/agent/agent";
 
 interface WorkspaceContextMenuProps {

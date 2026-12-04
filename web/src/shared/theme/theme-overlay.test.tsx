@@ -6,7 +6,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { THEME_CONTEXT, type Theme } from "./theme-context";
 import { ThemeOverlay } from "./theme-overlay";
 const motion = vi.hoisted(() => ({ reduced: false }));
-vi.mock("@/shared/lib/react/use-prefers-reduced-motion", () => ({ usePrefersReducedMotion: () => motion.reduced }));
+vi.mock("@/shared/lib/react/dom-hooks", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/shared/lib/react/dom-hooks")>(),
+  usePrefersReducedMotion: () => motion.reduced,
+}));
 afterEach(() => { motion.reduced = false; vi.restoreAllMocks(); });
 function Scene({ theme }: { theme: Theme }) {
   return <THEME_CONTEXT.Provider value={{ theme, setTheme: vi.fn() }}><ThemeOverlay /></THEME_CONTEXT.Provider>;

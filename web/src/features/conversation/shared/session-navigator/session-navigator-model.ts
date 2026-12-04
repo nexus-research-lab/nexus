@@ -7,14 +7,14 @@ import type {
   ResultSummary,
   UserMessage,
 } from "@/types/conversation/message/entity";
-import type { SessionRoundIndexItem } from "@/types/conversation/history";
+import type { SessionRoundIndexItem } from "@/types/conversation/conversation";
 
 import type { ConversationTimeline } from "../timeline/timeline-model";
 import {
   extractTextFromContentBlocks,
+  formatMessageTime,
   stripRoomControlMarkers,
 } from "../message/message-content-model";
-import { formatMessageTime } from "../message/message-time";
 
 export interface SessionNavigationItem {
   agentIds: string[];

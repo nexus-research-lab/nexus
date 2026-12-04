@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { ProviderSettingsPanel } from "@/features/settings/provider-settings/provider-settings-panel";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
-import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { getSettingsSectionLabelKey, type OperationsSectionKey } from "../settings-navigation-model";
 import { SharedWorkspaceAdminPanel } from "./shared-workspace-admin/shared-workspace-admin-panel";
 import { SubscriptionAdminPanel } from "./subscription-admin/subscription-admin-panel";

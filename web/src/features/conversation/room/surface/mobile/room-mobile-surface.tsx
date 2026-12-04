@@ -9,7 +9,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 import { captureAuthOwnerScopeGeneration, subscribeAuthOwnerScopeGeneration } from "@/shared/auth/auth-owner-generation";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 
 import { buildComposerDraftScopeKey } from "@/features/conversation/shared/composer/composer-draft-scope";
 import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";

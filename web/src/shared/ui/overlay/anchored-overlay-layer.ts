@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 
 import {
   areAnchoredOverlayPositionsEqual,

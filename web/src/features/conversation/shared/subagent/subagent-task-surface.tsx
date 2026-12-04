@@ -13,8 +13,8 @@ import {
 
 import type { WorkspaceFileOpenHandler } from "@/lib/workspace-file-action";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
+import type { SubagentTaskSource } from "@/types/conversation/conversation";
 
 import { SubagentTaskList } from "./subagent-task-list";
 import { filterSubagentTasksByHostAgent } from "./subagent-task-list-model";

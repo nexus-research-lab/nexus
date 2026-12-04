@@ -9,7 +9,7 @@ import { useMemo } from "react";
 
 import { cn } from "@/shared/ui/class-name";
 
-import { MarkdownCapabilitiesProvider } from "@/shared/ui/markdown/core/markdown-capabilities-context";
+import { MarkdownCapabilitiesProvider } from "@/shared/ui/markdown/core/markdown-contexts";
 import { createMarkdownComponents } from "@/shared/ui/markdown/core/markdown-components";
 import {
   MARKDOWN_PLUGINS,

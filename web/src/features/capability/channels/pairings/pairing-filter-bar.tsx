@@ -12,7 +12,7 @@ import type { ImChannelType } from "@/lib/api/capability/channel-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiDirectoryTabs } from "@/shared/ui/navigation/directory-tabs";
 import type { Agent } from "@/types/agent/agent";
-import { buildAgentSelectionOptions, includeUnavailableAgentSelection } from "@/lib/agent-selection-options";
+import { buildAgentSelectionOptions, includeUnavailableAgentSelection } from "@/lib/agent-helpers";
 
 import type {
   PairingFilters,

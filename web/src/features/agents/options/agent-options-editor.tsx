@@ -5,7 +5,7 @@ import { useEffect } from "react";
 
 import { cn } from "@/shared/ui/class-name";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { WORKSPACE_CONTENT_GUTTER_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_GUTTER_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { UiDialogFooter } from "@/shared/ui/dialog/dialog";
 
 import {

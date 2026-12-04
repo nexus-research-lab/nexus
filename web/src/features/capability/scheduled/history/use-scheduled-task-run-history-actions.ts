@@ -8,7 +8,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 
 import { writeTextToClipboard } from "@/shared/lib/browser/clipboard";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { ScheduledTaskRunItem } from "@/types/capability/scheduled-task/run";
 import type { ScheduledTaskItem } from "@/types/capability/scheduled-task/task";

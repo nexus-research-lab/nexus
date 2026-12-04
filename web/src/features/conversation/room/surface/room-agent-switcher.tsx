@@ -12,12 +12,12 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton } from "@/shared/ui/button/button";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import { cn } from "@/shared/ui/class-name";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import {
   buildAgentSelectionOptions,
   includeUnavailableAgentSelection,
-} from "@/lib/agent-selection-options";
+} from "@/lib/agent-helpers";
 import {
   UiActionMenu,
   type UiActionMenuItem,

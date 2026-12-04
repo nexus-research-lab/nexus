@@ -23,8 +23,8 @@ import {
 import { createPortal } from "react-dom";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { useMediaQuery } from "@/shared/lib/react/use-media-query";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { useMediaQuery } from "@/shared/lib/react/dom-hooks";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { UiButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
@@ -41,7 +41,7 @@ import { isTopAnchoredOverlay } from "@/shared/ui/overlay/overlay-dismissal-runt
 import {
   ANCHORED_OVERLAY_MOTION_CLASS_NAME,
   OVERLAY_SURFACE_CLASS_NAME,
-} from "@/shared/ui/overlay/overlay-styles";
+} from "@/shared/ui/overlay/overlay-contract";
 
 import type {
   ComposerSessionSettingsController,

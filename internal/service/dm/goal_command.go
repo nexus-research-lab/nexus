@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	dmdomain "github.com/nexus-research-lab/nexus/internal/chat/dm"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
@@ -109,4 +110,31 @@ func (s *Service) persistGoalCommandRecord(
 		)
 	}
 	return true
+}
+
+func (r *roundRunner) persistGoalCompletionReceipt(ctx context.Context, refresh bool) {
+	if strings.TrimSpace(r.workspacePath) == "" || r.sessionKey == "" {
+		return
+	}
+	goalID, message, receipt, ok := r.PrepareGoalCompletionReceipt(ctx, r.service.goals, r.service.LoggerFor(ctx), r.roundID, refresh)
+	if !ok {
+		return
+	}
+	if err := r.service.History.ForOwner(r.ownerUserID).AppendOverlayMessage(
+		r.workspacePath,
+		r.sessionKey,
+		message,
+	); err != nil {
+		r.service.LoggerFor(ctx).Warn(
+			"DM Goal 完成收据持久化失败",
+			"session_key", r.sessionKey,
+			"goal_id", goalID,
+			"round_id", r.roundID,
+			"err", err,
+		)
+		return
+	}
+	r.MarkGoalCompletionReceiptStored(goalID, receipt)
+	event := dmdomain.WrapSessionMessageEvent(r.session, message, protocol.DeliveryModeDurable, r.roundID)
+	r.service.broadcastEventWithTimeout(ctx, r.sessionKey, event)
 }

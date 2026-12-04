@@ -24,7 +24,10 @@ const boundaries = vi.hoisted(() => ({
   chatMount: vi.fn(), chatUnmount: vi.fn(), workbench: vi.fn(), workbenchUnmount: vi.fn(), controls: vi.fn(),
   collapse: vi.fn(), restore: vi.fn(),
 }));
-vi.mock("@/shared/lib/react/use-media-query", () => ({ useMediaQuery: () => false }));
+vi.mock("@/shared/lib/react/dom-hooks", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/shared/lib/react/dom-hooks")>(),
+  useMediaQuery: () => false,
+}));
 vi.mock("@/store/sidebar", () => ({ useSidebarStore: (selector: (state: unknown) => unknown) => selector({
   collapse_wide_panel_for_right_panel: boundaries.collapse, expand_wide_panel_after_right_panel: boundaries.restore,
 }) }));

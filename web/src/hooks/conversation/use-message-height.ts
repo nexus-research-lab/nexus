@@ -6,8 +6,8 @@
 import { prepare, layout } from "@chenglou/pretext";
 import { useMemo } from "react";
 
-import { isGenerativeUIWidgetToolName } from "@/lib/conversation/generative-ui";
-import { isAutomationTriggerUserMessage } from "@/types/conversation/automation-message";
+import { isGenerativeUIWidgetToolName } from "@/lib/conversation/conversation-events";
+import { isAutomationTriggerUserMessage } from "@/types/conversation/conversation";
 import type { ContentBlock } from "@/types/conversation/message/content";
 import type { Message } from "@/types/conversation/message/entity";
 

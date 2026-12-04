@@ -12,7 +12,7 @@ import { useTeamRooms } from "./use-team-rooms";
 
 const { listRoomsMock } = vi.hoisted(() => ({ listRoomsMock: vi.fn() }));
 const { prepareMock } = vi.hoisted(() => ({prepareMock: vi.fn().mockResolvedValue([])}));
-vi.mock("@/lib/api/conversation/team-node-api", () => ({prepareTeamRooms: prepareMock}));
+vi.mock("@/lib/api/conversation/team-resources-api", () => ({prepareTeamRooms: prepareMock}));
 vi.mock("@/lib/websocket/use-socket", () => ({useWebSocket: vi.fn()}));
 
 vi.mock("@/lib/api/conversation/team-api", () => ({

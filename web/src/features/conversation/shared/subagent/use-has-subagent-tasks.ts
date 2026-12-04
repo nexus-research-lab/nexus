@@ -3,7 +3,7 @@
 // POS: Header 入口可见性的轻量投影；复用来源级任务目录与共享 WebSocket 失效，不另建轮询。
 "use client";
 
-import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
+import type { SubagentTaskSource } from "@/types/conversation/conversation";
 
 import { useSubagentTasks } from "./use-subagent-tasks";
 

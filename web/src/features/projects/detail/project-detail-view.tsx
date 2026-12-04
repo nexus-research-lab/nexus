@@ -10,7 +10,7 @@ import { useNavigate } from "react-router-dom";
 
 import { RoomSidePanelContainer } from "@/features/conversation/room/surface/layout/room-side-panel-container";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { useMediaQuery } from "@/shared/lib/react/use-media-query";
+import { useMediaQuery } from "@/shared/lib/react/dom-hooks";
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 import { UiIconButton } from "@/shared/ui/button/button";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
@@ -18,7 +18,7 @@ import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
 import {
   APP_NARROW_VIEWPORT_MEDIA_QUERY,
   HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT,
-} from "@/shared/ui/layout/home-layout";
+} from "@/shared/ui/layout/layout-constants";
 import { WorkspaceSurfaceHeader } from "@/shared/ui/workspace/surface/workspace-surface-header";
 import { useWorkbenchStore } from "@/store/workbench";
 import type { Project } from "@/types/project/project";

@@ -2,7 +2,7 @@
 // OUTPUT: 临时 anchor 被点击后移除，Blob URL 只在延迟后撤销。
 // POS: 共享下载适配的行为回归。
 import { afterEach, expect, it, vi } from "vitest";
-import { downloadBlob, triggerBrowserDownload } from "./download";
+import { downloadBlob, triggerBrowserDownload } from "./dom-helpers";
 
 afterEach(() => {
   vi.useRealTimers();

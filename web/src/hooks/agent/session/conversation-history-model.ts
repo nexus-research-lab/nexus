@@ -1,6 +1,6 @@
 import { getMessageHistoryRoundPageSize } from "@/config/conversation-policy";
 import type { AgentConversationIdentity } from "@/types/agent/agent-conversation";
-import type { ConversationMessagesQuery } from "@/types/conversation/history";
+import type { ConversationMessagesQuery } from "@/types/conversation/conversation";
 
 // 后端 around 半径上限为 3；跳转与向后扩展都取满，一次请求覆盖 7 个 round。
 const ROUND_WINDOW_RADIUS = 3;

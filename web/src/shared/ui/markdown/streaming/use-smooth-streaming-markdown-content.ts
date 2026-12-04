@@ -13,7 +13,7 @@ import {
 } from "react";
 
 import { splitTextGraphemes } from "@/shared/lib/text-graphemes";
-import { usePrefersReducedMotion } from "@/shared/lib/react/use-prefers-reduced-motion";
+import { usePrefersReducedMotion } from "@/shared/lib/react/dom-hooks";
 import { MarkdownStreamBlockParser } from "./markdown-stream-blocks";
 import { AdaptiveStreamClock } from "./adaptive-stream-clock";
 import { conversationStreamFrameScheduler } from "./stream-frame-scheduler";

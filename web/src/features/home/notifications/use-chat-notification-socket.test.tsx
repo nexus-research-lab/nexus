@@ -10,7 +10,7 @@ import { useChatNotificationSocket } from "./use-chat-notification-socket";
 const socket = vi.hoisted(() => ({ onMessage: (_value: unknown) => {}, refresh: vi.fn(), agents: vi.fn(), update: vi.fn(() => true), state: "disconnected" }));
 vi.mock("@/lib/websocket", () => ({ useAppEventSubscription: vi.fn(), useWebSocket: (options: { onMessage: (value: unknown) => void }) => { socket.onMessage = options.onMessage; return { send: vi.fn(), state: socket.state }; } }));
 vi.mock("@/store/agent", () => ({ useAgentStore: { getState: () => ({ load_agents_from_server: socket.agents }) } }));
-vi.mock("@/lib/conversation/room-directory-events", () => ({ notifyRoomDirectoryUpdated: socket.refresh }));
+vi.mock("@/lib/conversation/conversation-events", () => ({ notifyRoomDirectoryUpdated: socket.refresh }));
 vi.mock("../home-directory-resource", () => ({ applyHomeDirectoryRoomUpdate: socket.update }));
 beforeEach(() => { vi.clearAllMocks(); socket.state = "disconnected"; });
 const event = { protocol_version: 1, room_id: "room-1", conversation_id: "conv-1", session_key: "session", timestamp: 1, event_type: "message", delivery_mode: "durable", data: { agent_id: "", message_id: "user-1", round_id: "round-1", role: "user", content: "Hello", timestamp: 1 } };

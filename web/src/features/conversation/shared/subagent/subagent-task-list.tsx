@@ -7,7 +7,7 @@ import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import { useId, type ReactNode } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { formatRelativeTime } from "@/lib/format/relative-time";
-import { useMinuteClock } from "@/shared/lib/react/use-minute-clock";
+import { useMinuteClock } from "@/shared/lib/react/dom-hooks";
 import { UiBadge } from "@/shared/ui/display/badge";
 import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 
@@ -27,7 +27,7 @@ import { WorkspaceSurfaceView } from "@/shared/ui/workspace/surface/workspace-su
 import type {
   SubagentTask,
   SubagentTaskListResponse,
-} from "@/types/conversation/subagent-task";
+} from "@/types/conversation/conversation";
 
 import {
   getSubagentTaskStatus,

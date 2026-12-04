@@ -8,10 +8,10 @@ import type {
   RefObject,
 } from "react";
 
-import { getRoomConversationMessages } from "@/lib/api/conversation/room-resource-api";
+import { getRoomConversationMessages } from "@/lib/api/conversation/conversation-resources-api";
 import { getSessionMessagesApi } from "@/lib/api/conversation/session-api";
 import type { AgentConversationIdentity } from "@/types/agent/agent-conversation";
-import type { ConversationMessagePage } from "@/types/conversation/history";
+import type { ConversationMessagePage } from "@/types/conversation/conversation";
 import type { Message } from "@/types/conversation/message/entity";
 
 import {

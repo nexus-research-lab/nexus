@@ -29,7 +29,7 @@ import { resolveUiAnchoredOverlayPosition } from "@/shared/ui/overlay/anchored-o
 import {
   ANCHORED_OVERLAY_MOTION_CLASS_NAME,
   OVERLAY_SURFACE_CLASS_NAME,
-} from "@/shared/ui/overlay/overlay-styles";
+} from "@/shared/ui/overlay/overlay-contract";
 import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
 import type { RoomConversationView } from "@/types/conversation/conversation";
 import {

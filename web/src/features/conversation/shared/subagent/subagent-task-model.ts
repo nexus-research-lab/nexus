@@ -2,7 +2,7 @@
 // OUTPUT: Closed task states, valid observation times, exact-source matching and localized task names.
 // POS: Pure subagent task domain projection; generic display names belong to agent-display-name.
 
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 
 import type {
@@ -11,7 +11,7 @@ import type {
   SubagentTaskCapabilities,
   SubagentTaskListResponse,
   SubagentTaskSource,
-} from "@/types/conversation/subagent-task";
+} from "@/types/conversation/conversation";
 import type { EventMessage } from "@/types/generated/protocol";
 import { isStringArray } from "@/lib/unknown-value";
 

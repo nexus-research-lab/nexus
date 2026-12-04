@@ -6,7 +6,7 @@ import { useCallback, useEffect } from "react";
 
 import { useDocumentResizeCursor } from "@/shared/lib/browser/use-document-resize-cursor";
 
-import { useResettableState } from "./use-resettable-state";
+import { useResettableState } from "./state-hooks";
 
 interface MouseDragOptions {
   /** 拖动期间整页光标；分栏调整传 col-resize，指针越过子元素时也不丢失。 */

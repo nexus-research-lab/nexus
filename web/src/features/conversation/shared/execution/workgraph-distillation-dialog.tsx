@@ -16,7 +16,7 @@ import {
 
 import { getWorkGraphWorkflowSaveStateApi, saveWorkGraphWorkflowApi } from "@/lib/api/conversation/execution-api";
 import { ApiRequestError } from "@/lib/api/core/http-error";
-import { WORKGRAPH_WORKFLOWS_CHANGED_EVENT } from "@/lib/conversation/workgraph-workflow-events";
+import { WORKGRAPH_WORKFLOWS_CHANGED_EVENT } from "@/lib/conversation/conversation-events";
 import {
   projectMutationFailure,
   type MutationFailureEffect,

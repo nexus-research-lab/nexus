@@ -17,7 +17,7 @@ import {
 import type { TranslationKey } from "@/shared/i18n/messages";
 import { useId, type ReactNode } from "react";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { buildAgentSelectionOptions, includeUnavailableAgentSelection, type AgentSelectionOption } from "@/lib/agent-selection-options";
+import { buildAgentSelectionOptions, includeUnavailableAgentSelection, type AgentSelectionOption } from "@/lib/agent-helpers";
 
 import type {
   ImPairingStatus,

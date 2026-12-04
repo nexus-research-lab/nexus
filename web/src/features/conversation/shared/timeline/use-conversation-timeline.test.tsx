@@ -4,7 +4,7 @@
 import { renderHook } from "@testing-library/react";
 import { expect, it } from "vitest";
 
-import type { SessionRoundIndexItem } from "@/types/conversation/history";
+import type { SessionRoundIndexItem } from "@/types/conversation/conversation";
 import type { Message } from "@/types/conversation/message/entity";
 
 import {

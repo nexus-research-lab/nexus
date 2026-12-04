@@ -12,7 +12,7 @@ import { cn } from "@/shared/ui/class-name";
 import { SurfaceVisibilityProvider } from "@/shared/ui/layout/surface-visibility";
 import { WorkspaceLoadingState } from "@/shared/ui/workspace/frame/workspace-loading-state";
 import type { Agent } from "@/types/agent/agent";
-import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
+import type { SubagentTaskSource } from "@/types/conversation/conversation";
 
 import type { RoomSurfaceTabKey } from "./header/room-header-tabs";
 

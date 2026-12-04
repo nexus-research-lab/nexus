@@ -11,16 +11,16 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useWorkbenchBrowserRelay } from "@/features/conversation/shared/browser/use-workbench-browser-relay";
 import { useChatCompletionNotifications } from "@/features/home/notifications/use-chat-completion-notifications";
 import { SidebarWidePanel } from "@/features/navigation/sidebar/sidebar-wide-panel";
-import { useMediaQuery } from "@/shared/lib/react/use-media-query";
+import { useMediaQuery } from "@/shared/lib/react/dom-hooks";
 import {
   APP_NARROW_VIEWPORT_MEDIA_QUERY,
   HOME_PAGE_PADDING_CLASS,
-} from "@/shared/ui/layout/home-layout";
+} from "@/shared/ui/layout/layout-constants";
 import { cn } from "@/shared/ui/class-name";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { PageHeaderActionsContext } from "@/shared/lib/react/page-header-actions-context";
 
-import { PageFallback } from "../router/page-fallback";
+import { PageFallback } from "../router/router-helpers";
 
 import { MobileAppPageHeader } from "./mobile-app-page-header";
 import { resolveMobileAppRoute } from "./mobile-app-route-model";

@@ -20,10 +20,10 @@ import {
 } from "@/features/home/room-activity-resource";
 import { isExternalSessionChannel } from "@/lib/conversation/external-session";
 import { parseConversationMessage } from "@/lib/conversation/message-protocol";
-import { notifyRoomDirectoryUpdated } from "@/lib/conversation/room-directory-events";
-import { notifySessionRuntimeSettingsUpdated } from "@/lib/conversation/session-runtime-settings-events";
+import { notifyRoomDirectoryUpdated } from "@/lib/conversation/conversation-events";
+import { notifySessionRuntimeSettingsUpdated } from "@/lib/conversation/conversation-events";
 import { notifyCapabilitySummaryMutated } from "@/features/capability/capability-summary-events";
-import { WORKGRAPH_WORKFLOWS_CHANGED_EVENT } from "@/lib/conversation/workgraph-workflow-events";
+import { WORKGRAPH_WORKFLOWS_CHANGED_EVENT } from "@/lib/conversation/conversation-events";
 import { isStringArray, readString } from "@/lib/unknown-value";
 import { useAppEventSubscription, useWebSocket } from "@/lib/websocket";
 import { parseEventMessage } from "@/lib/websocket/protocol/event-message";

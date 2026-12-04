@@ -15,7 +15,7 @@ import type {
   ContentBlock,
   ToolUseContent,
 } from "@/types/conversation/message/content";
-import type { TodoItem } from "@/types/conversation/todo";
+import type { TodoItem } from "@/types/conversation/conversation";
 
 import { ThreadReferenceList } from "@/features/conversation/shared/resident-threads/thread-reference";
 import type { ThreadReference } from "@/features/conversation/shared/resident-threads/thread-reference-model";

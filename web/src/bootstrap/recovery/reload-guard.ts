@@ -1,5 +1,5 @@
 import { getDesktopSessionToken } from "@/config/desktop-runtime";
-import { claimSessionOnce } from "@/shared/lib/browser/session-once";
+import { claimSessionOnce } from "@/shared/lib/browser/dom-helpers";
 
 export function shouldReloadOnce(prefix: string, reason: string): boolean {
   const runtimeKey = getDesktopSessionToken() || window.location.origin || "web";

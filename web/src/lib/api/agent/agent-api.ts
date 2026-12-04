@@ -29,7 +29,7 @@ import {
 import { getAgentApiBaseUrl } from "@/config/runtime-endpoints";
 import { transformApiAgent } from "@/lib/api/agent/agent-transform";
 import { requestApi } from "@/lib/api/core/http";
-import { triggerBrowserDownload } from "@/shared/lib/browser/download";
+import { triggerBrowserDownload } from "@/shared/lib/browser/dom-helpers";
 
 const AGENT_API_BASE_URL = getAgentApiBaseUrl();
 const WORKSPACE_TEXT_CHUNK_BYTES = 512 * 1024;

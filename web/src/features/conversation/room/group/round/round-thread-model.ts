@@ -3,7 +3,7 @@
  * OUTPUT: 目标执行轮的用户上下文、引导事件和 assistant 过程链。
  * POS: Room Agent Thread 的消息筛选真相源。
  */
-import { isAutomationTriggerUserMessage } from "@/types/conversation/automation-message";
+import { isAutomationTriggerUserMessage } from "@/types/conversation/conversation";
 import type { Message } from "@/types/conversation/message/entity";
 import type { ContentBlock } from "@/types/conversation/message/content";
 

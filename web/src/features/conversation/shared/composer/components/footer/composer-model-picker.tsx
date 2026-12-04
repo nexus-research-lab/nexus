@@ -11,9 +11,9 @@ import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, use
 import { createPortal } from "react-dom";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
-import { useMediaQuery } from "@/shared/lib/react/use-media-query";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
+import { useMediaQuery } from "@/shared/lib/react/dom-hooks";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { UiButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { focusFirstMenuItem, handleMenuKeyDown } from "@/shared/ui/menu/menu-keyboard";
@@ -24,7 +24,7 @@ import { isTopAnchoredOverlay } from "@/shared/ui/overlay/overlay-dismissal-runt
 import {
   ANCHORED_OVERLAY_MOTION_CLASS_NAME,
   OVERLAY_SURFACE_CLASS_NAME,
-} from "@/shared/ui/overlay/overlay-styles";
+} from "@/shared/ui/overlay/overlay-contract";
 
 import type {
   ComposerSessionSettingsController,

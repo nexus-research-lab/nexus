@@ -1,7 +1,10 @@
 package workspace
 
 import (
+	"errors"
+	"os"
 	"sort"
+	"strings"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
@@ -70,4 +73,99 @@ func historyRoleOrder(row protocol.Message) int {
 	default:
 		return 3
 	}
+}
+
+type HistoryPageQuery struct {
+	Limit                int
+	BeforeRoundID        string
+	BeforeRoundTimestamp int64
+	AroundRoundID        string
+	AroundLimit          int
+}
+
+// transcriptMarkerAlignment 是一次 marker 对齐的结果。
+type transcriptMarkerAlignment struct {
+	markers []transcriptRoundMarker
+	turns   []transcriptUserTurn
+	// matches 与 turns 一一对应，Index 是 marker 在 markers 中的下标；没有 marker 时为空。
+	matches []transcriptMarkerMatch
+}
+
+// alignTranscriptUserTurns 对齐整条主链的用户轮次。
+func alignTranscriptUserTurns(turns []transcriptUserTurn, roundMarkers []transcriptRoundMarker) transcriptMarkerAlignment {
+	return transcriptMarkerAlignment{
+		markers: roundMarkers,
+		turns:   turns,
+		matches: matchTranscriptRoundMarkerIndexes(turns, roundMarkers),
+	}
+}
+
+// aligned 返回各用户轮次对齐到的 marker，供投影按轮次顺序消费；没有 marker 时为 nil。
+func (a transcriptMarkerAlignment) aligned() []transcriptRoundMarker {
+	return alignedTranscriptRoundMarkers(a.markers, a.matches)
+}
+
+// RemoveOverlayRounds 从 Nexus overlay 中物理移除指定 round 的本地历史行。
+func (s *AgentHistoryStore) RemoveOverlayRounds(
+	workspacePath string,
+	sessionKey string,
+	roundIDs []string,
+) (removedRows int, resultErr error) {
+	removeSet := buildRoundRemoveSet(roundIDs)
+	if len(removeSet) == 0 {
+		return 0, nil
+	}
+	// overlay 裁剪成功（含没有可裁的行）后，同步删掉写时投影表里这些轮次：transcript 原生回复只在表里有副本。
+	defer func() {
+		if resultErr == nil {
+			s.removeDMConversationRounds(workspacePath, sessionKey, removeSet)
+		}
+	}()
+
+	overlayPath := s.paths.SessionOverlayPath(workspacePath, sessionKey)
+	rows, err := s.files.readJSONLAt(workspacePath, overlayPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+
+	removed := 0
+	nextRows := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		if shouldRemoveOverlayRow(row, removeSet) {
+			removed++
+			continue
+		}
+		nextRows = append(nextRows, row)
+	}
+	if removed == 0 {
+		return 0, nil
+	}
+	if err = s.files.replaceJSONLAt(workspacePath, overlayPath, nextRows); err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
+func buildRoundRemoveSet(roundIDs []string) map[string]struct{} {
+	result := make(map[string]struct{}, len(roundIDs))
+	for _, roundID := range roundIDs {
+		if trimmed := strings.TrimSpace(roundID); trimmed != "" {
+			result[trimmed] = struct{}{}
+		}
+	}
+	return result
+}
+
+func shouldRemoveOverlayRow(row map[string]any, removeSet map[string]struct{}) bool {
+	if _, ok := removeSet[stringFromAny(row["round_id"])]; ok {
+		return true
+	}
+	if stringFromAny(row[overlayKindField]) != "history_rewrite" {
+		return false
+	}
+	_, ok := removeSet[stringFromAny(row["target_round_id"])]
+	return ok
 }

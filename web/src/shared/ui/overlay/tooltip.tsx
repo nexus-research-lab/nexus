@@ -23,7 +23,7 @@ import {
   type UiAnchoredOverlayPosition,
 } from "./anchored-overlay-model";
 import { NATIVE_SURFACE_SELECTOR, OPEN_OVERLAY_DATA_ATTRIBUTES } from "./overlay-contract";
-import { ANCHORED_OVERLAY_MOTION_CLASS_NAME } from "./overlay-styles";
+import { ANCHORED_OVERLAY_MOTION_CLASS_NAME } from "./overlay-contract";
 
 interface TooltipTriggerProps {
   "aria-describedby"?: string;

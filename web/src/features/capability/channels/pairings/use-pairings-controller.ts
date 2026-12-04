@@ -15,7 +15,7 @@ import {
 } from "@/lib/api/capability/channel-api";
 import { getPairingLabels } from "./pairing-options";
 import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
-import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
+import { usePendingCommand } from "@/shared/lib/react/state-hooks";
 import type { Agent } from "@/types/agent/agent";
 import { useI18n } from "@/shared/i18n/i18n-context";
 

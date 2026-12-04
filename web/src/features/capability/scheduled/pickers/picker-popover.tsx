@@ -14,7 +14,7 @@ import { OPEN_OVERLAY_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contra
 import {
   ANCHORED_OVERLAY_MOTION_CLASS_NAME,
   OVERLAY_SURFACE_CLASS_NAME,
-} from "@/shared/ui/overlay/overlay-styles";
+} from "@/shared/ui/overlay/overlay-contract";
 
 interface PickerPopoverProps {
   anchorRef: RefObject<HTMLElement | null>;

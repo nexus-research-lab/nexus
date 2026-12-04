@@ -3,7 +3,7 @@
 // POS: 常驻线程纯投影的目标测试。
 import { describe, expect, it } from "vitest";
 
-import type { ThreadStatus, ThreadView } from "@/types/conversation/thread";
+import type { ThreadStatus, ThreadView } from "@/types/conversation/conversation";
 import type { EventMessage } from "@/types/generated/protocol";
 
 import { getThreadsActivity, groupThreadsByDay, isThreadsChangedEvent } from "./resident-thread-model";

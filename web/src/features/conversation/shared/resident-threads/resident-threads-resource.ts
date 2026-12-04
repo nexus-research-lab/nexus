@@ -5,14 +5,14 @@
  */
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
-import { closeThreadApi, listThreadsApi } from "@/lib/api/conversation/thread-api";
+import { closeThreadApi, listThreadsApi } from "@/lib/api/conversation/conversation-resources-api";
 import { useAppEventRefresh } from "@/lib/websocket/use-app-event-refresh";
 import {
   captureAuthOwnerScopeGeneration,
   isAuthOwnerScopeGenerationCurrent,
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
-import type { ThreadOutcome, ThreadScope, ThreadView } from "@/types/conversation/thread";
+import type { ThreadOutcome, ThreadScope, ThreadView } from "@/types/conversation/conversation";
 
 import { isThreadsChangedEvent, threadScopeKey } from "./resident-thread-model";
 

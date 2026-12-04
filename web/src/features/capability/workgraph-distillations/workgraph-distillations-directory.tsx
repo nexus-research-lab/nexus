@@ -20,7 +20,7 @@ import {
 } from "@/features/capability/shared/capability-page-layout";
 import { notifyCapabilitySummaryMutated } from "@/features/capability/capability-summary-events";
 import { WorkGraphDistillationDialog } from "@/features/conversation/shared/execution/workgraph-distillation-dialog";
-import { WORKGRAPH_WORKFLOWS_CHANGED_EVENT } from "@/lib/conversation/workgraph-workflow-events";
+import { WORKGRAPH_WORKFLOWS_CHANGED_EVENT } from "@/lib/conversation/conversation-events";
 import { workgraphInvocationExample } from "@/features/conversation/shared/execution/workgraph-invocation";
 import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
 import {

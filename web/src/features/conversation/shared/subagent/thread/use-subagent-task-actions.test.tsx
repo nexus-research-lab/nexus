@@ -4,12 +4,12 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { stopSubagentTaskApi } from "@/lib/api/conversation/subagent-task-api";
+import { stopSubagentTaskApi } from "@/lib/api/conversation/conversation-resources-api";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
-import type { SubagentTask } from "@/types/conversation/subagent-task";
+import type { SubagentTask } from "@/types/conversation/conversation";
 import { useSubagentTaskActions } from "./use-subagent-task-actions";
 
-vi.mock("@/lib/api/conversation/subagent-task-api", () => ({ stopSubagentTaskApi: vi.fn(), sendSubagentTaskMessageApi: vi.fn() }));
+vi.mock("@/lib/api/conversation/conversation-resources-api", () => ({ stopSubagentTaskApi: vi.fn(), sendSubagentTaskMessageApi: vi.fn() }));
 it("retains an ambiguous stop result across unknown and running observations until a known terminal state", async () => {
   vi.mocked(stopSubagentTaskApi).mockRejectedValueOnce(new Error("network"));
   const task: SubagentTask = { task_id: "exact-task", status: "running", runtime_kind: "nxs", capabilities: { observe: true, transcript: true, stop: true, resume: true, send_message: true } };

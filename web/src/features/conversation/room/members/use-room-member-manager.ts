@@ -9,7 +9,7 @@ import {
   isAuthOwnerScopeGenerationCurrent,
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 
 export function useRoomMemberManager(roomId: string | null, prepareCatalog: () => Promise<void>) {
   const ownerGeneration = useSyncExternalStore(

@@ -1,6 +1,8 @@
-// INPUT: 已挂载的模态范围、锚点与真实 Portal 浮层元素。
-// OUTPUT: 当前模态范围最上层身份、跨 Portal 父子关系、嵌套层级与源区域命中语义。
-// POS: Overlay 父子注册、关闭仲裁及同容器嵌套层级真相源；不持有业务开关、关闭回调或页面滚动锁。
+// INPUT: 已挂载的模态范围、锚点、真实 Portal 浮层元素与退出后的锚点焦点方向。
+// OUTPUT: 当前模态范围最上层身份、跨 Portal 父子关系、嵌套层级、源区域命中语义与 Tab 退出焦点续接。
+// POS: Overlay 父子注册、关闭仲裁、同容器嵌套层级及退出焦点导航真相源；不持有业务开关、关闭回调或页面滚动锁。
+
+import { getTabbableElements } from "@/shared/lib/browser/dom-helpers";
 
 interface ModalScope {
   root: HTMLElement;
@@ -126,4 +128,25 @@ export function isAnchoredOverlayOutsidePress(
     && (overlay.root.contains(target)
       || ((overlay !== current || anchorPress === "inside") && overlay.anchor.contains(target)))
   ));
+}
+
+export function focusAfterAnchoredOverlayExit(overlayRoots: readonly HTMLElement[], backwards: boolean): void {
+  const anchor = document.activeElement;
+  if (!(anchor instanceof HTMLElement)) return;
+  const exitingRoots = overlayRoots.filter((root) => !root.contains(anchor));
+  if (!exitingRoots.length) return;
+  const modal = anchor.closest<HTMLElement>("[data-modal-root='true']");
+  const targets = getTabbableElements(modal ?? document.body)
+    .filter((element) => !exitingRoots.some((root) => root.contains(element)));
+  const index = targets.indexOf(anchor);
+  let adjacent: HTMLElement | undefined;
+  if (index >= 0) {
+    adjacent = targets[index + (backwards ? -1 : 1)];
+  } else if (backwards) {
+    adjacent = targets.findLast((element) => Boolean(anchor.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING));
+  } else {
+    adjacent = targets.find((element) => Boolean(anchor.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
+  }
+  if (!adjacent && modal) adjacent = backwards ? targets.at(-1) : targets[0];
+  (adjacent ?? anchor).focus();
 }

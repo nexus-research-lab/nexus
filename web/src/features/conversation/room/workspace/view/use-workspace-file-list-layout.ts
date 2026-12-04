@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useMediaQuery } from "@/shared/lib/react/use-media-query";
+import { useMediaQuery } from "@/shared/lib/react/dom-hooks";
 import { useMouseDrag } from "@/shared/lib/react/use-mouse-drag";
 
 interface FileListLayoutSpec {

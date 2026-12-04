@@ -5,7 +5,7 @@
  */
 import { stripRoomControlMarkers } from "@/features/conversation/shared/message/message-content-model";
 import { createSeededHumationAvatarId } from "@/shared/lib/humation/humation-avatar-loader";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import type {

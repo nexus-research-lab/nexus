@@ -2,7 +2,7 @@
 // OUTPUT: 发送位置的继续动作；同一意图防重、未知受理不重发、跨会话迟到结果不写回。
 // POS: DM/Room 统一继续编排；不改写历史，也不在浏览器创造 Attempt。
 import { useEffect, useRef } from "react";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { useSharedExecutionContinuation } from "../../execution/execution-continuation-state";
 import type { ComposerPanelProps } from "../composer-model";

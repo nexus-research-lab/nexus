@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useResidentThreads } from "@/features/conversation/shared/resident-threads/resident-threads-resource";
 import { getThreadsActivity } from "@/features/conversation/shared/resident-threads/resident-thread-model";
 import { useRoomActivity } from "@/features/home/room-activity-resource";
-import { usePrefersReducedMotion } from "@/shared/lib/react/use-prefers-reduced-motion";
+import { usePrefersReducedMotion } from "@/shared/lib/react/dom-hooks";
 
 import {
   findNewlyCompletedThread,

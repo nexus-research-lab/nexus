@@ -9,7 +9,10 @@ import { describe, expect, it, vi } from "vitest";
 import { useConversationTabsScroll } from "./use-conversation-tabs-scroll";
 
 const motion = vi.hoisted(() => ({ reduced: false }));
-vi.mock("@/shared/lib/react/use-prefers-reduced-motion", () => ({ usePrefersReducedMotion: () => motion.reduced }));
+vi.mock("@/shared/lib/react/dom-hooks", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/shared/lib/react/dom-hooks")>(),
+  usePrefersReducedMotion: () => motion.reduced,
+}));
 
 function Harness({ active = false }: { active?: boolean }) {
   const { viewportRef } = useConversationTabsScroll({

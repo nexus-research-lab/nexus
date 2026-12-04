@@ -9,7 +9,10 @@ import { usePageHeaderActionsTarget } from "@/shared/lib/react/page-header-actio
 import { AppLayout } from "./app-layout";
 
 const state = vi.hoisted(() => ({ narrow: true, notifications: vi.fn() }));
-vi.mock("@/shared/lib/react/use-media-query", () => ({ useMediaQuery: () => state.narrow }));
+vi.mock("@/shared/lib/react/dom-hooks", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/shared/lib/react/dom-hooks")>(),
+  useMediaQuery: () => state.narrow,
+}));
 vi.mock("@/features/home/notifications/use-chat-completion-notifications", () => ({ useChatCompletionNotifications: state.notifications }));
 vi.mock("@/features/navigation/sidebar/sidebar-wide-panel", () => ({ SidebarWidePanel: () => <aside aria-label="目录" /> }));
 function Content() {

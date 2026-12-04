@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   sendSubagentTaskMessageApi,
   stopSubagentTaskApi,
-} from "@/lib/api/conversation/subagent-task-api";
+} from "@/lib/api/conversation/conversation-resources-api";
 import {
   projectMutationFailure,
   type MutationFailureEffect,
@@ -19,7 +19,7 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import type {
   SubagentTask,
   SubagentTaskSource,
-} from "@/types/conversation/subagent-task";
+} from "@/types/conversation/conversation";
 
 import type { TranslationKey } from "@/shared/i18n/messages";
 

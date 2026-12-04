@@ -1,6 +1,6 @@
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
-import { ASK_USER_QUESTION_TOOL_NAME } from "../../message-tool-names";
+import { ASK_USER_QUESTION_TOOL_NAME } from "../../message-content-model";
 
 export type MessageActivityState =
   | "sending"

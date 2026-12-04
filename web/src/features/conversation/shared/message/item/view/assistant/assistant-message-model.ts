@@ -9,7 +9,7 @@ import type {
 } from "react";
 
 import type { ContentBlock } from "@/types/conversation/message/content";
-import type { TodoItem } from "@/types/conversation/todo";
+import type { TodoItem } from "@/types/conversation/conversation";
 import type {
   AgentMention,
   GoalCompletionReceipt,

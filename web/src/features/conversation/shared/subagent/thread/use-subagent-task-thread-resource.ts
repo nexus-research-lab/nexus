@@ -7,10 +7,10 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
-import { getSubagentTaskMessagesApi } from "@/lib/api/conversation/subagent-task-api";
+import { getSubagentTaskMessagesApi } from "@/lib/api/conversation/conversation-resources-api";
 import { getErrorMessage } from "@/lib/error-message";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import type { SubagentTaskMessagesResponse } from "@/types/conversation/subagent-task";
+import type { SubagentTaskMessagesResponse } from "@/types/conversation/conversation";
 
 import { normalizeSubagentTask } from "../subagent-task-model";
 import { useScopedResource } from "../use-scoped-resource";

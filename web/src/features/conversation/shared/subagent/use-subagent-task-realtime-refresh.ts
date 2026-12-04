@@ -7,7 +7,7 @@ import { useCallback } from "react";
 
 import { useAppEventRefresh } from "@/lib/websocket/use-app-event-refresh";
 import type { EventMessage } from "@/types/generated/protocol";
-import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
+import type { SubagentTaskSource } from "@/types/conversation/conversation";
 
 import { isSubagentTaskChangeFor } from "./subagent-task-model";
 

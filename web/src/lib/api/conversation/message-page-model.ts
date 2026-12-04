@@ -2,7 +2,7 @@ import type {
   ApiConversationMessagePage,
   ConversationMessagePage,
   ConversationMessagesQuery,
-} from "@/types/conversation/history";
+} from "@/types/conversation/conversation";
 
 type QueryValueResolver = (
   options: ConversationMessagesQuery,

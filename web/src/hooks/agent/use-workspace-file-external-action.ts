@@ -7,7 +7,7 @@ import { downloadWorkspaceFileApi } from "@/lib/api/agent/agent-api";
 import { getWorkspaceFileExternalActionCopy } from "@/lib/workspace-file-action";
 import { captureAuthOwnerScopeGeneration, isAuthOwnerScopeGenerationCurrent, subscribeAuthOwnerScopeGeneration } from "@/shared/auth/auth-owner-generation";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { FeedbackBannerProps } from "@/shared/ui/feedback/feedback-banner-contract";
 
 export function useWorkspaceFileExternalAction({

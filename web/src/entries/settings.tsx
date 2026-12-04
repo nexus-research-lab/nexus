@@ -1,6 +1,6 @@
 import { App } from "@/App";
 import { AppProviders } from "@/app/app-providers";
-import { DesktopSettingsRouter } from "@/app/router/desktop-settings-router";
+import { DesktopSettingsRouter } from "@/app/router/desktop-routing";
 import { applyDesktopEntryRoute } from "@/bootstrap/desktop-entry-route";
 import { bootstrapReactApp } from "@/bootstrap/root-bootstrap";
 import { isDesktopRuntime } from "@/config/desktop-runtime";

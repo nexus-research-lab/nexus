@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useId } from "react";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import {
   isDesktopBridgeAvailable,
   openDesktopExternalURL,

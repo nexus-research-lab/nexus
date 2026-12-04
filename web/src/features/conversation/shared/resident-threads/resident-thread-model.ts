@@ -5,7 +5,7 @@
  */
 import { projectMutationFailure } from "@/lib/error-message";
 import type { TranslationKey } from "@/shared/i18n/messages";
-import type { ThreadScope, ThreadStatus, ThreadView } from "@/types/conversation/thread";
+import type { ThreadScope, ThreadStatus, ThreadView } from "@/types/conversation/conversation";
 import type { EventMessage } from "@/types/generated/protocol";
 
 export function threadScopeKey(scope: ThreadScope): string {

@@ -9,12 +9,12 @@ import { useId } from "react";
 
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { UiButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { resolveWorkspaceTaskState } from "@/shared/ui/workspace/surface/workspace-task-strip-model";
-import type { TodoItem } from "@/types/conversation/todo";
+import type { TodoItem } from "@/types/conversation/conversation";
 
 const MAX_VISIBLE_TASKS = 5;
 

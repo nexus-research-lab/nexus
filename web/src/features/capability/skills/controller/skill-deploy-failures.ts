@@ -2,7 +2,7 @@
 // OUTPUT: 保留更新成功/部分部署失败事实的有限名称摘要，不回显内部 ID 或原始错误。
 // POS: 技能操作控制器拥有的反馈纯投影，缺失名称复用共享通称所有者。
 
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import type { RedeployAgentFailure } from "@/types/capability/skill";
 

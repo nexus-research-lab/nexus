@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { I18nProvider } from "@/shared/i18n/i18n-provider";
 import type { ContentBlock } from "@/types/conversation/message/content";
-import type { TodoItem } from "@/types/conversation/todo";
+import type { TodoItem } from "@/types/conversation/conversation";
 
 import { AssistantMessageContent } from "./assistant-message-content";
 import type {

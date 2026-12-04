@@ -13,7 +13,7 @@ import {
   type ChannelCredentialField,
 } from "@/lib/api/capability/channel-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
+import { usePendingCommand } from "@/shared/lib/react/state-hooks";
 import type { FeedbackBannerProps } from "@/shared/ui/feedback/feedback-banner-contract";
 import type { Agent } from "@/types/agent/agent";
 

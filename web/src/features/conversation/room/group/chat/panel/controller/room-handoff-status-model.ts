@@ -7,7 +7,7 @@ import type {
   AgentHandoffPhase,
   AgentHandoffStatusMap,
 } from "@/features/conversation/shared/message/agent-handoff-status-context";
-import { normalizePublicHandoffReply } from "@/features/conversation/shared/message/public-handoff-reply-model";
+import { normalizePublicHandoffReply } from "@/features/conversation/shared/message/message-content-model";
 import type {
   InputQueueItem,
   RoomAgentExecutionState,

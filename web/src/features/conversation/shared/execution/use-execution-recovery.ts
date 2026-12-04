@@ -8,7 +8,7 @@ import { ApiRequestError } from "@/lib/api/core/http-error";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { getExecutionRecoveryReceiptApi, requestExecutionRecoveryApi, getWorkRetryPreviewApi, requestWorkRetryApi } from "@/lib/api/conversation/execution-api";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { ExecutionGraphNodeView, WorkRetryPreview } from "@/types/conversation/execution";
 import { generateUuid } from "@/shared/lib/uuid";
 

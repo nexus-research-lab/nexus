@@ -1,14 +1,14 @@
 /**
- * INPUT: Assistant 内容块、结果文本与 Room 内部控制标记。
- * OUTPUT: 用户可见输出判定、控制标记清理及消息内容提取/归一化工具。
- * POS: DM/Room 消息内容语义的共享纯模型。
+ * INPUT: Assistant 内容块、结果文本、Room 内部控制标记、时间戳、工具名与 handoff 回执。
+ * OUTPUT: 用户可见输出判定、控制标记清理、内容提取、稳定工具标识、消息时间格式化与 handoff 回执校验。
+ * POS: DM/Room 消息内容与轻量辅助语义的共享纯模型。
  */
 import type {
   ContentBlock,
   ToolResultContent,
   TextContent,
 } from "@/types/conversation/message/content";
-import type { AssistantMessage } from "@/types/conversation/message/entity";
+import type { AssistantMessage, PublicHandoffReply } from "@/types/conversation/message/entity";
 
 const TOOL_USE_ERROR_TAG_PATTERN =
   /<tool_use_error>([\s\S]*?)<\/tool_use_error>/g;
@@ -145,4 +145,59 @@ export function extractAssistantReplyPreview(message: AssistantMessage): string 
     || stripRoomControlMarkers(message.result_summary?.result ?? "");
   const runes = Array.from(text.trim().replace(/\s+/g, " "));
   return runes.length <= 160 ? runes.join("") : `${runes.slice(0, 159).join("")}…`;
+}
+
+// ── Message Tool Names ─────────────────────────────────────────────────────
+
+export const ASK_USER_QUESTION_TOOL_NAME = "AskUserQuestion";
+
+const SUBAGENT_TOOL_NAMES = new Set(["Agent", "Task"]);
+
+export function isSubagentToolName(toolName: string): boolean {
+  return SUBAGENT_TOOL_NAMES.has(toolName.trim());
+}
+
+// ── Message Time Formatting ────────────────────────────────────────────────
+
+export function formatMessageTime(timestamp?: number | null): string {
+  if (!timestamp) {
+    return "-- --:--";
+  }
+
+  const messageDate = new Date(timestamp);
+  const currentYear = new Date().getFullYear();
+  return messageDate.toLocaleString("zh-CN", {
+    ...(messageDate.getFullYear() === currentYear ? {} : { year: "numeric" }),
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+// ── Public Handoff Reply Validation ────────────────────────────────────────
+
+function normalizeHandoffIdentity(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+export function normalizePublicHandoffReply(
+  value: unknown,
+): PublicHandoffReply | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const candidate = value as Partial<Record<keyof PublicHandoffReply, unknown>>;
+  const handoffId = normalizeHandoffIdentity(candidate.handoff_id);
+  const sourceMessageId = normalizeHandoffIdentity(candidate.source_message_id);
+  const sourceAgentId = normalizeHandoffIdentity(candidate.source_agent_id);
+  if (!handoffId || !sourceMessageId || !sourceAgentId) {
+    return null;
+  }
+  return {
+    handoff_id: handoffId,
+    source_message_id: sourceMessageId,
+    source_agent_id: sourceAgentId,
+  };
 }

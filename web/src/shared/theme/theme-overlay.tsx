@@ -5,8 +5,8 @@
 
 import { useEffect, useRef } from "react";
 
-import { useDocumentVisible } from "@/shared/lib/react/use-document-visible";
-import { usePrefersReducedMotion } from "@/shared/lib/react/use-prefers-reduced-motion";
+import { useDocumentVisible } from "@/shared/lib/react/dom-hooks";
+import { usePrefersReducedMotion } from "@/shared/lib/react/dom-hooks";
 
 import { useTheme } from "./theme-context";
 

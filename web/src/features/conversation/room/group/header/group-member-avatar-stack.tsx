@@ -10,7 +10,7 @@ import { UiButton } from "@/shared/ui/button/button";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import { UiBadge } from "@/shared/ui/display/badge";
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 
 interface GroupMemberAvatarStackProps {
   disabled?: boolean;

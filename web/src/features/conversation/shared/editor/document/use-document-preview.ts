@@ -3,7 +3,7 @@
 // POS: DOCX resource lifecycle; Office scope and transport stay shared, rendering stays detached until commit.
 import { useCallback, useEffect, useRef } from "react";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { fetchOfficePreviewBuffer } from "../office-preview-resource";
 import { useOfficePreviewScope } from "../use-office-preview-scope";
 import {

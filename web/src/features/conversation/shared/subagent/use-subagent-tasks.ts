@@ -5,12 +5,12 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
-import { listSubagentTasksApi } from "@/lib/api/conversation/subagent-task-api";
+import { listSubagentTasksApi } from "@/lib/api/conversation/conversation-resources-api";
 import type {
   SubagentTask,
   SubagentTaskListResponse,
   SubagentTaskSource,
-} from "@/types/conversation/subagent-task";
+} from "@/types/conversation/conversation";
 
 import {
   normalizeSubagentTaskListResponse,

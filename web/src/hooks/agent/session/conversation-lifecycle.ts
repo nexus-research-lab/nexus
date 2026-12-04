@@ -7,7 +7,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { getMessageHistoryRoundPageSize } from "@/config/conversation-policy";
 import { getSessionMessagesApi } from "@/lib/api/conversation/session-api";
-import { getRoomConversationMessages } from "@/lib/api/conversation/room-resource-api";
+import { getRoomConversationMessages } from "@/lib/api/conversation/conversation-resources-api";
 import {
   buildRoomSharedSessionKey,
   buildSessionKey,
@@ -20,7 +20,7 @@ import type {
   InputQueueItem,
 } from "@/types/agent/agent-conversation";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
-import type { ConversationMessagePage } from "@/types/conversation/history";
+import type { ConversationMessagePage } from "@/types/conversation/conversation";
 
 import {
   mergeLoadedMessages,

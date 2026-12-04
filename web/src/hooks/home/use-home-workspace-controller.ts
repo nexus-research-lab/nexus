@@ -9,8 +9,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   clampHomeSidePanelWidthPercent,
   HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT,
-} from "@/shared/ui/layout/home-layout";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+} from "@/shared/ui/layout/layout-constants";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { useWorkspaceFilesStore } from "@/store/workspace-files";
 import { HomeWorkspaceControllerOptions } from "@/types/app/workspace";
 

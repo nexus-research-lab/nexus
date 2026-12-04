@@ -3,7 +3,7 @@
 // POS: Skill 工具区纯视图；筛选结构由 UiFilterSelect 唯一拥有。
 
 import { UiFilterSelect } from "@/shared/ui/menu/filter-select";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { useRef, type KeyboardEvent } from "react";
 
 import { SKILLS_TOUR_ANCHORS } from "@/features/onboarding/tours/skills-tour";

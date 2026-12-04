@@ -8,7 +8,7 @@ import type {
   AssistantMessage,
   Message,
 } from "@/types/conversation/message/entity";
-import type { TodoItem } from "@/types/conversation/todo";
+import type { TodoItem } from "@/types/conversation/conversation";
 
 import {
   mergeTodoPlanWithRuntimeTasks,

@@ -6,7 +6,7 @@
 import { useMemo } from "react";
 
 import { getAgents } from "@/lib/api/agent/agent-api";
-import { buildAgentSelectionOptions } from "@/lib/agent-selection-options";
+import { buildAgentSelectionOptions } from "@/lib/agent-helpers";
 import {
   getAgentSessionsApi,
   getAllSessionsApi,
@@ -14,7 +14,7 @@ import {
 import {
   getRoomContexts,
   listRooms,
-} from "@/lib/api/conversation/room-resource-api";
+} from "@/lib/api/conversation/conversation-resources-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { Agent, AgentSession } from "@/types/agent/agent";
 import type {

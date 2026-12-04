@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   HOME_SIDE_PANEL_DEFAULT_WIDTH_PERCENT,
   HOME_SIDE_PANEL_EXPANDED_WIDTH_PERCENT,
-} from "@/shared/ui/layout/home-layout";
+} from "@/shared/ui/layout/layout-constants";
 import { useSidebarStore } from "@/store/sidebar";
 import {
   EMPTY_ROOM_WORKBENCH_STATE,

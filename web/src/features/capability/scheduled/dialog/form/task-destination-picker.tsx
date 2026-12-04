@@ -10,7 +10,7 @@ import { UiButton } from "@/shared/ui/button/button";
 import { useAnchoredOverlayLayer } from "@/shared/ui/overlay/anchored-overlay-layer";
 import { resolveUiAnchoredOverlayPosition } from "@/shared/ui/overlay/anchored-overlay-layout";
 import { OPEN_OVERLAY_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contract";
-import { OVERLAY_SURFACE_CLASS_NAME } from "@/shared/ui/overlay/overlay-styles";
+import { OVERLAY_SURFACE_CLASS_NAME } from "@/shared/ui/overlay/overlay-contract";
 import { UiSelectMenu } from "@/shared/ui/menu/select-menu";
 import { UiSearchInput } from "@/shared/ui/form/form-control";
 import { useI18n } from "@/shared/i18n/i18n-context";

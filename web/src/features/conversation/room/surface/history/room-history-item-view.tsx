@@ -15,7 +15,7 @@ import {
 import { Check, Pencil, Trash2, X } from "lucide-react";
 
 import { cn } from "@/shared/ui/class-name";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { UiCheckbox } from "@/shared/ui/form/checkbox";
 import { UiInput } from "@/shared/ui/form/form-control";
 import {

@@ -22,7 +22,7 @@ import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import type { ThreadOutcome, ThreadScope, ThreadView } from "@/types/conversation/thread";
+import type { ThreadOutcome, ThreadScope, ThreadView } from "@/types/conversation/conversation";
 
 interface ResidentThreadDetailProps {
   onBack: () => void;

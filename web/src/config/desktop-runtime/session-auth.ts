@@ -7,7 +7,7 @@ import {
 } from "./desktop-location";
 import { markDesktopPerformance, notifyDesktopWebFatal } from "./lifecycle";
 import { getDesktopRuntimeConfig, isDesktopRuntime } from "./runtime-config";
-import { claimSessionOnce } from "@/shared/lib/browser/session-once";
+import { claimSessionOnce } from "@/shared/lib/browser/dom-helpers";
 
 const DESKTOP_SESSION_TOKEN_HEADER = "X-Nexus-Desktop-Token";
 const DESKTOP_SESSION_TOKEN_INVALID_DETAIL = "桌面会话 token 无效";

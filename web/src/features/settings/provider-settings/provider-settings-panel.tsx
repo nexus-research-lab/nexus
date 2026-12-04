@@ -16,7 +16,7 @@ import { ConfirmDialog } from "@/shared/ui/dialog/decision/decision-dialog";
 import { completeFeedbackBanner } from "@/shared/ui/feedback/feedback-banner-contract";
 import { FeedbackBannerViewport } from "@/shared/ui/feedback/feedback-banner-viewport";
 import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
-import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import type { ProviderConfigRecord } from "@/types/capability/provider";
 
 import { ProviderSettingsConfigForm } from "./components/provider-settings-config-form";

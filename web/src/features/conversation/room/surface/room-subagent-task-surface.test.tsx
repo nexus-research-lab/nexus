@@ -6,14 +6,14 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getSubagentTaskMessagesApi, listSubagentTasksApi } from "@/lib/api/conversation/subagent-task-api";
+import { getSubagentTaskMessagesApi, listSubagentTasksApi } from "@/lib/api/conversation/conversation-resources-api";
 import { I18N_CONTEXT, type I18nContextValue } from "@/shared/i18n/i18n-context";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { Agent } from "@/types/agent/agent";
-import type { SubagentTask, SubagentTaskListResponse, SubagentTaskSource } from "@/types/conversation/subagent-task";
+import type { SubagentTask, SubagentTaskListResponse, SubagentTaskSource } from "@/types/conversation/conversation";
 import { RoomSubagentTaskSurface } from "./room-subagent-task-surface";
 
-vi.mock("@/lib/api/conversation/subagent-task-api", () => ({ listSubagentTasksApi: vi.fn(), getSubagentTaskMessagesApi: vi.fn(), sendSubagentTaskMessageApi: vi.fn(), stopSubagentTaskApi: vi.fn() }));
+vi.mock("@/lib/api/conversation/conversation-resources-api", () => ({ listSubagentTasksApi: vi.fn(), getSubagentTaskMessagesApi: vi.fn(), sendSubagentTaskMessageApi: vi.fn(), stopSubagentTaskApi: vi.fn() }));
 vi.mock("@/features/conversation/shared/subagent/use-subagent-task-realtime-refresh", () => ({ useSubagentTaskRealtimeRefresh: vi.fn() }));
 
 const CAPABILITIES = { observe: true, transcript: true, stop: true, send_message: true, resume: true };

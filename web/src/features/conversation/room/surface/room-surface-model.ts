@@ -1,5 +1,5 @@
 import type { AgentConversationIdentity } from "@/types/agent/agent-conversation";
-import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
+import type { SubagentTaskSource } from "@/types/conversation/conversation";
 
 export function resolveRoomSubagentTaskSource({
   conversationId,

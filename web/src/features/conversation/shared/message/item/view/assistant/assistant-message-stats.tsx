@@ -27,14 +27,14 @@ import { OPEN_OVERLAY_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contra
 import {
   ANCHORED_OVERLAY_MOTION_CLASS_NAME,
   OVERLAY_SURFACE_CLASS_NAME,
-} from "@/shared/ui/overlay/overlay-styles";
+} from "@/shared/ui/overlay/overlay-contract";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type {
   GoalCompletionReceipt,
   RecalledMemoryReference,
 } from "@/types/conversation/message/entity";
 
-import { formatMessageTime } from "../../../message-time";
+import { formatMessageTime } from "../../../message-content-model";
 import { MessageHoverToolbar } from "../message-hover-toolbar";
 import type { AssistantFooterStats } from "./assistant-message-model";
 import { buildGoalCompletionReceiptItems } from "./goal-completion-receipt";

@@ -100,7 +100,7 @@ import { WorkspaceSurfaceView } from "@/shared/ui/workspace/surface/workspace-su
 import { AssistantPlanChecklist } from "@/features/conversation/shared/message/item/view/assistant/assistant-plan-checklist";
 import { WorkspaceFileTree } from "@/shared/ui/workspace/tree/workspace-file-tree";
 import type { WorkspaceFileEntry } from "@/types/agent/agent";
-import type { TodoItem } from "@/types/conversation/todo";
+import type { TodoItem } from "@/types/conversation/conversation";
 
 import {
   UI_GALLERY_COMPONENT_NAMES,

@@ -5,7 +5,7 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
-import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import type { UiSelectMenuOption } from "@/shared/ui/menu/select-menu-model";
 import { normalizeAgentRuntimeKind } from "@/types/settings/preferences";
 import { SETTINGS_CONTENT_BODY_CLASS_NAME, SETTINGS_CARD_CLASS_NAME, SETTINGS_DIVIDER_CLASS_NAME } from "../shared/settings-panel-ui";

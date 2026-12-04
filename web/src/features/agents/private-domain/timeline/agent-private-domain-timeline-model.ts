@@ -4,7 +4,7 @@
  * POS: 私域时间线展示规则；失败恢复由时间线组件单独承载。
  */
 import { formatRelativeTime } from "@/lib/format/relative-time";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import type {
   AgentPrivateDirection,
   AgentPrivateEvent,

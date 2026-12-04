@@ -10,7 +10,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
-import { WORKSPACE_CONTENT_GUTTER_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_GUTTER_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { UiSelectMenu } from "@/shared/ui/menu/select-menu";
 import { UiTabs } from "@/shared/ui/navigation/tabs";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";

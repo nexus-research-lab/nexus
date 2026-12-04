@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 import { setUserPreferences } from "@/config/runtime-options";
 import { getUserPreferencesApi } from "@/lib/api/settings/preferences-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
+import { usePendingCommand } from "@/shared/lib/react/state-hooks";
 import type {
   CCSwitchSyncResult,
   ProviderConfigRecord,

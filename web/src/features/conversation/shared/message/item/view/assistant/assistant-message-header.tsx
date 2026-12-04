@@ -16,7 +16,7 @@ import {
   MessageReplyChip,
   type AgentMentionDirectory,
 } from "../../../agent-mention-chip";
-import { formatMessageTime } from "../../../message-time";
+import { formatMessageTime } from "../../../message-content-model";
 import { MessageAuthorAvatar } from "../../../ui/message-avatar";
 
 interface AssistantMessageHeaderProps {

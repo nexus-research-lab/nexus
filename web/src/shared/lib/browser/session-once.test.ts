@@ -2,7 +2,7 @@
 // OUTPUT: 同一键只领取一次；存储不可用时永不领取。
 // POS: 一次性恢复哨兵的行为回归。
 import { afterEach, expect, it, vi } from "vitest";
-import { claimSessionOnce } from "./session-once";
+import { claimSessionOnce } from "./dom-helpers";
 
 afterEach(() => {
   window.sessionStorage.clear();

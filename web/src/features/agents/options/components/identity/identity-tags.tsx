@@ -5,8 +5,8 @@
 import { useCallback, useId, useRef, type KeyboardEvent } from "react";
 import { Plus } from "lucide-react";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { UiIconButton } from "@/shared/ui/button/button";

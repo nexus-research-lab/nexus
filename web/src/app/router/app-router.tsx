@@ -9,13 +9,7 @@ import { APP_ROUTE_PATHS } from "@/shared/navigation/route-paths";
 import { AuthGuard } from "@/app/router/auth-guard";
 import { OnboardingTourProvider } from "@/features/onboarding/tour/tour-provider";
 
-import { PageFallback } from "./page-fallback";
-
-const AuthenticatedAppSessionRoot = lazy(() =>
-  import("@/app/router/authenticated-session-root").then((m) => ({
-    default: m.AuthenticatedAppSessionRoot,
-  })),
-);
+import { AuthenticatedAppSessionRoot, PageFallback } from "./router-helpers";
 const AppLayout = lazy(() =>
   import("@/app/layout/app-layout").then((m) => ({ default: m.AppLayout })),
 );

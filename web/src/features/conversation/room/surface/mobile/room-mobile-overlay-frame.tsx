@@ -5,7 +5,7 @@
 import { useRef, type ReactNode } from "react";
 import { cn } from "@/shared/ui/class-name";
 import { useDialogModalBehavior } from "@/shared/ui/dialog/dialog-behavior";
-import { getUiOverlayLayerClassName } from "@/shared/ui/overlay/layer-styles";
+import { getUiOverlayLayerClassName } from "@/shared/ui/overlay/overlay-contract";
 
 export function RoomMobileOverlayFrame({ children, label, onClose }: {
   children: ReactNode;

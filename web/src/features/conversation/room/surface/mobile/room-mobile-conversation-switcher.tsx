@@ -13,8 +13,8 @@ import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { useDialogModalBehavior } from "@/shared/ui/dialog/dialog-behavior";
 import { UiListRow } from "@/shared/ui/list/list-row";
-import { MOBILE_SHELL_HEADER_OFFSET_CLASS_NAME } from "@/shared/ui/layout/mobile-shell-header-layout";
-import { getUiOverlayLayerClassName } from "@/shared/ui/overlay/layer-styles";
+import { MOBILE_SHELL_HEADER_OFFSET_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
+import { getUiOverlayLayerClassName } from "@/shared/ui/overlay/overlay-contract";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type { RoomConversationView } from "@/types/conversation/conversation";
 

@@ -22,7 +22,7 @@ import {
 } from "@/lib/api/conversation/session-api";
 import { getConnectorsApi } from "@/lib/api/capability/connector-api";
 import { listProviderOptionsApi } from "@/lib/api/settings/provider-api";
-import { subscribeSessionRuntimeSettingsUpdated } from "@/lib/conversation/session-runtime-settings-events";
+import { subscribeSessionRuntimeSettingsUpdated } from "@/lib/conversation/conversation-events";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { ProviderOptionsResponse, SessionEffortLevel } from "@/types/capability/provider";
 import type { ConnectorInfo } from "@/types/capability/connector";

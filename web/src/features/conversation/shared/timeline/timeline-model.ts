@@ -13,7 +13,7 @@ import type {
   RoomPendingAgentSlotState,
 } from "@/types/agent/agent-conversation";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
-import type { SessionRoundIndexItem } from "@/types/conversation/history";
+import type { SessionRoundIndexItem } from "@/types/conversation/conversation";
 import { hasVisibleAssistantOutput } from "../message/message-content-model";
 
 /** DM / Room 共用的唯一时间线投影。 */

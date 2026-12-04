@@ -6,7 +6,7 @@ import {
   projectMutationFailure,
   type MutationFailureEffect,
 } from "@/lib/error-message";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { AgentNameValidationResult } from "@/types/agent/agent";
 
 import type {

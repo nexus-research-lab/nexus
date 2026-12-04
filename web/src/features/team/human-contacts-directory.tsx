@@ -14,7 +14,7 @@ import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import { SidebarSearchField } from "@/shared/ui/form/sidebar-search-field";
 import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
 import { UiListActionButton } from "@/shared/ui/list/list-action";
-import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { UiSearchInput } from "@/shared/ui/form/form-control";
 import { UiPanel } from "@/shared/ui/panel";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
