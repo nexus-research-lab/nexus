@@ -1,5 +1,5 @@
 // INPUT: Home 启动台控制器。
-// OUTPUT: 字标下方以输入壳为左基线的窄列：问候、复用共享 Composer 的主智能体输入框、接下来的定时任务、新手提示词分类与进行中的会话行。
+// OUTPUT: 字标下方以输入壳为左基线的窄列：问候、复用共享 Composer 的主智能体输入框（按主窗口个人助理呈现：无权限模式，留模型选择）、接下来的定时任务、新手提示词分类与进行中的会话行。
 // POS: Home 启动台视图；数据与导航全部来自 useHomeLaunchController。
 "use client";
 
@@ -16,8 +16,9 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import { ComposerPanel } from "@/features/conversation/shared/composer/composer-panel";
+import { ConversationPresentationContext, type ConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
 import { focusComposerInputAtEnd } from "@/features/conversation/shared/composer/controller/composer-textarea";
-import { getDefaultAgentRuntimeKind } from "@/config/runtime-options";
+import { MAIN_AGENT_RUNTIME_KIND } from "@/hooks/settings/use-default-agent-runtime-kind";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";
@@ -46,6 +47,8 @@ import {
 // 首页把正文与附件带进主智能体对话；Slash、队列与 Goal 依赖会话实时通道，留给进入对话后的完整 Composer。
 const EMPTY_COMMAND_CATALOG: CommandCatalogData = { commands: [], status: "unavailable" };
 const EMPTY_INPUT_QUEUE: InputQueueItem[] = [];
+/** 首页输入框发给主窗口，按主窗口的个人助理呈现：不放权限模式，只留模型选择。 */
+const PERSONAL_PRESENTATION: ConversationPresentation = Object.freeze({ personal: true });
 
 /** 首页没有消息流争夺纵向空间，输入区空态留出约三行落笔高度。 */
 const HOME_COMPOSER_INPUT_MIN_HEIGHT_PX = 72;
@@ -126,31 +129,33 @@ function HomeLaunchComposer({
         {t(GREETING_KEYS[controller.period])}
       </p>
       <div className="home-launch-composer" ref={composerRef}>
-        <ComposerPanel
-          commandCatalog={EMPTY_COMMAND_CATALOG}
-          compact={false}
-          contextUsage={null}
-          defaultDeliveryPolicy="queue"
-          defaultPlaceholder={previewPrompt ?? t("home.launch.placeholder")}
-          draftScopeKey={HOME_LAUNCH_DRAFT_SCOPE}
-          goalScopeLabel="Nexus"
-          historyScopeKey={HOME_LAUNCH_DRAFT_SCOPE}
-          inputMinHeight={HOME_COMPOSER_INPUT_MIN_HEIGHT_PX}
-          inputQueueItems={EMPTY_INPUT_QUEUE}
-          isLoading={controller.isSubmitting}
-          onDeleteQueuedMessage={ignoreQueuedMessage}
-          onEnqueueMessage={controller.sendToMainAgent}
-          onGuideQueuedMessage={ignoreQueuedMessage}
-          onPrepareAttachments={controller.prepareAttachments}
-          onReorderQueueMessages={ignoreQueueOrder}
-          onSendMessage={controller.sendToMainAgent}
-          queueWhenSessionBusy={false}
-          roomMembers={[]}
-          runtimeKind={getDefaultAgentRuntimeKind()}
-          runtimePhase={controller.isSubmitting ? "sending" : null}
-          sessionSettings={controller.sessionSettings}
-          tourAnchor=""
-        />
+        <ConversationPresentationContext.Provider value={PERSONAL_PRESENTATION}>
+          <ComposerPanel
+            commandCatalog={EMPTY_COMMAND_CATALOG}
+            compact={false}
+            contextUsage={null}
+            defaultDeliveryPolicy="queue"
+            defaultPlaceholder={previewPrompt ?? t("home.launch.placeholder")}
+            draftScopeKey={HOME_LAUNCH_DRAFT_SCOPE}
+            goalScopeLabel="Nexus"
+            historyScopeKey={HOME_LAUNCH_DRAFT_SCOPE}
+            inputMinHeight={HOME_COMPOSER_INPUT_MIN_HEIGHT_PX}
+            inputQueueItems={EMPTY_INPUT_QUEUE}
+            isLoading={controller.isSubmitting}
+            onDeleteQueuedMessage={ignoreQueuedMessage}
+            onEnqueueMessage={controller.sendToMainAgent}
+            onGuideQueuedMessage={ignoreQueuedMessage}
+            onPrepareAttachments={controller.prepareAttachments}
+            onReorderQueueMessages={ignoreQueueOrder}
+            onSendMessage={controller.sendToMainAgent}
+            queueWhenSessionBusy={false}
+            roomMembers={[]}
+            runtimeKind={MAIN_AGENT_RUNTIME_KIND}
+            runtimePhase={controller.isSubmitting ? "sending" : null}
+            sessionSettings={controller.sessionSettings}
+            tourAnchor=""
+          />
+        </ConversationPresentationContext.Provider>
       </div>
       {prompts ? <div className={cn("pt-5 pb-2", CONTENT_INSET_CLASS)}>{prompts}</div> : null}
       {controller.submitError || controller.upcomingTasks.length > 0 ? (
