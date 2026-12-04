@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 
+import { isMainAgent } from "@/config/runtime-options";
 import { useConversationSession } from "@/features/conversation/shared/session/use-conversation-session";
 import {
   useConversationTaskRuns,
@@ -51,6 +52,7 @@ export function useDmChatSessionController({
     identity,
     initialScrollAnchor,
     onRoomEvent: handleRoomEvent,
+    pendingInputsInline: isMainAgent(identity?.agent_id ?? ""),
     visibleAfterUnixMilli,
   });
 

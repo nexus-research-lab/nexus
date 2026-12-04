@@ -1,5 +1,5 @@
 /**
- * INPUT: 会话历史、初始内容锚点、slot/权限/execution 运行态与 round 索引。
+ * INPUT: 会话历史、初始内容锚点、slot/权限/execution 运行态、round 索引与（主窗口）待处理输入。
  * OUTPUT: feed、navigator、可顶部起始的滚动、历史窗口加载反馈与当前轮次共享的 session 视图状态。
  * POS: 会话页面消费统一时间线模型的 React 装配入口。
  */
@@ -24,6 +24,7 @@ import {
 } from "../timeline/scroll/follow-scroll-model";
 import { useConversationTimeline } from "../timeline/use-conversation-timeline";
 import { useContinuousWindowLoader } from "../timeline/window-loader/use-continuous-window-loader";
+import { withPendingInputRows } from "./pending-input-rows";
 
 interface UseConversationSessionOptions {
   chatType: AgentConversationChatType;
@@ -31,6 +32,8 @@ interface UseConversationSessionOptions {
   identity: AgentConversationIdentity | null;
   initialScrollAnchor?: "bottom" | "top";
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
+  /** 主智能体会话：待处理的输入直接接在时间线末尾，不放输入框上方的队列。 */
+  pendingInputsInline?: boolean;
   visibleAfterUnixMilli?: number;
 }
 
@@ -40,6 +43,7 @@ export function useConversationSession({
   identity,
   initialScrollAnchor,
   onRoomEvent,
+  pendingInputsInline = false,
   visibleAfterUnixMilli,
 }: UseConversationSessionOptions) {
   const sessionKey = identity?.session_key ?? null;
@@ -55,12 +59,12 @@ export function useConversationSession({
     on_error: handleError,
     on_room_event: onRoomEvent,
   });
-  const visibleMessages = useMemo(
-    () => visibleAfterUnixMilli
+  const visibleMessages = useMemo(() => {
+    const messages = visibleAfterUnixMilli
       ? conversation.messages.filter((message) => messageTimestamp(message) >= visibleAfterUnixMilli)
-      : conversation.messages,
-    [conversation.messages, visibleAfterUnixMilli],
-  );
+      : conversation.messages;
+    return pendingInputsInline ? withPendingInputRows(messages, conversation.input_queue_items) : messages;
+  }, [conversation.input_queue_items, conversation.messages, pendingInputsInline, visibleAfterUnixMilli]);
   const scrollContentKey = useMemo(
     () => buildConversationScrollContentKey(sessionKey, visibleMessages),
     [sessionKey, visibleMessages],
