@@ -1354,23 +1354,6 @@
     content: "";
   }
 
-  /*
-   * Goal / Provider 状态存在时，它们本身就是消息区与输入区的视觉边界。
-   * Composer 羽化不得越过状态层，否则会把浮层下缘洗白并制造假间距。
-   */
-  [data-conversation-status-stack]:has(> *)
-    + [data-conversation-composer-anchor]
-    .nexus-chat-composer-edge::before {
-    /* 保持 top: -24px 盒几何不变，仅把顶部 24px 渐变置透明，避免伪元素位移触发 Layout Shift。 */
-    background: linear-gradient(
-      to bottom,
-      transparent 0,
-      transparent 24px,
-      var(--conversation-composer-backdrop, var(--background)) 24px,
-      var(--conversation-composer-backdrop, var(--background)) 100%
-    );
-  }
-
 
   .surface-panel {
     position: relative;

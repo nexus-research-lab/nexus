@@ -61,7 +61,7 @@ export const ProjectsSidebarPanelContent = memo(function ProjectsSidebarPanelCon
           <div aria-busy="true" aria-label={t("common.loading")} className="flex flex-col gap-0.5" role="status">
             {Array.from({ length: 3 }, (_, index) => (
               <UiListRow density="dense" key={index}>
-                <UiSkeleton className="h-4 w-4 shrink-0 rounded-sm" tone="strong" />
+                <UiSkeleton className="h-6 w-6 shrink-0 rounded-(--radius-control-xs)" tone="strong" />
                 <UiSkeleton className="h-3.5 w-28" tone="strong" />
               </UiListRow>
             ))}

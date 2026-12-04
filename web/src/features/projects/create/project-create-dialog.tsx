@@ -112,7 +112,8 @@ function ProjectCreateDialogContent({ onClose, onCreated }: Omit<ProjectCreateDi
                 variant="solid"
               >
                 <span className="inline-grid items-center justify-items-center">
-                  <span className={form.submitting ? "invisible col-start-1 row-start-1" : "col-start-1 row-start-1"}>
+                  {/* 提交中只隐藏视觉文案、仍保留在可访问树中，避免按钮失去可访问名称。 */}
+                  <span className={form.submitting ? "col-start-1 row-start-1 opacity-0" : "col-start-1 row-start-1"}>
                     {t("project.create_submit")}
                   </span>
                   {form.submitting ? (
