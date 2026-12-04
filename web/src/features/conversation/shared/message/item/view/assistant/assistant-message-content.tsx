@@ -82,23 +82,26 @@ export function AssistantMessageContent({
   const artifacts = useWorkspaceFileArtifactsFromContent(filePresentation.content, environment.workspaceAgentId);
   // 尾部活动行只有一个 owner：final 已有可见内容（正文、Widget 等）时它在最底部，过程区让出活动行。
   const finalOwnsTail = final.visible && hasVisibleContent(filePresentation.final.content);
+  // 计划清单固定在回复内容最下面，文字（过程叙述与正文）始终在它上方；
+  // 有清单时尾部活动行接在清单下面，过程区、正文末尾与开头的独立活动行都让出。
+  const planOwnsTail = plan.length > 0;
   return (
     <>
-      <StandaloneActivity
-        activity={activity}
-        stableSlot={environment.mode === "room_result"}
-      />
+      {planOwnsTail ? null : (
+        <StandaloneActivity
+          activity={activity}
+          stableSlot={environment.mode === "room_result"}
+        />
+      )}
       <EmptyStreamStatus status={activity.emptyStreamStatus} />
       <AssistantDirectContent
         activity={activity}
         direct={filePresentation.direct}
         environment={environment}
-        ownsTail={!finalOwnsTail}
+        ownsTail={!finalOwnsTail && !planOwnsTail}
         permissions={permissions}
         responseResumed={final.isStreaming}
       />
-      {/* 计划清单在过程与正文之前原位更新，后面的活动行与回复接在它下面。 */}
-      <AssistantPlanChecklist todos={plan} />
       <AssistantProcessCallchain
         activity={activity}
         environment={environment}
@@ -110,12 +113,19 @@ export function AssistantMessageContent({
         environment={environment}
         final={filePresentation.final}
         permissions={permissions}
-        showTrailingActivity={!direct.visible}
+        showTrailingActivity={!direct.visible && !planOwnsTail}
       />
       <FinalTailActivity
         activity={activity}
         environment={environment}
-        visible={finalOwnsTail && !final.isStreaming}
+        visible={finalOwnsTail && !final.isStreaming && !planOwnsTail}
+      />
+      <AssistantPlanChecklist todos={plan} />
+      {/* 正文流式输出时文字本身就是「正在回复」，清单下不再追加活动行。 */}
+      <PlanTailActivity
+        activity={activity}
+        environment={environment}
+        visible={planOwnsTail && !final.isStreaming}
       />
       <RoomResultProcessActivity
         activity={activity}
@@ -273,6 +283,33 @@ function FinalTailActivity({
   return (
     <LocalizedMessageActivityStatus
       className="pt-1"
+      label={activity.label}
+      state={activity.state}
+    />
+  );
+}
+
+/** 计划清单下方的尾部活动行：有清单时它是整条回复唯一的尾部活动行。 */
+function PlanTailActivity({
+  activity,
+  environment,
+  visible,
+}: {
+  activity: AssistantActivityState;
+  environment: AssistantContentEnvironment;
+  visible: boolean;
+}) {
+  if (
+    !visible
+    || environment.mode === "room_result"
+    || !(activity.showCursor || activity.standalone)
+    || !activity.state
+  ) {
+    return null;
+  }
+  return (
+    <LocalizedMessageActivityStatus
+      className="py-1"
       label={activity.label}
       state={activity.state}
     />
