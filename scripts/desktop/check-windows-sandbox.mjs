@@ -204,7 +204,7 @@ try {
         { GOOS: "windows", GOARCH: goarch },
       );
     }
-    for (const commandPath of ["./cmd/nexus-server", "./cmd/nexusctl", "./cmd/nexuscfg"]) {
+    for (const commandPath of ["./cmd/nexus-server", "./cmd/nexus-cli-shim", "./cmd/nexusctl", "./cmd/nexuscfg"]) {
       run(
         `build-${goarch}-${commandPath.replaceAll("/", "-")}`,
         "go",

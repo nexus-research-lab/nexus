@@ -1,6 +1,6 @@
 // INPUT: Nexus server 环境配置、桌面状态根独占锁、数据库 migration、进程生命周期信号、runtime 检查或 multi-call CLI 参数。
-// OUTPUT: 完成 schema/宿主修复的 HTTP/WebSocket 服务、随包 runtime 兼容性报告，或按调用名/内部前缀分发的 nexusctl/nexuscfg CLI。
-// POS: nexus-server 可执行入口（同时作为桌面端 multi-call 二进制承载 nexusctl 与 nexuscfg）。
+// OUTPUT: 完成 schema/宿主修复的 HTTP/WebSocket 服务、随包 runtime 兼容性报告，或（仅桌面平台）按真实可执行文件名/Windows 内部前缀分发的 nexusctl/nexuscfg CLI。
+// POS: nexus-server 可执行入口；桌面端 multi-call 分发见 multicall*.go，Linux 构建不含 CLI 模式。
 package main
 
 import (
@@ -23,7 +23,6 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/app/runtimecheck"
 	serverapp "github.com/nexus-research-lab/nexus/internal/app/server"
 	"github.com/nexus-research-lab/nexus/internal/appdelta"
-	cli "github.com/nexus-research-lab/nexus/internal/cli"
 	"github.com/nexus-research-lab/nexus/internal/config"
 	"github.com/nexus-research-lab/nexus/internal/connectors/credentials"
 	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
@@ -282,80 +281,9 @@ func runServer() error {
 	return nil
 }
 
-const (
-	multiCallModeNexusctl = "nexusctl"
-	multiCallModeNexuscfg = "nexuscfg"
-)
-
-// resolveMultiCall 按调用名（如 macOS 软链的 argv[0]）或显式内部前缀（Windows 薄 shim
-// 传入的 __nexusctl / __nexuscfg）判断是否进入 CLI 模式，并返回剥离分发前缀后的参数。
-func resolveMultiCall(args []string) (string, []string, bool) {
-	if len(args) == 0 {
-		return "", nil, false
-	}
-	if mode, ok := multiCallModeFromArgv0(args[0]); ok {
-		return mode, nonNilArgs(args[1:]), true
-	}
-	if len(args) >= 2 {
-		switch args[1] {
-		case "__nexusctl":
-			return multiCallModeNexusctl, nonNilArgs(args[2:]), true
-		case "__nexuscfg":
-			return multiCallModeNexuscfg, nonNilArgs(args[2:]), true
-		}
-	}
-	return "", nil, false
-}
-
-func multiCallModeFromArgv0(argv0 string) (string, bool) {
-	base := strings.TrimSpace(argv0)
-	if idx := strings.LastIndexAny(base, `/\`); idx >= 0 {
-		base = base[idx+1:]
-	}
-	base = strings.TrimSuffix(strings.ToLower(base), ".exe")
-	switch base {
-	case multiCallModeNexusctl, multiCallModeNexuscfg:
-		return base, true
-	default:
-		return "", false
-	}
-}
-
-func nonNilArgs(args []string) []string {
-	if args == nil {
-		return []string{}
-	}
-	return args
-}
-
-func runMultiCall(mode string, forwardedArgs []string) int {
-	var (
-		command *cli.App
-		err     error
-	)
-	switch mode {
-	case multiCallModeNexusctl:
-		command, err = cli.New(cli.LoadConfig())
-	case multiCallModeNexuscfg:
-		command, err = cli.NewConfiguration(cli.LoadConfigurationConfig())
-	default:
-		return 1
-	}
-	if err != nil {
-		cli.WriteCommandError(os.Stderr, err, cli.RequestedJSON(forwardedArgs))
-		return cli.ExitCode(err)
-	}
-	command.SetArgs(nonNilArgs(forwardedArgs))
-	if err = command.Execute(); err != nil {
-		cli.WriteCommandError(os.Stderr, err, cli.RequestedJSON(forwardedArgs))
-		return cli.ExitCode(err)
-	}
-	return 0
-}
-
 func main() {
-	if mode, forwardedArgs, ok := resolveMultiCall(os.Args); ok {
-		os.Exit(runMultiCall(mode, forwardedArgs))
+	if code, ok := dispatchDesktopMultiCall(os.Args); ok {
+		os.Exit(code)
 	}
 	root := buildRootCommand()
 	if err := root.Execute(); err != nil {

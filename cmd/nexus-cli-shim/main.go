@@ -1,5 +1,5 @@
-// INPUT: 以 nexusctl.exe / nexuscfg.exe 命名的桌面端调用参数与父进程环境。
-// OUTPUT: 将调用原样转发给同级上级目录的 nexus-server（__nexusctl / __nexuscfg）并透传 stdio 与退出码。
+// INPUT: 以 nexusctl.exe / nexuscfg.exe 命名的桌面端调用参数、父进程环境与本进程真实可执行路径。
+// OUTPUT: 将调用原样转发给上级目录的 nexus-server（__nexusctl / __nexuscfg），透传 stdio 与退出码，并让子进程随本进程一同结束。
 // POS: Windows 桌面安装包专用的极薄 CLI 转发器，避免打包两份重复的完整 Go 后端二进制，同时避免 .cmd 破坏 JSON/UTF-8 参数。
 package main
 
@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -23,17 +24,23 @@ func run(args []string, executable func() (string, error)) int {
 		_, _ = fmt.Fprintf(os.Stderr, "nexus-cli-shim: resolve executable path: %v\n", err)
 		return 1
 	}
-	role, ok := resolveRole(args, exePath)
+	// 身份只取 GetModuleFileName（os.Executable），argv[0] 由调用方任意指定，不可作为权限依据。
+	role, ok := parseRoleName(exePath)
 	if !ok {
-		_, _ = fmt.Fprintf(os.Stderr, "nexus-cli-shim: unsupported invocation name %q (expected nexusctl or nexuscfg)\n", invocationName(args, exePath))
+		_, _ = fmt.Fprintf(os.Stderr, "nexus-cli-shim: unsupported executable name %q (expected nexusctl or nexuscfg)\n", filepath.Base(exePath))
 		return 1
 	}
 	serverPath := resolveServerExecutable(exePath, runtime.GOOS)
-	forwarded := make([]string, 0, len(args))
+	forwarded := make([]string, 0, len(args)+1)
 	forwarded = append(forwarded, "__"+role)
 	if len(args) > 1 {
 		forwarded = append(forwarded, args[1:]...)
 	}
+
+	// 控制台 Ctrl+C 会同时送达本进程与子进程；本进程忽略它，等待子进程给出真实退出码。
+	signal.Ignore(os.Interrupt)
+	// 子进程在本进程被强杀（TerminateProcess / 超时回收）时一并结束，避免孤儿 nexus-server 占用文件锁。
+	bindChildLifetime()
 
 	cmd := exec.Command(serverPath, forwarded...)
 	cmd.Stdin = os.Stdin
@@ -50,24 +57,8 @@ func run(args []string, executable func() (string, error)) int {
 	return 0
 }
 
-func resolveRole(args []string, exePath string) (string, bool) {
-	if len(args) > 0 {
-		if role, ok := parseRoleName(args[0]); ok {
-			return role, true
-		}
-	}
-	return parseRoleName(exePath)
-}
-
-func invocationName(args []string, exePath string) string {
-	if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
-		return args[0]
-	}
-	return exePath
-}
-
 func parseRoleName(raw string) (string, bool) {
-	base := strings.TrimSpace(raw)
+	base := raw
 	if idx := strings.LastIndexAny(base, `/\`); idx >= 0 {
 		base = base[idx+1:]
 	}

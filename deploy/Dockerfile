@@ -208,9 +208,7 @@ COPY --chown=root:root skills /opt/app/skills
 RUN find /opt/app/skills -type d -exec chmod 0555 {} \; && \
     find /opt/app/skills -type f -exec chmod a-w {} \;
 
-# nexus-server 支持 multi-call 分发 nexusctl，因此在 enforce 容器内与 nexusctl 同样限制为 root:agent 0750，
-# 防止隔离 runtime UID 直接执行 nexus-server __nexusctl 绕过 DAC 边界。
-COPY --from=builder --chown=root:agent --chmod=0750 /out/nexus-server /usr/local/bin/nexus-server
+COPY --from=builder --chown=root:root --chmod=0755 /out/nexus-server /usr/local/bin/nexus-server
 COPY --from=builder --chown=root:agent --chmod=0750 /out/nexusctl /usr/local/bin/nexusctl
 COPY --from=builder --chown=root:root --chmod=0755 /out/nexuscfg /usr/local/bin/nexuscfg
 COPY --from=builder --chown=root:agent --chmod=4750 /out/nexus-runtime-launcher /usr/local/libexec/nexus-runtime-launcher
