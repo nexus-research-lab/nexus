@@ -74,7 +74,7 @@ package 脚本默认要求 MXC 三件套，并将其布局写入 metadata；正�
 
 package 脚本默认用 self-contained .NET 发布 shell，当前只构建 `win-x64`；安装器允许在 x64-compatible Windows 上运行，也就是 x64 Windows 和支持 x64 仿真的 Windows 11 ARM64。
 
-如需签名，配置以下环境变量后再运行 package 脚本；脚本会签 `Nexus.exe`、`Nexus.dll`、`Resources\nexus-server.exe`、`Resources\bin\nexusctl.exe`、`Resources\bin\nexuscfg.exe`、`Resources\bin\nxs.exe`、MXC 三件套和安装器：
+如需签名，配置以下环境变量后再运行 package 脚本；脚本会签 `Nexus.exe`、`Nexus.dll`、`Resources\nexus-server.exe`、`Resources\bin\nexusctl.exe`、`Resources\bin\nexuscfg.exe`（二者为 `cmd/nexus-cli-shim` 编译的薄转发器，转调 `Resources\nexus-server.exe`）、`Resources\bin\nxs.exe`、MXC 三件套和安装器：
 
 ```powershell
 $env:NEXUS_WINDOWS_SIGNING_CERT_PFX_BASE64 = "<base64 pfx>"

@@ -121,7 +121,7 @@ export NEXUS_DESKTOP_NOTARY_PROFILE=nexus-notary
 make app-dmg
 ```
 
-`build-macos-app.sh` 在 Developer ID 签名时默认启用 hardened runtime 和 timestamp；`package-macos-app.sh` 会先校验 Swift shell、Go sidecar、`nexusctl`、`nxs` 与 `rg` 的目标架构，再提交 `.app` 公证并 staple，最后生成 dmg。dmg 默认也会提交并 staple；如果只想公证包内 `.app`，可设置 `NEXUS_DESKTOP_NOTARIZE_DMG=0`。如果用证书 SHA-1 而不是完整名称作为签名 identity，同时设置 `NEXUS_DESKTOP_CODESIGN_DEVELOPER_ID=1`。
+`build-macos-app.sh` 在 Developer ID 签名时默认启用 hardened runtime 和 timestamp，`Contents/Resources/bin/nexusctl` 与 `nexuscfg` 以相对软链指向 `Contents/MacOS/nexus-server`（multi-call 复用单份 Go 二进制）；`package-macos-app.sh` 会先校验 Swift shell、Go sidecar、`nexusctl`/`nexuscfg` 链接目标、`nxs` 与 `rg` 的目标架构，再提交 `.app` 公证并 staple，最后生成 dmg。dmg 默认也会提交并 staple；如果只想公证包内 `.app`，可设置 `NEXUS_DESKTOP_NOTARIZE_DMG=0`。如果用证书 SHA-1 而不是完整名称作为签名 identity，同时设置 `NEXUS_DESKTOP_CODESIGN_DEVELOPER_ID=1`。
 
 GitHub Actions 的 `macOS Desktop Build` workflow 会分别在 Apple Silicon 与 Intel runner 上构建、smoke 并生成 ad-hoc dmg 验证打包路径，但不会使用 Apple 证书或上传 Release。`Publish Release` workflow 会为两个架构分别导入 Developer ID `.p12`，并把各自公证后的 dmg、sha256、metadata 上传到 Release。仓库需要配置：
 

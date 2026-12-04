@@ -33,7 +33,7 @@ Use English commit messages with an emoji prefix, for example `:sparkles: Switch
 ```
 <directory>
 cmd/nexus-delta/ 与 internal/appdelta/ 负责桌面发布差分生成、从已安装应用目录重建新版及逐文件校验。
-cmd/        - 可执行入口：nexus-server（单个 main.go 装配服务、自动迁移与 runtime 检查；平台实例锁由 infra/desktopinstance 装配）、nexusctl 资源 CLI、nexuscfg 配置 CLI、Linux runtime launcher
+cmd/        - 可执行入口：nexus-server（main.go 装配服务、自动迁移与 runtime 检查；multicall*.go 仅在 darwin/windows 构建中按真实可执行文件名或 Windows 专用 __nexusctl/__nexuscfg 前缀分发 CLI，Linux 构建不含 CLI 模式；平台实例锁由 infra/desktopinstance 装配）、nexusctl 资源 CLI、nexuscfg 配置 CLI、nexus-cli-shim（Windows 桌面端极薄 CLI 转发器）、Linux runtime launcher
 web/        - React 前端（features / store / shared / lib，见 web/AGENTS.md）
 desktop/    - macOS AppKit/WKWebView、Windows WPF/WebView2 宿主与 Chromium browser-extension；macOS Bridge/ 下的 ComputerUsePermissionWizard、ComputerUsePermissionGuide、ComputerUseSettingsTarget 分别负责权限向导窗口、应用拖放和系统设置列表定位，DesktopNotificationCenter 独占系统通知授权、投递与点击回路由
 skills/     - 随产品发布的平台内置 Skill（每个目录自含 SKILL.md、元数据、脚本与参考资料）

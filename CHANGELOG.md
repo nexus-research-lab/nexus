@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **桌面安装包瘦身（multi-call 合并）**：桌面构建的 `nexus-server` 按真实可执行文件名（macOS 软链）或 Windows 转发器前缀分发 `nexusctl` / `nexuscfg`（身份不取可伪造的 argv[0]，Linux / 容器构建不含 CLI 模式），macOS 桌面包改为相对软链复用单份 Go 二进制、Windows 改为极薄原生转发器（以 Job 对象绑定子进程生命周期），消除两份重复打包的完整 Go 后端，安装包与增量更新包体积大幅缩小。
 - 主窗口去开发者化（#550）：主窗口与它的后台任务不再显示 `deliver_files`、开任务、跟进这类宿主管道工具行（由交付文件卡、任务卡与跟进分隔条承接）；消息下方不再铺耗时、token、费用、缓存与模型，改为「详情」图标按需查看；输入框收起权限模式、模型下拉与上下文占用环。普通智能体对话、群聊与项目对话不变。全应用的工具标题补齐 Nexus 内建工具与跟进、后台任务、子智能体命令的中文名，任何地方都不再出现 `mcp__*` 原名。交付文件卡把「预览」作为主操作（HTML、图片、Markdown 等直接在右侧渲染），下载 / 在文件夹中显示退为图标。
 - 输入框上方的任务条只来自本轮计划：一次性后台命令与子智能体的通知不再变成「第 1 / 1 步」胶囊，本轮结束且全部完成后任务条自动退场。
 - 线程泛化为主窗口与项目共用（#548）：`project_threads` 迁移为 `threads`（迁移 00180，按 `scope_kind` 区分 `main` / `project`，新 ID 前缀 `thr_` / `tconv_`），线程领域移到 `internal/service/thread`、`internal/handler/thread`；推送改为 `resource_changed{resource: "threads", scope, project_id}`，线程接口错误 code 改为 `thread.*`。项目概览的「线程」tab 改名「任务」，复用主窗口同一个任务面板。

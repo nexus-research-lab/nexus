@@ -1,6 +1,6 @@
-// INPUT: Nexus server 环境配置、桌面状态根独占锁、数据库 migration、进程生命周期信号或显式 runtime 检查参数。
-// OUTPUT: 完成 schema/宿主修复的 HTTP/WebSocket 服务，或不启动服务的随包 runtime 兼容性报告。
-// POS: nexus-server 可执行入口，只装配启动阶段，不承载领域规则。
+// INPUT: Nexus server 环境配置、桌面状态根独占锁、数据库 migration、进程生命周期信号、runtime 检查或 multi-call CLI 参数。
+// OUTPUT: 完成 schema/宿主修复的 HTTP/WebSocket 服务、随包 runtime 兼容性报告，或（仅桌面平台）按真实可执行文件名/Windows 内部前缀分发的 nexusctl/nexuscfg CLI。
+// POS: nexus-server 可执行入口；桌面端 multi-call 分发见 multicall*.go，Linux 构建不含 CLI 模式。
 package main
 
 import (
@@ -282,6 +282,9 @@ func runServer() error {
 }
 
 func main() {
+	if code, ok := dispatchDesktopMultiCall(os.Args); ok {
+		os.Exit(code)
+	}
 	root := buildRootCommand()
 	if err := root.Execute(); err != nil {
 		os.Exit(1)
