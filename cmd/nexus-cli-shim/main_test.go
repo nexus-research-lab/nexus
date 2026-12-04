@@ -8,43 +8,48 @@ import (
 	"testing"
 )
 
-func TestResolveRole(t *testing.T) {
+func TestParseRoleNameUsesExecutablePath(t *testing.T) {
 	tests := []struct {
-		name    string
-		args    []string
 		exePath string
 		want    string
 		wantOK  bool
 	}{
-		{
-			name:    "windows nexusctl exe via args0",
-			args:    []string{`C:\Apps\Nexus\Resources\bin\nexusctl.exe`, "--help"},
-			exePath: `C:\Apps\Nexus\Resources\bin\nexus-cli-shim.exe`,
-			want:    "nexusctl",
-			wantOK:  true,
-		},
-		{
-			name:    "windows uppercase nexuscfg via exe fallback",
-			args:    []string{"ignored"},
-			exePath: `C:\Apps\Nexus\Resources\bin\NEXUSCFG.EXE`,
-			want:    "nexuscfg",
-			wantOK:  true,
-		},
-		{
-			name:    "unsupported binary name",
-			args:    []string{"nexus-cli-shim"},
-			exePath: "/tmp/nexus-cli-shim",
-			wantOK:  false,
-		},
+		{exePath: `C:\Apps\Nexus\Resources\bin\nexusctl.exe`, want: "nexusctl", wantOK: true},
+		{exePath: `C:\Apps\Nexus\Resources\bin\NEXUSCFG.EXE`, want: "nexuscfg", wantOK: true},
+		{exePath: "/tmp/nexus-cli-shim", wantOK: false},
 	}
-
 	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got, ok := resolveRole(tc.args, tc.exePath)
-			if ok != tc.wantOK || got != tc.want {
-				t.Fatalf("resolveRole(%v, %q) = (%q, %v), want (%q, %v)", tc.args, tc.exePath, got, ok, tc.want, tc.wantOK)
-			}
-		})
+		got, ok := parseRoleName(tc.exePath)
+		if ok != tc.wantOK || got != tc.want {
+			t.Fatalf("parseRoleName(%q) = (%q, %v), want (%q, %v)", tc.exePath, got, ok, tc.want, tc.wantOK)
+		}
+	}
+}
+
+func TestRunIgnoresSpoofedArgv0(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture runs on Unix")
+	}
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatalf("mkdir bin: %v", err)
+	}
+	capturePath := filepath.Join(root, "captured.txt")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$1\" > '" + capturePath + "'\n"
+	if err := os.WriteFile(filepath.Join(root, "nexus-server"), []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake server: %v", err)
+	}
+	shimPath := filepath.Join(binDir, "nexuscfg")
+	if code := run([]string{"nexusctl", "agent", "list"}, func() (string, error) { return shimPath, nil }); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	raw, err := os.ReadFile(capturePath)
+	if err != nil {
+		t.Fatalf("read captured args: %v", err)
+	}
+	if got := strings.TrimSpace(string(raw)); got != "__nexuscfg" {
+		t.Fatalf("forwarded role = %q, want __nexuscfg", got)
 	}
 }
 
