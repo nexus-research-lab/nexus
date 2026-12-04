@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
@@ -402,7 +403,10 @@ func (c *dmClientStart) buildOptions() error {
 		toolPolicy = &c.scopedPolicy.ToolPolicy
 	}
 	allowedTools, disallowedTools := resolveDMRuntimeToolPolicy(c.agent.Options, toolPolicy, c.s.RuntimeImagegenDefaultEnabled(c.ctx))
-	disallowedTools = append(disallowedTools, c.resident.deniedTools()...)
+	if denied := c.resident.deniedTools(); len(denied) > 0 {
+		allowedTools = slices.DeleteFunc(allowedTools, func(tool string) bool { return slices.Contains(denied, tool) })
+		disallowedTools = append(disallowedTools, denied...)
+	}
 	var runtimeConfig *clientopts.RuntimeConfig
 	c.options, runtimeConfig, err = c.s.BuildAgentRuntimeOptions(c.ctx, runtimehost.AgentRuntimeOptionsInput{
 		Agent:                 c.agent,
@@ -447,7 +451,7 @@ func (c *dmClientStart) buildOptions() error {
 }
 
 // withGuidanceHook 给运行中输入挂 PostToolUse 引导：常驻会话取 inbox，其余 DM 取 JSONL 待发送队列。
-// 主窗口另挂前厅工具边界：Bash 不能在后台跑，长活走 start_thread。
+// 主窗口另挂前厅工具边界：Bash / PowerShell 不能在后台跑，长活走 start_thread。
 func (c *dmClientStart) withGuidanceHook(options agentclient.Options) agentclient.Options {
 	if c.resident != nil {
 		if c.resident.isMainWindow() {

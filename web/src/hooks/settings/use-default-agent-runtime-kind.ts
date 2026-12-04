@@ -9,6 +9,9 @@ import type {
   UserPreferences,
 } from "@/types/settings/preferences";
 
+/** 主智能体的前厅提示词、工具收窄与记忆都依赖 nxs，后端 runtimeselection 同样固定。 */
+export const MAIN_AGENT_RUNTIME_KIND: AgentRuntimeKind = "nxs";
+
 export function useDefaultAgentRuntimeKind(): AgentRuntimeKind {
   const [runtimeKind, setRuntimeKind] = useState<AgentRuntimeKind>(
     () => getDefaultAgentRuntimeKind(),

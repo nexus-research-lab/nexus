@@ -9,7 +9,7 @@ import { getDefaultAgentId } from "@/config/runtime-options";
 import { DmChatPanel } from "@/features/conversation/room/dm/panel/dm-chat-panel";
 import type { ConversationIntroductionContent } from "@/features/conversation/shared/conversation-empty-introduction";
 import { useExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
-import { useDefaultAgentRuntimeKind } from "@/hooks/settings/use-default-agent-runtime-kind";
+import { MAIN_AGENT_RUNTIME_KIND } from "@/hooks/settings/use-default-agent-runtime-kind";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { useAgentStore } from "@/store/agent";
@@ -24,7 +24,6 @@ interface MainAgentSessionPanelProps {
 
 export function MainAgentSessionPanel({ introduction, onOpenWorkspaceFile, personal, sessionKey }: MainAgentSessionPanelProps) {
   const { t } = useI18n();
-  const runtimeKind = useDefaultAgentRuntimeKind();
   const agentId = getDefaultAgentId();
   const agent = useAgentStore((state) => state.agents.find((item) => item.agent_id === agentId));
   const loadAgents = useAgentStore((state) => state.load_agents_from_server);
@@ -51,7 +50,7 @@ export function MainAgentSessionPanel({ introduction, onOpenWorkspaceFile, perso
       layout="desktop"
       onOpenWorkspaceFile={onOpenWorkspaceFile}
       personal={personal}
-      runtimeKind={runtimeKind}
+      runtimeKind={MAIN_AGENT_RUNTIME_KIND}
       sessionIdentity={sessionIdentity}
     />
   );

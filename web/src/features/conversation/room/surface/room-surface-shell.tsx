@@ -11,7 +11,7 @@ import { ExecutionContinuationProvider } from "@/features/conversation/shared/ex
 import { useExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import { useMediaQuery } from "@/shared/lib/react/use-media-query";
-import { useDefaultAgentRuntimeKind } from "@/hooks/settings/use-default-agent-runtime-kind";
+import { MAIN_AGENT_RUNTIME_KIND, useDefaultAgentRuntimeKind } from "@/hooks/settings/use-default-agent-runtime-kind";
 import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/home-layout";
 import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
@@ -130,7 +130,9 @@ export function RoomSurfaceShell({
     [onRoomEvent],
   );
   const storedRuntimeKind = currentRoomConversation?.options.runtime_kind;
-  const runtimeKind = typeof storedRuntimeKind === "string"
+  const runtimeKind = currentRoomType === "dm" && currentAgent.is_main
+    ? MAIN_AGENT_RUNTIME_KIND
+    : typeof storedRuntimeKind === "string"
     ? normalizeAgentRuntimeKind(storedRuntimeKind)
     : defaultRuntimeKind;
   const executionSessionKey = currentRoomType === "dm"
