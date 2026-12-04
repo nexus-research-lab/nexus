@@ -45,8 +45,6 @@ MACOS_CONTENTS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 SIDECAR_BUILD_DIR="${APP_BUILD_DIR}/.intermediates"
 SIDECAR_BUILD_PATH="${SIDECAR_BUILD_DIR}/nexus-server"
-NEXUSCTL_BUILD_PATH="${SIDECAR_BUILD_DIR}/nexusctl"
-NEXUSCFG_BUILD_PATH="${SIDECAR_BUILD_DIR}/nexuscfg"
 SWIFT_PRODUCT="NexusDesktop"
 BUNDLE_NXS_RUNTIME="${NEXUS_DESKTOP_BUNDLE_NXS_RUNTIME:-0}"
 NXS_RUNTIME_PATH="${NEXUS_DESKTOP_NXS_RUNTIME_PATH:-}"
@@ -164,25 +162,21 @@ mkdir -p "${SIDECAR_BUILD_DIR}"
 cd "${ROOT_DIR}"
 CACHED_SWIFT_BIN_DIR="${MACOS_DIR}/.build/${TARGET_ARCH}-apple-macosx/release"
 if is_enabled "${NEXUS_DESKTOP_REUSE_CACHED_SWIFT:-0}" && [[ -x "${CACHED_SWIFT_BIN_DIR}/${SWIFT_PRODUCT}" ]]; then
-  echo "==> Reusing cached Swift shell (${TARGET_ARCH}) and building Go binaries"
+  echo "==> Reusing cached Swift shell (${TARGET_ARCH}) and building Go sidecar"
   GOWORK="${NEXUS_DESKTOP_GO_WORK:-off}" CGO_ENABLED="${BUILD_CGO_ENABLED}" GOOS=darwin GOARCH="${TARGET_GOARCH}" go build \
     -trimpath \
     -ldflags="-s -w" \
-    -o "${SIDECAR_BUILD_DIR}/" \
-    ./cmd/nexus-server \
-    ./cmd/nexusctl \
-    ./cmd/nexuscfg
+    -o "${SIDECAR_BUILD_PATH}" \
+    ./cmd/nexus-server
   SWIFT_BIN_PATH="${CACHED_SWIFT_BIN_DIR}"
 else
-  echo "==> Building Go binaries and Swift shell (${TARGET_ARCH}) in parallel"
+  echo "==> Building Go sidecar and Swift shell (${TARGET_ARCH}) in parallel"
   SWIFT_BUILD_LOG="${SIDECAR_BUILD_DIR}/swift-build.log"
   GOWORK="${NEXUS_DESKTOP_GO_WORK:-off}" CGO_ENABLED="${BUILD_CGO_ENABLED}" GOOS=darwin GOARCH="${TARGET_GOARCH}" go build \
     -trimpath \
     -ldflags="-s -w" \
-    -o "${SIDECAR_BUILD_DIR}/" \
-    ./cmd/nexus-server \
-    ./cmd/nexusctl \
-    ./cmd/nexuscfg &
+    -o "${SIDECAR_BUILD_PATH}" \
+    ./cmd/nexus-server &
   go_build_pid=$!
 
   swift build --package-path "${MACOS_DIR}" -c release --arch "${TARGET_ARCH}" >"${SWIFT_BUILD_LOG}" 2>&1 &
@@ -209,8 +203,9 @@ mkdir -p "${MACOS_CONTENTS_DIR}" "${RESOURCES_DIR}/bin"
 
 cp "${SWIFT_BIN_PATH}/${SWIFT_PRODUCT}" "${MACOS_CONTENTS_DIR}/${EXECUTABLE_NAME}"
 cp "${SIDECAR_BUILD_PATH}" "${MACOS_CONTENTS_DIR}/nexus-server"
-cp "${NEXUSCTL_BUILD_PATH}" "${RESOURCES_DIR}/bin/nexusctl"
-cp "${NEXUSCFG_BUILD_PATH}" "${RESOURCES_DIR}/bin/nexuscfg"
+# nexusctl / nexuscfg 复用 Contents/MacOS/nexus-server 的 multi-call 入口，避免打包三份完整 Go 二进制。
+ln -sf "../../MacOS/nexus-server" "${RESOURCES_DIR}/bin/nexusctl"
+ln -sf "../../MacOS/nexus-server" "${RESOURCES_DIR}/bin/nexuscfg"
 cp "${MACOS_DIR}/Resources/AppIcon.icns" "${RESOURCES_DIR}/AppIcon.icns"
 
 if is_enabled "${BUNDLE_NXS_RUNTIME}"; then
@@ -282,9 +277,7 @@ if [[ -x "${RESOURCES_DIR}/bin/nexuscua" ]]; then
 fi
 
 chmod 0755 "${MACOS_CONTENTS_DIR}/${EXECUTABLE_NAME}" \
-  "${MACOS_CONTENTS_DIR}/nexus-server" \
-  "${RESOURCES_DIR}/bin/nexusctl" \
-  "${RESOURCES_DIR}/bin/nexuscfg"
+  "${MACOS_CONTENTS_DIR}/nexus-server"
 if [[ -f "${RESOURCES_DIR}/bin/nxs" ]]; then
   chmod 0755 "${RESOURCES_DIR}/bin/nxs"
 fi
@@ -345,8 +338,6 @@ if [[ "${NEXUS_DESKTOP_SKIP_CODESIGN:-0}" != "1" ]] && command -v codesign >/dev
     echo "==> Applying code signature: ${CODESIGN_IDENTITY}"
   fi
   codesign_target "${MACOS_CONTENTS_DIR}/nexus-server"
-  codesign_target "${RESOURCES_DIR}/bin/nexusctl"
-  codesign_target "${RESOURCES_DIR}/bin/nexuscfg"
   if [[ -x "${RESOURCES_DIR}/bin/nxs" ]]; then
     codesign_target "${RESOURCES_DIR}/bin/nxs"
   fi
