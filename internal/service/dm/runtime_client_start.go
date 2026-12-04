@@ -420,7 +420,7 @@ func (c *dmClientStart) buildOptions() error {
 		AdditionalDirectories: scopedSessionAdditionalDirectories(c.session, c.scopedPolicyActive),
 		SessionWorkspace:      sessionWorkspace,
 		BasePrompt:            c.resident.basePrompt(),
-		StablePrompt:          orchestration.StablePrompt(),
+		StablePrompt:          c.stablePrompt(),
 		DynamicPrompt:         c.dynamicPrompt,
 		ResumeSessionID:       textutil.FirstNonEmpty(c.forkSourceSessionID, textutil.PointerValue(c.session.SessionID)),
 		MCPServers:            c.mcpServers,
@@ -448,6 +448,17 @@ func (c *dmClientStart) buildOptions() error {
 		return errors.New("runtime 工具面检查不完整，无法安全 fork 旧 SDK session")
 	}
 	return nil
+}
+
+// stablePrompt 是追加段里的执行编排（Goal / Execution / 子智能体）；主窗口不编排执行，交给后台线程，
+// 只有已绑定 Goal 的续跑轮次保留，旧会话的 Goal 能收尾。
+func (c *dmClientStart) stablePrompt() string {
+	if c.resident != nil && c.resident.isMainWindow() {
+		if _, bound := c.goalAuthority.Load(); !bound {
+			return ""
+		}
+	}
+	return orchestration.StablePrompt()
 }
 
 // withGuidanceHook 给运行中输入挂 PostToolUse 引导：常驻会话取 inbox，其余 DM 取 JSONL 待发送队列。

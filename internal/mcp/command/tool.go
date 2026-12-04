@@ -31,18 +31,46 @@ func ValidateRequestID(value string) error {
 // Handler 接收已经通过 MCP envelope 校验的 command 请求。
 type Handler func(context.Context, Request) (any, error)
 
-// NewTool 构建统一 nexus server 中的 command 工具定义。
+// allDomains 是 command 工具的全部 domain，按描述里的顺序排列。
+var allDomains = []string{DomainGoal, DomainExecution, DomainComputer, DomainAutomation, DomainSubagent, DomainFollowUp, DomainThread}
+
+var domainLabels = map[string]string{
+	DomainGoal: "Goal", DomainExecution: "Execution", DomainComputer: "Computer Use", DomainAutomation: "Automation",
+	DomainSubagent: "Subagent", DomainFollowUp: "跟进（follow_up）", DomainThread: "后台线程（thread）",
+}
+
+var domainSearchHints = map[string]string{
+	DomainGoal: "goal 目标", DomainExecution: "execution 执行", DomainComputer: "computer use 电脑", DomainAutomation: "automation 自动化",
+	DomainSubagent: "subagent", DomainFollowUp: "follow up 跟进", DomainThread: "thread 线程",
+}
+
+// NewTool 构建统一 nexus server 中开放全部 domain 的 command 工具定义。
 func NewTool(handler Handler, diagnostics ...*Diagnostics) sdktool.Tool {
+	return NewToolForDomains(handler, nil, diagnostics...)
+}
+
+// NewToolForDomains 构建只描述指定 domain 的 command 工具；domains 为空时开放全部。拒绝其余 domain 由 handler 负责。
+func NewToolForDomains(handler Handler, domains []string, diagnostics ...*Diagnostics) sdktool.Tool {
 	inputSchema := inputSchema()
 	var diagnostic *Diagnostics
 	if len(diagnostics) > 0 {
 		diagnostic = diagnostics[0]
 	}
+	if len(domains) == 0 {
+		domains = allDomains
+	}
+	labels := make([]string, 0, len(domains))
+	hints := []string{"nexus"}
+	for _, domain := range domains {
+		labels = append(labels, domainLabels[domain])
+		hints = append(hints, domainSearchHints[domain])
+	}
+	hints = append(hints, "contract inspect invoke plan apply")
 	return sdktool.Tool{
 		Name: ToolName,
-		Description: "调用 Nexus 托管的 Goal、Execution、Computer Use、Automation、Subagent、跟进（follow_up）或后台线程（thread）命令。" +
+		Description: "调用 Nexus 托管的 " + strings.Join(labels, "、") + " 命令。" +
 			"用 contract 获取操作目录和精确输入 schema，再按对应 domain 使用 inspect/invoke 或 plan/apply；Execution 本轮已返回或宿主内联的 exact schema 可直接复用，权限仍以最新 binding 和 allowed_actions 为准。",
-		SearchHint:  "nexus goal execution computer use automation subagent follow up thread contract inspect invoke plan apply 目标 执行 电脑 自动化 跟进 线程",
+		SearchHint:  strings.Join(hints, " "),
 		AlwaysLoad:  true,
 		InputSchema: inputSchema,
 		Annotations: &sdktool.ToolAnnotations{Destructive: true},
