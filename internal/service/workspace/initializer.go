@@ -308,7 +308,7 @@ func (i *workspaceInitializer) ensureTemplateFiles() error {
 	return nil
 }
 
-// ensureTemplateFile 只补缺失文件；主智能体模板集合只含 USER.md，其余文件由用户自管。
+// ensureTemplateFile 只补缺失文件；主智能体模板集合只含 USER.md 与 SOUL.md，其余文件由用户自管。
 func (i *workspaceInitializer) ensureTemplateFile(key string, relativePath string) error {
 	content := renderTemplate(workspaceTemplate(key, i.isMain), i.context)
 	return ensureWorkspaceTemplateFile(i.rootFS, relativePath, content)

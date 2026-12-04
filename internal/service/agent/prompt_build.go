@@ -52,8 +52,10 @@ var defaultWorkspacePromptFiles = []string{
 	"TOOLS.md",
 }
 
+// 主智能体加载 USER.md 与 SOUL.md：用户画像与用户自调的性格；TOOLS.md 与 Agent 档案不适用。
 var mainAgentWorkspacePromptFiles = []string{
 	"USER.md",
+	"SOUL.md",
 }
 
 type promptBuilder struct {
