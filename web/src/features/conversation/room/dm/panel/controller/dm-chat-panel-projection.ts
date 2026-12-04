@@ -16,7 +16,6 @@ import {
   type ConversationPanelSessionSource,
 } from "@/features/conversation/shared/conversation-panel-model";
 import { buildGoalActivityKey } from "@/features/conversation/shared/goal/goal-model";
-import { isMainAgent } from "@/config/runtime-options";
 import { coalescePendingPermissions } from "@/lib/conversation/pending-permission-match";
 import type { UseAgentConversationReturn } from "@/types/agent/agent-conversation";
 import type { SessionRoundIndexItem } from "@/types/conversation/history";
@@ -72,7 +71,6 @@ interface BuildDmChatPanelViewModelOptions {
   goalScopeLabel: string;
   historyDividerLabel: string;
   onEditLastUserMessage: (messageId: string, content: string) => void;
-  onForkConversation?: (roundId: string) => Promise<void>;
   onGoalChange: (goal: Goal | null) => void;
   onOpenAgentContact?: (agentId: string) => void;
   onOpenSubagentTask?: (
@@ -98,7 +96,6 @@ export function buildDmChatPanelViewModel({
   goalScopeLabel,
   historyDividerLabel,
   onEditLastUserMessage,
-  onForkConversation,
   onGoalChange,
   onOpenAgentContact,
   onOpenSubagentTask,
@@ -135,8 +132,7 @@ export function buildDmChatPanelViewModel({
       environment,
       historyDividerLabel,
       onEditLastUserMessage,
-      onForkConversation,
-      onOpenAgentContact,
+          onOpenAgentContact,
       onOpenSubagentTask,
       onOpenWorkspaceFile,
       session,
@@ -205,7 +201,6 @@ function buildDmFeedModel({
   environment,
   historyDividerLabel,
   onEditLastUserMessage,
-  onForkConversation,
   onOpenAgentContact,
   onOpenSubagentTask,
   onOpenWorkspaceFile,
@@ -218,7 +213,6 @@ function buildDmFeedModel({
   | "environment"
   | "historyDividerLabel"
   | "onEditLastUserMessage"
-  | "onForkConversation"
   | "onOpenAgentContact"
   | "onOpenSubagentTask"
   | "onOpenWorkspaceFile"
@@ -244,7 +238,6 @@ function buildDmFeedModel({
       historyDividerLabel,
       onEditLastUserMessage,
       // 主智能体只有一个主窗口对话，不提供分支。
-      onForkRound: isMainAgent(workspaceAgentId) ? undefined : onForkConversation,
       onOpenAgentContact,
       onOpenSubagentTask,
       onOpenWorkspaceFile,

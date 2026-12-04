@@ -51,7 +51,6 @@ export function RoomSurfaceContent({
   onReplaceFinalConversation,
   onDeleteConversation,
   onExecutionTaskRunsChange,
-  onForkConversation,
   onInitialDraftConsumed,
   onManageRoom,
   onOpenAgentContact,
@@ -193,7 +192,6 @@ export function RoomSurfaceContent({
                   onConversationSnapshotChange={onConversationSnapshotChange}
                   onCreateConversation={onCreateConversation}
                   onExecutionTaskRunsChange={onExecutionTaskRunsChange}
-                  onForkConversation={onForkConversation}
                   onInitialDraftConsumed={onInitialDraftConsumed}
                   onOpenAgentContact={onOpenAgentContact}
                   onOpenSubagentTask={layout.subagentTaskSource

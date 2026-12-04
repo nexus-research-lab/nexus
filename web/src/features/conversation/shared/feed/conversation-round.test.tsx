@@ -26,10 +26,9 @@ vi.mock("@/features/conversation/shared/message/item/message-item", async () => 
 });
 
 const messages = [{ message_id: "m1", role: "user", round_id: "r1" }] as unknown as Message[];
-const onForkRound = vi.fn(() => Promise.resolve());
 
 function renderer(): ConversationRoundRenderer {
-  return { currentAgentName: "Agent", onForkRound };
+  return { currentAgentName: "Agent" };
 }
 
 function source(): ConversationRoundSource {

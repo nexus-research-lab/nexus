@@ -5,7 +5,7 @@
  * OUTPUT: 聊天/工作区/WorkGraph 共用布局和原右栏尺寸命令，以及只由 execution_invalidated 驱动的 ExecutionResource revision。
  * POS: Room 页面桌面与移动 Surface 的资源组合根；不从 message/round/Goal 活动猜测图变化。
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ExecutionContinuationProvider } from "@/features/conversation/shared/execution/execution-continuation-context";
 import { useExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
@@ -52,10 +52,6 @@ interface RoomSurfaceShellProps {
   onSelectConversation: (conversationId: string) => void;
   onCloseConversation: (conversationId: string) => Promise<void>;
   onDeleteConversation: (conversationId: string) => Promise<string | null>;
-  onForkConversation: (
-    conversationId: string,
-    roundId: string,
-  ) => Promise<string | null>;
   onManageRoom: (submission: RoomDialogSubmission) => Promise<void>;
   onOpenAgentContact?: (agentId: string) => void;
   onOpenMemberManager: () => Promise<void>;
@@ -93,7 +89,6 @@ export function RoomSurfaceShell({
   onSelectConversation,
   onCloseConversation,
   onDeleteConversation,
-  onForkConversation,
   onManageRoom,
   onOpenAgentContact,
   onOpenMemberManager,
@@ -155,24 +150,6 @@ export function RoomSurfaceShell({
     setExecutionTaskRunState({ sessionKey: executionSessionKey, runs });
   }, [executionSessionKey]);
 
-  const navigationGeneration = useRef(0);
-  useLayoutEffect(() => {
-    navigationGeneration.current += 1;
-    return () => { navigationGeneration.current += 1; };
-  }, [roomId, conversationId, currentAgent.agent_id]);
-
-  const handleForkConversationInShell = useCallback(async (roundId: string) => {
-    if (!conversationId) {
-      return;
-    }
-    const generation = navigationGeneration.current;
-    const nextConversationId = await onForkConversation(conversationId, roundId);
-    if (!nextConversationId || generation !== navigationGeneration.current) {
-      return;
-    }
-    onSelectConversation(nextConversationId);
-  }, [conversationId, onForkConversation, onSelectConversation]);
-
   if (stableConversationFocusMode) {
     return (
       <ExecutionContinuationProvider resource={executionResource}><RoomMobileSurface
@@ -204,7 +181,6 @@ export function RoomSurfaceShell({
         onConversationSnapshotChange={onConversationSnapshotChange}
         onCreateConversation={onCreateConversation}
         onDeleteConversation={onDeleteConversation}
-        onForkConversation={handleForkConversationInShell}
         onOpenWorkspaceFile={onOpenWorkspaceFile}
         onRoomEvent={handleRoomEvent}
         onSelectConversation={onSelectConversation}
@@ -249,7 +225,6 @@ export function RoomSurfaceShell({
       onReplaceFinalConversation={onReplaceFinalConversation}
       onCloseConversation={onCloseConversation}
       onDeleteConversation={onDeleteConversation}
-      onForkConversation={handleForkConversationInShell}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
       onUpdateConversationTitle={onUpdateConversationTitle}
       onSelectConversation={onSelectConversation}

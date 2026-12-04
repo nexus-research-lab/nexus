@@ -3,7 +3,7 @@
  * OUTPUT: 通用 MessageItem（与上一轮隔得够久时前面带一条时间分段线），或保持索引估高的未加载轮次测量边界。
  * POS: DM 静态与虚拟 Feed 共用的轮次展示节点。
  */
-import { useCallback, type Ref } from "react";
+import type { Ref } from "react";
 
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
@@ -36,13 +36,6 @@ export function ConversationRound({
   const workspaceAgentId = resolveRoundWorkspaceAgentId(
     state.messages,
     renderer.workspaceAgentId,
-  );
-  const onForkRound = renderer.onForkRound;
-  const canFork = !state.isLive && Boolean(onForkRound);
-  const roundId = state.roundId;
-  const handleForkConversation = useCallback(
-    () => onForkRound?.(roundId) ?? Promise.resolve(),
-    [onForkRound, roundId],
   );
   const showHistoryDivider = state.index > 0 && state.messages.some(
     (message) => message.role === "assistant"
@@ -89,7 +82,6 @@ export function ConversationRound({
               : undefined
           }
           onOpenAgentContact={renderer.onOpenAgentContact}
-          onForkConversation={canFork ? handleForkConversation : undefined}
           onOpenSubagentTask={renderer.onOpenSubagentTask}
           onOpenWorkspaceFile={renderer.onOpenWorkspaceFile}
           pendingPermissions={state.isLive ? source.pendingPermissions : NO_PENDING_PERMISSIONS}

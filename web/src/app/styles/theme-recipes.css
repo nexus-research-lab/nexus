@@ -2425,6 +2425,34 @@
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3 Q3 0.5 6 3 T12 3' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E") repeat-x center / 12px 6px;
   }
 
+  /*
+   * 消息动作工具条：可悬停的设备上浮在所属消息（`.group`）右上角，悬停 / 键盘聚焦才出现，不占正文流；
+   * 触屏没有悬停，回到正文下方常显的普通动作行。
+   */
+  @media (hover: hover) {
+    .nexus-chat-hover-toolbar {
+      position: absolute;
+      top: -1rem;
+      right: 0;
+      z-index: 1;
+      padding: 0.125rem;
+      border-radius: var(--radius-surface-lg);
+      background: var(--surface-popover-background);
+      border: 1px solid var(--surface-popover-border);
+      background-clip: padding-box;
+      box-shadow: var(--surface-popover-shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--motion-duration-fast);
+    }
+
+    .group:hover .nexus-chat-hover-toolbar,
+    .group:focus-within .nexus-chat-hover-toolbar {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
   .nexus-chat-feed .nexus-chat-round:not([data-conversation-round-index="0"]) {
     padding-top: calc(var(--chat-font-size, 14px) * var(--chat-line-height, 1.6) * 0.75);
   }
@@ -2446,8 +2474,9 @@
   }
 
   /*
-   * 可 hover 的桌面：用户消息的时间与动作浮在气泡正下方，不占文档流；透明隐藏的整行不能再把回答往下推。
-   * 气泡底部只多留 4px，让浮层图标落在回答首行的行距留白里；触屏无 hover 时回到气泡下方常规流。
+   * 可 hover 的桌面：用户消息的时间浮在气泡正下方，不占文档流；透明隐藏的整行不能再把回答往下推。
+   * 动作在 `.nexus-chat-hover-toolbar` 里浮到气泡右上角，尾部容器因此不再占高度。
+   * 气泡底部只多留 4px，让时间落在回答首行的行距留白里；触屏无 hover 时回到气泡下方常规流。
    * 回答外壳也是定位元素且排在其后，浮层需要最低一级层叠才能盖在回答首行之上。
    */
   @media (hover: hover) {
@@ -2455,7 +2484,12 @@
       margin-bottom: 0.25rem;
     }
 
-    .nexus-chat-feed .nexus-chat-user-actions {
+    .nexus-chat-feed .nexus-chat-user-footer {
+      height: auto;
+      margin-top: 0;
+    }
+
+    .nexus-chat-feed .nexus-chat-user-meta {
       position: absolute;
       top: 100%;
       right: 0;
@@ -2465,7 +2499,7 @@
       white-space: nowrap;
     }
 
-    .nexus-chat-feed [data-message-alignment="left"] .nexus-chat-user-actions {
+    .nexus-chat-feed [data-message-alignment="left"] .nexus-chat-user-meta {
       right: auto;
       left: 0;
     }

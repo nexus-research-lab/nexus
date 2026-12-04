@@ -34,7 +34,6 @@ export interface DmChatPanelProps {
   onInitialDraftConsumed?: () => void;
   onExecutionTaskRunsChange?: (runs: ConversationTaskRun[]) => void;
   onBusyChange?: (busy: boolean) => void;
-  onForkConversation?: (roundId: string) => Promise<void>;
   onOpenAgentContact?: (agentId: string) => void;
   onOpenSubagentTask?: (
     toolUseId: string,
