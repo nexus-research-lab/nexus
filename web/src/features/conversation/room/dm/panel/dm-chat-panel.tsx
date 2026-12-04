@@ -13,8 +13,11 @@ export type { DmChatPanelProps } from "./dm-chat-panel-types";
 /** DM 入口只连接控制器与视图，并把宿主声明的呈现方式交给消息与 Composer 子树。 */
 export function DmChatPanel(props: DmChatPanelProps) {
   const model = useDmChatPanelModel(props);
-  const { onOpenThread, personal = false } = props;
-  const presentation = useMemo(() => ({ onOpenThread, personal }), [onOpenThread, personal]);
+  const { hideProcess = false, onOpenThread, personal = false } = props;
+  const presentation = useMemo(
+    () => ({ hideProcess, onOpenThread, personal }),
+    [hideProcess, onOpenThread, personal],
+  );
   return (
     <ConversationPresentationContext.Provider value={presentation}>
       <DmChatPanelView model={model} />

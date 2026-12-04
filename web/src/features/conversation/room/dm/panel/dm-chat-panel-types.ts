@@ -45,6 +45,8 @@ export interface DmChatPanelProps {
   onOpenThread?: (threadId: string) => void;
   /** 主窗口与它的后台任务用个人助理呈现；普通 Agent DM 缺省为开发态。 */
   personal?: boolean;
+  /** 主窗口本身不显示过程；后台任务详情与项目对话保留。 */
+  hideProcess?: boolean;
   onConversationSnapshotChange?: (snapshot: SessionSnapshotPayload) => void;
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
 }

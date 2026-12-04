@@ -96,6 +96,7 @@ export function RoomChatSurface({
           onOpenWorkspaceFile={onOpenWorkspaceFile}
           onRoomEvent={onRoomEvent}
           personal={isMainAgent(currentAgent.agent_id)}
+          hideProcess={isMainAgent(currentAgent.agent_id)}
           sessionIdentity={currentAgentSessionIdentity}
           runtimeKind={runtimeKind}
         />
