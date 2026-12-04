@@ -1078,6 +1078,8 @@ export const zhConversationMessages = {
   "message.tool_glob": "浏览文件",
   "message.tool_ls": "查看目录",
   "message.tool_todo_write": "更新计划",
+  "message.time_divider_today": "今天 {time}",
+  "message.time_divider_yesterday": "昨天 {time}",
   "message.plan_checklist": "计划",
   "message.tool_ask_user_question": "等待你的确认",
   "message.tool_web_search": "网络搜索",

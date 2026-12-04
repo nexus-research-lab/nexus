@@ -1,6 +1,6 @@
 /**
  * INPUT: DM 单轮状态、消息 source 与渲染动作。
- * OUTPUT: 通用 MessageItem，或保持索引估高的未加载轮次测量边界。
+ * OUTPUT: 通用 MessageItem（与上一轮隔得够久时前面带一条时间分段线），或保持索引估高的未加载轮次测量边界。
  * POS: DM 静态与虚拟 Feed 共用的轮次展示节点。
  */
 import { useCallback, type Ref } from "react";
@@ -15,6 +15,7 @@ import {
   type ConversationRoundState,
   type ConversationRoundSource,
 } from "./conversation-feed-model";
+import { ConversationTimeDivider } from "./conversation-time-divider";
 
 interface ConversationRoundProps {
   measureRef?: Ref<HTMLDivElement>;
@@ -68,6 +69,9 @@ export function ConversationRound({
           ) : null}
           <span className="h-px flex-1 bg-(--content-divider-color)" />
         </div>
+      ) : null}
+      {state.isLoaded && state.timeDividerAt !== null ? (
+        <ConversationTimeDivider timestamp={state.timeDividerAt} />
       ) : null}
       {state.isLoaded ? (
         <MessageItem

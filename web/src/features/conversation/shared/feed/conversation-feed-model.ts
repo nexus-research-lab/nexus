@@ -66,7 +66,12 @@ export interface ConversationRoundState {
   messages: Message[];
   nodeId: string;
   roundId: string;
+  /** 与上一轮隔得够久（或是第一轮）时，这一轮开始的时间，用来画时间分段线。 */
+  timeDividerAt: number | null;
 }
+
+/** 两轮之间隔了这么久就加一条时间分段线。 */
+const TIME_DIVIDER_GAP_MS = 60 * 60 * 1000;
 
 export function resolveConversationRound(
   source: ConversationRoundSource,
@@ -87,7 +92,22 @@ export function resolveConversationRound(
     messages,
     nodeId: resolveConversationRoundNodeId(messages, roundId),
     roundId,
+    timeDividerAt: resolveRoundTimeDivider(
+      messages,
+      index > 0 ? source.messageGroups.get(source.roundIds[index - 1]) ?? null : null,
+    ),
   };
+}
+
+function resolveRoundTimeDivider(messages: Message[], previous: Message[] | null): number | null {
+  const startedAt = Math.min(...messages.map((message) => message.timestamp).filter((value) => value > 0));
+  if (!Number.isFinite(startedAt)) return null;
+  if (!previous) return startedAt;
+  const previousEndedAt = Math.max(0, ...previous.map((message) => message.timestamp).filter((value) => value > 0));
+  // 上一轮还没加载（历史窗口外）时不猜，等它加载后再决定。
+  if (previousEndedAt === 0) return null;
+  const crossesDay = new Date(previousEndedAt).toDateString() !== new Date(startedAt).toDateString();
+  return crossesDay || startedAt - previousEndedAt >= TIME_DIVIDER_GAP_MS ? startedAt : null;
 }
 
 export function isConversationRoundActivelyGrowing(

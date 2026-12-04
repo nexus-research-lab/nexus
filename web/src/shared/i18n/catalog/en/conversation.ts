@@ -1081,6 +1081,8 @@ export const enConversationMessages = {
   "message.tool_glob": "Browse files",
   "message.tool_ls": "List directory",
   "message.tool_todo_write": "Update plan",
+  "message.time_divider_today": "Today at {time}",
+  "message.time_divider_yesterday": "Yesterday at {time}",
   "message.plan_checklist": "Plan",
   "message.tool_ask_user_question": "Waiting for your input",
   "message.tool_web_search": "Search the web",

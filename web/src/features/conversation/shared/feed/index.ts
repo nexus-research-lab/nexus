@@ -7,6 +7,7 @@
  * - `conversation-feed-frame.tsx`: DM 与 Room 共用的静态 Feed 根节点和虚拟 Feed 外壳（Virtualizer 参数、首轮跳转、阅读锚点交接、拓扑锚定、排版重测、尺寸补偿判定、导航与尾部锚点）；只接收业务轮次身份、虚拟节点身份、导航别名、估高表与 `renderRound`，不解析轮次或估算消息高度
  * - `conversation-virtual-feed.tsx`: DM 虚拟列表的身份、活跃轮次与估高投影，滚动策略交给共享外壳
  * - `conversation-round.tsx`: 静态与虚拟分支共用轮次渲染
+ * - `conversation-time-divider.tsx`: 与上一轮隔一小时以上或跨天（以及第一轮）时，轮次前的时间分段线：居中「今天 / 昨天 / 日期 + 时间」，两侧细波浪线（`.nexus-chat-time-divider-wave`）；是否需要由 `conversation-feed-model.ts` 的 `timeDividerAt` 决定，上一轮未加载时不猜。
  * - `conversation-feed-model.ts`: refs、renderer、source 与轮次状态投影
  * - `conversation-feed-tail.tsx`: 静态与虚拟 Feed 共用、不改变增长节奏的唯一底部锚点
  * - `conversation-virtual-canvas.tsx`: 从 Feed 顶部按当前真实总高度放置虚拟画布
