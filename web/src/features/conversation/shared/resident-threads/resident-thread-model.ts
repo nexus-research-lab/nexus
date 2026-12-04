@@ -1,6 +1,6 @@
 /**
  * INPUT: 后端 ThreadView 列表、线程作用域、应用事件与失败值。
- * OUTPUT: 作用域键、推送命中判定、状态徽标、面板分组、摘要首句、聚合活动点与 `thread.*` 错误文案键。
+ * OUTPUT: 作用域键、推送命中判定、状态文案、按日期分组、摘要首句、聚合活动点与 `thread.*` 错误文案键。
  * POS: 常驻线程（后台任务）的唯一展示派生层；面板、流内任务卡与状态圆点都从这里取规则，不各自维护映射。
  */
 import { projectMutationFailure } from "@/lib/error-message";
@@ -19,64 +19,54 @@ export function isThreadsChangedEvent(event: EventMessage, scope: ThreadScope): 
   return event.data.scope === "project" && event.data.project_id === scope.projectId;
 }
 
-export interface ThreadStatusBadge {
-  labelKey: TranslationKey;
-  tone: "default" | "idle" | "running" | "success" | "warning";
-}
-
-// 等用户最醒目，在跑用运行色，有结果用成功色，其余中性。
-const THREAD_STATUS_BADGES: Record<ThreadStatus, ThreadStatusBadge> = {
-  done: { labelKey: "thread.status_done", tone: "default" },
-  idle: { labelKey: "thread.status_idle", tone: "idle" },
-  queued: { labelKey: "thread.status_queued", tone: "idle" },
-  ready: { labelKey: "thread.status_ready", tone: "success" },
-  stopped: { labelKey: "thread.status_stopped", tone: "default" },
-  waiting_on_you: { labelKey: "thread.status_waiting_on_you", tone: "warning" },
-  working: { labelKey: "thread.status_working", tone: "running" },
+// 状态文案：等你回复与在跑由图标颜色区分，这里只给文字。
+const THREAD_STATUS_LABELS: Record<ThreadStatus, TranslationKey> = {
+  done: "thread.status_done",
+  idle: "thread.status_idle",
+  queued: "thread.status_queued",
+  ready: "thread.status_ready",
+  stopped: "thread.status_stopped",
+  waiting_on_you: "thread.status_waiting_on_you",
+  working: "thread.status_working",
 };
 
-export function getThreadStatusBadge(status: ThreadStatus): ThreadStatusBadge {
-  return THREAD_STATUS_BADGES[status] ?? THREAD_STATUS_BADGES.idle;
+export function getThreadStatusLabelKey(status: ThreadStatus): TranslationKey {
+  return THREAD_STATUS_LABELS[status] ?? THREAD_STATUS_LABELS.idle;
 }
 
 export function isThreadClosed(status: ThreadStatus): boolean {
   return status === "done" || status === "stopped";
 }
 
-export type ThreadGroupKey = "attention" | "active" | "queued" | "closed";
+export type ThreadDayKey = "today" | "yesterday" | "earlier";
 
-export interface ThreadGroup {
-  key: ThreadGroupKey;
+export interface ThreadDayGroup {
+  key: ThreadDayKey;
   labelKey: TranslationKey;
   threads: ThreadView[];
 }
 
-const GROUP_OF: Record<ThreadStatus, ThreadGroupKey> = {
-  done: "closed",
-  idle: "active",
-  queued: "queued",
-  ready: "attention",
-  stopped: "closed",
-  waiting_on_you: "attention",
-  working: "active",
-};
-
-const GROUP_ORDER: readonly { key: ThreadGroupKey; labelKey: TranslationKey }[] = [
-  { key: "attention", labelKey: "thread.group_attention" },
-  { key: "active", labelKey: "thread.group_active" },
-  { key: "queued", labelKey: "thread.group_queued" },
-  { key: "closed", labelKey: "thread.group_closed" },
+const DAY_GROUPS: readonly { key: ThreadDayKey; labelKey: TranslationKey }[] = [
+  { key: "today", labelKey: "thread.group_today" },
+  { key: "yesterday", labelKey: "thread.group_yesterday" },
+  { key: "earlier", labelKey: "thread.group_earlier" },
 ];
 
-/** 待你处理 / 进行中 / 排队中 / 已完成，组内新开的在上；空组不出现。 */
-export function groupThreads(threads: readonly ThreadView[]): ThreadGroup[] {
-  const ordered = [...threads].sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
-  return GROUP_ORDER
-    .map(({ key, labelKey }) => ({
-      key,
-      labelKey,
-      threads: ordered.filter((thread) => GROUP_OF[thread.status] === key),
-    }))
+/** 按最近动静所在的本地日期分成今天 / 昨天 / 更早，组内最近动过的在上；空组不出现。 */
+export function groupThreadsByDay(threads: readonly ThreadView[], now: number = Date.now()): ThreadDayGroup[] {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const todayStart = today.getTime();
+  const yesterdayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime();
+  const dayOf = (thread: ThreadView): ThreadDayKey => {
+    const at = Date.parse(thread.updated_at);
+    if (at >= todayStart) return "today";
+    if (at >= yesterdayStart) return "yesterday";
+    return "earlier";
+  };
+  const ordered = [...threads].sort((left, right) => Date.parse(right.updated_at) - Date.parse(left.updated_at));
+  return DAY_GROUPS
+    .map(({ key, labelKey }) => ({ key, labelKey, threads: ordered.filter((thread) => dayOf(thread) === key) }))
     .filter((group) => group.threads.length > 0);
 }
 

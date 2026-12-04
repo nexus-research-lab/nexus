@@ -34,9 +34,3 @@ export interface ThreadView {
 
 /** 收尾结局：done 表示办完，stopped 同时中断线程正在做的事。 */
 export type ThreadOutcome = "done" | "stopped";
-
-/** 用户在任务面板直接开的主窗口任务；不写标题时服务端取任务第一行。 */
-export interface MainThreadStartInput {
-  title?: string;
-  task: string;
-}

@@ -1,6 +1,6 @@
 /**
  * INPUT: 一条回复开出的后台任务引用（消息投影已解析）、对话呈现（能否打开任务）与主窗口任务快照。
- * OUTPUT: 回复尾部的流内任务卡：每个本条回复开出的后台任务一行（↳、实时状态点、标题、状态），可点时打开右侧任务详情。
+ * OUTPUT: 回复尾部的流内任务卡：每个本条回复开出的后台任务一行（↳、实时状态图标、标题、状态），可点时打开右侧任务详情。
  * POS: 主窗口里 `start_thread` 工具调用的产品载体；状态以任务快照为准（推送实时更新），快照里还没有时用开出时的状态。
  */
 import { CornerDownRight } from "lucide-react";
@@ -8,25 +8,14 @@ import { CornerDownRight } from "lucide-react";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import type { ThreadStatus } from "@/types/conversation/thread";
 
 import { useConversationPresentation } from "../conversation-presentation";
-import { getThreadStatusBadge } from "./resident-thread-model";
+import { getThreadStatusLabelKey } from "./resident-thread-model";
 import { useResidentThreads } from "./resident-threads-resource";
 import type { ThreadReference } from "./thread-reference-model";
+import { ThreadStatusIcon } from "./thread-status-icon";
 
 const MAIN_SCOPE = { kind: "main" } as const;
-
-// 状态点只区分三种语义：等你（品牌蓝）、在跑（成功绿）、其余中性。
-const DOT_CLASS: Record<ThreadStatus, string> = {
-  done: "bg-(--icon-muted)",
-  idle: "bg-(--icon-muted)",
-  queued: "bg-(--icon-muted)",
-  ready: "bg-(--success)",
-  stopped: "bg-(--icon-muted)",
-  waiting_on_you: "bg-(--primary)",
-  working: "bg-(--success) animate-pulse motion-reduce:animate-none",
-};
 
 export function ThreadReferenceList({ className, references }: { className?: string; references: readonly ThreadReference[] }) {
   const { t } = useI18n();
@@ -39,11 +28,11 @@ export function ThreadReferenceList({ className, references }: { className?: str
         const live = threads.find((thread) => thread.thread_id === reference.threadId);
         const status = live?.status ?? reference.status;
         const title = live?.title ?? reference.title;
-        const statusLabel = t(getThreadStatusBadge(status).labelKey);
+        const statusLabel = t(getThreadStatusLabelKey(status));
         const body = (
           <>
             <CornerDownRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-(--icon-muted)" />
-            <span aria-hidden className={cn("h-1.5 w-1.5 shrink-0 rounded-full", DOT_CLASS[status])} />
+            <ThreadStatusIcon className="h-3.5 w-3.5" status={status} />
             <span className={cn("min-w-0 truncate", getUiTypographyClassName({ role: "body", tone: "strong" }))}>{title}</span>
             <span className={cn("shrink-0", getUiTypographyClassName({ role: "caption", tone: "soft" }))}>{statusLabel}</span>
           </>

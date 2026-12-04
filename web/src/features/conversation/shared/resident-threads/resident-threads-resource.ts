@@ -1,23 +1,18 @@
 /**
  * INPUT: 线程作用域、`/main/threads` 与 `/projects/{id}/threads` 客户端、`resource_changed{resource: "threads"}` 推送与 owner 代次。
- * OUTPUT: 按作用域共享的线程列表快照（loading / ready / failed）、单飞重读，以及收尾、新建命令。
+ * OUTPUT: 按作用域共享的线程列表快照（loading / ready / failed）、单飞重读，以及收尾命令。
  * POS: 常驻线程的唯一前端资源；任务面板、流内任务卡与入口圆点同读一份快照，不轮询，旧 owner 的响应一律丢弃。
  */
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
-import { closeThreadApi, listThreadsApi, startMainThreadApi } from "@/lib/api/conversation/thread-api";
+import { closeThreadApi, listThreadsApi } from "@/lib/api/conversation/thread-api";
 import { useAppEventRefresh } from "@/lib/websocket/use-app-event-refresh";
 import {
   captureAuthOwnerScopeGeneration,
   isAuthOwnerScopeGenerationCurrent,
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
-import type {
-  MainThreadStartInput,
-  ThreadOutcome,
-  ThreadScope,
-  ThreadView,
-} from "@/types/conversation/thread";
+import type { ThreadOutcome, ThreadScope, ThreadView } from "@/types/conversation/thread";
 
 import { isThreadsChangedEvent, threadScopeKey } from "./resident-thread-model";
 
@@ -110,13 +105,6 @@ export async function closeResidentThread(scope: ThreadScope, threadId: string, 
   const generation = captureAuthOwnerScopeGeneration();
   const updated = await closeThreadApi(scope, threadId, outcome);
   if (isAuthOwnerScopeGenerationCurrent(generation)) replaceThread(scope, updated);
-}
-
-export async function startMainResidentThread(input: MainThreadStartInput): Promise<ThreadView> {
-  const generation = captureAuthOwnerScopeGeneration();
-  const created = await startMainThreadApi(input);
-  if (isAuthOwnerScopeGenerationCurrent(generation)) replaceThread({ kind: "main" }, created);
-  return created;
 }
 
 /**

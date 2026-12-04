@@ -12,7 +12,7 @@
  * - Goal 与子智能体任务按会话作用域独立维护协议文件；创建 Goal 统一进入 Composer 的 `set_goal` 控制命令，REST 客户端只保留已使用的读取与生命周期操作。
  * - `execution-api.ts` 承载最新/历史 managed WorkGraph、owner Workflow 目录与 durable Draft 编辑/版本选择；命名图确认保存直接提交后端事务；成功响应返回已持久化工作图，关闭编辑 UI 不删除隐藏 Session。
  * - 编辑器启动的元信息字段只表达显式表单修改；省略字段时恢复服务端当前值，不复制客户端旧草图快照。
- * - `thread-api.ts` 负责主窗口（`/main/threads`）与项目（`/projects/{id}/threads`）共用的常驻线程：列出、收尾，主窗口另可由用户直接新建任务；错误 code 为 `thread.*`。
+ * - `thread-api.ts` 负责主窗口（`/main/threads`）与项目（`/projects/{id}/threads`）共用的常驻线程：列出与收尾；错误 code 为 `thread.*`。
  * - Agent CRUD 和 workspace 操作统一归 `agent/`。
  * - API 客户端不得读取 Store；缺失 Agent 的恢复由 Navigation Feature 负责。
  *

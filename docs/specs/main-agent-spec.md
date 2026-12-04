@@ -60,11 +60,11 @@
   - 线程归属用 `ThreadScope` 区分：`main`（`project_id` 为空）或 `project`。同一张 `threads` 表、同一套生命周期、并发（默认 3，同一作用域的开线程与排队补位串行，启动失败撤回或退回排队）、日上限（24 小时 20 条）、`quote_user` 原话附带、`thread_update` 回报（按 thread_id + round_id 去重）与 `message_coordinator` 捎话，由 `internal/service/thread` 统一持有；项目只提供宿主事实（协调者会话、生命周期、并发设置）。
   - 主窗口线程的会话目的为 `main_thread`，session key 为 `agent:<main>:ws:dm:<tconv_…>`，与主窗口共用主智能体 workspace 与个人记忆，不建 Room、不进会话目录；追加 `prompt_main_thread.md`。主窗口的「协调者」就是主窗口会话本身（经 `EnsureDirectRoom` 解析），线程回报写进主窗口 inbox，作为可沉默的宿主 run 处理。
   - 主窗口提示词（`prompt_main_window.md`）把自己当前台：快问快答当场做，长任务或多步工作用 `start_thread`（转交用户要求时带 `quote_user`）并只用一句话确认；线程带来结果、阻塞或问题时一两句话转告；不向用户提线程、inbox、轮次等内部机制。
-  - 接口：`GET /main/threads` 列出、`POST /main/threads`（`{task, title?}`，用户在任务面板直接开的任务，`created_by=user`，标题缺省取任务第一行前 40 字，任务正文作为用户原话 `<cited author="user">` 交给线程）、`POST /main/threads/{thread_id}/close`（`outcome` 为 `done` / `stopped`）；错误 code 为 `thread.*`。变化时广播 `resource_changed{resource: "threads", scope: "main"}`。
+  - 接口：`GET /main/threads` 列出、`POST /main/threads`（`{task, title?}`，用户直接开的任务，界面目前不提供入口，`created_by=user`，标题缺省取任务第一行前 40 字，任务正文作为用户原话 `<cited author="user">` 交给线程）、`POST /main/threads/{thread_id}/close`（`outcome` 为 `done` / `stopped`）；错误 code 为 `thread.*`。变化时广播 `resource_changed{resource: "threads", scope: "main"}`。
 - **个人助理呈现（前端）**：主窗口与它的后台任务用个人助理呈现，普通 Agent DM、Room 与项目对话保持开发态。
   - 宿主管道工具（`deliver_files`、`thread` 与 `follow_up` domain）不显示工具行，分别由回复尾部的交付文件卡、流内任务卡（`↳ ● 标题 状态`，点开右侧任务详情）与跟进分隔条承接；线程回报分隔条的任务标题同样可点。
   - 消息页脚不铺耗时、token、费用、缓存与模型，只留一个「详情」图标按需查看；输入框不放权限模式、模型下拉与上下文占用环。
-  - 顶栏有「后台任务」入口，侧栏固定的 Nexus 行也读同一快照：有任务等你回复亮品牌蓝点，有任务在跑亮成功绿点；Nexus 行与主窗口自身活动合并时等你优先。工作台打开时 Header 让出入口，由工作台顶栏的同一入口（没开「任务」标签时）或「任务」标签图标上的圆点接替。右侧工作台的「任务」标签按「待你处理 / 进行中 / 排队中 / 已完成」分组，底部可直接新建任务，点开即在面板里与该任务对话、审批、预览交付文件、标为完成或停止；打开的任务已不存在时回到列表。
+  - 顶栏有「后台任务」入口，侧栏固定的 Nexus 行也读同一快照：有任务等你回复亮品牌蓝点，有任务在跑亮成功绿点；Nexus 行与主窗口自身活动合并时等你优先。工作台打开时 Header 让出入口，由工作台顶栏的同一入口（没开「任务」标签时）或「任务」标签图标上的圆点接替。右侧工作台的「任务」标签按今天 / 昨天 / 更早列出任务（状态图标、标题、时间，下一行是状态与最近回复首句；等你回复用品牌蓝，在跑用转动的成功绿），任务只由 Nexus 开出、面板不新建；点开即在面板里与该任务对话、审批、预览交付文件、标为完成或停止；打开的任务已不存在时回到列表。
 - 主窗口是长期单会话，上下文压缩与其他 Agent DM 共用 runtime 机制，宿主不另设压缩流程：
   - runtime 在每次模型请求前按自身窗口与阈值自动压缩（Nexus 通过 `NEXUS_AUTOCOMPACT_PCT_OVERRIDE` 设为 70%），不更换会话 key、不打断当前轮；手动 `/compact` 作为斜杠命令独占一轮，走同一路径。
   - 长期记忆由 runtime 在每轮结束后提取，受用户「自动记忆」偏好约束；宿主不在压缩前另起落盘轮，避免绕过该偏好。

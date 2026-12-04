@@ -1,36 +1,30 @@
 /**
  * INPUT: 线程作用域、面板是否可见、受控的打开线程、可选的打开工作区文件回调与线程资源（resident-threads-resource）。
- * OUTPUT: 任务面板：按「待你处理 / 进行中 / 排队中 / 已完成」分组列出任务（标题、状态、最近回复首句、更新时间），
- *         主窗口作用域底部可直接新建任务；点开一条任务在本面板显示任务详情（resident-thread-detail）。
+ * OUTPUT: 任务面板：按今天 / 昨天 / 更早列出任务，每行是状态图标、标题与时间，下面一行是状态与最近回复首句；
+ *         点开一条任务在本面板显示任务详情（resident-thread-detail）。任务只由 Nexus 开出，这里不新建。
  * POS: 主窗口右侧「任务」标签与项目概览「任务」tab 共用的唯一任务面；打开哪条任务由宿主持有，这里不持久化，
  *      列表就绪后打开的任务已不存在（如持久化的标签指向被清理的任务）时退回列表。
  */
-import { ArrowUp, ListChecks, RefreshCw } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { ListChecks, RefreshCw } from "lucide-react";
+import { useEffect } from "react";
 
 import {
   firstReplyLine,
-  getThreadErrorKey,
-  groupThreads,
+  getThreadStatusLabelKey,
+  groupThreadsByDay,
+  isThreadClosed,
 } from "@/features/conversation/shared/resident-threads/resident-thread-model";
-import {
-  startMainResidentThread,
-  useResidentThreads,
-} from "@/features/conversation/shared/resident-threads/resident-threads-resource";
+import { useResidentThreads } from "@/features/conversation/shared/resident-threads/resident-threads-resource";
+import { ThreadStatusIcon } from "@/features/conversation/shared/resident-threads/thread-status-icon";
 import { formatRelativeTime } from "@/lib/format/relative-time";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import type { TranslationKey } from "@/shared/i18n/messages";
-import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
-import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
-import { UiInput } from "@/shared/ui/form/form-control";
 import { UiListRow } from "@/shared/ui/list/list-row";
-import { UiListSectionDivider } from "@/shared/ui/list/list-section-divider";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type { ThreadScope, ThreadView } from "@/types/conversation/thread";
 
-import { ResidentThreadDetail, ThreadStatusBadge } from "./resident-thread-detail";
+import { ResidentThreadDetail } from "./resident-thread-detail";
 
 interface ResidentThreadsPanelProps {
   onOpenThread: (threadId: string | null) => void;
@@ -78,7 +72,7 @@ export function ResidentThreadsPanel({ onOpenThread, onOpenWorkspaceFile, openTh
   ) : resource.threads.length === 0 ? (
     <UiResourceState
       className="min-h-0 flex-1"
-      description={t(scope.kind === "main" ? "thread.empty_main_description" : "thread.empty_project_description")}
+      description={t("thread.empty_description")}
       icon={<ListChecks className="h-5 w-5 text-(--icon-default)" />}
       size="sm"
       state="empty"
@@ -88,33 +82,31 @@ export function ResidentThreadsPanel({ onOpenThread, onOpenWorkspaceFile, openTh
   ) : (
     <ThreadList onOpen={onOpenThread} threads={resource.threads} />
   );
-  return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {body}
-      {scope.kind === "main" ? <NewTaskInput onStarted={onOpenThread} /> : null}
-    </div>
-  );
+  return <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>;
 }
 
 function ThreadList({ onOpen, threads }: { onOpen: (threadId: string) => void; threads: readonly ThreadView[] }) {
   const { locale, t } = useI18n();
   return (
-    <div className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3">
-      {groupThreads(threads).map((group) => (
+    <div className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
+      {groupThreadsByDay(threads).map((group) => (
         <section aria-label={t(group.labelKey)} className="flex flex-col gap-0.5" key={group.key}>
-          <UiListSectionDivider label={t(group.labelKey)} />
+          <h3 className={cn("px-2 pb-1", getUiTypographyClassName({ role: "caption", tone: "soft" }))}>
+            {t(group.labelKey)} · {group.threads.length}
+          </h3>
           {group.threads.map((thread) => (
             <UiListRow
+              className="items-start"
               density="compact"
-              description={firstReplyLine(thread.last_reply)}
+              description={<ThreadSummary thread={thread} />}
               key={thread.thread_id}
-              meta={<ThreadStatusBadge status={thread.status} />}
-              onClick={() => onOpen(thread.thread_id)}
-              subtitleTrailing={(
+              leading={<ThreadStatusIcon className="mt-0.5" status={thread.status} />}
+              meta={(
                 <span className={cn("shrink-0", getUiTypographyClassName({ role: "caption", tone: "soft" }))}>
                   {formatRelativeTime(Date.parse(thread.updated_at), locale, { compact: true })}
                 </span>
               )}
+              onClick={() => onOpen(thread.thread_id)}
               title={thread.title}
             />
           ))}
@@ -124,56 +116,16 @@ function ThreadList({ onOpen, threads }: { onOpen: (threadId: string) => void; t
   );
 }
 
-// 用户直接交给后台的一件事：不经主聊，回车即开；标题由服务端取任务第一行。
-function NewTaskInput({ onStarted }: { onStarted: (threadId: string) => void }) {
+// 第二行：未收尾的任务先说状态（等你回复用品牌蓝），再接最近回复的第一句；已完成只留回复。
+function ThreadSummary({ thread }: { thread: ThreadView }) {
   const { t } = useI18n();
-  const [task, setTask] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [errorKey, setErrorKey] = useState<TranslationKey | null>(null);
-  const trimmed = task.trim();
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!trimmed || busy) return;
-    setBusy(true);
-    setErrorKey(null);
-    try {
-      const created = await startMainResidentThread({ task: trimmed });
-      setTask("");
-      onStarted(created.thread_id);
-    } catch (error) {
-      setErrorKey(getThreadErrorKey(error, "thread.start_failed"));
-    } finally {
-      setBusy(false);
-    }
-  };
-
+  const reply = firstReplyLine(thread.last_reply);
+  const status = isThreadClosed(thread.status) && reply ? null : t(getThreadStatusLabelKey(thread.status));
   return (
-    <form className="flex flex-col gap-2 border-t divider-subtle p-3" onSubmit={(event) => void submit(event)}>
-      {errorKey ? <UiInlineNotice message={t(errorKey)} tone="danger" /> : null}
-      <div className="flex min-w-0 items-center gap-2">
-        <UiInput
-          aria-label={t("thread.new_task_placeholder")}
-          className="min-w-0 flex-1"
-          controlSize="sm"
-          disabled={busy}
-          onChange={(event) => setTask(event.target.value)}
-          placeholder={t("thread.new_task_placeholder")}
-          value={task}
-          variant="surface"
-        />
-        <UiIconButton
-          aria-label={t("thread.new_task_submit")}
-          disabled={!trimmed || busy}
-          size="sm"
-          tooltip={t("thread.new_task_submit")}
-          type="submit"
-          tone="primary"
-          variant="solid"
-        >
-          <ArrowUp aria-hidden className="h-4 w-4" />
-        </UiIconButton>
-      </div>
-    </form>
+    <>
+      {status ? <span className={thread.status === "waiting_on_you" ? "text-(--primary)" : undefined}>{status}</span> : null}
+      {status && reply ? " · " : null}
+      {reply}
+    </>
   );
 }
