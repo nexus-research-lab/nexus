@@ -9,6 +9,7 @@
  * - `conversation-panel-styles.ts`：统一消息流、助手正文、告警与 Composer 的桌面宽度阶梯。
  * - `conversation-panel-model.ts`：把共享会话控制器和面板环境投影为 Frame、导航、视口和滚动控件模型。
  * - `conversation-presentation.ts`：对话呈现 Context。DM 面板按 `personal` 提供，主窗口与它的后台任务用个人助理呈现（隐藏宿主管道工具行、页脚遥测收进「详情」、Composer 不放开发态控件、流内任务卡可点开任务）；消息与 Composer 子树只读，不逐层透传。
+ * - `nexus-avatar/`：主窗口 Nexus 状态视频头像（状态表、状态机与播放器）；空会话中央大头像与主窗口顶栏居中头像使用，主智能体换过头像或减少动效时退回静态图。
  * - `resident-threads/`：后台任务（常驻线程）的作用域快照资源、展示投影与流内任务卡；面板视图在 `room/resident-threads/`。
  * - `conversation-empty-introduction.tsx`：在 DM/Room canonical timeline 为空时，以可见 Feed 为基准居中展示同一静态身份与建议面板；DM 显示 Agent 头像，Room 只显示标题，不叠加图标外框。主智能体只显示头像与标题，起手建议唯一由首页启动台提供；普通 DM 与 Room 的四条建议复用单行轻边框 `UiButton outline`，图标在左、文案在右，两列排列；这些同层快捷入口默认透明且不加阴影，只以边框和 hover 底色反馈交互。只在用户选择建议后发出普通消息，不持久化自身。宿主（Project 协调者）经 `content` 提供语境标题、一句说明与短标签建议（以完整提示发送）时，改为不带头像的居中标题 + 说明 + 一行紧凑 `surface` 建议，不参与头像接力。
  * - `identity-avatar-handoff.ts`：DM 空态中央头像与顶栏头像的唯一交接协议；顶栏头像只在 DM 面板确认该 exact conversation 已有内容（有轮次、待发送输入或运行中）后显示，加载中与空会话不显示，确认结果按会话记住，切换会话不闪现；首条输入使中央头像离场后，同一会话的顶栏头像在 1s 内以 FLIP 从中央位置飞入；减少动效时直接出现。

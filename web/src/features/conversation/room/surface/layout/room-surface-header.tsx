@@ -111,6 +111,7 @@ export function RoomSurfaceHeader({
         ? () => onOpenAgentContact(currentAgent.agent_id)
         : undefined}
       onOpenTasks={onOpenTasks}
+      roomId={roomId}
       singleConversation={isMainAgent(currentAgent.agent_id)}
     />
   ) : (

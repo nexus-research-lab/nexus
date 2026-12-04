@@ -1,5 +1,5 @@
 // INPUT: DM 身份、会话目录、活跃面板状态、工作台开关与导航命令。
-// OUTPUT: DM Header；头像只在确认会话已有内容后显示，顶栏右侧收敛为活跃状态入口与单一工作台开关；主窗口另有带状态圆点的后台任务入口。
+// OUTPUT: DM Header；头像只在确认会话已有内容后显示，主窗口默认 Nexus 头像为状态视频，顶栏右侧收敛为活跃状态入口与单一工作台开关；主窗口另有带状态圆点的后台任务入口。
 // POS: DM 顶栏装配；标签持久化与创建/关闭事务归 navigation owner。
 
 "use client";
@@ -19,6 +19,8 @@ import {
   useConversationHasContent,
   useIdentityAvatarArrival,
 } from "@/features/conversation/shared/identity-avatar-handoff";
+import { usesNexusMotionAvatar } from "@/features/conversation/shared/nexus-avatar/nexus-avatar-clips";
+import { NexusMotionAvatar } from "@/features/conversation/shared/nexus-avatar/nexus-motion-avatar";
 import { RoomConversationTabs } from "@/features/navigation/conversation-tabs/room-conversation-tabs";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
 import { WorkspaceSurfaceHeader } from "@/shared/ui/workspace/surface/workspace-surface-header";
@@ -43,6 +45,8 @@ interface DmConversationHeaderProps {
   onSelectConversation: (conversationId: string) => void;
   onToggleWorkbench: () => void;
   onUpdateConversationTitle?: (conversationId: string, title: string) => Promise<void>;
+  /** 主窗口 Nexus 状态视频头像读取该 Room 的前台执行态。 */
+  roomId?: string | null;
   tabAvailability?: RoomHeaderTabAvailability;
   singleConversation?: boolean;
 }
@@ -64,6 +68,7 @@ export const DmConversationHeader = memo(function DmConversationHeader({
   onSelectConversation,
   onToggleWorkbench,
   onUpdateConversationTitle,
+  roomId,
   tabAvailability,
   singleConversation = false,
 }: DmConversationHeaderProps) {
@@ -82,8 +87,10 @@ export const DmConversationHeader = memo(function DmConversationHeader({
     <DmHeaderAvatar
       avatar={currentAgentAvatar}
       conversationId={conversationId}
+      motion={usesNexusMotionAvatar(singleConversation, currentAgentAvatar)}
       name={headerTitle}
       onClick={onOpenAgentContact}
+      roomId={roomId}
     />
   );
   const leadingAvatar = singleConversation || widePanelCollapsed ? undefined : avatar ?? undefined;
@@ -146,16 +153,23 @@ export const DmConversationHeader = memo(function DmConversationHeader({
 function DmHeaderAvatar({
   avatar,
   conversationId,
+  motion,
   name,
   onClick,
+  roomId,
 }: {
   avatar?: string | null;
   conversationId: string | null;
+  motion: boolean;
   name: string;
   onClick?: () => void;
+  roomId?: string | null;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   useIdentityAvatarArrival(conversationId, ref);
+  const avatarNode = motion
+    ? <NexusMotionAvatar name={name} roomId={roomId} size="md" />
+    : <UiAgentAvatar avatar={avatar} name={name} size="md" />;
   if (onClick) {
     return (
       <span className="pointer-events-auto inline-flex" ref={ref}>
@@ -165,14 +179,14 @@ function DmHeaderAvatar({
           onClick={onClick}
           type="button"
         >
-          <UiAgentAvatar avatar={avatar} name={name} size="md" />
+          {avatarNode}
         </button>
       </span>
     );
   }
   return (
     <span className="inline-flex" ref={ref}>
-      <UiAgentAvatar avatar={avatar} name={name} size="md" />
+      {avatarNode}
     </span>
   );
 }
