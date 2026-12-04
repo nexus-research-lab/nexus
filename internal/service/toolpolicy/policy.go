@@ -42,15 +42,21 @@ var managedMainThreadAllowedTools = []string{
 	"Skill",
 }
 
+// start_thread 是协调者开线程的一级工具，与 nexus.command 同级免审批，前厅开后台任务不弹窗。
 var managedRuntimeCommandAllowedTools = []string{
 	"mcp__nexus__command",
+	"mcp__nexus__start_thread",
 }
 
 var managedRuntimeCommandToolNames = map[string]struct{}{
-	"mcp__nexus__command": {},
-	"nexus__command":      {},
-	"nexus.command":       {},
-	"nexus/command":       {},
+	"mcp__nexus__command":      {},
+	"nexus__command":           {},
+	"nexus.command":            {},
+	"nexus/command":            {},
+	"mcp__nexus__start_thread": {},
+	"nexus__start_thread":      {},
+	"nexus.start_thread":       {},
+	"nexus/start_thread":       {},
 }
 
 // NormalizeSet 把工具名列表归一成集合；nil/空列表表示没有显式策略。

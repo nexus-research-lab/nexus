@@ -64,4 +64,5 @@ Replace this template instead of appending below it.
 
 var mainAgentWorkspaceTemplates = map[string]string{
 	"user": defaultWorkspaceTemplates["user"],
+	"soul": defaultWorkspaceTemplates["soul"],
 }

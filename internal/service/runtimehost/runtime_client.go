@@ -111,6 +111,8 @@ type AgentRuntimeOptionsInput struct {
 	AdditionalDirectories []string
 	// SessionWorkspace 是宿主为当前会话解析的运行环境覆盖；nil 时沿用 Agent workspace。
 	SessionWorkspace *clientopts.SessionWorkspace
+	// BasePrompt 非空时替换 nxs 内置底座提示词（主窗口前厅）；StablePrompt / DynamicPrompt 仍追加在后。
+	BasePrompt       string
 	StablePrompt     string
 	DynamicPrompt    string
 	ResumeSessionID  string
@@ -151,6 +153,7 @@ func (h *Host) BuildAgentRuntimeOptions(
 		AdditionalDirectories:      input.AdditionalDirectories,
 		SessionWorkspace:           input.SessionWorkspace,
 		SettingSources:             agent.Options.SettingSources,
+		BaseSystemPrompt:           input.BasePrompt,
 		AppendSystemPrompt:         JoinPromptSections(input.StablePrompt, input.DynamicPrompt),
 		AppendSystemPromptStatic:   input.StablePrompt,
 		AppendSystemPromptDynamic:  input.DynamicPrompt,

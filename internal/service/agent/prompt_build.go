@@ -32,6 +32,11 @@ var defaultMainAgentSystemPrompt string
 //go:embed prompt_main_window.md
 var mainWindowPrompt string
 
+// 主窗口不用 runtime 内置的编码型底座，换成前厅底座：只换静态底座，记忆、环境等动态段由 runtime 照常追加。
+//
+//go:embed prompt_main_window_base.md
+var mainWindowBasePrompt string
+
 //go:embed prompt_main_thread.md
 var mainThreadPrompt string
 
@@ -47,8 +52,10 @@ var defaultWorkspacePromptFiles = []string{
 	"TOOLS.md",
 }
 
+// 主智能体加载 USER.md 与 SOUL.md：用户画像与用户自调的性格；TOOLS.md 与 Agent 档案不适用。
 var mainAgentWorkspacePromptFiles = []string{
 	"USER.md",
+	"SOUL.md",
 }
 
 type promptBuilder struct {
@@ -83,6 +90,11 @@ func (s *Service) BuildRuntimePrompt(ctx context.Context, agentValue *protocol.A
 		return "", nil
 	}
 	return s.prompts.Build(ctx, agentValue, nil)
+}
+
+// MainWindowBasePrompt 是主窗口替换 runtime 内置底座的前厅底座提示词；线程与项目对话仍用内置底座。
+func MainWindowBasePrompt() string {
+	return strings.TrimSpace(mainWindowBasePrompt)
 }
 
 // BuildResidentPrompt 构建主窗口以外常驻对话的附加提示词：主智能体人设加对话语境，项目对话的工作目录换成项目目录。

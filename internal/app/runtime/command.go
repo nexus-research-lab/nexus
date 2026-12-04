@@ -1,5 +1,5 @@
 // INPUT: 可信 runtime round、Nexus 内建工具组、Goal/Execution/Automation/跟进/线程 services、可信 Subagent control 与 runtime permission context。
-// OUTPUT: 单一 round-scoped nexus MCP server、语义结果与 typed mutation receipt，并注入只读调用诊断。
+// OUTPUT: 单一 round-scoped nexus MCP server（主窗口与项目协调者另挂一级 start_thread）、语义结果与 typed mutation receipt，并注入只读调用诊断。
 // POS: Nexus 内建工具的唯一 server 装配点；身份、责任、preview、Plan Mode 与真人确认均由宿主固定。
 package runtime
 
@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 	"log/slog"
+	"slices"
 	"strings"
 
 	sdkmcp "github.com/nexus-research-lab/nexus-agent-sdk-bridge/mcp"
@@ -73,7 +74,7 @@ func NewServerBuilder(
 ) func(context.Context, nexusmcp.RoundContext) (map[string]sdkmcp.ServerConfig, error) {
 	return func(ctx context.Context, round nexusmcp.RoundContext) (map[string]sdkmcp.ServerConfig, error) {
 		definitions := make([]sdktool.Tool, 0, 1)
-		commandTool, ok, err := buildNexusCommandMCPTool(
+		commandTool, actor, ok, err := buildNexusCommandMCPTool(
 			ctx,
 			cfg,
 			logger,
@@ -93,6 +94,7 @@ func NewServerBuilder(
 		}
 		if ok {
 			definitions = append(definitions, commandTool)
+			definitions = append(definitions, buildThreadStartTools(ctx, threads, actor)...)
 		}
 		if builtInTools != nil && !isolatedWorkGraphMCPRound(round.SourceContextType) {
 			definitions = append(definitions, builtInTools(ctx, round)...)
@@ -190,16 +192,16 @@ func buildNexusCommandMCPTool(
 	threads threadcommand.Service,
 	round nexusmcp.RoundContext,
 	workflowServices ...executioncontract.WorkflowService,
-) (sdktool.Tool, bool, error) {
+) (sdktool.Tool, command.Actor, bool, error) {
 	agentValue := round.CommandContext.Agent
 	if agents == nil || agentValue == nil || round.CommandReceipts == nil {
-		return sdktool.Tool{}, false, nil
+		return sdktool.Tool{}, command.Actor{}, false, nil
 	}
 	agentID := strings.TrimSpace(agentValue.AgentID)
 	lease, hasLease := runtimectx.RuntimeRoundLeaseFromContext(ctx)
 	if agentID == "" || !hasLease || lease.SessionKey == "" ||
 		lease.RoundID == "" {
-		return sdktool.Tool{}, false, nil
+		return sdktool.Tool{}, command.Actor{}, false, nil
 	}
 	if round.CommandAttempts == nil {
 		round.CommandAttempts = nexusmcp.NewCommandAttemptState()
@@ -207,7 +209,7 @@ func buildNexusCommandMCPTool(
 	record, err := agents.GetAgent(ctx, agentID)
 	if err != nil || record == nil || strings.TrimSpace(record.OwnerUserID) == "" ||
 		strings.TrimSpace(record.AgentID) != agentID {
-		return sdktool.Tool{}, false, err
+		return sdktool.Tool{}, command.Actor{}, false, err
 	}
 	actor := command.Actor{
 		OwnerUserID: strings.TrimSpace(record.OwnerUserID),
@@ -247,8 +249,13 @@ func buildNexusCommandMCPTool(
 		actor.GoalResponsibilityState = nil
 	}
 	subagents := subagentcommand.NewHandler(actor, round.SubagentControl)
-	return command.NewTool(func(callCtx context.Context, request command.Request) (any, error) {
-		if strings.ToLower(strings.TrimSpace(request.Domain)) == command.DomainSubagent {
+	domains := commandDomainsFor(ctx, threads, actor, round)
+	return command.NewToolForDomains(func(callCtx context.Context, request command.Request) (any, error) {
+		domain := strings.ToLower(strings.TrimSpace(request.Domain))
+		if len(domains) > 0 && !slices.Contains(domains, domain) {
+			return nil, fmt.Errorf("主窗口不处理 %s domain：耗时或多步的工作用 start_thread 交给后台任务", request.Domain)
+		}
+		if domain == command.DomainSubagent {
 			if isolatedWorkGraphMCPRound(actor.SourceContextType) {
 				return nil, errors.New("临时 WorkGraph Session 只允许 execution domain")
 			}
@@ -267,7 +274,27 @@ func buildNexusCommandMCPTool(
 			request,
 			workflowServices...,
 		)
-	}, command.NewDiagnostics(logger, actor)), true, nil
+	}, domains, command.NewDiagnostics(logger, actor)), actor, true, nil
+}
+
+// mainWindowCommandDomains 是主窗口前厅的 command domain：提醒、跟进、线程与电脑操作。
+// Goal、Execution 与子智能体是干活用的，归后台线程；已绑定 Goal 的续跑轮次保留全部，旧会话的 Goal 能收尾。
+var mainWindowCommandDomains = []string{command.DomainComputer, command.DomainAutomation, command.DomainFollowUp, command.DomainThread}
+
+// commandDomainsFor 返回本轮 command 工具开放的 domain；nil 表示全部。
+func commandDomainsFor(ctx context.Context, threads threadcommand.Service, actor command.Actor, round nexusmcp.RoundContext) []string {
+	if threads == nil || !actor.IsMainAgent {
+		return nil
+	}
+	if _, bound := round.CommandContext.GoalAuthority.Load(); bound {
+		return nil
+	}
+	ownerCtx := runtimehost.ContextWithExactOwner(ctx, actor.OwnerUserID)
+	scope, err := threads.CommandScopeOf(ownerCtx, actor.OwnerUserID, protocol.ParseSessionKey(actor.SessionKey).Ref)
+	if err != nil || scope == nil || scope.ThreadID != "" || scope.Scope.Kind != protocol.ThreadScopeMain {
+		return nil
+	}
+	return mainWindowCommandDomains
 }
 
 func normalizedAutomationRunContext(value *protocol.AutomationRunContext) *protocol.AutomationRunContext {
@@ -512,6 +539,25 @@ func HandleThreadCommand(
 	}
 	operations := threadcommand.BuildAll(svc, *scope, actor.RoundID)
 	return command.HandleSemantic(ctx, actor, command.DomainThread, threadcommand.InspectOperation, operations, request)
+}
+
+// buildThreadStartTools 给主窗口与项目协调者一个一级 start_thread 工具：开后台线程与 Write、Bash 一样直接可调，
+// 不必先 contract 再 invoke。线程自己、非主智能体与读不到作用域时不挂。
+func buildThreadStartTools(ctx context.Context, svc threadcommand.Service, actor command.Actor) []sdktool.Tool {
+	if svc == nil || !actor.IsMainAgent {
+		return nil
+	}
+	ownerCtx := runtimehost.ContextWithExactOwner(ctx, actor.OwnerUserID)
+	scope, err := svc.CommandScopeOf(ownerCtx, actor.OwnerUserID, protocol.ParseSessionKey(actor.SessionKey).Ref)
+	if err != nil || scope == nil || scope.ThreadID != "" {
+		return nil
+	}
+	tool := threadcommand.StartTool(svc, *scope, actor.RoundID)
+	handler := tool.Handler
+	tool.Handler = func(callCtx context.Context, input map[string]any) (sdktool.ToolResult, error) {
+		return handler(runtimehost.ContextWithExactOwner(callCtx, actor.OwnerUserID), input)
+	}
+	return []sdktool.Tool{tool}
 }
 
 func handleAutomationCommand(
