@@ -14,7 +14,7 @@
 //   - input_queue.go / running_input.go / guidance_input.go / interrupt.go：durable 幂等受理、admission 暂时失败时保留并允许原请求重试恢复、先 ACK 后异步启动与下一轮队列、hook applied ACK 后消费引导、错过 hook 的接力与中断。
 //   - resident_target.go：常驻会话 residentTarget 的唯一判定——主窗口、Project 协调者，或两者开的线程（主窗口线程在主智能体 workspace，项目线程在项目工作目录）；
 //     项目对话的生命周期闸门（归档只读、暂停暂不派发宿主事件、目录失效不起 run）、运行环境覆盖（cwd / 项目记忆 / 附加上下文只读根）、隐藏会话标记（项目对话、主窗口线程）、
-//     系统提示词语境、每轮项目头部与协调者的线程索引，以及供 Project / 线程服务调用的预建、唤醒、中断与撤销待处理事件。
+//     系统提示词语境（主窗口另换前厅底座提示词、去掉 Write / Agent）、每轮项目头部与协调者的线程索引，以及供 Project / 线程服务调用的预建、唤醒、中断与撤销待处理事件。
 //   - main_inbox.go：常驻会话（主窗口与项目协调者）的 inbox 路径——受理/撤回（用户开口即取消待定 Echo 并恢复暂停闸门）、空闲时按种类规格取批开跑、运行中投递（running_input_v1：input_consumed 回执后 consumed；未协商时 PostToolUse 安全点注入、applied 后 consumed）、轮末释放与续跑、启动恢复；不经过 input_queue.go 的队列与 admission。
 //   - main_inbox_kinds.go：inbox 事件种类规格表（是否宿主事件、能否交给运行中的轮次、提示词与分隔条元数据、轮次 ID 是否由事件派生、是否受暂停闸门约束、是否只属于主窗口 / 线程 / 协调者、起轮入口），派发、合并与注入只查表不分支。
 //   - main_inbox_host.go：定时任务（主窗口与项目协调者两个入口，协调者同一任务只留最新一条待处理）与跟进的宿主 run 起轮、带来源包装的模型输入与时间线触发分隔条元数据；宿主事件独占一轮、不进入待发送列表。
@@ -29,7 +29,7 @@
 //   - goal_continuation.go / goal_runtime.go / goal_completion_receipt.go：含旧显式 Goal 确定性 reservation 恢复的 exact Goal/revision/Execution 续跑启动 claim、上下文、消费后 revision adoption、live scope create guard、parent terminal ledger、child lifecycle evidence、fenced 结算与最终回复完成收据。
 //   - history.go / fork.go / transient_fork.go / transient_session.go / rewrite.go / title.go / transport_context.go / execution_context.go / context_usage.go：历史、同 Agent 延迟物化的 conversation fork、仍需继承上下文的嵌入场景所用且跳过 overlay-only/局部投影的隐藏 fork、不继承源 transcript 且供 WorkGraph 编辑/保存使用的目录隐藏专用 Session、provider-specific 边界兼容、先提交 Room SQL 再投影 workspace 的 SDK session/fingerprint 同步、区分 transcript rewrite 与启动失败 overlay-only rerun 的重写、标题、Goal/Automation/上一轮失败恢复上下文、active-paired IM 的无标识只读 transport 上下文、每轮权威 WorkGraph 上下文与 compact 持久证据，以及每轮终态上下文占用快照持久化。
 //   - attachments.go / broadcast.go / external_reply.go / command_input.go / connector_context.go：附件、广播、外部回复、Connector 配置、当前 Session 选择与 GitHub 等挂载别名的可信动态上下文，以及把 DM 查看权限与仅 WebSocket 可用的 host Slash 权限分离的无副作用校验。
-//   - main_window_tool_guard.go：主窗口前厅的工具边界——Bash / Agent 带 run_in_background 时拒绝并让模型改用 start_thread，前台调用照常。
+//   - main_window_tool_guard.go：主窗口前厅的工具边界——Bash 带 run_in_background 时拒绝并让模型改用 start_thread，前台调用照常。
 //   - quota.go / subagent_task.go / runtime_client_start.go / runtime_client.go / runtime_settings_preparation.go：账号额度门禁与 Goal 限制投影、子任务、ensureClient 分阶段装配（会话→权限→提示词→权威→工具→选项→连接）及其共用规则、带 Execution-aware Agent hook 装配，以及 exact 临时 Session 的受限 system prompt / tool policy，
 //     Connector 选择提交后按 Session latest-wins 预备工具面 fork，真实输入仍同步兜底；工具面变化时从旧 transcript 幂等 fork 新物理 Session，并签发 nexuscfg 与 Agent-facing nexus command 的 physical-round capability；active-paired
 //     外部私聊复用同 Agent Skill，provider init/fork 后的 SDK Session identity 动态写回同轮 command context，受控 Automation 执行可覆盖创建时工具快照且 CLI 只读绑定当前 job/run。

@@ -430,7 +430,7 @@ func TestServiceHandleChatForksSDKSessionWhenSelectedConnectorChangesToolSurface
 	staleClient := newFakeDMClient()
 	staleClient.sessionID = oldSessionID
 	client := newFakeDMClient()
-	// Claude Code 在 Connect 后尚未公布 fork identity，直到首条 query 才通过 init 返回。
+	// 主智能体固定跑 nxs；runtime 在 Connect 后尚未公布 fork identity，直到首条 query 才通过 init 返回。
 	client.sessionID = ""
 	client.onQuery = func(_ context.Context, _ string) {
 		client.sessionID = newSessionID
@@ -451,7 +451,7 @@ func TestServiceHandleChatForksSDKSessionWhenSelectedConnectorChangesToolSurface
 	service.SetInboxStore(newDMInboxStore(t, cfg))
 	service.SetProviderResolver(providerService)
 	service.SetPreferences(fakeDMPreferencesService{prefs: preferencessvc.Preferences{
-		AgentRuntimeKind: "claude",
+		AgentRuntimeKind: "nxs",
 		DefaultAgentOptions: protocol.Options{
 			Provider: "glm",
 			Model:    "glm-5.1",
@@ -533,7 +533,7 @@ func TestServiceHandleChatForksSDKSessionWhenSelectedConnectorChangesToolSurface
 	now := time.Now().UTC()
 	connectorIDs := []string{"feishu-docx"}
 	sessionOptions := protocol.WithSessionRuntimeSettings(map[string]any{
-		protocol.OptionRuntimeKind:     "claude",
+		protocol.OptionRuntimeKind:     "nxs",
 		protocol.OptionRuntimeProvider: "glm",
 		protocol.OptionRuntimeModel:    "glm-5.1",
 	}, protocol.SessionRuntimeSettings{ConnectorIDs: &connectorIDs})

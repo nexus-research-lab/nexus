@@ -100,8 +100,10 @@ type AgentClientOptionsInput struct {
 	// AdditionalDirectories 是用户为当前 Session 显式挂载的本机工作目录。
 	AdditionalDirectories []string
 	// SessionWorkspace 是宿主为当前会话解析的运行环境覆盖；nil 时使用 Agent workspace。
-	SessionWorkspace          *SessionWorkspace
-	SettingSources            []string
+	SessionWorkspace *SessionWorkspace
+	SettingSources   []string
+	// BaseSystemPrompt 只替换 nxs 内置的静态底座提示词，保留记忆、环境等动态段；其他 runtime 忽略。
+	BaseSystemPrompt          string
 	AppendSystemPrompt        string
 	AppendSystemPromptStatic  string
 	AppendSystemPromptDynamic string
@@ -301,6 +303,7 @@ func BuildAgentClientOptionsWithConfig(
 		UnsetEnv:               unsetEnv,
 		RuntimeConfig:          structuredRuntimeConfig,
 		System: agentclient.SystemOptions{
+			Base:          input.BaseSystemPrompt,
 			Append:        appendSystemPrompt,
 			AppendStatic:  input.AppendSystemPromptStatic,
 			AppendDynamic: input.AppendSystemPromptDynamic,

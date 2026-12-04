@@ -69,7 +69,7 @@ func NewServiceWithRuntimeConfigResolver(
 	return &Service{prefs: prefs, providerConfig: providerConfig}
 }
 
-// Resolve 依次合并 Session 覆盖、普通 Agent 显式模型与用户全局默认；Nexus 主智能体不读取历史 Agent 模型。
+// Resolve 依次合并 Session 覆盖、普通 Agent 显式模型与用户全局默认；Nexus 主智能体不读取历史 Agent 模型，且固定使用 nxs runtime。
 func (s *Service) Resolve(ctx context.Context, request Request) (Selection, error) {
 	selection := Selection{
 		Effort: protocol.SessionRuntimeSettingsFromOptions(request.SessionOptions).Effort,
@@ -92,7 +92,7 @@ func (s *Service) Resolve(ctx context.Context, request Request) (Selection, erro
 		return Selection{}, err
 	}
 	if ok {
-		selection.RuntimeKind = runtimeprovider.NormalizeRuntimeKind(prefs.AgentRuntimeKind)
+		selection.RuntimeKind = runtimeKindFor(request.Agent, prefs.AgentRuntimeKind)
 		selection.AgentSDKDiagnosticsEnabled = prefs.AgentSDKDiagnosticsEnabled
 		selection.DesktopSandboxEnabled = prefs.DesktopSandboxEnabled
 		selection.EmotionEnabled = prefs.EmotionEnabled
@@ -112,6 +112,9 @@ func (s *Service) Resolve(ctx context.Context, request Request) (Selection, erro
 				selection.Model = defaultModel
 			}
 		}
+	}
+	if !ok && request.Agent != nil && request.Agent.IsMain {
+		selection.RuntimeKind = runtimeprovider.RuntimeKindNXS
 	}
 	if !hasExplicitAgentModel && (selection.Provider == "" || selection.Model == "") {
 		selection.Provider = cmp.Or(strings.TrimSpace(selection.Provider), agentProvider)
@@ -244,6 +247,15 @@ func ownerUserIDFromRequest(ctx context.Context, request Request) string {
 		return strings.TrimSpace(request.Agent.OwnerUserID)
 	}
 	return ""
+}
+
+// runtimeKindFor 主智能体固定跑 nxs：它的前厅提示词、工具收窄和记忆都依赖 nxs，
+// 全局 runtime 偏好只作用于普通 Agent。
+func runtimeKindFor(agent *protocol.Agent, preferred string) string {
+	if agent != nil && agent.IsMain {
+		return runtimeprovider.RuntimeKindNXS
+	}
+	return runtimeprovider.NormalizeRuntimeKind(preferred)
 }
 
 func explicitAgentModel(agent *protocol.Agent) (string, string) {

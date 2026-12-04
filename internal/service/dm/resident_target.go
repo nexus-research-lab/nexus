@@ -243,6 +243,22 @@ func (t *residentTarget) residentPrompt() *agentsvc.ResidentPrompt {
 	}
 }
 
+// basePrompt 是主窗口的前厅底座提示词，替换 runtime 内置的编码型底座；其余对话为空，沿用内置底座。
+func (t *residentTarget) basePrompt() string {
+	if t == nil || !t.isMainWindow() {
+		return ""
+	}
+	return agentsvc.MainWindowBasePrompt()
+}
+
+// deniedTools 是主窗口收窄掉的工具：写文件与子智能体只在后台线程里用，主窗口只留查、搜、小改与开线程。
+func (t *residentTarget) deniedTools() []string {
+	if t == nil || !t.isMainWindow() {
+		return nil
+	}
+	return []string{"Write", "Agent"}
+}
+
 // residentSessionPurpose 是常驻会话的隐藏用途：项目对话只经 Project 入口出现，主窗口线程只经任务面板出现；主窗口为空。
 func (t *residentTarget) residentSessionPurpose() string {
 	switch {

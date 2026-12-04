@@ -402,6 +402,7 @@ func (c *dmClientStart) buildOptions() error {
 		toolPolicy = &c.scopedPolicy.ToolPolicy
 	}
 	allowedTools, disallowedTools := resolveDMRuntimeToolPolicy(c.agent.Options, toolPolicy, c.s.RuntimeImagegenDefaultEnabled(c.ctx))
+	disallowedTools = append(disallowedTools, c.resident.deniedTools()...)
 	var runtimeConfig *clientopts.RuntimeConfig
 	c.options, runtimeConfig, err = c.s.BuildAgentRuntimeOptions(c.ctx, runtimehost.AgentRuntimeOptionsInput{
 		Agent:                 c.agent,
@@ -414,6 +415,7 @@ func (c *dmClientStart) buildOptions() error {
 		DisabledSkillIDs:      c.disabledSkillNames,
 		AdditionalDirectories: scopedSessionAdditionalDirectories(c.session, c.scopedPolicyActive),
 		SessionWorkspace:      sessionWorkspace,
+		BasePrompt:            c.resident.basePrompt(),
 		StablePrompt:          orchestration.StablePrompt(),
 		DynamicPrompt:         c.dynamicPrompt,
 		ResumeSessionID:       textutil.FirstNonEmpty(c.forkSourceSessionID, textutil.PointerValue(c.session.SessionID)),
@@ -445,7 +447,7 @@ func (c *dmClientStart) buildOptions() error {
 }
 
 // withGuidanceHook 给运行中输入挂 PostToolUse 引导：常驻会话取 inbox，其余 DM 取 JSONL 待发送队列。
-// 主窗口另挂前厅工具边界：Bash / Agent 不能在后台跑，长活走 start_thread。
+// 主窗口另挂前厅工具边界：Bash 不能在后台跑，长活走 start_thread。
 func (c *dmClientStart) withGuidanceHook(options agentclient.Options) agentclient.Options {
 	if c.resident != nil {
 		if c.resident.isMainWindow() {
