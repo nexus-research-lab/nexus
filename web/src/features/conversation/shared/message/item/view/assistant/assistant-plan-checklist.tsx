@@ -15,9 +15,10 @@ export function AssistantPlanChecklist({ todos }: { todos: readonly TodoItem[] }
     return null;
   }
   return (
+    // 圆角同心：16px 圆角 = 8px 步骤圆圈半径 + 8px 留白；圆圈到四边、圆圈之间都是 8px。
     <ol
       aria-label={t("message.plan_checklist")}
-      className="my-2 flex flex-col gap-1.5 radius-surface-lg bg-(--surface-muted-background) px-4 py-3 text-sm leading-5"
+      className="surface-radius-xl my-2 flex flex-col gap-1 bg-(--surface-muted-background) px-2 py-1.5 text-sm leading-5"
       data-assistant-plan-checklist
     >
       {todos.map((todo, index) => (

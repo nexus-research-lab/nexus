@@ -82,23 +82,32 @@ export function AssistantMessageContent({
   const artifacts = useWorkspaceFileArtifactsFromContent(filePresentation.content, environment.workspaceAgentId);
   // 尾部活动行只有一个 owner：final 已有可见内容（正文、Widget 等）时它在最底部，过程区让出活动行。
   const finalOwnsTail = final.visible && hasVisibleContent(filePresentation.final.content);
+  // 有计划清单而回复还没开始时，活动行接在清单下面，过程区与开头的独立活动行都让出。
+  const planOwnsTail = plan.length > 0 && !finalOwnsTail;
   return (
     <>
-      <StandaloneActivity
-        activity={activity}
-        stableSlot={environment.mode === "room_result"}
-      />
+      {planOwnsTail ? null : (
+        <StandaloneActivity
+          activity={activity}
+          stableSlot={environment.mode === "room_result"}
+        />
+      )}
       <EmptyStreamStatus status={activity.emptyStreamStatus} />
       <AssistantDirectContent
         activity={activity}
         direct={filePresentation.direct}
         environment={environment}
-        ownsTail={!finalOwnsTail}
+        ownsTail={!finalOwnsTail && !planOwnsTail}
         permissions={permissions}
         responseResumed={final.isStreaming}
       />
       {/* 计划清单在过程与正文之前原位更新，后面的活动行与回复接在它下面。 */}
       <AssistantPlanChecklist todos={plan} />
+      <PlanTailActivity
+        activity={activity}
+        environment={environment}
+        visible={planOwnsTail && (activity.standalone || direct.visible)}
+      />
       <AssistantProcessCallchain
         activity={activity}
         environment={environment}
@@ -110,7 +119,7 @@ export function AssistantMessageContent({
         environment={environment}
         final={filePresentation.final}
         permissions={permissions}
-        showTrailingActivity={!direct.visible}
+        showTrailingActivity={!direct.visible && !planOwnsTail}
       />
       <FinalTailActivity
         activity={activity}
@@ -273,6 +282,33 @@ function FinalTailActivity({
   return (
     <LocalizedMessageActivityStatus
       className="pt-1"
+      label={activity.label}
+      state={activity.state}
+    />
+  );
+}
+
+/** 计划清单下方的尾部活动行：回复正文出现之前，进度状态跟在清单后面而不是压在它上方。 */
+function PlanTailActivity({
+  activity,
+  environment,
+  visible,
+}: {
+  activity: AssistantActivityState;
+  environment: AssistantContentEnvironment;
+  visible: boolean;
+}) {
+  if (
+    !visible
+    || environment.mode === "room_result"
+    || !(activity.showCursor || activity.standalone)
+    || !activity.state
+  ) {
+    return null;
+  }
+  return (
+    <LocalizedMessageActivityStatus
+      className="py-1"
       label={activity.label}
       state={activity.state}
     />
