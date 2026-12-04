@@ -202,7 +202,6 @@ function AssistantMemoryReferences({
         aria-haspopup="dialog"
         aria-label={label}
         onClick={() => setIsOpen((current) => !current)}
-        shape="round"
         size="xs"
         tooltip={label}
         variant="ghost"

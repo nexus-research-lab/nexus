@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 export function MessageHoverToolbar({ children }: { children: ReactNode }) {
   return (
     <div
-      className="nexus-chat-hover-toolbar ml-auto flex w-fit shrink-0 items-center gap-0.5 text-(--text-muted)"
+      className="nexus-chat-hover-toolbar ml-auto flex w-fit shrink-0 items-center gap-1 text-(--text-muted)"
       data-message-hover-toolbar
     >
       {children}

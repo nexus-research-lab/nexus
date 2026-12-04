@@ -2435,8 +2435,9 @@
       top: -1rem;
       right: 0;
       z-index: 1;
-      padding: 0.125rem;
-      border-radius: var(--radius-surface-lg);
+      /* 圆角同心：外圆角 = 按钮圆角 + 内边距 + 描边；四周内边距与按钮间距同为 4px。 */
+      padding: 4px;
+      border-radius: calc(var(--radius-control-xs) + 4px + 1px);
       background: var(--surface-popover-background);
       border: 1px solid var(--surface-popover-border);
       background-clip: padding-box;
