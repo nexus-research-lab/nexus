@@ -71,6 +71,7 @@ export function useMessageItemController({
   const display = resolveAssistantDisplayState({
     assistantContentMode,
     hasStopHandler: Boolean(onStopMessage),
+    hideProcess: personal,
     isLastRound: Boolean(isLastRound),
     isLoading: Boolean(isLoading),
     pendingPermissionCount: pendingPermissions.length,
