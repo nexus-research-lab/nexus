@@ -1,6 +1,6 @@
 /**
  * INPUT: Agent 领域参数、workspace 路径/正文与可选读取 revision。
- * OUTPUT: Agent HTTP 资源、owner-scoped 创建回执、可条件提交正文与有界 Range 文件片段。
+ * OUTPUT: Agent HTTP 资源、owner-scoped 创建回执、可条件提交正文、有界 Range 文件片段与文件开头文本（缩略图摘要）。
  * POS: Agent/workspace HTTP 边界；大文件不组装为 JSON/Blob，创建对账不复用 HTTP 诊断 ID。
  */
 
@@ -403,6 +403,36 @@ const getWorkspaceFileDownloadUrl = (
 };
 
 /** 获取 workspace 文件预览 URL */
+/** 读取文件开头至多 maxBytes 字节作为文本（缩略图摘要用）；超出部分不下载，末尾截断的字符以替换符解码。 */
+export async function getWorkspaceFileHeadTextApi(
+  agentId: string,
+  path: string,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<string> {
+  const url = getWorkspaceFileDownloadUrl(agentId, path);
+  const headers = new Headers({ Range: `bytes=0-${maxBytes - 1}` });
+  applyDesktopRequestHeaders(url, headers);
+  const response = await fetch(url, { credentials: "include", headers, method: "GET", signal });
+  if ((response.status !== 200 && response.status !== 206) || !response.body) {
+    await response.body?.cancel();
+    throw new Error(`读取文件开头失败: HTTP ${response.status}`);
+  }
+  // 服务端忽略 Range 时只读够 maxBytes 就停，不下载整份文件。
+  const reader = response.body.getReader();
+  const head = new Uint8Array(maxBytes);
+  let length = 0;
+  while (length < maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const take = Math.min(value.length, maxBytes - length);
+    head.set(value.subarray(0, take), length);
+    length += take;
+  }
+  await reader.cancel().catch(() => undefined);
+  return new TextDecoder("utf-8").decode(head.subarray(0, length));
+}
+
 export const getWorkspaceFilePreviewUrl = (
   agentId: string,
   path: string,

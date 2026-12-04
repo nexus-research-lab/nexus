@@ -1,20 +1,20 @@
 /**
  * INPUT: 面板是否可见、打开工作区文件回调与交付列表资源（deliverables-resource）。
- * OUTPUT: 「产出」面板：主窗口与其后台任务交付过的文件，最近的在上；每行是文件图标、文件名与时间，
- *         下面一行是来源：后台任务标题，主窗口自己交付的是「来自对话」。点一行在右侧打开预览。
+ * OUTPUT: 「产出」面板：主窗口与其后台任务交付过的文件，最近的在上；每行是纸张缩略图与标题（文档用开头的 Markdown 标题、网页用 `<title>`，其余用去掉扩展名的文件名），
+ *         下面一行是「类型 · 时间」，来自后台任务的悬停时提示任务标题。点一行在右侧打开预览。
  * POS: 主窗口右侧「产出」标签的唯一视图；不调用 API，不轮询。
  */
 import { Package, RefreshCw } from "lucide-react";
 
 import { formatRelativeTime } from "@/lib/format/relative-time";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiListRow } from "@/shared/ui/list/list-row";
-import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import { getWorkspaceFileVisual } from "@/shared/ui/workspace/tree/workspace-file-tree-model";
 import type { DeliveryView } from "@/types/conversation/deliverable";
 
+import { useDeliverableSnippet } from "./deliverable-snippet";
+import { DeliverableThumbnail } from "./deliverable-thumbnail";
+import { deliverableTitle, deliverableTypeLabel } from "./deliverables-model";
 import { useDeliverables } from "./deliverables-resource";
 
 interface DeliverablesPanelProps {
@@ -50,7 +50,7 @@ export function DeliverablesPanel({ onOpenWorkspaceFile, visible }: Deliverables
       variant="plain"
     />
   ) : (
-    <div className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3">
+    <div className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
       {resource.deliveries.map((delivery) => (
         <DeliveryRow
           delivery={delivery}
@@ -65,27 +65,15 @@ export function DeliverablesPanel({ onOpenWorkspaceFile, visible }: Deliverables
 
 function DeliveryRow({ delivery, onOpen }: { delivery: DeliveryView; onOpen: () => void }) {
   const { locale, t } = useI18n();
-  const name = delivery.path.slice(delivery.path.lastIndexOf("/") + 1);
+  const type = deliverableTypeLabel(delivery.path);
+  const snippet = useDeliverableSnippet(delivery);
   return (
     <UiListRow
-      className="items-start"
-      density="compact"
-      description={delivery.thread_title ?? t("deliverables.source_main")}
-      leading={(
-        <img
-          alt=""
-          aria-hidden="true"
-          className="mt-0.5 h-4 w-4 shrink-0"
-          src={getWorkspaceFileVisual(name).iconSrc}
-        />
-      )}
-      meta={(
-        <span className={cn("shrink-0", getUiTypographyClassName({ role: "caption", tone: "soft" }))}>
-          {formatRelativeTime(Date.parse(delivery.delivered_at), locale, { compact: true })}
-        </span>
-      )}
+      description={`${"key" in type ? t(type.key) : type.text} · ${formatRelativeTime(Date.parse(delivery.delivered_at), locale)}`}
+      leading={<DeliverableThumbnail delivery={delivery} snippet={snippet} />}
       onClick={onOpen}
-      title={name}
+      title={snippet?.heading ?? deliverableTitle(delivery.path)}
+      tooltip={delivery.thread_title ? t("deliverables.from_task", { title: delivery.thread_title }) : undefined}
     />
   );
 }
