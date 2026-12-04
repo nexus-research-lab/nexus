@@ -1,7 +1,7 @@
 /**
- * INPUT: Assistant direct/process/final 投影、活动状态与待确认请求切片。
+ * INPUT: Assistant direct/process/final 投影、活动状态、待确认请求切片与本轮开出的后台任务引用。
  * OUTPUT: DM/Thread 的折叠工具段、Room 主 Feed 的等高单行活动摘要、固定位置的 final 正文、回复尾部生成文件汇总与唯一人工响应面；
- *         主窗口（个人助理呈现）另隐藏宿主管道工具行，并在回复尾部显示本条回复开出的后台任务卡。
+ *         主窗口（个人助理呈现）在回复尾部文件卡之前显示本条回复开出的后台任务卡（管道工具已在投影入口移除）。
  * POS: Assistant 正文、过程、终态与人工介入的纯视图编排层；Room 公区不消费具体工具过程。
  */
 import { useMemo } from "react";
@@ -16,11 +16,11 @@ import type {
   ToolUseContent,
 } from "@/types/conversation/message/content";
 
-import { useConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
 import { ThreadReferenceList } from "@/features/conversation/shared/resident-threads/thread-reference";
+import type { ThreadReference } from "@/features/conversation/shared/resident-threads/thread-reference-model";
 
 import type { ContentProjection } from "../../message-item-projection";
-import { getLocalizedToolActivityLabel, isPersonalPipelineTool } from "../../../tool-activity";
+import { getLocalizedToolActivityLabel } from "../../../tool-activity";
 import { ProcessActivityIconStack } from "../../../ui/activity-icon";
 import { LocalizedMessageActivityStatus, ROOM_RESULT_ACTIVITY_ALIGNMENT_CLASS_NAME } from "../message-activity-status";
 import { ContentRenderer } from "../content/content-renderer";
@@ -43,6 +43,7 @@ interface AssistantMessageContentProps {
   permissions: AssistantPermissionState;
   process: AssistantProcessState;
   showMaxTokensWarning: boolean;
+  threadReferences: ThreadReference[];
 }
 
 export function AssistantMessageContent({
@@ -53,25 +54,27 @@ export function AssistantMessageContent({
   permissions,
   process,
   showMaxTokensWarning,
+  threadReferences,
 }: AssistantMessageContentProps) {
-  const { personal } = useConversationPresentation();
   const filePresentation = useMemo(() => {
     const content = [
       ...process.projection.content,
       ...direct.projection.content,
       ...(final.visible && Array.isArray(final.content) ? final.content : []),
     ];
-    const strip = (projection: ContentProjection) => withoutTailCarriedBlocks(projection, personal);
     const finalProjection = Array.isArray(final.content)
-      ? strip({ content: final.content, streamingIndexes: new Set(final.streamingIndexes) })
+      ? withoutFileArtifacts({ content: final.content, streamingIndexes: new Set(final.streamingIndexes) })
       : null;
+    const directProjection = withoutFileArtifacts(direct.projection);
+    const processProjection = withoutFileArtifacts(process.projection);
+    // 过程只剩文件卡时由尾部文件卡承接，不留空的折叠栏。
     return {
-      direct: { ...direct, projection: strip(direct.projection) },
-      process: { ...process, projection: strip(process.projection) },
+      direct: { ...direct, projection: directProjection },
+      process: { ...process, projection: processProjection, visible: process.visible && processProjection.content.length > 0 },
       final: finalProjection ? { ...final, content: finalProjection.content, streamingIndexes: finalProjection.streamingIndexes } : final,
       content,
     };
-  }, [direct, process, final, personal]);
+  }, [direct, process, final]);
   const artifacts = useWorkspaceFileArtifactsFromContent(filePresentation.content, environment.workspaceAgentId);
   // 尾部活动行只有一个 owner：final 已有可见内容（正文、Widget 等）时它在最底部，过程区让出活动行。
   const finalOwnsTail = final.visible && hasVisibleContent(filePresentation.final.content);
@@ -120,7 +123,7 @@ export function AssistantMessageContent({
         final={filePresentation.final}
       />
       <MaxTokensWarning visible={showMaxTokensWarning} />
-      {personal ? <ThreadReferenceList className="mt-3" content={filePresentation.content} /> : null}
+      <ThreadReferenceList className="mt-3" references={threadReferences} />
       <WorkspaceFileArtifactList
         artifacts={artifacts}
         className="mt-3"
@@ -131,21 +134,12 @@ export function AssistantMessageContent({
   );
 }
 
-// 回复尾部统一承接的块不留在正文与过程里：文件卡总是如此；主窗口里宿主管道工具（交付文件、开任务、跟进）
-// 连同结果一并隐藏，由文件卡、任务卡与跟进分隔条承接。移除块时同步重排 streaming 标记。
-function withoutTailCarriedBlocks(projection: ContentProjection, personal: boolean): ContentProjection {
-  const hiddenToolUseIds = new Set<string>();
-  if (personal) {
-    for (const block of projection.content) {
-      if (block.type === "tool_use" && isPersonalPipelineTool(block.name, block.input)) hiddenToolUseIds.add(block.id);
-    }
-  }
+// 文件卡统一在回复尾部承接，不留在正文与过程里；移除块时同步重排 streaming 标记。
+function withoutFileArtifacts(projection: ContentProjection): ContentProjection {
   const content: ContentBlock[] = [];
   const streamingIndexes = new Set<number>();
   projection.content.forEach((block, index) => {
     if (block.type === "workspace_file_artifact") return;
-    if (block.type === "tool_use" && hiddenToolUseIds.has(block.id)) return;
-    if (block.type === "tool_result" && hiddenToolUseIds.has(block.tool_use_id)) return;
     if (projection.streamingIndexes.has(index)) streamingIndexes.add(content.length);
     content.push(block);
   });

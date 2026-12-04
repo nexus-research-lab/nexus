@@ -5,5 +5,5 @@
 // 成员清单：
 //   - registry.go：list_threads（inspect）、start_thread、message_thread、close_thread（协调者），rename_thread、message_coordinator、message_thread、close_thread（线程）与结果投影。
 //
-// 领域规则（并发上限、排队、每日上限、生命周期）全部由 thread service 执行；这里只做输入映射，调用方身份与作用域由宿主 Actor 的会话固定。
+// 领域规则（并发上限、排队、每日上限、生命周期）全部由 thread service 执行；这里只做输入映射与一次性裁剪，调用方身份与作用域由宿主 Actor 的会话固定。
 package thread

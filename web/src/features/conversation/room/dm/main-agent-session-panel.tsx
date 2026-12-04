@@ -1,5 +1,5 @@
 /**
- * INPUT: 主智能体常驻对话（项目协调者或后台线程）的 session key、可选空态与呈现方式、主智能体目录。
+ * INPUT: 主智能体常驻对话（项目协调者或后台线程）的 session key、可选空态、呈现方式与打开工作区文件的回调、主智能体目录。
  * OUTPUT: 以主智能体身份复用主窗口 DM 面板（Composer、时间线、inbox 输入、宿主 run 投影、进度条）的对话；主智能体未加载时是加载态。
  * POS: 主窗口之外的主智能体常驻对话装配（项目协调者、项目与主窗口的后台线程）；对话协议与投影全部归 DM 面板，这里只装配身份。
  */
@@ -16,11 +16,13 @@ import { useAgentStore } from "@/store/agent";
 
 interface MainAgentSessionPanelProps {
   introduction?: ConversationIntroductionContent;
+  /** 有它时交付文件卡可「预览」，在工作台打开文件。 */
+  onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
   personal?: boolean;
   sessionKey: string;
 }
 
-export function MainAgentSessionPanel({ introduction, personal, sessionKey }: MainAgentSessionPanelProps) {
+export function MainAgentSessionPanel({ introduction, onOpenWorkspaceFile, personal, sessionKey }: MainAgentSessionPanelProps) {
   const { t } = useI18n();
   const runtimeKind = useDefaultAgentRuntimeKind();
   const agentId = getDefaultAgentId();
@@ -47,6 +49,7 @@ export function MainAgentSessionPanel({ introduction, personal, sessionKey }: Ma
       introduction={introduction}
       key={sessionKey}
       layout="desktop"
+      onOpenWorkspaceFile={onOpenWorkspaceFile}
       personal={personal}
       runtimeKind={runtimeKind}
       sessionIdentity={sessionIdentity}

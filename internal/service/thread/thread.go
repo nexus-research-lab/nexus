@@ -58,8 +58,9 @@ func (s *Service) List(ctx context.Context, ownerUserID string, scope protocol.T
 }
 
 // Start 开一条线程：并发上限内立即启动，超出则排队，等有空位按先后启动；每日新建数有上限。
+// 同一作用域的开线程与排队补位串行；启动失败时撤回这一行，不留没有任务的空线程。
 func (s *Service) Start(ctx context.Context, ownerUserID string, scope protocol.ThreadScope, input StartInput) (protocol.ThreadView, error) {
-	title, task := strings.TrimSpace(input.Title), strings.TrimSpace(input.Task)
+	title, task := input.Title, input.Task
 	if title == "" && input.CreatedBy == protocol.ThreadByUser {
 		title = titleFromTask(task)
 	}
@@ -76,6 +77,9 @@ func (s *Service) Start(ctx context.Context, ownerUserID string, scope protocol.
 	if !h.runnable(s) {
 		return protocol.ThreadView{}, ErrThreadsUnavailable
 	}
+	quotes := s.roundUserQuotes(ctx, ownerUserID, h, input.QuoteRoundID)
+	unlock := s.lockScope(ownerUserID, scope)
+	defer unlock()
 	now := s.now()
 	created, err := s.repo.CountCreatedSince(ctx, ownerUserID, scope, now.Add(-24*time.Hour))
 	if err != nil {
@@ -101,19 +105,22 @@ func (s *Service) Start(ctx context.Context, ownerUserID string, scope protocol.
 		State:          state,
 		CreatedBy:      input.CreatedBy,
 		Task:           task,
-		UserQuotes:     s.roundUserQuotes(ctx, ownerUserID, h, input.QuoteRoundID),
+		UserQuotes:     quotes,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
 	if err = s.repo.Create(ctx, thread); err != nil {
 		return protocol.ThreadView{}, err
 	}
-	defer s.notify(ctx, ownerUserID, scope)
 	if state == protocol.ThreadOpen {
 		if err = s.launch(ctx, thread, h.mainAgentID); err != nil {
+			if deleteErr := s.repo.Delete(ctx, ownerUserID, thread.ThreadID); deleteErr != nil {
+				logx.FromContext(ctx).Warn("撤回未启动的线程失败", "thread_id", thread.ThreadID, "err", deleteErr)
+			}
 			return protocol.ThreadView{}, err
 		}
 	}
+	s.notify(ctx, ownerUserID, scope)
 	return s.view(ctx, thread, h.mainAgentID), nil
 }
 
@@ -126,7 +133,7 @@ func (s *Service) Message(
 	threadID string,
 	input MessageInput,
 ) (protocol.ThreadView, error) {
-	message, fromThreadID := strings.TrimSpace(input.Message), input.FromThreadID
+	message, fromThreadID := input.Message, input.FromThreadID
 	if message == "" || utf8.RuneCountInString(message) > protocol.ThreadTaskMaxRunes {
 		return protocol.ThreadView{}, ErrInvalidInput
 	}
@@ -177,7 +184,6 @@ func (s *Service) Message(
 
 // Rename 改线程标题；协调者头部的线程索引随之更新。
 func (s *Service) Rename(ctx context.Context, ownerUserID string, scope protocol.ThreadScope, threadID string, title string) (protocol.ThreadView, error) {
-	title = strings.TrimSpace(title)
 	if !validTitle(title) {
 		return protocol.ThreadView{}, ErrInvalidInput
 	}
@@ -203,7 +209,6 @@ func (s *Service) MessageCoordinator(
 	message string,
 	requestKey string,
 ) error {
-	message = strings.TrimSpace(message)
 	if message == "" || utf8.RuneCountInString(message) > protocol.ThreadTaskMaxRunes {
 		return ErrInvalidInput
 	}
@@ -277,12 +282,15 @@ func (s *Service) launch(ctx context.Context, thread threadstore.Thread, mainAge
 	})
 }
 
-// startQueued 按排队先后启动线程，直到占满并发上限；宿主不接收新工作时不启动。失败只记日志，下次空位再试。
+// startQueued 按排队先后启动线程，直到占满并发上限；宿主不接收新工作时不启动。
+// 启动失败的线程退回排队并停止本次补位，下次有空位时再试。
 func (s *Service) startQueued(ctx context.Context, ownerUserID string, scope protocol.ThreadScope) {
 	h, err := s.host(ctx, ownerUserID, scope)
 	if err != nil || !h.active || !h.runnable(s) {
 		return
 	}
+	unlock := s.lockScope(ownerUserID, scope)
+	defer unlock()
 	threads, err := s.repo.List(ctx, ownerUserID, scope)
 	if err != nil {
 		logx.FromContext(ctx).Warn("读取排队线程失败", "scope", scope.Kind, "project_id", scope.ProjectID, "err", err)
@@ -303,8 +311,12 @@ func (s *Service) startQueued(ctx context.Context, ownerUserID string, scope pro
 		}
 		thread.State = protocol.ThreadOpen
 		if err = s.launch(ctx, thread, h.mainAgentID); err != nil {
-			logx.FromContext(ctx).Warn("启动排队线程失败", "thread_id", thread.ThreadID, "err", err)
-			continue
+			logx.FromContext(ctx).Warn("启动排队线程失败，退回排队", "thread_id", thread.ThreadID, "err", err)
+			if _, revertErr := s.repo.Transition(ctx, ownerUserID, thread.ThreadID,
+				[]protocol.ThreadState{protocol.ThreadOpen}, protocol.ThreadQueued); revertErr != nil {
+				logx.FromContext(ctx).Warn("线程退回排队失败", "thread_id", thread.ThreadID, "err", revertErr)
+			}
+			return
 		}
 		free--
 	}

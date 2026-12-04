@@ -213,6 +213,7 @@ export function RoomWorkbenchPanel({
         return suspend(
           <ResidentThreadsPanel
             onOpenThread={onOpenTasks}
+            onOpenWorkspaceFile={onOpenWorkspaceFile}
             openThreadId={tab.threadId}
             scope={MAIN_THREAD_SCOPE}
             visible={workbench.isOpen && isActive}

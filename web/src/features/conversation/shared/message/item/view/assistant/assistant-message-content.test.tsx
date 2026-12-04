@@ -57,7 +57,7 @@ function renderContent(final: Partial<AssistantFinalState>) {
         }}
         permissions={{ all: [], matchedByToolUseId: new Map(), unmatched: [] }}
         process={process}
-        showMaxTokensWarning={false}
+        showMaxTokensWarning={false} threadReferences={[]}
       />
     </I18nProvider>,
   );

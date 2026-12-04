@@ -1,21 +1,19 @@
 /**
- * INPUT: 一条回复的内容块、对话呈现（能否打开任务）与主窗口任务快照。
+ * INPUT: 一条回复开出的后台任务引用（消息投影已解析）、对话呈现（能否打开任务）与主窗口任务快照。
  * OUTPUT: 回复尾部的流内任务卡：每个本条回复开出的后台任务一行（↳、实时状态点、标题、状态），可点时打开右侧任务详情。
  * POS: 主窗口里 `start_thread` 工具调用的产品载体；状态以任务快照为准（推送实时更新），快照里还没有时用开出时的状态。
  */
 import { CornerDownRight } from "lucide-react";
-import { useMemo } from "react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import type { ContentBlock } from "@/types/conversation/message/content";
 import type { ThreadStatus } from "@/types/conversation/thread";
 
 import { useConversationPresentation } from "../conversation-presentation";
 import { getThreadStatusBadge } from "./resident-thread-model";
 import { useResidentThreads } from "./resident-threads-resource";
-import { collectThreadReferences } from "./thread-reference-model";
+import type { ThreadReference } from "./thread-reference-model";
 
 const MAIN_SCOPE = { kind: "main" } as const;
 
@@ -30,10 +28,9 @@ const DOT_CLASS: Record<ThreadStatus, string> = {
   working: "bg-(--success) animate-pulse motion-reduce:animate-none",
 };
 
-export function ThreadReferenceList({ className, content }: { className?: string; content: readonly ContentBlock[] }) {
+export function ThreadReferenceList({ className, references }: { className?: string; references: readonly ThreadReference[] }) {
   const { t } = useI18n();
   const { onOpenThread } = useConversationPresentation();
-  const references = useMemo(() => collectThreadReferences(content), [content]);
   const { threads } = useResidentThreads(references.length > 0 ? MAIN_SCOPE : null);
   if (references.length === 0) return null;
   return (

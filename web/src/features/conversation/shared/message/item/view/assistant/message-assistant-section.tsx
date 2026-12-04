@@ -110,6 +110,7 @@ export function MessageAssistantSection({
                 permissions={assistant.permissions}
                 process={assistant.process}
                 showMaxTokensWarning={assistant.showMaxTokensWarning}
+                threadReferences={assistant.threadReferences}
               />
             )}
           </div>
@@ -149,6 +150,7 @@ function hasAssistantBodyContent(
     assistant.process.visible,
     assistant.permissions.unmatched.length > 0,
     assistant.showMaxTokensWarning,
+    assistant.threadReferences.length > 0,
   ].some(Boolean);
 }
 

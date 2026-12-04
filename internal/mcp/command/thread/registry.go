@@ -1,5 +1,5 @@
 // INPUT: 宿主固定的线程工具调用方（主窗口或项目协调者，或其中的某条线程）与模型提交的线程输入。
-// OUTPUT: 线程的 inspect/invoke 操作目录与 applied/rejected 结果。
+// OUTPUT: 线程的 inspect/invoke 操作目录与 applied/rejected 结果；标题、任务与消息在这里裁剪一次。
 // POS: 线程的唯一模型适配层；协调者能开线程、发消息与收尾，线程能改自己的标题、给协调者捎话、给有依赖的线程发消息、把自己标为办完；
 // 作用域由宿主判定，模型不能冒充别的对话或跨作用域指定线程。
 package thread
@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 
 	command "github.com/nexus-research-lab/nexus/internal/mcp/command"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
@@ -99,8 +100,8 @@ func (r registry) start() command.Operation {
 				return rejected(err), nil
 			}
 			view, err := r.service.Start(ctx, r.scope.OwnerUserID, r.scope.Scope, threadsvc.StartInput{
-				Title:        parsed.Title,
-				Task:         parsed.Task,
+				Title:        strings.TrimSpace(parsed.Title),
+				Task:         strings.TrimSpace(parsed.Task),
 				CreatedBy:    protocol.ThreadByCoordinator,
 				QuoteRoundID: r.quoteRound(parsed.QuoteUser),
 			})
@@ -134,7 +135,7 @@ func (r registry) message() command.Operation {
 				return rejected(err), nil
 			}
 			view, err := r.service.Message(ctx, r.scope.OwnerUserID, r.scope.Scope, parsed.ThreadID, threadsvc.MessageInput{
-				Message:      parsed.Message,
+				Message:      strings.TrimSpace(parsed.Message),
 				QuoteRoundID: r.quoteRound(parsed.QuoteUser),
 			})
 			if err != nil {
@@ -201,7 +202,7 @@ func (r registry) renameSelf() command.Operation {
 			if err := decodeInput(input, &parsed); err != nil {
 				return rejected(err), nil
 			}
-			view, err := r.service.Rename(ctx, r.scope.OwnerUserID, r.scope.Scope, r.scope.ThreadID, parsed.Title)
+			view, err := r.service.Rename(ctx, r.scope.OwnerUserID, r.scope.Scope, r.scope.ThreadID, strings.TrimSpace(parsed.Title))
 			if err != nil {
 				return rejected(err), nil
 			}
@@ -232,7 +233,7 @@ func (r registry) messageCoordinator() command.Operation {
 			if call != nil {
 				requestKey = call.RequestID
 			}
-			if err := r.service.MessageCoordinator(ctx, r.scope.OwnerUserID, r.scope.Scope, r.scope.ThreadID, parsed.Message, requestKey); err != nil {
+			if err := r.service.MessageCoordinator(ctx, r.scope.OwnerUserID, r.scope.Scope, r.scope.ThreadID, strings.TrimSpace(parsed.Message), requestKey); err != nil {
 				return rejected(err), nil
 			}
 			return applied(map[string]any{}), nil
@@ -261,7 +262,7 @@ func (r registry) messagePeer() command.Operation {
 				return rejected(err), nil
 			}
 			view, err := r.service.Message(ctx, r.scope.OwnerUserID, r.scope.Scope, parsed.ThreadID, threadsvc.MessageInput{
-				Message:      parsed.Message,
+				Message:      strings.TrimSpace(parsed.Message),
 				FromThreadID: r.scope.ThreadID,
 			})
 			if err != nil {

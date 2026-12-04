@@ -1,5 +1,6 @@
 // INPUT: 工作台打开标签集合、激活项、展开态、可打开视图与标签/收起命令。
 // OUTPUT: 与会话 Header 同高同行的工作台顶栏（标签、「+」视图菜单、展开/还原与右上角工作台开关）；macOS 下右缘留白让开关中心落在窗口圆角圆心。
+//         主窗口接替 Header 让出的后台任务提醒：「任务」标签图标带活动圆点，没开「任务」标签时顶栏放同一个后台任务入口。
 // POS: 右侧整高工作台的顶部导航条；顶栏几何与标签外形归共享 WorkspacePanelTabBar，这里只做受控投影，不持有标签集合或持久化偏好。
 
 "use client";
@@ -21,6 +22,10 @@ import {
 
 import { useRef, useState } from "react";
 
+import {
+  ResidentThreadsActivityDot,
+  ResidentThreadsEntry,
+} from "@/features/conversation/room/resident-threads/resident-threads-entry";
 import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
@@ -119,11 +124,13 @@ export function WorkbenchTabBar({
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const [isLaunchMenuOpen, setIsLaunchMenuOpen] = useState(false);
   const launchActions = buildWorkbenchLaunchActions(t, { hasSubagentTasks, hasTasks, hasWorkGraph });
+  const showTasksEntry = hasTasks && !tabs.some((tab) => tab.kind === "tasks");
 
   return (
     <WorkspacePanelTabBar
       actions={(
         <>
+          {showTasksEntry ? <ResidentThreadsEntry onOpen={() => onLaunch("tasks")} /> : null}
           <UiIconButton
             aria-label={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
             aria-pressed={isExpanded}
@@ -177,6 +184,11 @@ export function WorkbenchTabBar({
                   className={cn(WORKSPACE_PANEL_HEADER_ICON_CLASS, "shrink-0")}
                   src={getWorkspaceFileVisual(title).iconSrc}
                 />
+              ) : tab.kind === "tasks" ? (
+                <span className="relative shrink-0">
+                  <Icon aria-hidden="true" className={getWorkspacePanelTabIconClassName(isActive)} />
+                  <ResidentThreadsActivityDot className="-right-0.5 -top-0.5" />
+                </span>
               ) : (
                 <Icon aria-hidden="true" className={getWorkspacePanelTabIconClassName(isActive)} />
               )}
