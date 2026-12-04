@@ -12,6 +12,7 @@ import {
   ListChecks,
   Maximize2,
   Minimize2,
+  Package,
   PanelRight,
   Plus,
   Search,
@@ -74,6 +75,8 @@ function getTabIcon(kind: WorkbenchTab["kind"]) {
       return Bot;
     case "tasks":
       return ListChecks;
+    case "deliverables":
+      return Package;
     case "launcher":
     default:
       return Search;
@@ -104,6 +107,8 @@ function resolveTabTitle(
       return t("workbench.tab_subagents");
     case "tasks":
       return t("thread.tab");
+    case "deliverables":
+      return t("deliverables.tab");
   }
 }
 

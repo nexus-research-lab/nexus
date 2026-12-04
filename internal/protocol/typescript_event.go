@@ -55,7 +55,7 @@ export type EventType =
 
 export type DeliveryMode = 'durable' | 'ephemeral' | 'transient';
 
-export type ChangedResource = 'channel_control' | 'agent_private_domain' | 'threads';
+export type ChangedResource = 'channel_control' | 'agent_private_domain' | 'threads' | 'deliverables';
 
 export type ConversationFailureCode =
   | 'connection_unavailable'

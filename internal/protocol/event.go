@@ -70,6 +70,8 @@ const (
 	ResourceAgentPrivateDomain = "agent_private_domain"
 	// ResourceThreads 带 scope（main · project）与 project_id（仅 project）：该作用域的线程列表或某条线程的状态可能变了。
 	ResourceThreads = "threads"
+	// ResourceDeliverables 带 scope（main）：主窗口「产出」面板的交付列表可能变了。
+	ResourceDeliverables = "deliverables"
 )
 
 const (

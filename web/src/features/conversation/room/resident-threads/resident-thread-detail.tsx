@@ -1,7 +1,7 @@
 /**
  * INPUT: 线程作用域、一条任务视图、返回命令与可选的打开工作区文件回调（交付文件卡的「预览」）。
- * OUTPUT: 任务详情：顶行是返回、标题、状态与收尾动作（标为完成 / 停止），下面是该任务的对话（独立输入框，可追问、补充与原位审批）；
- *         排队中的任务只显示排队说明；以及列表与详情共用的状态徽标。
+ * OUTPUT: 任务详情：顶行是返回、状态图标、标题、状态文字与收尾图标动作（标为完成 / 停止），下面是该任务的对话
+ *         （独立输入框，可追问、补充与原位审批）；排队中的任务只显示排队说明。
  * POS: 任务面板的详情面；对话复用主智能体常驻对话面板，主窗口任务用个人助理呈现，项目任务保持开发态。
  */
 import { ArrowLeft, CircleCheck, ListChecks, Square } from "lucide-react";
@@ -10,19 +10,19 @@ import { useState } from "react";
 import { MainAgentSessionPanel } from "@/features/conversation/room/dm/main-agent-session-panel";
 import {
   getThreadErrorKey,
-  getThreadStatusBadge,
+  getThreadStatusLabelKey,
   isThreadClosed,
 } from "@/features/conversation/shared/resident-threads/resident-thread-model";
 import { closeResidentThread } from "@/features/conversation/shared/resident-threads/resident-threads-resource";
+import { ThreadStatusIcon } from "@/features/conversation/shared/resident-threads/thread-status-icon";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";
-import { UiButton, UiIconButton } from "@/shared/ui/button/button";
+import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
-import { UiBadge } from "@/shared/ui/display/badge";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import type { ThreadOutcome, ThreadScope, ThreadStatus, ThreadView } from "@/types/conversation/thread";
+import type { ThreadOutcome, ThreadScope, ThreadView } from "@/types/conversation/thread";
 
 interface ResidentThreadDetailProps {
   onBack: () => void;
@@ -55,22 +55,37 @@ export function ResidentThreadDetail({ onBack, onOpenWorkspaceFile, scope, threa
         <UiIconButton aria-label={t("thread.back")} onClick={onBack} size="xs" tooltip={t("thread.back")} variant="ghost">
           <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
         </UiIconButton>
+        <ThreadStatusIcon status={thread.status} />
         <span className={cn("min-w-0 flex-1 truncate", getUiTypographyClassName({ role: "body", tone: "strong", weight: "medium" }))}>
           {thread.title}
         </span>
-        <ThreadStatusBadge status={thread.status} />
+        <span className={cn("shrink-0", getUiTypographyClassName({ role: "caption", tone: "soft" }))}>
+          {t(getThreadStatusLabelKey(thread.status))}
+        </span>
         {closed ? null : (
           <>
             {thread.status === "queued" ? null : (
-              <UiButton disabled={busy} onClick={() => void close("done")} size="xs" variant="ghost">
+              <UiIconButton
+                aria-label={t("thread.mark_done")}
+                disabled={busy}
+                onClick={() => void close("done")}
+                size="xs"
+                tooltip={t("thread.mark_done")}
+                variant="ghost"
+              >
                 <CircleCheck aria-hidden className="h-3.5 w-3.5" />
-                {t("thread.mark_done")}
-              </UiButton>
+              </UiIconButton>
             )}
-            <UiButton disabled={busy} onClick={() => void close("stopped")} size="xs" variant="ghost">
+            <UiIconButton
+              aria-label={t("thread.stop")}
+              disabled={busy}
+              onClick={() => void close("stopped")}
+              size="xs"
+              tooltip={t("thread.stop")}
+              variant="ghost"
+            >
               <Square aria-hidden className="h-3.5 w-3.5" />
-              {t("thread.stop")}
-            </UiButton>
+            </UiIconButton>
           </>
         )}
       </div>
@@ -95,15 +110,5 @@ export function ResidentThreadDetail({ onBack, onOpenWorkspaceFile, scope, threa
         <UiResourceState className="min-h-0 flex-1" size="sm" state="empty" title={t("thread.unavailable")} variant="plain" />
       )}
     </div>
-  );
-}
-
-export function ThreadStatusBadge({ status }: { status: ThreadStatus }) {
-  const { t } = useI18n();
-  const badge = getThreadStatusBadge(status);
-  return (
-    <UiBadge className="shrink-0" showDot size="sm" tone={badge.tone}>
-      {t(badge.labelKey)}
-    </UiBadge>
   );
 }

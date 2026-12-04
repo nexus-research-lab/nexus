@@ -1,6 +1,6 @@
 /**
  * INPUT: Room/DM 工作台作用域键、多标签操作命令与持久化宽度偏好。
- * OUTPUT: useWorkbenchStore（按 Room 维护多标签集合、激活项、展开/折叠保活状态；任务标签唯一并记住打开的任务；终端标签只在桌面 App 创建与恢复；
+ * OUTPUT: useWorkbenchStore（按 Room 维护多标签集合、激活项、展开/折叠保活状态；任务与产出标签唯一，任务标签记住打开的任务；终端标签只在桌面 App 创建与恢复；
  *         Agent 浏览器标签按 Room+Agent 确定性 ID 唯一）、agentBrowserTabId 与 owner reset。
  * POS: 右侧工作台唯一状态源；视图只投影标签与收起态，不在组件内复制标签集合状态。
  */
@@ -22,7 +22,8 @@ export type WorkbenchTabKind =
   | "browser"
   | "workgraph"
   | "subagents"
-  | "tasks";
+  | "tasks"
+  | "deliverables";
 
 export type WorkbenchTab =
   | {
@@ -57,6 +58,11 @@ export type WorkbenchTab =
   | {
     id: string;
     kind: "subagents";
+  }
+  | {
+    // 主窗口「产出」：交付过的文件列表。
+    id: string;
+    kind: "deliverables";
   }
   | {
     // 主窗口后台任务；threadId 非空时面板停在该任务的详情。
@@ -107,7 +113,7 @@ interface WorkbenchStoreState {
   openPanel: (roomKey: string) => void;
   openSingletonTab: (
     roomKey: string,
-    kind: "workgraph" | "subagents",
+    kind: "workgraph" | "subagents" | "deliverables",
   ) => string;
   /** 打开（或切到）唯一的任务标签；threadId 给出时同时打开该任务详情，null 回到列表。 */
   openTasksTab: (roomKey: string, threadId?: string | null) => string;

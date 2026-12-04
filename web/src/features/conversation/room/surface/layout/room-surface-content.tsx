@@ -239,6 +239,7 @@ export function RoomSurfaceContent({
         onClosePanel={layout.handleCloseWorkbench}
         onCloseTab={layout.handleCloseTab}
         onOpenBrowser={layout.handleOpenBrowser}
+        onOpenDeliverables={layout.handleOpenDeliverables}
         onOpenFiles={layout.handleOpenFiles}
         onOpenSubagents={layout.handleOpenSubagents}
         onOpenTasks={layout.handleOpenTasks}

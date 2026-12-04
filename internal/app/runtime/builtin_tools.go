@@ -24,16 +24,17 @@ import (
 	workbenchbrowsersvc "github.com/nexus-research-lab/nexus/internal/service/workbenchbrowser"
 )
 
-// NewArtifactToolBuilder binds explicit file delivery to the current runtime Agent.
-func NewArtifactToolBuilder(service artifactmcp.Service) ToolBuilder {
+// NewArtifactToolBuilder binds explicit file delivery to the current runtime Agent and session; recorder may be nil.
+func NewArtifactToolBuilder(service artifactmcp.Service, recorder artifactmcp.Recorder) ToolBuilder {
 	return func(_ context.Context, round nexusmcp.RoundContext) []sdktool.Tool {
 		agent := round.CommandContext.Agent
 		if agent == nil {
 			return nil
 		}
-		return artifactmcp.BuildTools(service, artifactmcp.Context{
+		return artifactmcp.BuildTools(service, recorder, artifactmcp.Context{
 			OwnerUserID: agent.OwnerUserID, AgentID: agent.AgentID,
 			AgentRoundID: round.CommandContext.AgentRoundID,
+			SessionKey:   round.SessionKey,
 		})
 	}
 }

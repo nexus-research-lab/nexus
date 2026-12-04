@@ -1,12 +1,12 @@
 // INPUT: 后端线程视图、应用事件与 start_thread 工具调用记录。
-// OUTPUT: 任务面板分组、入口圆点、推送作用域隔离与流内任务卡投影的行为断言。
+// OUTPUT: 任务面板按日期分组、入口圆点、推送作用域隔离与流内任务卡投影的行为断言。
 // POS: 常驻线程纯投影的目标测试。
 import { describe, expect, it } from "vitest";
 
 import type { ThreadStatus, ThreadView } from "@/types/conversation/thread";
 import type { EventMessage } from "@/types/generated/protocol";
 
-import { getThreadsActivity, groupThreads, isThreadsChangedEvent } from "./resident-thread-model";
+import { getThreadsActivity, groupThreadsByDay, isThreadsChangedEvent } from "./resident-thread-model";
 import { collectThreadReferences } from "./thread-reference-model";
 
 function thread(id: string, status: ThreadStatus, createdAt: string): ThreadView {
@@ -18,18 +18,19 @@ function changed(data: Record<string, unknown>): EventMessage {
 }
 
 describe("resident thread model", () => {
-  it("groups tasks by what they need from the user, newest first, and drops empty groups", () => {
-    const groups = groupThreads([
-      thread("a", "working", "2026-01-01T00:00:00Z"),
-      thread("b", "waiting_on_you", "2026-01-02T00:00:00Z"),
-      thread("c", "done", "2026-01-03T00:00:00Z"),
-      thread("d", "ready", "2026-01-04T00:00:00Z"),
-      thread("e", "idle", "2026-01-05T00:00:00Z"),
-    ]);
+  it("groups tasks by the local day they last moved, latest first, and drops empty groups", () => {
+    const now = new Date(2026, 0, 10, 15).getTime();
+    const at = (day: number, hour: number) => new Date(2026, 0, day, hour).toISOString();
+    const groups = groupThreadsByDay([
+      thread("a", "working", at(10, 9)),
+      thread("b", "waiting_on_you", at(10, 14)),
+      thread("c", "done", at(9, 23)),
+      thread("d", "ready", at(3, 8)),
+    ], now);
     expect(groups.map((group) => [group.key, group.threads.map((item) => item.thread_id)])).toEqual([
-      ["attention", ["d", "b"]],
-      ["active", ["e", "a"]],
-      ["closed", ["c"]],
+      ["today", ["b", "a"]],
+      ["yesterday", ["c"]],
+      ["earlier", ["d"]],
     ]);
   });
 
