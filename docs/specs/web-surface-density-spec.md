@@ -1,87 +1,22 @@
-# Web 页面信息层级规范
+# Web Surface Information Density Contract
 
-范围：Nexus Web 主页面的默认信息层级与内容预算，是各 Surface 的通用规则。
+## 1. Default Information Budget
 
-- 字体、字号、控件几何、材质和交互状态以 [design.md](../../design.md) 为准，本文不设数值。
-- 弹窗细则见 [dialog-design-spec.md](./dialog-design-spec.md)；能力目录细则见 [capability-page-design-spec.md](./capability-page-design-spec.md)。
-- 共同原则：先保留支持识别、比较和决策的信息，再按需查看实现与诊断。
+The first viewport of any surface must answer five questions without hunting: (1) what this surface is, (2) current status, (3) key differences between choices, (4) what action happens next, and (5) what went wrong + how to recover.
 
-## 1. 默认信息预算
-
-一个页面或设置分区的首个可视层回答：
-
-1. 我在哪里；
-2. 当前对象是什么；
-3. 当前状态是什么；
-4. 现在可以做什么；
-5. 不同选择或当前异常会带来什么影响。
-
-| 层级 | 内容 |
+| Default Layer (Always Visible) | On-Demand Layer (Detail / Drawer / Diagnostics) |
 | --- | --- |
-| 默认层 | 对象用途、真实摘要、选择差异、触发方式、当前错误、管理对象的身份 |
-| 按需层（展开详情、悬停说明、二级页面或诊断入口） | 协议名、内部绑定键、Session key、请求 ID、模型诊断、完整模板、底层路径 |
+| Purpose, 1–2 line summary, choice differences, trigger/schedule summary, actionable error, human identity | Protocol names, binding keys, session keys, request IDs, raw filesystem paths, stack traces |
 
-例外：账号、文件或配对管理页中的 ID 若是区分对象所必需，直接展示。
+Never shrink font size or hit targets just to cram more metadata onto the default layer.
 
-### 1.1 字体与密度入口
+## 2. Page Copy & Surface Rules
 
-- 文字角色遵循 [design.md §4](../../design.md#4-字体与排版)，阅读正文遵循其 §6.2。
-- 信息预算不能通过任意缩小字号、隐藏必要说明或缩小触控区域达成；业务代码只选择共享文字角色和已有控件密度。
-
-### 1.2 菜单型浮层的空间入口
-
-Action、Select、Mention、Slash、级联选择与上下文菜单遵循 [design.md §5.4](../../design.md#54-输入选择器菜单与提示)。业务页面只通过公开参数表达内容需要，不重定义浮层样式或高度估算。
-
-## 2. 页面合同
-
-- 页面标题使用稳定名词或明确任务短语，不使用“探索”“解锁”“让 AI 帮你”等宣传句。首次接触难以理解的能力可保留一句解释用途的副标题。
-- 同一视口只出现一个页面身份。移动端应用栏已展示分区名称时，内容区不得再用同义 H1 重复。
-- 目录条目默认显示名称、真实的一至两行摘要、必要状态、比较事实与主动作。
-  - 能力与管理目录没有真实摘要时留白。
-  - 联系人常驻侧栏沿用“暂无描述”，维持稳定的双行扫描结构。
-- 配置页让候选项可比较：会改变权限、行为或后果的差异必须随选项展示；只有完整模板、实现细节和低频诊断可以延后。
-- 普通 Agent 身份页中的 AGENTS.md 是用户直接审阅和编辑的行为正文，保持完整可见；协议实现、内部绑定和其他原始配置默认进入按需详情。
-- 空态说明用户可以怎样创建、连接或调整筛选；不附加推测性原因、宣传文案或重复按钮。
-- 错误信息说明当前动作发生了什么及可执行的恢复方式；不暴露内部服务、堆栈、请求 ID 或笼统的“服务内部错误”。
-- 主动作、危险动作和导航动作保持视觉分级。省略号只用于真实的次要动作菜单，不作为页面唯一入口，也不悬空占据标题区。
-- 窄屏优先保留对象、状态、选择影响和主动作；行级决策说明不能仅因屏幕变窄而消失。
-
-## 3. 严重度
-
-| 级别 | 定义 | 处理 |
-| --- | --- | --- |
-| **P0** | 阻碍识别、操作或阅读主路径；首屏被重复内容、技术细节或无意义占位占据 | 发现阶段直接修复 |
-| **P1** | 任务可完成，但需穿过解释墙、重复标题、徽标堆叠或不清晰的动作层级 | 按领域分阶段收口 |
-| **P2** | 局部措辞、间距或响应式节奏问题，不改变任务理解 | 与相邻领域改动一并处理 |
-
-## 4. 历史审计记录（non-normative）
-
-只记录已做的处理；当前行为以代码、design.md 和最新回归结果为准。
-
-| Surface | 严重度 | 处理结果 |
-| --- | --- | --- |
-| App 全局排版 | P1 | 系统字体栈与根继承不变；界面 token 收为 14/16/20/24/36px；阅读正文维持所属 Surface 的显式字号；触控高度保持 |
-| Web 弹窗 | P0 | 已完成独立审计与设计合同 |
-| 能力目录 | P0 | 恢复用途、摘要、触发与对象身份；重复统计和内部键延后 |
-| 联系人与 Agent 目录 | P0 | 恢复描述、权限、Provider、工具和技能等比较事实；空描述占位不回流 |
-| Agent 身份与技能 | P0 | AGENTS.md 完整可审阅；Skill 使用本地化名称和两行用途摘要 |
-| Agent 工具 | P1 | 权限模式、工具和连接器保留选择差异；完整行为模板按需展开 |
-| 首页工作台 | P2 | 保持现状，继续覆盖窄屏回归 |
-| 设置与 Provider | P1 | 移动端只保留一次页面身份；运行、Provider 和模型字段改为任务语言；Provider 目录在窄屏置顶 |
-| 个人设置 | P1 | 不可用能力改为单行原因；精确值和构成图分别承担读取与比较 |
-| 记忆与详情页 | P1 | 可读摘要作主标题，必要文件名作次级身份，原始路径留在悬停层 |
-| 渠道账号 | P1 | 账号身份与当前错误保留，内部会话/绑定事实延后 |
-| 运行过程与管理详情 | P2 | 诊断、执行身份和底层引用仅在用户主动进入运行或技术详情时展示，不投影到目录、消息尾部或普通空态 |
-
-## 5. 验证
-
-每个阶段至少包含：
-
-- 桌面与窄屏的真实浏览器检查；
-- 根元素不覆盖继承字号；正文保持所属 Surface 的阅读字号；页面标题和常规控件符合语义阶梯；
-- 关键对象、状态和动作仍可访问；
-- 被收起的信息可通过明确入口恢复；
-- 中英文键集合、lint 与 typecheck 通过；
-- 行为测试固定默认层级：既防止长说明和内部字段回流，也防止必要决策信息被误删。
-
-后续（non-normative）：覆盖错误态、异步加载态和低频管理详情，并把桌面、窄屏视觉检查固化为回归样例。
+- Use stable noun page titles—no marketing slogans or decorative taglines.
+- Avoid duplicating page identity on mobile (do not repeat the mobile app bar title as an identical H1 immediately below).
+- Show real 1–2 line summaries: leave blank when missing on capability/admin cards, and use `"暂无描述"` in the contacts sidebar.
+- Surface choice differences inline so users don't have to open every item to compare options.
+- Keep `AGENTS.md` / instruction context visible where relevant rather than hiding it behind opaque toggles.
+- Empty states and errors must state impact + next step with at most one primary action; never leak raw stack traces, internal request IDs, or generic `"服务内部错误"` / `"Internal Server Error"` copy.
+- Keep action hierarchy clear; ellipsis menus contain only real, currently applicable actions (never disabled placeholders).
+- Narrow viewports must preserve decision-critical information rather than silently truncating it away.

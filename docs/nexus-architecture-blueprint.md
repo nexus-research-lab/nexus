@@ -269,27 +269,9 @@ Agent 可用的宿主能力都按 runtime round 签发，owner、Agent、DM/Room
 - Service DTO、Repository Codec 和存储模型留在所属领域，不扩散成公共协议。
 - Runtime 新能力先进入 Capability，再由 Product 按协商结果启用；`nxs` 与 Claude Code 可保持不同能力集，Runtime 升级顺序不影响产品判断。
 
-## 十二、代码导航
+## 十二、验证入口
 
-| 需求 | 首要位置 |
-| --- | --- |
-| HTTP、WebSocket 或前端事件 | `internal/protocol`、`internal/handler`、`web/src/lib/api` |
-| Product 共享依赖装配 / HTTP 启动 | `internal/app` / `internal/app/server` |
-| DM 和 Room 行为 | `internal/chat`、`internal/service/room`、`internal/service/runtimehost` |
-| Goal 与 Execution | `internal/service/goal`、`internal/service/orchestration`、`internal/service/goalexecution`、`internal/service/room/realtime` |
-| Runtime Session 和 Round | `internal/runtime` |
-| Runtime 消息到产品事件 | `internal/message` |
-| Runtime Wire 和 Capability | [Agent SDK Bridge `client` 与 `protocol`](https://github.com/nexus-research-lab/nexus-agent-sdk-bridge) |
-| 桌面 Sidecar 和 OS Bridge | `desktop/macos`、`desktop/windows` |
-
-常规验证：
-
-```bash
-make check-go
-make lint-web
-make test-web
-make typecheck-web
-```
+常规验证遵循 `AGENTS.md` 与 `docs/testing/test-system.md`（日常执行 `make check-go`、`make check-web` 与定向单测，不默认全量）。
 
 - 涉及 Runtime Wire 时还须分别验证 Bridge 和实际 Runtime。
 - 涉及状态目录时必须同步检查 Product 迁移逻辑、工作区 Session 和 Runtime Transcript 布局。
