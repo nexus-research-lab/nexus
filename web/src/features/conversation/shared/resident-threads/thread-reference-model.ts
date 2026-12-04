@@ -1,7 +1,7 @@
 /**
- * INPUT: 一条回复的内容块（`start_thread` 工具调用及其结果）。
+ * INPUT: 一条回复的内容块（`start_thread` / `message_thread` 工具调用及其结果）。
  * OUTPUT: 本条回复开出的后台任务引用（thread_id、标题、开出时的状态），按出现顺序、同一任务只留一条。
- * POS: 流内任务卡的纯投影；只认已应用的 `start_thread` 结果，被拒绝或还没结果的调用不生成任务卡。
+ * POS: 流内任务卡的纯投影；只认已应用的开线程与续用线程结果（同一条线程只出一张卡），被拒绝或还没结果的调用不生成任务卡。
  */
 import { getSemanticToolName } from "@/features/conversation/shared/message/tool-activity";
 import type { ContentBlock, ToolResultContent } from "@/types/conversation/message/content";
@@ -13,6 +13,9 @@ export interface ThreadReference {
   title: string;
 }
 
+// 开新线程与续用已有线程都把这条线程交给它：回复尾部同样出一张任务卡。
+const THREAD_REFERENCE_TOOLS: ReadonlySet<string> = new Set(["start_thread", "message_thread"]);
+
 export function collectThreadReferences(content: readonly ContentBlock[]): ThreadReference[] {
   const results = new Map<string, ToolResultContent>();
   for (const block of content) {
@@ -21,9 +24,9 @@ export function collectThreadReferences(content: readonly ContentBlock[]): Threa
   const references: ThreadReference[] = [];
   const seen = new Set<string>();
   for (const block of content) {
-    if (block.type !== "tool_use" || getSemanticToolName(block.name, block.input) !== "start_thread") continue;
+    if (block.type !== "tool_use" || !THREAD_REFERENCE_TOOLS.has(getSemanticToolName(block.name, block.input))) continue;
     const result = results.get(block.id);
-    const reference = result && !result.is_error ? parseStartThreadResult(result) : null;
+    const reference = result && !result.is_error ? parseThreadResult(result) : null;
     if (reference && !seen.has(reference.threadId)) {
       seen.add(reference.threadId);
       references.push(reference);
@@ -33,7 +36,7 @@ export function collectThreadReferences(content: readonly ContentBlock[]): Threa
 }
 
 // 命令结果是 `{outcome: "applied", thread: ThreadView}`：结构化输出优先，否则解析文本块里的 JSON。
-function parseStartThreadResult(result: ToolResultContent): ThreadReference | null {
+function parseThreadResult(result: ToolResultContent): ThreadReference | null {
   const payload = asRecord(result.structured_output) ?? parseJsonRecord(resultText(result.content));
   const data = asRecord(payload?.result)?.data ? asRecord(asRecord(payload?.result)?.data) : payload;
   if (data?.outcome !== "applied") return null;

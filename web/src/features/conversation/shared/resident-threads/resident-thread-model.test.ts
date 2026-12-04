@@ -71,4 +71,13 @@ describe("thread references", () => {
     ]);
     expect(references).toEqual([{ status: "working", threadId: "thr_1", title: "Research" }]);
   });
+
+  it("gives a continued thread the same task card as a new one", () => {
+    const applied = JSON.stringify({ outcome: "applied", thread: { status: "working", thread_id: "thr_1", title: "Draw pelican" } });
+    const references = collectThreadReferences([
+      { id: "call-1", input: { message: "again", thread_id: "thr_1" }, name: "mcp__nexus__message_thread", type: "tool_use" as const },
+      { content: [{ text: applied, type: "text" }], tool_use_id: "call-1", type: "tool_result" },
+    ]);
+    expect(references).toEqual([{ status: "working", threadId: "thr_1", title: "Draw pelican" }]);
+  });
 });

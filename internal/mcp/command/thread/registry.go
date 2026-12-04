@@ -1,5 +1,5 @@
 // INPUT: 宿主固定的线程工具调用方（主窗口或项目协调者，或其中的某条线程）与模型提交的线程输入。
-// OUTPUT: 线程的 inspect/invoke 操作目录与 applied/rejected 结果（start_thread 由 tool.go 作为一级工具暴露）；标题、任务与消息在这里裁剪一次。
+// OUTPUT: 线程的 inspect/invoke 操作目录与 applied/rejected 结果（协调者的 start_thread / message_thread 由 tool.go 作为一级工具暴露）；标题、任务与消息在这里裁剪一次。
 // POS: 线程的唯一模型适配层；协调者能开线程、发消息与收尾，线程能改自己的标题、给协调者捎话、给有依赖的线程发消息、把自己标为办完；
 // 作用域由宿主判定，模型不能冒充别的对话或跨作用域指定线程。
 package thread
@@ -36,14 +36,14 @@ type registry struct {
 	roundID string
 }
 
-// BuildAll 返回绑定当前常驻对话的线程操作：协调者列出、追加输入与收尾自己作用域的线程（开线程走一级 start_thread 工具，见 tool.go），
+// BuildAll 返回绑定当前常驻对话的线程操作：协调者列出与收尾自己作用域的线程（开线程与续用线程走一级 start_thread / message_thread 工具，见 tool.go），
 // 线程只能管自己、捎话给协调者或有依赖的线程。
 func BuildAll(service Service, scope threadsvc.CommandScope, roundID string) []command.Operation {
 	r := registry{service: service, scope: scope, roundID: roundID}
 	if scope.ThreadID != "" {
 		return []command.Operation{r.list(), r.renameSelf(), r.messageCoordinator(), r.messagePeer(), r.closeSelf()}
 	}
-	return []command.Operation{r.list(), r.message(), r.close()}
+	return []command.Operation{r.list(), r.close()}
 }
 
 func (r registry) list() command.Operation {
@@ -122,9 +122,10 @@ type messageInput struct {
 
 func (r registry) message() command.Operation {
 	return command.Operation{
-		Name:        "message_thread",
-		Description: "Send more input to an existing thread: an addition to its task, an answer it needs, or a change of direction. A done or stopped thread reopens; a queued thread cannot be messaged until it starts.",
-		SearchHint:  "thread message send follow up 线程 发消息 补充",
+		Name: "message_thread",
+		Description: "Continue an existing thread instead of opening a new one: a follow-up, revision, redo, or extension of work it already did, an answer it needs, or a change of direction. " +
+			"The thread keeps its context, files, and history, so prefer this over start_thread whenever the ask builds on a thread's work. A done thread reopens; a queued thread cannot be messaged until it starts.",
+		SearchHint: "thread message send follow up 线程 发消息 补充",
 		InputSchema: objectSchema(map[string]any{
 			"thread_id":  map[string]any{"type": "string", "description": "Required. The thread_id from list_threads or start_thread."},
 			"message":    map[string]any{"type": "string", "description": "Required. What the thread should know or do now; it reaches the thread as a message from you, not from the user."},

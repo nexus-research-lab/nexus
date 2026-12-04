@@ -7,6 +7,7 @@ package thread
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/logx"
@@ -68,25 +69,41 @@ func (s *Service) CommandScopeOf(ctx context.Context, ownerUserID string, conver
 	return nil, nil
 }
 
-// Index 是协调者头部的线程索引：只列打开与排队的线程，一行一条，只在线程开合或改名时变化，不破坏 prompt cache。
+// recentDoneThreadLimit 是索引里保留的最近办完线程数：协调者据此把追问、返工续到原线程，而不是另开一条。
+const recentDoneThreadLimit = 8
+
+// Index 是协调者头部的线程索引：列出打开、排队与最近办完的线程，一行一条，只在线程开合或改名时变化，不破坏 prompt cache。
+// 停掉的线程不列：用户已放弃那件事。
 func (s *Service) Index(ctx context.Context, ownerUserID string, scope protocol.ThreadScope) string {
 	threads, err := s.repo.List(ctx, ownerUserID, scope)
 	if err != nil {
 		logx.FromContext(ctx).Warn("读取线程索引失败", "scope", scope.Kind, "err", err)
 		return ""
 	}
-	var builder strings.Builder
-	for _, thread := range threads {
-		if thread.State != protocol.ThreadOpen && thread.State != protocol.ThreadQueued {
+	doneSeen := 0
+	lines := make([]string, 0, len(threads))
+	// 线程按开的先后排列；倒着走才能只留最近办完的几条，再翻回原顺序。
+	for index := len(threads) - 1; index >= 0; index-- {
+		thread := threads[index]
+		switch thread.State {
+		case protocol.ThreadOpen, protocol.ThreadQueued:
+		case protocol.ThreadDone:
+			if doneSeen >= recentDoneThreadLimit {
+				continue
+			}
+			doneSeen++
+		default:
 			continue
 		}
-		fmt.Fprintf(&builder, "- %s [%s] %s\n", thread.ThreadID, thread.State, thread.Title)
+		lines = append(lines, fmt.Sprintf("- %s [%s] %s\n", thread.ThreadID, thread.State, thread.Title))
 	}
-	if builder.Len() == 0 {
+	if len(lines) == 0 {
 		return ""
 	}
-	return "<threads>\nOpen and queued threads you started. Each one reports back with a <thread-update> when it finishes a turn.\n" +
-		builder.String() + "</threads>"
+	slices.Reverse(lines)
+	return "<threads>\nThreads you started, oldest first. Open and queued ones report back with a <thread-update> when they finish a turn; " +
+		"a done one keeps its context and reopens when you message it, so continue follow-ups to its work there with message_thread.\n" +
+		strings.Join(lines, "") + "</threads>"
 }
 
 // RoundFinished 由 DM 在线程一轮结束时调用（含线程自设跟进与定时任务的延迟提交轮）：记下回复、有回复时交给协调者，并让排队的线程补上空位。

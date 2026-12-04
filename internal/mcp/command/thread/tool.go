@@ -1,18 +1,23 @@
-// INPUT: 宿主固定的协调者线程作用域（主窗口或项目协调者）、当前轮次与模型提交的线程标题、任务。
-// OUTPUT: 一级 start_thread 工具：参数扁平（title、task、quote_user），结果与 nexus.command 的 start_thread 相同。
-// POS: 开后台线程的唯一入口；协调者不必先 contract 再 invoke，开线程与直接干活一样顺手。
+// INPUT: 宿主固定的协调者线程作用域（主窗口或项目协调者）、当前轮次与模型提交的线程输入。
+// OUTPUT: 一级 start_thread / message_thread 工具：参数扁平，结果与 nexus.command 的同名操作相同。
+// POS: 协调者开线程与续用线程的唯一入口；不必先 contract 再 invoke，续用已有线程和开新线程一样顺手。
 package thread
 
 import (
 	"context"
 
+	command "github.com/nexus-research-lab/nexus/internal/mcp/command"
 	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 	threadsvc "github.com/nexus-research-lab/nexus/internal/service/thread"
 )
 
-// StartTool 返回绑定协调者作用域的 start_thread 工具；线程自己的作用域不应调用。
-func StartTool(service Service, scope threadsvc.CommandScope, roundID string) sdktool.Tool {
-	operation := registry{service: service, scope: scope, roundID: roundID}.start()
+// CoordinatorTools 返回绑定协调者作用域的一级线程工具；线程自己的作用域不应调用。
+func CoordinatorTools(service Service, scope threadsvc.CommandScope, roundID string) []sdktool.Tool {
+	r := registry{service: service, scope: scope, roundID: roundID}
+	return []sdktool.Tool{firstClassTool(r.start()), firstClassTool(r.message())}
+}
+
+func firstClassTool(operation command.Operation) sdktool.Tool {
 	return sdktool.Tool{
 		Name:        operation.Name,
 		Description: operation.Description,

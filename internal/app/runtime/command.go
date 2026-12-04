@@ -1,5 +1,5 @@
 // INPUT: 可信 runtime round、Nexus 内建工具组、Goal/Execution/Automation/跟进/线程 services、可信 Subagent control 与 runtime permission context。
-// OUTPUT: 单一 round-scoped nexus MCP server（主窗口与项目协调者另挂一级 start_thread）、语义结果与 typed mutation receipt，并注入只读调用诊断。
+// OUTPUT: 单一 round-scoped nexus MCP server（主窗口与项目协调者另挂一级 start_thread / message_thread）、语义结果与 typed mutation receipt，并注入只读调用诊断。
 // POS: Nexus 内建工具的唯一 server 装配点；身份、责任、preview、Plan Mode 与真人确认均由宿主固定。
 package runtime
 
@@ -94,7 +94,7 @@ func NewServerBuilder(
 		}
 		if ok {
 			definitions = append(definitions, commandTool)
-			definitions = append(definitions, buildThreadStartTools(ctx, threads, actor)...)
+			definitions = append(definitions, buildThreadCoordinatorTools(ctx, threads, actor)...)
 		}
 		if builtInTools != nil && !isolatedWorkGraphMCPRound(round.SourceContextType) {
 			definitions = append(definitions, builtInTools(ctx, round)...)
@@ -541,9 +541,9 @@ func HandleThreadCommand(
 	return command.HandleSemantic(ctx, actor, command.DomainThread, threadcommand.InspectOperation, operations, request)
 }
 
-// buildThreadStartTools 给主窗口与项目协调者一个一级 start_thread 工具：开后台线程与 Write、Bash 一样直接可调，
+// buildThreadCoordinatorTools 给主窗口与项目协调者一级 start_thread / message_thread 工具：开线程与续用线程和 Write、Bash 一样直接可调，
 // 不必先 contract 再 invoke。线程自己、非主智能体与读不到作用域时不挂。
-func buildThreadStartTools(ctx context.Context, svc threadcommand.Service, actor command.Actor) []sdktool.Tool {
+func buildThreadCoordinatorTools(ctx context.Context, svc threadcommand.Service, actor command.Actor) []sdktool.Tool {
 	if svc == nil || !actor.IsMainAgent {
 		return nil
 	}
@@ -552,12 +552,14 @@ func buildThreadStartTools(ctx context.Context, svc threadcommand.Service, actor
 	if err != nil || scope == nil || scope.ThreadID != "" {
 		return nil
 	}
-	tool := threadcommand.StartTool(svc, *scope, actor.RoundID)
-	handler := tool.Handler
-	tool.Handler = func(callCtx context.Context, input map[string]any) (sdktool.ToolResult, error) {
-		return handler(runtimehost.ContextWithExactOwner(callCtx, actor.OwnerUserID), input)
+	tools := threadcommand.CoordinatorTools(svc, *scope, actor.RoundID)
+	for index := range tools {
+		handler := tools[index].Handler
+		tools[index].Handler = func(callCtx context.Context, input map[string]any) (sdktool.ToolResult, error) {
+			return handler(runtimehost.ContextWithExactOwner(callCtx, actor.OwnerUserID), input)
+		}
 	}
-	return []sdktool.Tool{tool}
+	return tools
 }
 
 func handleAutomationCommand(
