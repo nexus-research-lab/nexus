@@ -46,9 +46,9 @@ describe("Connector detail surfaces", () => {
     expect(screen.getByRole("status").getAttribute("aria-busy")).toBe("true");
     expect(screen.getByRole("heading", { name: "Loading connector details…" })).toBeTruthy();
     view.rerender(<ConnectorDetailView {...props} detail={null} failure={getResourceFailure(new Error("offline"), "Failed")} />);
-    expect(screen.getByRole("status").getAttribute("data-resource-state")).toBe("error");
+    expect(screen.getByRole("alert").getAttribute("data-resource-state")).toBe("error");
     expect(props.onRetry).not.toHaveBeenCalled();
-    await user.click(within(screen.getByRole("status")).getByRole("button"));
+    await user.click(within(screen.getByRole("alert")).getByRole("button"));
     expect(props.onRetry).toHaveBeenCalledOnce();
     view.rerender(<ConnectorDetailView {...props} detail={null} />);
     expect(screen.getByRole("status").getAttribute("data-resource-state")).toBe("empty");
@@ -116,5 +116,5 @@ it("keeps the current detail visible during refresh but hides it after access is
   expect(screen.getByRole("button", { name: "Add to Nexus" }).hasAttribute("disabled")).toBe(true);
   view.rerender(<ConnectorDetailView {...props} failure={{ access: "forbidden", message: "hidden" }} />);
   expect(screen.queryByRole("heading", { name: "RichMail" })).toBeNull();
-  expect(screen.getByRole("status").getAttribute("data-resource-state")).toBe("error");
+  expect(screen.getByRole("alert").getAttribute("data-resource-state")).toBe("error");
 });

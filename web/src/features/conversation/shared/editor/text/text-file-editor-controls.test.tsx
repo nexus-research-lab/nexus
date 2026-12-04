@@ -40,7 +40,7 @@ it.each([
 ] as const)("prioritizes read failures with access=$access and loaded=$loaded", ({ access, loaded, impact }) => {
   const state = props({ hasLoadedContent: loaded, resourceFailure: { access, message: "raw diagnostic" }, saveIssue: unknownIssue });
   render(localized(<TextFileEditorReliability {...state} />));
-  expect(screen.getAllByRole("status")).toHaveLength(1);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
   expect(screen.getByText(MESSAGES.en[access ? "state.permission_title" : "workspace_file.load_failed_title"])).toBeTruthy();
   expect(screen.getByText(MESSAGES.en[impact])).toBeTruthy();
   expect(screen.queryByText("raw diagnostic")).toBeNull();
@@ -62,7 +62,7 @@ const recoveryCases = [
 it.each(recoveryCases)("projects $title with only its explicit recovery action", ({ issue, title, action, command }) => {
   const state = props({ saveIssue: issue });
   const view = render(localized(<TextFileEditorReliability {...state} />));
-  expect(screen.getAllByRole("status")).toHaveLength(1);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
   expect(screen.getByText(MESSAGES.en[title])).toBeTruthy();
   expect(screen.queryByText("raw save detail")).toBeNull();
   expectNoCommands(state);
