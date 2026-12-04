@@ -1,6 +1,6 @@
 /**
  * INPUT: Room/DM Header 身份、会话标签、面板动作与成员管理命令。
- * OUTPUT: 统一会话导航命令装配、保留 DM/群身份和下缘渐隐的桌面 Room Header。
+ * OUTPUT: 统一会话导航命令装配、保留 DM/群身份和下缘渐隐的桌面 Room Header；普通 DM 头像点击进入联系人，主窗口头像不可点击。
  * POS: 桌面 Room Surface 顶部视觉边界；保持共享桌面 Header 几何，不参与消息滚动。
  */
 import { isMainAgent } from "@/config/runtime-options";
@@ -101,18 +101,20 @@ export function RoomSurfaceHeader({
     onUpdateConversationTitle,
     tabAvailability,
   };
+  const mainWindow = isDm && isMainAgent(currentAgent.agent_id);
   const header = isDm ? (
     <DmConversationHeader
       key={roomId ?? "dm-header"}
       {...conversationNavigation}
       currentAgentAvatar={currentAgent.avatar ?? null}
       currentAgentName={currentAgent.name}
-      onOpenAgentContact={onOpenAgentContact
+      // 主窗口的头像只是 Nexus 的形象，点了不跳联系人详情；普通 DM 点头像仍进入联系人。
+      onOpenAgentContact={onOpenAgentContact && !mainWindow
         ? () => onOpenAgentContact(currentAgent.agent_id)
         : undefined}
       onOpenTasks={onOpenTasks}
       roomId={roomId}
-      singleConversation={isMainAgent(currentAgent.agent_id)}
+      singleConversation={mainWindow}
     />
   ) : (
     <GroupConversationHeader
