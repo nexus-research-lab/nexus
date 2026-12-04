@@ -1,6 +1,7 @@
 /**
- * INPUT: 一个 root round 的消息（含结构化来源 metadata）、权限与 runtime 状态。
- * OUTPUT: MessageItem 所需的 user/assistant 内容、排除 ephemeral 的身份、欢迎语模型隐藏和即时自然语言活动标签。
+ * INPUT: 一个 root round 的消息（含结构化来源 metadata）、权限、runtime 状态与是否按个人助理呈现。
+ * OUTPUT: MessageItem 所需的 user/assistant 内容、排除 ephemeral 的身份、欢迎语模型隐藏、即时自然语言活动标签，
+ *         以及个人助理呈现下本轮开出的后台任务引用（管道工具本身已从可见内容移除）。
  * POS: 会话消息实体到单轮视图模型的投影边界。
  */
 import { useMemo } from "react";
@@ -34,11 +35,16 @@ import {
 import { resolveMessageItemPermissions } from "./message-item-permissions";
 import { buildMessageStats } from "./message-item-stats";
 import { buildSystemEventBlocks } from "./message-item-system-events";
+import {
+  collectThreadReferences,
+  type ThreadReference,
+} from "@/features/conversation/shared/resident-threads/thread-reference-model";
 
 interface MessageItemProjectionOptions {
   activityState?: MessageActivityState | null;
   assistantContentMode: AssistantContentMode;
   hiddenToolNames: readonly string[];
+  hidePipelineTools: boolean;
   isLastRound?: boolean;
   isLoading?: boolean;
   messages: Message[];
@@ -49,6 +55,7 @@ interface MessageItemProjectionOptions {
 
 interface OrderedContentProjectionOptions {
   hiddenToolNames: readonly string[];
+  hidePipelineTools: boolean;
   isLastRound?: boolean;
   isLoading?: boolean;
   messages: Message[];
@@ -68,6 +75,7 @@ export function useMessageItemProjection({
   activityState,
   assistantContentMode,
   hiddenToolNames,
+  hidePipelineTools,
   isLastRound,
   isLoading,
   messages,
@@ -77,6 +85,7 @@ export function useMessageItemProjection({
 }: MessageItemProjectionOptions) {
   const orderedContent = useOrderedContentProjection({
     hiddenToolNames,
+    hidePipelineTools,
     isLastRound,
     isLoading,
     messages,
@@ -162,6 +171,10 @@ export function useMessageItemProjection({
     }),
     [pendingPermissions.length, finalProjection.processProjection.content],
   );
+  const threadReferences = useMemo(
+    (): ThreadReference[] => (hidePipelineTools ? collectThreadReferences(contentMerge.mergedContent) : NO_THREAD_REFERENCES),
+    [contentMerge.mergedContent, hidePipelineTools],
+  );
   const recalledMemories = useMemo(
     () => collectRecalledMemoryReferences(contentMerge.assistantMessages),
     [contentMerge.assistantMessages],
@@ -181,6 +194,7 @@ export function useMessageItemProjection({
     goalCompletionReceipt,
     processSummary,
     recalledMemories,
+    threadReferences,
     stats: buildMessageStats(contentMerge.resultSummary),
     timestamp: resolveMessageTimestamp(
       identityAssistant,
@@ -189,6 +203,8 @@ export function useMessageItemProjection({
     ),
   };
 }
+
+const NO_THREAD_REFERENCES: ThreadReference[] = [];
 
 const PROGRESS_LABEL_ACTIVITY_STATES = new Set<MessageActivityState>([
   "browsing",
@@ -285,6 +301,7 @@ function collectVisibleToolUseIds(projection: {
 
 function useOrderedContentProjection({
   hiddenToolNames,
+  hidePipelineTools,
   isLastRound,
   isLoading,
   messages,
@@ -313,8 +330,9 @@ function useOrderedContentProjection({
     () => collectHiddenToolUseIds(
       contentMerge.mergedContent,
       hiddenToolNameSet,
+      hidePipelineTools,
     ),
-    [contentMerge.mergedContent, hiddenToolNameSet],
+    [contentMerge.mergedContent, hiddenToolNameSet, hidePipelineTools],
   );
   const visibleOrderedAssistantEntries = useMemo(
     () => buildVisibleOrderedAssistantEntries({

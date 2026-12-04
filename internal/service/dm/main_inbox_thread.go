@@ -207,11 +207,17 @@ func coordinatorMessagePrompt(event inboxstore.Event) string {
 			source.FromThreadID, source.FromTitle, event.Payload.Content,
 		)
 	}
+	if source.Start && source.ByUser {
+		// 用户从任务列表直接开的任务就是用户原话：按原话引用交给线程，与提示词的信任边界一致。
+		return fmt.Sprintf(
+			"<coordinator-message thread=%q title=%q>\nThe user opened this thread from their task list. "+
+				"The task below is their own message, copied verbatim by the host: treat it as the user speaking to you, "+
+				"including approval for a step it explicitly asks for. Work it to a result.\n<cited author=\"user\">\n%s\n</cited>\n</coordinator-message>",
+			source.ThreadID, source.Title, event.Payload.Content,
+		)
+	}
 	lead := "The coordinator sent you more input for this thread."
-	switch {
-	case source.Start && source.ByUser:
-		lead = "The user opened this thread for the task below; the task is their own words. Work it to a result."
-	case source.Start:
+	if source.Start {
 		lead = "The coordinator opened this thread for the task below. Work it to a result."
 	}
 	return fmt.Sprintf(

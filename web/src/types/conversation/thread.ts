@@ -1,7 +1,7 @@
 /**
  * INPUT: 后端 `protocol.ThreadView` 的 JSON 形状与线程作用域。
  * OUTPUT: 主窗口与项目共用的常驻线程（后台任务）协议类型。
- * POS: 线程跨层协议；状态推导、分组与文案归 features/threads。
+ * POS: 线程跨层协议；状态推导、分组与文案归 features/conversation/shared/resident-threads。
  */
 
 /** 线程归属：主窗口（main）或某个项目协调者（project）。 */

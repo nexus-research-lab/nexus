@@ -1,4 +1,4 @@
-// INPUT: Ordered assistant blocks, visible tools and independent system events.
+// INPUT: Ordered assistant blocks, visible tools, the personal-presentation pipeline switch and independent system events.
 // OUTPUT: Visible message entries retaining structured file/WorkGraph evidence even without prose.
 // POS: Message content visibility projection; final/process placement remains in message-item-final-projection.
 
@@ -13,6 +13,7 @@ import {
   splitTextBlockByToolUseError,
   stripRoomControlMarkers,
 } from "../../../message-content-model";
+import { isPersonalPipelineTool } from "../../../tool-activity";
 import type {
   AssistantTurnEntry,
   OrderedAssistantEntry,
@@ -273,13 +274,19 @@ function mergeEntriesBySourceOrder(
 
 // collectHiddenToolUseIds 统一收集不会进入用户时间线的工具调用。
 // 恢复性工具结果仍需落盘并回灌模型，但不应被渲染成一次失败的工具执行。
+// 主窗口（hidePipelineTools）另隐藏宿主管道工具：它们由回复尾部的文件卡、任务卡与跟进分隔条承接。
+// 在 direct/process/final 分区之前按整轮内容收集，调用与结果无论落在哪个分区都一起消失，过程摘要与可见性随之一致。
 export function collectHiddenToolUseIds(
   content: readonly ContentBlock[],
   hiddenToolNames: ReadonlySet<string>,
+  hidePipelineTools = false,
 ): Set<string> {
   const ids = new Set<string>();
   for (const block of content) {
     if (block.type === "tool_use" && hiddenToolNames.has(block.name)) {
+      ids.add(block.id);
+    }
+    if (hidePipelineTools && block.type === "tool_use" && isPersonalPipelineTool(block.name, block.input)) {
       ids.add(block.id);
     }
     if (block.type === "tool_use" && isRecoverableToolUse(block)) {

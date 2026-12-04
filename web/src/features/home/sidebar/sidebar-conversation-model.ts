@@ -1,5 +1,5 @@
 // INPUT: Room/Conversation 目录、已订阅的主智能体身份、活动状态与主窗口后台任务的聚合状态。
-// OUTPUT: 主智能体禁删且优先置顶，其余聊天按最新活动排序；摘要复用消息协议清理。
+// OUTPUT: 主智能体禁删且优先置顶（活动点合并主窗口自身与后台任务，等你优先于在跑），其余聊天按最新活动排序；摘要复用消息协议清理。
 // POS: 聊天目录纯投影，不按名称猜测系统身份。
 import { stripRoomControlMarkers } from "@/features/conversation/shared/message/message-content-model";
 import { getDefaultAgentId } from "@/config/runtime-options";
@@ -169,12 +169,21 @@ function projectConversationItem(
     messageCount: latest.message_count ?? 0,
     roomId: room.id,
     routeRoomId: room.id,
-    activityStatus: context.roomActivity.get(room.id) ?? (isPinned ? context.mainThreadsActivity : null),
+    activityStatus: mergeActivity(context.roomActivity.get(room.id) ?? null, isPinned ? context.mainThreadsActivity : null),
     sessionKey: latest.session_key,
     summary: stripRoomControlMarkers(latest.last_reply_preview ?? ""),
     timeLabel: formatSidebarTime(lastActivityAt, context.locale),
     title,
   };
+}
+
+// 主窗口自己在跑时，后台任务等你回复的蓝点不能被盖住：等你优先于在跑。
+function mergeActivity(
+  room: RoomActivityStatus | null,
+  threads: RoomActivityStatus | null,
+): RoomActivityStatus | null {
+  if (room === "waiting" || threads === "waiting") return "waiting";
+  return room ?? threads;
 }
 
 function buildLatestConversationByRoomId(

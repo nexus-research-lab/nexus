@@ -48,7 +48,7 @@ function routeView(route: string, artifact: WorkspaceFileArtifactContent, worksp
       direct={{ visible: route === "tool process" || route === "standalone artifact" || route === "room result", projection: { ...projection, content: route === "standalone artifact" ? [artifact] : content } }}
       process={{ anchorRef: createRef(), expanded: route === "expanded process", projection, summary: { errorCount: 0, kind: "details", latestDetail: null }, toggle: vi.fn(), visible: route === "archived process" || route === "expanded process" }}
       final={{ content: "Report complete", visible: true, isStreaming: false, streamingIndexes: new Set(), mentions: [] }}
-      showMaxTokensWarning={false} />;
+      showMaxTokensWarning={false} threadReferences={[]} />;
   }
   return <WorkspaceFileArtifactList artifacts={[artifact]} workspaceAgentId={workspaceAgentId} onOpenWorkspaceFile={onOpenWorkspaceFile} />;
 }
@@ -101,7 +101,7 @@ it("does not turn references into generated files or replace durable delivery wi
     environment={{ mode: "room_result", canRespondToPermissions: false, hiddenToolNames: [], workspaceAgentId: "author" }} permissions={PERMISSIONS}
     direct={{ visible: false, projection: { content: deliver ? [{ ...ARTIFACT, role: "deliverable" }] : [], streamingIndexes: new Set() } }}
     process={{ visible: false, expanded: false, anchorRef: createRef(), toggle: vi.fn(), projection: { content: [], streamingIndexes: new Set() }, summary: { errorCount: 0, kind: "details", latestDetail: null } }}
-    final={{ visible: true, isStreaming: false, mentions: [], streamingIndexes: new Set(), content: "参考了 `reference.md` 和 [资料](reference.md)" }} showMaxTokensWarning={false}
+    final={{ visible: true, isStreaming: false, mentions: [], streamingIndexes: new Set(), content: "参考了 `reference.md` 和 [资料](reference.md)" }} showMaxTokensWarning={false} threadReferences={[]}
   />);
   const { rerender } = render(show(false));
   expect(screen.queryByText("Generated files")).toBeNull();

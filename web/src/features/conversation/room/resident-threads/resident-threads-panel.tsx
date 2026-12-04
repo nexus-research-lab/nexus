@@ -1,11 +1,12 @@
 /**
- * INPUT: 线程作用域、面板是否可见、受控的打开线程与线程资源（resident-threads-resource）。
+ * INPUT: 线程作用域、面板是否可见、受控的打开线程、可选的打开工作区文件回调与线程资源（resident-threads-resource）。
  * OUTPUT: 任务面板：按「待你处理 / 进行中 / 排队中 / 已完成」分组列出任务（标题、状态、最近回复首句、更新时间），
  *         主窗口作用域底部可直接新建任务；点开一条任务在本面板显示任务详情（resident-thread-detail）。
- * POS: 主窗口右侧「任务」标签与项目概览「任务」tab 共用的唯一任务面；打开哪条任务由宿主持有，这里不持久化。
+ * POS: 主窗口右侧「任务」标签与项目概览「任务」tab 共用的唯一任务面；打开哪条任务由宿主持有，这里不持久化，
+ *      列表就绪后打开的任务已不存在（如持久化的标签指向被清理的任务）时退回列表。
  */
 import { ArrowUp, ListChecks, RefreshCw } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import {
   firstReplyLine,
@@ -33,18 +34,31 @@ import { ResidentThreadDetail, ThreadStatusBadge } from "./resident-thread-detai
 
 interface ResidentThreadsPanelProps {
   onOpenThread: (threadId: string | null) => void;
+  onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
   openThreadId: string | null;
   scope: ThreadScope;
   visible: boolean;
 }
 
-export function ResidentThreadsPanel({ onOpenThread, openThreadId, scope, visible }: ResidentThreadsPanelProps) {
+export function ResidentThreadsPanel({ onOpenThread, onOpenWorkspaceFile, openThreadId, scope, visible }: ResidentThreadsPanelProps) {
   const { t } = useI18n();
   const resource = useResidentThreads(scope, visible);
   const openThread = resource.threads.find((thread) => thread.thread_id === openThreadId) ?? null;
+  const staleOpenThread = Boolean(openThreadId) && resource.status === "ready" && !openThread;
+
+  useEffect(() => {
+    if (staleOpenThread) onOpenThread(null);
+  }, [onOpenThread, staleOpenThread]);
 
   if (openThread) {
-    return <ResidentThreadDetail onBack={() => onOpenThread(null)} scope={scope} thread={openThread} />;
+    return (
+      <ResidentThreadDetail
+        onBack={() => onOpenThread(null)}
+        onOpenWorkspaceFile={onOpenWorkspaceFile}
+        scope={scope}
+        thread={openThread}
+      />
+    );
   }
   const body = resource.status === "loading" ? (
     <UiResourceState className="min-h-0 flex-1" size="sm" state="loading" title={t("common.loading")} variant="plain" />

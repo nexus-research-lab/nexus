@@ -1,11 +1,12 @@
 // INPUT: 线程存储、主智能体身份、常驻运行时（DM）、项目宿主事实与主窗口对话解析。
-// OUTPUT: Service 与它的依赖接缝；作用域宿主事实（并发上限、是否接收新线程、协调者 session key）；线程变化通知。
+// OUTPUT: Service 与它的依赖接缝；作用域宿主事实（并发上限、是否接收新线程、协调者 session key）；作用域锁；线程变化通知。
 // POS: 常驻线程领域入口；主窗口与项目协调者共用同一套规则，差别只在 host 的解析。
 package thread
 
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/logx"
@@ -122,6 +123,8 @@ type Service struct {
 	mainWindows MainWindows
 	// changed 在线程列表或某条线程的状态可能变化时通知前端重读；未注入时不通知。
 	changed func(ctx context.Context, ownerUserID string, scope protocol.ThreadScope)
+	// scopeLocks 按 owner + 作用域串行开线程与排队补位：数并发位、写行、启动必须一气呵成，否则同一轮并行开线程会一起越过上限。
+	scopeLocks sync.Map
 }
 
 // NewService 创建线程服务。
@@ -137,6 +140,14 @@ func (s *Service) SetRuntime(agents MainAgents, runtime Runtime, projects Projec
 // SetChangedNotifier 注入线程变化的实时通知。
 func (s *Service) SetChangedNotifier(notify func(ctx context.Context, ownerUserID string, scope protocol.ThreadScope)) {
 	s.changed = notify
+}
+
+// lockScope 锁住 owner 的一个线程作用域，返回解锁函数。
+func (s *Service) lockScope(ownerUserID string, scope protocol.ThreadScope) func() {
+	value, _ := s.scopeLocks.LoadOrStore(ownerUserID+"\x00"+string(scope.Kind)+"\x00"+scope.ProjectID, &sync.Mutex{})
+	mu := value.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
 }
 
 func (s *Service) notify(ctx context.Context, ownerUserID string, scope protocol.ThreadScope) {

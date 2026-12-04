@@ -25,6 +25,7 @@ import type {
 import type { MessageActivityState } from "../../activity/message-activity-state";
 import type { ProcessSummaryProjection } from "../../process/message-process-summary";
 import type { UnresolvedToolStatus } from "../content/content-renderer-contract";
+import type { ThreadReference } from "@/features/conversation/shared/resident-threads/thread-reference-model";
 
 export interface AssistantActivityState {
   emptyStreamStatus: "cancelled" | "error" | null;
@@ -101,6 +102,8 @@ interface MessageAssistantState {
   permissions: AssistantPermissionState;
   process: AssistantProcessState;
   showMaxTokensWarning: boolean;
+  // 个人助理呈现下本轮开出的后台任务；其他呈现为空。
+  threadReferences: ThreadReference[];
 }
 
 export interface AssistantContentEnvironment {

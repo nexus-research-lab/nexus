@@ -1,5 +1,5 @@
 /**
- * INPUT: 线程作用域、一条任务视图与返回命令。
+ * INPUT: 线程作用域、一条任务视图、返回命令与可选的打开工作区文件回调（交付文件卡的「预览」）。
  * OUTPUT: 任务详情：顶行是返回、标题、状态与收尾动作（标为完成 / 停止），下面是该任务的对话（独立输入框，可追问、补充与原位审批）；
  *         排队中的任务只显示排队说明；以及列表与详情共用的状态徽标。
  * POS: 任务面板的详情面；对话复用主智能体常驻对话面板，主窗口任务用个人助理呈现，项目任务保持开发态。
@@ -26,11 +26,12 @@ import type { ThreadOutcome, ThreadScope, ThreadStatus, ThreadView } from "@/typ
 
 interface ResidentThreadDetailProps {
   onBack: () => void;
+  onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
   scope: ThreadScope;
   thread: ThreadView;
 }
 
-export function ResidentThreadDetail({ onBack, scope, thread }: ResidentThreadDetailProps) {
+export function ResidentThreadDetail({ onBack, onOpenWorkspaceFile, scope, thread }: ResidentThreadDetailProps) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<TranslationKey | null>(null);
@@ -85,7 +86,11 @@ export function ResidentThreadDetail({ onBack, scope, thread }: ResidentThreadDe
           variant="plain"
         />
       ) : thread.session_key ? (
-        <MainAgentSessionPanel personal={scope.kind === "main"} sessionKey={thread.session_key} />
+        <MainAgentSessionPanel
+          onOpenWorkspaceFile={onOpenWorkspaceFile}
+          personal={scope.kind === "main"}
+          sessionKey={thread.session_key}
+        />
       ) : (
         <UiResourceState className="min-h-0 flex-1" size="sm" state="empty" title={t("thread.unavailable")} variant="plain" />
       )}

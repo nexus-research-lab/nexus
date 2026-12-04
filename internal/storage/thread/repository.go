@@ -65,6 +65,13 @@ func (r *Repository) Create(ctx context.Context, value Thread) error {
 	return err
 }
 
+// Delete 删除一条线程；只用于撤回刚写入、但没能启动的线程。
+func (r *Repository) Delete(ctx context.Context, ownerUserID string, threadID string) error {
+	d := r.dialect
+	_, err := r.db.ExecContext(ctx, `DELETE FROM threads WHERE owner_user_id = `+d.Bind(1)+` AND thread_id = `+d.Bind(2), ownerUserID, threadID)
+	return err
+}
+
 // Get 读取 owner 作用域里的一条线程；不在该作用域时返回 ErrNotFound，调用方不能跨作用域操作线程。
 func (r *Repository) Get(ctx context.Context, ownerUserID string, scope protocol.ThreadScope, threadID string) (Thread, error) {
 	d := r.dialect

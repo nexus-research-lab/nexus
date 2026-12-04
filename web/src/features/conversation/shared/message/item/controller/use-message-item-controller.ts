@@ -1,10 +1,11 @@
 /**
- * INPUT: MessageItem 投影参数与用户交互回调。
+ * INPUT: MessageItem 投影参数、对话呈现（个人助理呈现隐藏宿主管道工具）与用户交互回调。
  * OUTPUT: 用户消息列表、assistant 展示状态及复制/展开动作。
  * POS: 单轮消息视图的 controller 装配层。
  */
 import { useCallback } from "react";
 
+import { useConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
 import { useScrollAnchoredState } from "@/features/conversation/shared/timeline/scroll/use-scroll-anchored-state";
 import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
 
@@ -49,6 +50,7 @@ export function useMessageItemController({
   roundId,
   runtimePhase,
 }: MessageItemControllerOptions) {
+  const { personal } = useConversationPresentation();
   const { copied: copiedAssistant, copy: copyAssistant } = useCopyToClipboard();
   const {
     isOpen: isProcessExpanded,
@@ -60,6 +62,7 @@ export function useMessageItemController({
     assistantContentMode,
     activityState,
     hiddenToolNames,
+    hidePipelineTools: personal,
     isLastRound,
     isLoading,
     messages,
@@ -149,6 +152,7 @@ export function useMessageItemController({
         visible: display.footerVisible,
       },
       showMaxTokensWarning: projection.stopReason === "max_tokens",
+      threadReferences: projection.threadReferences,
     },
   };
 }
