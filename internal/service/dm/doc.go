@@ -14,7 +14,7 @@
 //   - input_queue.go / running_input.go / guidance_input.go / interrupt.go：durable 幂等受理、admission 暂时失败时保留并允许原请求重试恢复、先 ACK 后异步启动与下一轮队列、hook applied ACK 后消费引导、错过 hook 的接力与中断。
 //   - resident_target.go：常驻会话 residentTarget 的唯一判定——主窗口、Project 协调者，或两者开的线程（主窗口线程在主智能体 workspace，项目线程在项目工作目录）；
 //     项目对话的生命周期闸门（归档只读、暂停暂不派发宿主事件、目录失效不起 run）、运行环境覆盖（cwd / 项目记忆 / 附加上下文只读根）、隐藏会话标记（项目对话、主窗口线程）、
-//     系统提示词语境（主窗口另换前厅底座提示词、去掉 Write / Agent）、每轮项目头部与协调者的线程索引，以及供 Project / 线程服务调用的预建、唤醒、中断与撤销待处理事件。
+//     系统提示词语境（主窗口另换前厅底座提示词、去掉 Write / Agent / 浏览器操作）、每轮项目头部与协调者的线程索引，以及供 Project / 线程服务调用的预建、唤醒、中断与撤销待处理事件。
 //   - main_inbox.go：常驻会话（主窗口与项目协调者）的 inbox 路径——受理/撤回（用户开口即取消待定 Echo 并恢复暂停闸门）、空闲时按种类规格取批开跑、运行中投递（running_input_v1：input_consumed 回执后 consumed；未协商时 PostToolUse 安全点注入、applied 后 consumed）、轮末释放与续跑、启动恢复；不经过 input_queue.go 的队列与 admission。
 //   - main_inbox_kinds.go：inbox 事件种类规格表（是否宿主事件、能否交给运行中的轮次、提示词与分隔条元数据、轮次 ID 是否由事件派生、是否受暂停闸门约束、是否只属于主窗口 / 线程 / 协调者、起轮入口），派发、合并与注入只查表不分支。
 //   - main_inbox_host.go：定时任务（主窗口与项目协调者两个入口，协调者同一任务只留最新一条待处理）与跟进的宿主 run 起轮、带来源包装的模型输入与时间线触发分隔条元数据；宿主事件独占一轮、不进入待发送列表。
