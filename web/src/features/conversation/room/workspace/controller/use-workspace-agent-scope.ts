@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { useWorkspaceFilesStore } from "@/store/workspace-files";
 
 interface UseWorkspaceAgentScopeOptions {

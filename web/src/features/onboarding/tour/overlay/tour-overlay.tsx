@@ -4,7 +4,7 @@
 
 "use client";
 
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 

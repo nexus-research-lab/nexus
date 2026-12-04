@@ -10,9 +10,9 @@ import {
   useRef,
 } from "react";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { useAnchoredOverlayLayer } from "../overlay/anchored-overlay-layer";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import type { UiAnchoredOverlayPosition } from "../overlay/anchored-overlay-model";
 
 type MoveSelection = (direction: 1 | -1) => boolean;

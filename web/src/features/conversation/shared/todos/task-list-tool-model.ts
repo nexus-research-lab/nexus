@@ -9,7 +9,7 @@ import type {
   ToolUseContent,
 } from "@/types/conversation/message/content";
 import type { Message } from "@/types/conversation/message/entity";
-import type { TodoItem } from "@/types/conversation/todo";
+import type { TodoItem } from "@/types/conversation/conversation";
 
 import {
   isTaskListToolName,

@@ -7,7 +7,7 @@ import type { KeyboardEvent, RefObject } from "react";
 import { ChevronRight } from "lucide-react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 

@@ -11,9 +11,9 @@ import type {
   ResultSummary,
 } from "@/types/conversation/message/entity";
 import type { ContentBlock } from "@/types/conversation/message/content";
-import { isGenerativeUIWidgetToolName } from "@/lib/conversation/generative-ui";
+import { isGenerativeUIWidgetToolName } from "@/lib/conversation/conversation-events";
 import { extractTextFromContentBlocks } from "../../../message-content-model";
-import { normalizePublicHandoffReply } from "../../../public-handoff-reply-model";
+import { normalizePublicHandoffReply } from "../../../message-content-model";
 import { getResultSummaryDisplayText } from "./message-item-stats";
 import {
   projectionFromOrderedEntries,

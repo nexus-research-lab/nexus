@@ -3,7 +3,7 @@
  * OUTPUT: 进行中动作判别联合，以及绑定该联合的单飞命令执行器类型。
  * POS: Provider 设置唯一互斥入口的动作协议；锁实现复用 shared/lib/react/use-pending-command。
  */
-import type { RunPendingCommand } from "@/shared/lib/react/use-pending-command";
+import type { RunPendingCommand } from "@/shared/lib/react/state-hooks";
 
 export type ProviderPendingAction =
   | { kind: "save-provider" }

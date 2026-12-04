@@ -5,7 +5,7 @@
  */
 import { getSemanticToolName } from "@/features/conversation/shared/message/tool-activity";
 import type { ContentBlock, ToolResultContent } from "@/types/conversation/message/content";
-import type { ThreadStatus } from "@/types/conversation/thread";
+import type { ThreadStatus } from "@/types/conversation/conversation";
 
 export interface ThreadReference {
   status: ThreadStatus;

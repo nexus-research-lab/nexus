@@ -14,7 +14,7 @@ import type {
   ToolBlockViewModel,
 } from "./tool-block-types";
 import { useToolBlockController } from "./use-tool-block-controller";
-import { isSubagentToolName } from "../../message-tool-names";
+import { isSubagentToolName } from "../../message-content-model";
 import { SubagentTaskToolEntry } from "./subagent-task-tool-entry";
 import { MessageDetailFrame } from "../../ui/message-rail";
 

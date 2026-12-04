@@ -8,7 +8,7 @@
 
 import { type ComponentProps, type RefObject, useEffect, useRef, useState } from "react";
 
-import { usePrefersReducedMotion } from "@/shared/lib/react/use-prefers-reduced-motion";
+import { usePrefersReducedMotion } from "@/shared/lib/react/dom-hooks";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 import { cn } from "@/shared/ui/class-name";
 

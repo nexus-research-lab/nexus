@@ -3,7 +3,7 @@
 // host-event trigger facts, including the host run outcome folded into the divider.
 // POS: User-message semantic projection; reading geometry belongs to message-reading-layout.
 
-import { formatMessageTime } from "../../../message-time";
+import { formatMessageTime } from "../../../message-content-model";
 import type { Message, MessageExternalSource, UserMessage } from "@/types/conversation/message/entity";
 import { HOST_RUN_OUTCOME_SUBTYPE } from "../../controller/projection/message-item-system-events";
 

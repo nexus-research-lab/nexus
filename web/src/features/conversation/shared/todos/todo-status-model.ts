@@ -1,5 +1,5 @@
 import type { TaskProgressContent } from "@/types/conversation/message/content";
-import type { TodoItem } from "@/types/conversation/todo";
+import type { TodoItem } from "@/types/conversation/conversation";
 
 const TERMINAL_STATUSES = new Set([
   "completed",

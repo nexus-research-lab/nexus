@@ -15,7 +15,7 @@ import type {
   ConversationMessagesQuery,
   MessageDetailResponse,
   SessionRoundIndexItem,
-} from "@/types/conversation/history";
+} from "@/types/conversation/conversation";
 import type { SessionEffortLevel } from "@/types/capability/provider";
 import { getAgentApiBaseUrl } from "@/config/runtime-endpoints";
 import { applyDesktopRequestHeaders } from "@/config/desktop-runtime";

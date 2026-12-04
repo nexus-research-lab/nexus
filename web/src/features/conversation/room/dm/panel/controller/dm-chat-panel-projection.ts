@@ -18,7 +18,7 @@ import {
 import { buildGoalActivityKey } from "@/features/conversation/shared/goal/goal-model";
 import { coalescePendingPermissions } from "@/lib/conversation/pending-permission-match";
 import type { UseAgentConversationReturn } from "@/types/agent/agent-conversation";
-import type { SessionRoundIndexItem } from "@/types/conversation/history";
+import type { SessionRoundIndexItem } from "@/types/conversation/conversation";
 import type { ExecutionView } from "@/types/conversation/execution";
 import type { Goal } from "@/types/conversation/goal";
 

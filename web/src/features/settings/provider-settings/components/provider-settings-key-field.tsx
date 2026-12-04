@@ -3,8 +3,8 @@
 // POS: Provider credential editor. Never treats an empty replacement draft as key removal.
 import { ExternalLink } from "lucide-react";
 import { useId, useRef } from "react";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton } from "@/shared/ui/button/button";
 import { ConfirmDialog } from "@/shared/ui/dialog/decision/decision-dialog";

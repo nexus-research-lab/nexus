@@ -34,7 +34,7 @@ import {
   type I18nContextValue,
   useI18n,
 } from "@/shared/i18n/i18n-context";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { CONVERSATION_DECISION_ACTION_CLASS_NAME } from "../../../conversation-panel-styles";
 import { UiButton } from "@/shared/ui/button/button";
 import { UiSplitButton } from "@/shared/ui/button/split-button";
@@ -60,7 +60,7 @@ import {
   ALLOW_TASK_MENU_VALUE,
   buildComposerPermissionScopeItems,
 } from "./composer-permission-scope-items";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 
 export interface ComposerPermissionSurfaceProps {
   interactionDisabled: boolean;

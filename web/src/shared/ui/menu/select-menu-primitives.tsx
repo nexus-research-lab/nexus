@@ -20,7 +20,7 @@ import { OPEN_OVERLAY_DATA_ATTRIBUTES } from "../overlay/overlay-contract";
 import {
   ANCHORED_OVERLAY_MOTION_CLASS_NAME,
   OVERLAY_SURFACE_CLASS_NAME,
-} from "../overlay/overlay-styles";
+} from "../overlay/overlay-contract";
 import type { UiSelectMenuSurface } from "./select-menu-model";
 import { MENU_ITEM_BASE_CLASS_NAME } from "./menu-styles";
 import {

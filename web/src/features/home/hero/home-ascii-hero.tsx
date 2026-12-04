@@ -6,7 +6,7 @@
 import { useRef, type CSSProperties, type ReactNode } from "react";
 
 import { getDesktopRuntimeConfig } from "@/config/desktop-runtime";
-import { usePrefersReducedMotion } from "@/shared/lib/react/use-prefers-reduced-motion";
+import { usePrefersReducedMotion } from "@/shared/lib/react/dom-hooks";
 import { useTheme } from "@/shared/theme/theme-context";
 
 import { HOME_HERO_LABEL } from "./home-ascii-scene";

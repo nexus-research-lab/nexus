@@ -10,7 +10,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiTabs } from "@/shared/ui/navigation/tabs";
 import { cn } from "@/shared/ui/class-name";
-import { UI_PREVIEW_VIEWPORT_CLASS_NAME } from "@/shared/ui/layout/preview-viewport-styles";
+import { UI_PREVIEW_VIEWPORT_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { createSpreadsheetCellStyle } from "./spreadsheet-cell-style";

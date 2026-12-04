@@ -5,12 +5,12 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { PairingView } from "@/lib/api/capability/channel-api";
-import { getRoomContexts, listRooms } from "@/lib/api/conversation/room-resource-api";
+import { getRoomContexts, listRooms } from "@/lib/api/conversation/conversation-resources-api";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import { PairingSessionTarget } from "./pairing-session-target";
 
-vi.mock("@/lib/api/conversation/room-resource-api", () => ({ listRooms: vi.fn(), getRoomContexts: vi.fn() }));
+vi.mock("@/lib/api/conversation/conversation-resources-api", () => ({ listRooms: vi.fn(), getRoomContexts: vi.fn() }));
 const pairing: PairingView = { pairing_id: "pair", agent_id: "agent", channel_type: "feishu", chat_type: "dm", external_ref: "phone", session_key: "session", status: "active", source: "manual", created_at: "", updated_at: "", binding_version: 4 };
 const room = { id: "room", room_type: "room", name: "产品开发", description: "", skill_names: [], host_auto_reply_enabled: false, private_messages_enabled: true };
 const members = [{ id: "member", room_id: "room", member_type: "agent", member_agent_id: "agent", participation_paused: false }];

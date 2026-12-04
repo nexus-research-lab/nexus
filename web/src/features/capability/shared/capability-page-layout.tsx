@@ -21,7 +21,7 @@ import { UiSearchInput } from "@/shared/ui/form/form-control";
 import {
   WORKSPACE_CATALOG_GRID_CLASS_NAME,
   WORKSPACE_CONTENT_PAGE_CLASS_NAME,
-} from "@/shared/ui/layout/workspace-content-layout";
+} from "@/shared/ui/layout/layout-constants";
 import {
   WorkspaceContentDetailHeader,
   WorkspaceContentHeader,

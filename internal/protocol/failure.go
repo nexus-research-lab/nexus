@@ -3,6 +3,10 @@
 // POS: 全产品失败事实的最小协议真相；领域状态机仍拥有结果与阶段的决定权。
 package protocol
 
+import (
+	"strings"
+)
+
 const FailureCoreVersion = 1
 
 // FailureCategory 是跨领域共享的粗粒度失败分类。
@@ -48,3 +52,151 @@ type FailureCore struct {
 	Effect             FailureEffect   `json:"effect"`
 	TransportRequestID string          `json:"transport_request_id,omitempty"`
 }
+
+// ConversationFailureCode 是面向产品恢复语义的稳定分类，不是内部错误文本。
+type ConversationFailureCode string
+
+const (
+	ConversationFailureConnectionUnavailable ConversationFailureCode = "connection_unavailable"
+	ConversationFailureDeliveryUnknown       ConversationFailureCode = "delivery_unknown"
+	ConversationFailurePermissionNotSent     ConversationFailureCode = "permission_not_sent"
+	ConversationFailureProviderConfiguration ConversationFailureCode = "provider_configuration"
+	ConversationFailureProviderUnavailable   ConversationFailureCode = "provider_unavailable"
+	ConversationFailureRequestRejected       ConversationFailureCode = "request_rejected"
+	ConversationFailureRoundFailed           ConversationFailureCode = "round_failed"
+	ConversationFailureSafetyRejected        ConversationFailureCode = "safety_rejected"
+	ConversationFailureSessionLoadFailed     ConversationFailureCode = "session_load_failed"
+	ConversationFailureUsageLimited          ConversationFailureCode = "usage_limited"
+	ConversationFailureValidationFailed      ConversationFailureCode = "validation_failed"
+)
+
+// WithConversationFailureCode 为错误事件补充产品分类，不改变原有诊断 message。
+func WithConversationFailureCode(event EventMessage, code ConversationFailureCode) EventMessage {
+	if event.Data == nil {
+		event.Data = make(map[string]any)
+	}
+	event.Data["failure_code"] = code
+	return event
+}
+
+const ProviderFailureContentFiltered = "content_filtered"
+
+// IsProviderContentFilterError 判断错误信号是否表示 Provider 内容安全拦截。
+func IsProviderContentFilterError(signals ...string) bool {
+	for _, signal := range signals {
+		normalized := strings.ToLower(strings.TrimSpace(signal))
+		if normalized == "" {
+			continue
+		}
+		switch normalized {
+		case "1301", "sensitive", "content_filter", ProviderFailureContentFiltered, "content_policy_violation":
+			return true
+		}
+		compact := strings.Join(strings.Fields(normalized), "")
+		if strings.Contains(normalized, "系统检测到输入或生成内容可能包含不安全或敏感内容") ||
+			strings.Contains(normalized, "[1301]") ||
+			strings.Contains(compact, `"code":"1301"`) ||
+			strings.Contains(normalized, "content filter") ||
+			strings.Contains(normalized, "content_filter") ||
+			strings.Contains(normalized, "content policy violation") ||
+			strings.Contains(normalized, "sensitive content") ||
+			strings.Contains(compact, `"finish_reason":"sensitive"`) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsProviderTokenLimitError 判断 Provider 是否因为上下文、输出或账户 Token
+// 额度达到上限而拒绝请求。不同 Provider 会把这类错误标成
+// invalid_request（并在正文带上下文/额度信号）、context_length 或 usage_limit，
+// 不能只依赖一个字段名。
+func IsProviderTokenLimitError(signals ...string) bool {
+	for _, signal := range signals {
+		normalized := strings.ToLower(strings.TrimSpace(signal))
+		if normalized == "" {
+			continue
+		}
+		compact := strings.NewReplacer("_", "", "-", "", " ", "", ".", "").Replace(normalized)
+		switch compact {
+		case "contextlength", "contextlengthexceeded", "contextlimit",
+			"maxtokens", "maxoutputtokens", "outputtokenlimit", "tokenlimit",
+			"tokenlimitexceeded", "toomanytokens", "promptistoolong",
+			"requesttoolarge", "outoftokens", "notokensleft",
+			"usagelimit", "usagelimitreached", "usagelimitexceeded",
+			"quotaexceeded", "quotaexhausted", "insufficientquota",
+			"tokenbudgetexceeded":
+			return true
+		}
+		for _, marker := range []string{
+			"contextlength", "contextlimit", "maxtokens", "maxoutputtokens",
+			"outputtokenlimit", "tokenlimit", "toomanytokens",
+			"promptistoolong", "requesttoolarge", "outoftokens",
+			"notokensleft", "usagelimit", "quotaexceeded", "quotaexhausted",
+			"insufficientquota", "tokenbudgetexceeded",
+		} {
+			if strings.Contains(compact, marker) {
+				return true
+			}
+		}
+		if strings.Contains(normalized, "maximum context length") ||
+			strings.Contains(normalized, "context length exceeded") ||
+			strings.Contains(normalized, "too many tokens") ||
+			strings.Contains(normalized, "prompt is too long") ||
+			strings.Contains(normalized, "request is too large") ||
+			strings.Contains(normalized, "out of tokens") ||
+			strings.Contains(normalized, "no tokens left") ||
+			strings.Contains(normalized, "insufficient quota") ||
+			strings.Contains(normalized, "token limit") ||
+			strings.Contains(normalized, "usage limit") ||
+			strings.Contains(normalized, "quota exceeded") ||
+			strings.Contains(normalized, "quota exhausted") ||
+			strings.Contains(normalized, "token budget exceeded") ||
+			(strings.Contains(normalized, "上下文长度") &&
+				(strings.Contains(normalized, "超过") || strings.Contains(normalized, "上限"))) ||
+			(strings.Contains(normalized, "token") &&
+				(strings.Contains(normalized, "耗尽") || strings.Contains(normalized, "上限"))) ||
+			(strings.Contains(normalized, "额度") &&
+				(strings.Contains(normalized, "用尽") || strings.Contains(normalized, "不足"))) {
+			return true
+		}
+	}
+	return false
+}
+
+const failureTypeScriptDefinitions = `
+export type KnownFailureCategory =
+  | 'validation'
+  | 'authentication'
+  | 'authorization'
+  | 'not_found'
+  | 'conflict'
+  | 'rate_limited'
+  | 'unavailable'
+  | 'timeout'
+  | 'canceled'
+  | 'internal';
+
+export type FailureCategory =
+  | KnownFailureCategory
+  | (string & Record<never, never>);
+
+export type KnownFailureEffect =
+  | 'not_applicable'
+  | 'not_applied'
+  | 'accepted'
+  | 'committed'
+  | 'unknown';
+
+export type FailureEffect =
+  | KnownFailureEffect
+  | (string & Record<never, never>);
+
+export interface FailureCore {
+  version: number;
+  code: string;
+  category: FailureCategory;
+  effect: FailureEffect;
+  transport_request_id?: string;
+}
+`

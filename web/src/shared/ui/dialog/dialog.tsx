@@ -21,20 +21,18 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { useDialogModalBehavior } from "@/shared/ui/dialog/dialog-behavior";
-import { DIALOG_TITLE_CONTEXT } from "@/shared/ui/dialog/dialog-title-context";
-import {
-  getUiDialogViewportClassName,
-  type UiDialogViewport,
-} from "@/shared/ui/dialog/dialog-layout";
 import {
   DIALOG_BACKDROP_CLASS_NAME,
   DIALOG_HEADER_ICON_CLASS_NAME,
   DIALOG_HEADER_LEADING_CLASS_NAME,
-} from "@/shared/ui/dialog/dialog-styles";
+  DIALOG_TITLE_CONTEXT,
+  getUiDialogViewportClassName,
+  type UiDialogViewport,
+} from "@/shared/ui/dialog/dialog-primitives";
 import {
   getUiOverlayLayerClassName,
   type UiDialogLayer,
-} from "@/shared/ui/overlay/layer-styles";
+} from "@/shared/ui/overlay/overlay-contract";
 
 export type UiDialogSize = "xs" | "sm" | "md" | "lg" | "xl" | "wide" | "workbench";
 type UiDialogChrome = "default" | "plain";

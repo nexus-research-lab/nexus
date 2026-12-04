@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
 import { getErrorMessage, getResourceFailure } from "@/lib/error-message";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 
 export interface WorkGraphReadResource<T> {
   error: string | null;

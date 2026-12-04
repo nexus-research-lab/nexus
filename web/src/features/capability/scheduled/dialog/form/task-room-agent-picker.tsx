@@ -3,7 +3,7 @@
 // POS: 定时任务基础目标区的 Room 成员字段；不推断成员资格、不改写另一方向绑定。
 import { useId } from "react";
 
-import { includeUnavailableAgentSelection } from "@/lib/agent-selection-options";
+import { includeUnavailableAgentSelection } from "@/lib/agent-helpers";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiField } from "@/shared/ui/form/form-control";
 import { UiSelectMenu } from "@/shared/ui/menu/select-menu";

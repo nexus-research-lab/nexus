@@ -21,7 +21,7 @@ import {
 
 import {
   resolveFeedbackBannerPolicy,
-} from "./feedback-banner-model";
+} from "./feedback-banner-contract";
 import type {
   FeedbackBannerProps,
   FeedbackBannerTone,

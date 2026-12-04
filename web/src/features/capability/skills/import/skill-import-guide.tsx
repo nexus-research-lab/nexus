@@ -10,7 +10,7 @@ import { UiDisclosure } from "@/shared/ui/disclosure/disclosure";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { Locale } from "@/shared/i18n/messages";
 import { UiPanel } from "@/shared/ui/panel";
-import { downloadBlob } from "@/shared/lib/browser/download";
+import { downloadBlob } from "@/shared/lib/browser/dom-helpers";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import roomCollaborationMechanismEnglishMarkdown from "../../../../../../docs/guides/room-skill-authoring.en.md?raw";

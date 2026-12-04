@@ -19,7 +19,7 @@ import {
   updateGoalApi,
 } from "@/lib/api/conversation/goal-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { Goal } from "@/types/conversation/goal";
 
 import {

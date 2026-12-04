@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from "react";
 
-import { isGenerativeUIWidgetToolName } from "@/lib/conversation/generative-ui";
+import { isGenerativeUIWidgetToolName } from "@/lib/conversation/conversation-events";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
 import type {
   ToolResultContent,

@@ -7,13 +7,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { getAgentSessionsApi } from "@/lib/api/conversation/session-api";
 import {
   getResourceFailure,
   type ResourceFailure,
 } from "@/lib/error-message";
-import { subscribeRoomDirectoryUpdates } from "@/lib/conversation/room-directory-events";
+import { subscribeRoomDirectoryUpdates } from "@/lib/conversation/conversation-events";
 import {
   formatExternalSessionTitle,
   isExternalSessionChannel,

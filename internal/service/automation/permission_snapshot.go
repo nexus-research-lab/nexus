@@ -121,3 +121,29 @@ func (s *Service) roomSessionPermissionMode(
 func concreteTaskPermissionMode(mode string) string {
 	return automationdomain.NormalizePermissionMode(mode)
 }
+
+func automationPermissionApprovalSessionKey(
+	target automationdomain.DeliveryTarget,
+	source automationdomain.Source,
+) string {
+	target = target.Normalized()
+	if target.Mode != automationdomain.DeliveryModeNone {
+		if sessionKey := strings.TrimSpace(target.SessionKey); sessionKey != "" {
+			return sessionKey
+		}
+	}
+	return strings.TrimSpace(source.SessionKey)
+}
+
+func automationPermissionRunRecipientSessionKey(
+	job automationdomain.ScheduledTask,
+	run automationdomain.ScheduledTaskRun,
+) string {
+	return automationPermissionApprovalSessionKey(deliveryTargetForRun(job, run), job.Source)
+}
+
+func automationPermissionRequestRecipientSessionKey(
+	request automationdomain.AutomationPermissionRequest,
+) string {
+	return strings.TrimSpace(request.DeliverySessionKey)
+}

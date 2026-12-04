@@ -34,7 +34,7 @@ import {
   UiDialogShell,
   type UiDialogSize,
 } from "@/shared/ui/dialog/dialog";
-import type { UiDialogViewport } from "@/shared/ui/dialog/dialog-layout";
+import type { UiDialogViewport } from "@/shared/ui/dialog/dialog-primitives";
 import { PromptDialog } from "@/shared/ui/dialog/decision/decision-dialog";
 import { UiAgentAvatar, UiRoomAvatar } from "@/shared/ui/display/avatar";
 import { UiBadge, UiCounterBadge } from "@/shared/ui/display/badge";

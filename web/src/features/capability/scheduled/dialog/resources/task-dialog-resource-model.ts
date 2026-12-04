@@ -12,7 +12,7 @@ import {
   parseSessionKey,
 } from "@/lib/conversation/session-key";
 import type { Agent, AgentSession } from "@/types/agent/agent";
-import { buildAgentSelectionOptions } from "@/lib/agent-selection-options";
+import { buildAgentSelectionOptions } from "@/lib/agent-helpers";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import type {
   RoomAggregate,

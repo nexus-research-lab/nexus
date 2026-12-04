@@ -5,7 +5,7 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { getTabbableElements } from "./focus-navigation";
+import { getTabbableElements } from "./dom-helpers";
 
 afterEach(() => vi.restoreAllMocks());
 

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { useAgentConversation } from "@/hooks/agent/use-agent-conversation";
 import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
-import type { TeamRoomBinding } from "@/lib/api/conversation/team-node-api";
+import type { TeamRoomBinding } from "@/lib/api/conversation/team-resources-api";
 import type { Agent } from "@/types/agent/agent";
 import { useExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
 import { projectConversationTaskRuns } from "@/features/conversation/shared/todos/todo-projection-model";

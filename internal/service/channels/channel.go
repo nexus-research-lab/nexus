@@ -1,6 +1,10 @@
 package channels
 
 import (
+	"context"
+	"strings"
+	"sync"
+
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	channelcontract "github.com/nexus-research-lab/nexus/internal/service/channels/contract"
 )
@@ -63,4 +67,91 @@ type ingressAwareChannel = channelcontract.IngressAwareChannel
 
 func normalizeChannelType(channel string) string {
 	return channelcontract.NormalizeChannelType(channel)
+}
+
+var (
+	channelMutationLocks sync.Map
+	pairingMutationLocks sync.Map
+	controlMutationLocks sync.Map
+)
+
+func (s *ControlService) lockControlMutation(ownerUserID string) func() {
+	key := normalizeChannelOwnerUserID(ownerUserID)
+	value, _ := controlMutationLocks.LoadOrStore(key, &sync.Mutex{})
+	lock := value.(*sync.Mutex)
+	lock.Lock()
+	return lock.Unlock
+}
+
+func (s *ControlService) lockChannelMutation(ownerUserID string, channelType string) func() {
+	key := channelRouteKey(
+		normalizeChannelOwnerUserID(ownerUserID),
+		normalizeIMChannelType(channelType),
+	)
+	value, _ := channelMutationLocks.LoadOrStore(key, &sync.Mutex{})
+	lock := value.(*sync.Mutex)
+	lock.Lock()
+	return lock.Unlock
+}
+
+func (s *ControlService) lockPairingMutation(ownerUserID string) func() {
+	key := normalizeChannelOwnerUserID(ownerUserID)
+	value, _ := pairingMutationLocks.LoadOrStore(key, &sync.Mutex{})
+	lock := value.(*sync.Mutex)
+	lock.Lock()
+	return lock.Unlock
+}
+
+func (s *ControlService) HasChannelConfig(ctx context.Context, ownerUserID string, channelType string) (bool, error) {
+	row, err := s.getChannelConfigRow(
+		ctx,
+		normalizeChannelOwnerUserID(ownerUserID),
+		normalizeIMChannelType(channelType),
+	)
+	return row != nil, err
+}
+
+func (s *ControlService) HasChannelAccount(
+	ctx context.Context,
+	ownerUserID string,
+	channelType string,
+	accountID string,
+) (bool, error) {
+	rows, err := s.listChannelAccountRows(
+		ctx,
+		normalizeChannelOwnerUserID(ownerUserID),
+		normalizeIMChannelType(channelType),
+	)
+	if err != nil {
+		return false, err
+	}
+	accountID = strings.TrimSpace(accountID)
+	for _, row := range rows {
+		if row.AccountID == accountID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *ControlService) HasAnyChannelAccount(
+	ctx context.Context,
+	ownerUserID string,
+	channelType string,
+) (bool, error) {
+	rows, err := s.listChannelAccountRows(
+		ctx,
+		normalizeChannelOwnerUserID(ownerUserID),
+		normalizeIMChannelType(channelType),
+	)
+	return len(rows) > 0, err
+}
+
+func (s *ControlService) HasPairing(ctx context.Context, ownerUserID string, pairingID string) (bool, error) {
+	row, err := s.getPairingRow(
+		ctx,
+		normalizeChannelOwnerUserID(ownerUserID),
+		strings.TrimSpace(pairingID),
+	)
+	return row != nil, err
 }

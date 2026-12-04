@@ -6,12 +6,14 @@ package dm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	sdkhook "github.com/nexus-research-lab/nexus-agent-sdk-bridge/hook"
 	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	sdkprotocol "github.com/nexus-research-lab/nexus-agent-sdk-bridge/protocol"
 	dmdomain "github.com/nexus-research-lab/nexus/internal/chat/dm"
@@ -20,11 +22,11 @@ import (
 	messagepkg "github.com/nexus-research-lab/nexus/internal/message"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
-	exec "github.com/nexus-research-lab/nexus/internal/runtime/exec"
+	"github.com/nexus-research-lab/nexus/internal/runtime/exec"
 	permissionctx "github.com/nexus-research-lab/nexus/internal/runtime/permission"
 	conversationsvc "github.com/nexus-research-lab/nexus/internal/service/conversation"
 	goalsvc "github.com/nexus-research-lab/nexus/internal/service/goal"
-	orchestration "github.com/nexus-research-lab/nexus/internal/service/orchestration"
+	"github.com/nexus-research-lab/nexus/internal/service/orchestration"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 	usagesvc "github.com/nexus-research-lab/nexus/internal/service/usage"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
@@ -514,4 +516,170 @@ func (r *roundRunner) writeUsage(message protocol.Message) bool {
 		return false
 	}
 	return true
+}
+
+const mainWindowBackgroundDenial = "In the main chat, long or background work goes to a background thread. " +
+	"Continue the thread that already has this work with message_thread, or call start_thread with a short title and a self-contained task " +
+	"(quote_user: true when it comes from the user's request), " +
+	"confirm in one sentence, and end your turn. Do not run it here."
+
+// mainWindowBackgroundGuard 只拦 Bash / PowerShell（Windows）的后台运行；前台的一两步命令照常可用。
+func mainWindowBackgroundGuard(_ context.Context, input sdkhook.Input, _ string) (sdkhook.Output, error) {
+	if input.ToolName != "Bash" && input.ToolName != "PowerShell" {
+		return sdkhook.Output{}, nil
+	}
+	fields, _ := input.ToolInput.(map[string]any)
+	if background, _ := fields["run_in_background"].(bool); !background {
+		return sdkhook.Output{}, nil
+	}
+	return runtimectx.DenyToolUse(mainWindowBackgroundDenial), nil
+}
+
+const contextUsageReadTimeout = 1500 * time.Millisecond
+
+// broadcastContextUsage 在 runtime 支持时广播本轮结束后的上下文快照。
+func (r *roundRunner) broadcastContextUsage() {
+	if r == nil || r.service == nil || r.client == nil || r.agent == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		contextUsageReadTimeout,
+	)
+	defer cancel()
+	usage, available, err := runtimectx.ReadContextUsage(ctx, r.client)
+	if err != nil {
+		r.service.LoggerFor(context.Background()).Debug(
+			"DM context usage 读取失败",
+			"session_key", r.sessionKey,
+			"agent_id", r.agent.AgentID,
+			"round_id", r.roundID,
+			"err", err,
+		)
+		return
+	}
+	if !available {
+		return
+	}
+	usageSnapshot := usage
+	r.session.ContextUsage = &usageSnapshot
+	r.service.Runtime.RecordContextUsage(
+		r.sessionKey,
+		r.agent.AgentID,
+		usage,
+	)
+	event := protocol.NewContextUsageEvent(
+		r.sessionKey,
+		r.agent.AgentID,
+		usage,
+	)
+	event.RoundID = r.roundID
+	event.AgentRoundID = r.agentRoundID
+	r.service.broadcastEventWithTimeout(
+		context.Background(),
+		r.sessionKey,
+		event,
+	)
+}
+
+func (r *roundRunner) transportContextualInputs() []runtimectx.ContextualInputBlock {
+	channel, chatType, ok := r.safeCurrentIMTransport()
+	if !ok {
+		return nil
+	}
+	content := fmt.Sprintf(
+		`<nexus_transport_context transport="im" channel="%s" chat_type="%s" route_binding="host">
+  <reply_rule>For tools that can return results to this conversation, express only deliver_result=true. Nexus supplies the current route; never provide or guess channel, account, target, thread, or session identifiers.</reply_rule>
+</nexus_transport_context>`,
+		channel,
+		chatType,
+	)
+	return []runtimectx.ContextualInputBlock{
+		runtimectx.NewContextualInputBlock(
+			runtimectx.ContextualInputNameTransport,
+			content,
+			runtimectx.ContextualInputPriorityTransport,
+			nil,
+		),
+	}
+}
+
+func (r *roundRunner) safeCurrentIMTransport() (string, string, bool) {
+	if r == nil || !r.trustedExternalInteractive || r.agent == nil {
+		return "", "", false
+	}
+	parsed := protocol.ParseSessionKey(r.sessionKey)
+	if !parsed.IsStructured ||
+		parsed.Kind != protocol.SessionKeyKindAgent ||
+		strings.TrimSpace(parsed.AgentID) != strings.TrimSpace(r.agent.AgentID) ||
+		protocol.NormalizeSessionChatType(parsed.ChatType) != protocol.RoomTypeDM ||
+		strings.TrimSpace(parsed.Ref) == "" {
+		return "", "", false
+	}
+	channel := protocol.NormalizeStoredChannelType(parsed.Channel)
+	switch channel {
+	case protocol.SessionChannelDiscord,
+		protocol.SessionChannelTelegram,
+		protocol.SessionChannelDingTalk,
+		protocol.SessionChannelWeChat,
+		protocol.SessionChannelWeixinPersonal,
+		protocol.SessionChannelFeishu:
+		return channel, protocol.RoomTypeDM, true
+	default:
+		return "", "", false
+	}
+}
+
+// recoveryHistoryRounds 覆盖恢复上下文需要的全部尾部轮次：当前轮、上一轮终态，
+// 以及上一条可见用户消息之后最多 5 条 automation 投递（每条投递各自成轮）。
+const recoveryHistoryRounds = 8
+
+func (e *dmChatExecution) recoveryContextualInputs() []runtimectx.ContextualInputBlock {
+	if e.request.Internal || e.request.RewriteTargetRoundID != "" {
+		return runtimehost.QueueRecoveryInputs(e.ctx)
+	}
+	page, err := e.service.History.ReadMessagesPageContext(
+		e.ctx,
+		e.agent.WorkspacePath,
+		e.session,
+		nil,
+		workspacestore.HistoryPageQuery{Limit: recoveryHistoryRounds},
+	)
+	history := page.Items
+	if err != nil && e.ctx.Err() == nil {
+		// 读模型不可用时退回完整历史，恢复上下文不能因分页索引故障而静默丢失。
+		history, err = e.service.History.ReadMessages(e.agent.WorkspacePath, e.session, nil)
+	}
+	if err != nil {
+		e.service.LoggerFor(e.ctx).Warn(
+			"读取 DM 上一轮失败上下文失败",
+			"session_key", e.sessionKey,
+			"agent_id", e.agent.AgentID,
+			"err", err,
+		)
+		return nil
+	}
+	// AgentHistoryStore 已按当前 DM Agent 隔离，因此不再要求历史行携带 agent_id。
+	inputs := append(runtimehost.QueueRecoveryInputs(e.ctx), conversationsvc.AutomationDeliveryContextualInputs(history, e.request.RoundID)...)
+	if e.service.imReplies != nil {
+		deliveries, readErr := e.service.imReplies.List(e.ctx, e.agent.OwnerUserID, e.sessionKey, "", 0, 5)
+		if readErr == nil {
+			inputs = append(inputs, conversationsvc.IMDeliveryContextualInputs(deliveries)...)
+		}
+	}
+
+	return append(inputs, conversationsvc.RoundRecoveryContextualInputs(history, "", e.request.RoundID)...)
+}
+
+func (r *roundRunner) contextualInputs() []runtimectx.ContextualInputBlock {
+	if r.atomicInput {
+		return nil
+	}
+	inputs := r.transportContextualInputs()
+	inputs = append(inputs, r.connectorContextualInputs()...)
+	inputs = append(inputs, r.residentContextualInputs()...)
+	inputs = append(inputs, r.followUpContextualInputs()...)
+	inputs = append(inputs, runtimectx.AutomationRunContextualInputs(r.automationRun)...)
+	inputs = append(inputs, runtimectx.GoalContextualInputs(r.Context, r.IDForUsage, r.sessionKey)...)
+	return append(inputs, r.recoveryContext...)
 }

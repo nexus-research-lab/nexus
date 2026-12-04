@@ -15,7 +15,7 @@ import {
   type SetStateAction,
 } from "react";
 
-import { getRoomContexts } from "@/lib/api/conversation/room-resource-api";
+import { getRoomContexts } from "@/lib/api/conversation/conversation-resources-api";
 import { captureAuthOwnerScopeGeneration } from "@/shared/auth/auth-owner-generation";
 import type { RoomContextAggregate } from "@/types/conversation/room";
 

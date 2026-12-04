@@ -23,7 +23,7 @@ import type {
   RoomPendingAgentSlotState,
   UseAgentConversationReturn,
 } from "@/types/agent/agent-conversation";
-import type { SessionRoundIndexItem } from "@/types/conversation/history";
+import type { SessionRoundIndexItem } from "@/types/conversation/conversation";
 import type { ExecutionView } from "@/types/conversation/execution";
 import type { Goal } from "@/types/conversation/goal";
 

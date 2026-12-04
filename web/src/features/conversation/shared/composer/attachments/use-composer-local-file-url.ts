@@ -6,7 +6,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 
 export function useComposerLocalFileUrl(file: File): string | null {
   const [fileUrl, setFileUrl] = useResettableState<string | null>(null, file);

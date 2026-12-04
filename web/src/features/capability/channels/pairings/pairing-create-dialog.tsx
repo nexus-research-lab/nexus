@@ -22,7 +22,7 @@ import {
   type PairingView,
 } from "@/lib/api/capability/channel-api";
 import { UiButton } from "@/shared/ui/button/button";
-import { buildAgentSelectionOptions, includeUnavailableAgentSelection } from "@/lib/agent-selection-options";
+import { buildAgentSelectionOptions, includeUnavailableAgentSelection } from "@/lib/agent-helpers";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import {
   UiDialogBackdrop,

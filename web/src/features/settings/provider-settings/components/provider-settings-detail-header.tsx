@@ -6,7 +6,7 @@
 import { ChevronDown, Loader2, Play } from "lucide-react";
 import { useRef } from "react";
 import { UiButton } from "@/shared/ui/button/button";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 
 import { cn } from "@/shared/ui/class-name";
 import { UiBadge } from "@/shared/ui/display/badge";

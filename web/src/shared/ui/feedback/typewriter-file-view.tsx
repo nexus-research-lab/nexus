@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { UiBadge } from "@/shared/ui/display/badge";
-import { UI_SOURCE_TEXT_CLASS_NAME } from "@/shared/ui/form/source-text-styles";
+import { UI_SOURCE_TEXT_CLASS_NAME } from "@/shared/ui/form/source-editor";
 
 interface TypewriterFileViewProps {
   /** The full content being written (grows over time) */

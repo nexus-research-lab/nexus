@@ -4,7 +4,7 @@
 "use client";
 
 import { SETTINGS_DIVIDER_CLASS_NAME } from "@/features/settings/shared/settings-panel-ui";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { RotateCcw } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 

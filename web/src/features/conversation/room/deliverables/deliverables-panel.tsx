@@ -10,7 +10,7 @@ import { formatRelativeTime } from "@/lib/format/relative-time";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiListRow } from "@/shared/ui/list/list-row";
-import type { DeliveryView } from "@/types/conversation/deliverable";
+import type { DeliveryView } from "@/types/conversation/conversation";
 
 import { useDeliverableSnippet } from "./deliverable-snippet";
 import { DeliverableThumbnail } from "./deliverable-thumbnail";

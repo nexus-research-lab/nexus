@@ -27,7 +27,7 @@ import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styl
 
 import { PreferencesReliabilityNotice } from "../general/components/preferences-reliability-notice";
 import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
-import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { UiSelectMenu } from "@/shared/ui/menu/select-menu";
 import {
   DEFAULT_WEB_SEARCH_PROVIDER,

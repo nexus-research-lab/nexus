@@ -10,7 +10,7 @@ import {
   getResourceFailure,
   type ResourceAccessFailure,
 } from "@/lib/error-message";
-import type { SessionRoundIndexItem } from "@/types/conversation/history";
+import type { SessionRoundIndexItem } from "@/types/conversation/conversation";
 
 interface SessionRoundIndexSnapshot {
   access: ResourceAccessFailure | null;

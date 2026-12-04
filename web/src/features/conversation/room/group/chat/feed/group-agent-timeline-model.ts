@@ -9,7 +9,7 @@ import type {
 } from "@/types/agent/agent-conversation";
 import type { Message } from "@/types/conversation/message/entity";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
-import { isAutomationTriggerUserMessage } from "@/types/conversation/automation-message";
+import { isAutomationTriggerUserMessage } from "@/types/conversation/conversation";
 import {
   filterPendingPermissionsForTerminalRoomExecutions,
 } from "@/lib/conversation/pending-permission-match";

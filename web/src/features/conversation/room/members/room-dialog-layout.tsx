@@ -10,7 +10,7 @@ import { UiInput, UiSearchInput } from "@/shared/ui/form/form-control";
 import { UiSegmentedControl } from "@/shared/ui/form/segmented-control";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { RoomAvatarPicker } from "./room-avatar-picker";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 
 export function RoomDialogColumns({ settings, children }: { settings: ReactNode; children: ReactNode }) {
   return <div className="grid min-h-0 grid-cols-[minmax(280px,0.9fr)_minmax(0,1.1fr)] gap-5 max-md:grid-cols-1">

@@ -6,7 +6,7 @@ import { expect, it, vi } from "vitest";
 import { TeamExecutionObserver, TeamExecutionThread } from "./team-execution-thread";
 
 const model = vi.hoisted(() => ({ load: vi.fn(), stop: vi.fn(), panel: vi.fn(), session: vi.fn(), recover: vi.fn() }));
-vi.mock("@/lib/api/conversation/team-node-api", () => ({recoverTeamJob: model.recover}));
+vi.mock("@/lib/api/conversation/team-resources-api", () => ({recoverTeamJob: model.recover}));
 
 it("keeps unknown execution recoverable after a rejected verification", async () => {
   model.load.mockResolvedValue(true);

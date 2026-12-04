@@ -5,8 +5,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/shared/ui/class-name";
-import { UI_SOURCE_TEXT_CLASS_NAME } from "@/shared/ui/form/source-text-styles";
-import { UI_PREVIEW_VIEWPORT_CLASS_NAME } from "@/shared/ui/layout/preview-viewport-styles";
+import { UI_SOURCE_TEXT_CLASS_NAME } from "@/shared/ui/form/source-editor";
+import { UI_PREVIEW_VIEWPORT_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { useSurfaceVisible } from "@/shared/ui/layout/surface-visibility";
 
 const HTML_PREVIEW_COMMIT_INTERVAL_MS = 250;

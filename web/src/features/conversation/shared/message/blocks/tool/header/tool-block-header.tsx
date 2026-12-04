@@ -6,7 +6,7 @@
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import type { HTMLAttributes, KeyboardEventHandler } from "react";
 
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { cn } from "@/shared/ui/class-name";
 
 import type {

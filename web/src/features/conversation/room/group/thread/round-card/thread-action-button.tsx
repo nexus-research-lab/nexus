@@ -4,7 +4,7 @@
 import type { MouseEventHandler } from "react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import { UiButton } from "@/shared/ui/button/button";
 
 interface ThreadActionButtonProps {

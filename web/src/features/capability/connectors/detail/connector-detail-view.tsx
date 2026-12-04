@@ -8,7 +8,7 @@
 import type { ReactNode } from "react";
 
 import { CapabilityDetailPage } from "@/features/capability/shared/capability-page-layout";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { ResourceFailure } from "@/lib/error-message";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { useI18n } from "@/shared/i18n/i18n-context";

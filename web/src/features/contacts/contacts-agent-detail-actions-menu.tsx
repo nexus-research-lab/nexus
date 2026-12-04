@@ -5,8 +5,8 @@
 import { MessageCirclePlus, MessageCircle, MoreHorizontal, Trash2 } from "lucide-react";
 import { useRef } from "react";
 
-import { getAgentDisplayName } from "@/lib/agent-display-name";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
 import {

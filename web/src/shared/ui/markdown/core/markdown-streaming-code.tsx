@@ -5,7 +5,7 @@
  */
 import { CodeBlock } from "../code/code-block";
 import { LazyMermaidView } from "../mermaid/lazy-mermaid-view";
-import { useMarkdownBlockStreaming } from "./markdown-block-streaming-context";
+import { useMarkdownBlockStreaming } from "./markdown-contexts";
 
 export function StreamingAwareCodeBlock({ language, value }: { language: string; value: string }) {
   return <CodeBlock isStreaming={useMarkdownBlockStreaming()} language={language} value={value} />;

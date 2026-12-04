@@ -3,7 +3,7 @@
 import { cn } from "@/shared/ui/class-name";
 import type { ContentBlock } from "@/types/conversation/message/content";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
-import { isSubagentToolName } from "../../../message-tool-names";
+import { isSubagentToolName } from "../../../message-content-model";
 
 import { resolveContentActivityState } from "../../activity/message-content-activity";
 import type { MessageActivityState } from "../../activity/message-activity-state";

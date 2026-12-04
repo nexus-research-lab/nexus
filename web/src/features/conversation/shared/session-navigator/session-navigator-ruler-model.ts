@@ -3,7 +3,7 @@
 // POS: 会话导航的纯展示模型；ID 仅用于稳定配色，缺失名称使用本地化通称。
 
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 
 import type { SessionNavigationItem } from "./session-navigator-model";
 

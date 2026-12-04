@@ -8,7 +8,7 @@ import {
   isAuthOwnerScopeGenerationCurrent,
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { WorkspaceFileTextChunk } from "@/types/agent/agent";
 
 interface ChunkPreviewState {

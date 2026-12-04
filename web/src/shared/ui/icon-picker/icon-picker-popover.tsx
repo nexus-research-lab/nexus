@@ -19,8 +19,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import { getTabbableElements } from "@/shared/lib/browser/focus-navigation";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
+import { getTabbableElements } from "@/shared/lib/browser/dom-helpers";
 import { useAnchoredOverlayTabExit } from "@/shared/ui/overlay/use-anchored-overlay-tab-exit";
 import type { AvatarIconFamily } from "@/shared/lib/avatar";
 import { cn } from "@/shared/ui/class-name";
@@ -30,7 +30,7 @@ import { OPEN_OVERLAY_DATA_ATTRIBUTES } from "@/shared/ui/overlay/overlay-contra
 import {
   ANCHORED_OVERLAY_MOTION_CLASS_NAME,
   OVERLAY_SURFACE_CLASS_NAME,
-} from "@/shared/ui/overlay/overlay-styles";
+} from "@/shared/ui/overlay/overlay-contract";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { IconPicker } from "./icon-picker";

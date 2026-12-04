@@ -17,8 +17,8 @@ import {
 
 import { useEffect, useRef, useState } from "react";
 
-import { usePrefersReducedMotion } from "@/shared/lib/react/use-prefers-reduced-motion";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { usePrefersReducedMotion } from "@/shared/lib/react/dom-hooks";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { UiRemovableChip } from "@/shared/ui/form/removable-chip";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";

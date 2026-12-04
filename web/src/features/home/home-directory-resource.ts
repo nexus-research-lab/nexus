@@ -10,7 +10,7 @@ import {
   isAuthOwnerScopeGenerationCurrent,
 } from "@/shared/auth/auth-owner-generation";
 import { getLauncherBootstrapApi } from "@/lib/api/launcher-api";
-import { subscribeRoomDirectoryUpdates } from "@/lib/conversation/room-directory-events";
+import { subscribeRoomDirectoryUpdates } from "@/lib/conversation/conversation-events";
 import { AGENT_LIST_UPDATED_EVENT_NAME } from "@/store/agent";
 
 import {

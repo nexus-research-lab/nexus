@@ -11,7 +11,7 @@ import type {
   PairingView,
 } from "@/lib/api/capability/channel-api";
 import type { Agent } from "@/types/agent/agent";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import { createUiSearchMatcher } from "@/shared/ui/form/search-query";
 

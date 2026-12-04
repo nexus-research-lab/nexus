@@ -3,7 +3,7 @@
 // POS: Channel login state-machine regression tests.
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
+import { usePendingCommand } from "@/shared/lib/react/state-hooks";
 
 import type { ChannelPendingAction } from "../channel-connection-model";
 import { useChannelLoginController } from "./use-channel-login-controller";

@@ -6,7 +6,7 @@
 
 import { UserRound } from "lucide-react";
 
-import { buildAgentSelectionOptions, includeUnavailableAgentSelection } from "@/lib/agent-selection-options";
+import { buildAgentSelectionOptions, includeUnavailableAgentSelection } from "@/lib/agent-helpers";
 import { UiSelectMenu } from "@/shared/ui/menu/select-menu";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { Agent } from "@/types/agent/agent";

@@ -13,7 +13,7 @@ import type { PluggableList } from "unified";
 import { cn } from "@/shared/ui/class-name";
 
 import "katex/dist/katex.min.css";
-import { MarkdownCapabilitiesProvider } from "./core/markdown-capabilities-context";
+import { MarkdownCapabilitiesProvider } from "./core/markdown-contexts";
 import { createMarkdownComponents } from "./core/markdown-components";
 import { createMarkdownSummaryComponents } from "./core/markdown-summary-components";
 import { remarkMathSummary } from "./core/markdown-math";

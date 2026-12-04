@@ -5,7 +5,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProviderConfigRecord } from "@/types/capability/provider";
 import { toProviderDraft } from "../../model/provider-config-model";
-import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
+import { usePendingCommand } from "@/shared/lib/react/state-hooks";
 
 import type { ProviderPendingAction } from "../provider-pending-action";
 import { useProviderPersistence } from "./use-provider-persistence";

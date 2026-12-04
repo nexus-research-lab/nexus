@@ -14,7 +14,7 @@ import {
 } from "react";
 import ReactMarkdown from "react-markdown";
 
-import { MarkdownBlockStreamingProvider } from "../core/markdown-block-streaming-context";
+import { MarkdownBlockStreamingProvider } from "../core/markdown-contexts";
 import { MarkdownStreamBlockParser } from "./markdown-stream-blocks";
 
 type ReactMarkdownProps = ComponentProps<typeof ReactMarkdown>;

@@ -26,16 +26,16 @@ import type {
   AgentOptionsTabKey,
 } from "@/features/agents/options/agent-options-editor-model";
 import { AgentMemoryView } from "@/features/memory/memory-view";
-import { useMediaQuery } from "@/shared/lib/react/use-media-query";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/home-layout";
+import { useMediaQuery } from "@/shared/lib/react/dom-hooks";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
+import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/layout-constants";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import {
   WORKSPACE_CONTENT_GUTTER_CLASS_NAME,
   WORKSPACE_CONTENT_MAX_WIDTH_CLASS_NAME,
-} from "@/shared/ui/layout/workspace-content-layout";
+} from "@/shared/ui/layout/layout-constants";
 import { WorkspaceSurfaceHeader } from "@/shared/ui/workspace/surface/workspace-surface-header";
 import type {
   Agent,

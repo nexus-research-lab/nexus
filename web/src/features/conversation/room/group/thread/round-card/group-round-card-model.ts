@@ -3,7 +3,7 @@
  * OUTPUT: root-global user 与按精确 agent_round_id/稳定展示槽排列的唯一 entries，保留人工介入和停止目标。
  * POS: Group round feed 的唯一结构归组入口；姓名/头像/语言由显示层绑定。
  */
-import { isAutomationTriggerUserMessage } from "@/types/conversation/automation-message";
+import { isAutomationTriggerUserMessage } from "@/types/conversation/conversation";
 import type {
   Message,
   UserMessage,

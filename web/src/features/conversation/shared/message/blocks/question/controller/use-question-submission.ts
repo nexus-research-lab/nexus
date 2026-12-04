@@ -3,7 +3,7 @@
 // POS: 问答提交生命周期；拒绝由调用方处理，不重放命令或推断服务端结果。
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { UserQuestionAnswer } from "@/types/conversation/interaction/ask-user-question";
 import { buildQuestionAnswers, type QuestionDraft } from "../ask-user-question-model";
 

@@ -3,7 +3,7 @@
 // POS: Workspace 本地交互适配；只记录调用身份，菜单尺寸与视口边界由 UI owner 处理。
 import { useCallback, type MouseEvent, type RefObject } from "react";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { WorkspaceFileEntry } from "@/types/agent/agent";
 
 import {

@@ -8,8 +8,8 @@ import { cn } from "@/shared/ui/class-name";
 import {
   MOBILE_SHELL_HEADER_GUTTER_CLASS_NAME,
   MOBILE_SHELL_HEADER_HEIGHT_CLASS_NAME,
-} from "@/shared/ui/layout/mobile-shell-header-layout";
-import { WORKSPACE_CONTENT_GUTTER_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+} from "@/shared/ui/layout/layout-constants";
+import { WORKSPACE_CONTENT_GUTTER_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { WorkspaceSurfaceScaffold } from "./workspace-surface-scaffold";

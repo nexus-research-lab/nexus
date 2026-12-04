@@ -10,7 +10,7 @@ import type {
   ApiSessionRoundIndex,
   ApiSessionRoundIndexItem,
   SessionRoundIndexItem,
-} from "@/types/conversation/history";
+} from "@/types/conversation/conversation";
 
 import { toTimestamp } from "../core/timestamp";
 

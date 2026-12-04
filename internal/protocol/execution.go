@@ -4,6 +4,8 @@
 package protocol
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -912,4 +914,172 @@ type ExecutionSnapshot struct {
 	Acceptances            []WorkAcceptance                `json:"acceptances,omitempty"`
 	ReadyWorkItemIDs       []string                        `json:"ready_work_item_ids,omitempty"`
 	CompletionBlockers     []string                        `json:"completion_blockers,omitempty"`
+}
+
+type ExecutionDispatchPolicy struct {
+	RetryWorkItemIDs          []string              `json:"retry_work_item_ids,omitempty"`
+	RetryDependencyIDs        []string              `json:"retry_dependency_ids,omitempty"`
+	UserRetry                 bool                  `json:"user_retry,omitempty"`
+	ContinuationPauseRevision int64                 `json:"continuation_pause_revision,omitempty"`
+	ID                        string                `json:"id"`
+	ExecutionID               string                `json:"execution_id"`
+	PlanID                    string                `json:"plan_id"`
+	WorkItemID                string                `json:"work_item_id"`
+	SpecID                    string                `json:"spec_id"`
+	TargetAgentID             string                `json:"target_agent_id"`
+	ReturnToAgentID           string                `json:"return_to_agent_id"`
+	Instruction               string                `json:"instruction,omitempty"`
+	DispatchKind              ExecutionDispatchKind `json:"dispatch_kind,omitempty"`
+	State                     string                `json:"state"`
+	Reason                    string                `json:"reason,omitempty"`
+	AssignmentID              string                `json:"assignment_id,omitempty"`
+	AttemptID                 string                `json:"attempt_id,omitempty"`
+}
+
+type ExecutionResultDeclaration struct {
+	Version  int                      `json:"version"`
+	RoundID  string                   `json:"round_id"`
+	Delivery *ExecutionDeliveryResult `json:"delivery,omitempty"`
+	Review   *ExecutionReviewResult   `json:"review,omitempty"`
+}
+
+type ExecutionDeliveryResult struct {
+	ResultSummary string   `json:"result_summary"`
+	ResultRefs    []string `json:"result_refs,omitempty"`
+	Evidence      []string `json:"evidence,omitempty"`
+}
+
+type ExecutionReviewResult struct {
+	Decision        WorkAcceptanceDecision          `json:"decision"`
+	CriteriaResults []WorkAcceptanceCriterionResult `json:"criteria_results,omitempty"`
+	Feedback        string                          `json:"feedback,omitempty"`
+}
+
+// ExecutionResultMarker opens the single HTML-comment declaration a bound round
+// appends to its final reply; the JSON payload follows on the next line.
+const ExecutionResultMarker = "<!-- nexus-workgraph-result"
+
+type WorkCheckpointEffect struct {
+	Operation  string `json:"operation"`
+	Outcome    string `json:"outcome"` // confirmed or unknown, as reported by the owner
+	ReceiptRef string `json:"receipt_ref,omitempty"`
+}
+type WorkCheckpointData struct {
+	Summary      string                 `json:"summary"`
+	ArtifactRefs []string               `json:"artifact_refs,omitempty"`
+	Evidence     []string               `json:"evidence,omitempty"`
+	NextStep     string                 `json:"next_step"`
+	Effects      []WorkCheckpointEffect `json:"effects,omitempty"`
+}
+type WorkCheckpoint struct {
+	ID           string `json:"id"`
+	ExecutionID  string `json:"execution_id"`
+	PlanID       string `json:"plan_id"`
+	WorkItemID   string `json:"work_item_id"`
+	SpecID       string `json:"spec_id"`
+	AssignmentID string `json:"assignment_id"`
+	AttemptID    string `json:"attempt_id"`
+	AgentID      string `json:"agent_id"`
+	WorkCheckpointData
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// ExecutionRecoveryTarget identifies an exact root; HTTP targets the stopped root and bound queues target its replacement.
+type ExecutionRecoveryTarget struct {
+	ExecutionID string `json:"execution_id"`
+	WorkItemID  string `json:"work_item_id"`
+	AttemptID   string `json:"attempt_id"`
+}
+
+type RequestExecutionRecovery struct {
+	SessionKey string `json:"session_key"`
+	RequestID  string `json:"request_id"`
+	WorkItemID string `json:"work_item_id"`
+	AttemptID  string `json:"attempt_id"`
+}
+
+// ExecutionRecoveryReceipt acknowledges durable intake, not successful recovery.
+type ExecutionRecoveryReceipt struct {
+	ExecutionRecoveryTarget
+	RequestID string `json:"request_id"`
+	Queued    bool   `json:"queued"`
+}
+
+// WorkRetryPreview is the exact revision and dependency closure the user confirms.
+type WorkRetryPreview struct {
+	ExecutionRecoveryTarget
+	SnapshotRevision int64             `json:"snapshot_revision"`
+	Submitted        bool              `json:"submitted"`
+	Affected         []WorkRetryImpact `json:"affected"`
+}
+type WorkRetryImpact struct {
+	WorkItemID string `json:"work_item_id"`
+	Subject    string `json:"subject"`
+	AgentID    string `json:"agent_id,omitempty"`
+	Running    bool   `json:"running"`
+	Submitted  bool   `json:"submitted"`
+}
+type RequestWorkRetry struct {
+	RequestExecutionRecovery
+	SnapshotRevision int64 `json:"snapshot_revision"`
+}
+
+// ExecutionProjectionCollectionLimit 是单个模型执行契约集合的最大成员数。
+//
+// 该上限适用于 completion/acceptance criteria、单个 Work Item 的直接依赖、
+// input/output scopes、Submission refs/evidence、Acceptance criteria results
+// 及其 evidence，以及 Resume evidence。
+const ExecutionProjectionCollectionLimit = 32
+
+// SubagentReconciliationGrace 是 parent physical round 退出后等待迟到 child
+// lifecycle 终态的固定宽限期。runtime、service 与 storage 必须共享这一真相源。
+const SubagentReconciliationGrace = 30 * time.Second
+
+// ErrExecutionProjectionLimitExceeded 可由 service 与 storage 使用 errors.Is 分类。
+var ErrExecutionProjectionLimitExceeded = errors.New("projection_limit_exceeded")
+
+// ExecutionProjectionLimitError 保留越界字段、实际数量和协议上限。
+type ExecutionProjectionLimitError struct {
+	Field string
+	Count int
+	Limit int
+}
+
+func (e *ExecutionProjectionLimitError) Error() string {
+	if e == nil {
+		return ""
+	}
+	return fmt.Sprintf(
+		"%s: %s has %d items; maximum is %d",
+		ErrExecutionProjectionLimitExceeded,
+		e.Field,
+		e.Count,
+		e.Limit,
+	)
+}
+
+func (e *ExecutionProjectionLimitError) Unwrap() error {
+	return ErrExecutionProjectionLimitExceeded
+}
+
+// ValidateExecutionProjectionLimit 拒绝任何不能被无损模型投影的集合。
+func ValidateExecutionProjectionLimit(field string, count int) error {
+	if count <= ExecutionProjectionCollectionLimit {
+		return nil
+	}
+	return &ExecutionProjectionLimitError{
+		Field: strings.TrimSpace(field),
+		Count: count,
+		Limit: ExecutionProjectionCollectionLimit,
+	}
+}
+
+// ValidSubagentReconciliationDeadline 只接受精确的 T+30s durable deadline。
+func ValidSubagentReconciliationDeadline(parentRoundExitedAt, reconcileAfter time.Time) bool {
+	if parentRoundExitedAt.IsZero() || reconcileAfter.IsZero() {
+		return false
+	}
+	return reconcileAfter.UTC().Equal(
+		parentRoundExitedAt.UTC().Add(SubagentReconciliationGrace),
+	)
 }

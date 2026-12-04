@@ -5,14 +5,14 @@
  */
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
-import { listMainDeliverablesApi } from "@/lib/api/conversation/deliverable-api";
+import { listMainDeliverablesApi } from "@/lib/api/conversation/conversation-resources-api";
 import { useAppEventRefresh } from "@/lib/websocket/use-app-event-refresh";
 import {
   captureAuthOwnerScopeGeneration,
   isAuthOwnerScopeGenerationCurrent,
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
-import type { DeliveryView } from "@/types/conversation/deliverable";
+import type { DeliveryView } from "@/types/conversation/conversation";
 import type { EventMessage } from "@/types/generated/protocol";
 
 export interface DeliverablesSnapshot {

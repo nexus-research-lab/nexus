@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 
 import { ResidentThreadsPanel } from "@/features/conversation/room/resident-threads/resident-threads-panel";
-import type { ThreadScope } from "@/types/conversation/thread";
+import type { ThreadScope } from "@/types/conversation/conversation";
 
 export function ProjectThreadsTab({ projectId, visible }: { projectId: string; visible: boolean }) {
   const scope = useMemo<ThreadScope>(() => ({ kind: "project", projectId }), [projectId]);

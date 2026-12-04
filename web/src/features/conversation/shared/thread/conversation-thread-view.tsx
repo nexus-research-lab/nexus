@@ -26,7 +26,7 @@ import { cn } from "@/shared/ui/class-name";
 import {
   MOBILE_SHELL_HEADER_GUTTER_CLASS_NAME,
   MOBILE_SHELL_HEADER_HEIGHT_CLASS_NAME,
-} from "@/shared/ui/layout/mobile-shell-header-layout";
+} from "@/shared/ui/layout/layout-constants";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import {
   WORKSPACE_PANEL_HEADER_HEIGHT_CLASS,

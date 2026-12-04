@@ -15,7 +15,7 @@ import {
 } from "@/lib/api/capability/channel-api";
 import { ApiRequestError } from "@/lib/api/core/http-error";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import type { RunPendingCommand } from "@/shared/lib/react/use-pending-command";
+import type { RunPendingCommand } from "@/shared/lib/react/state-hooks";
 import type { FeedbackBannerProps } from "@/shared/ui/feedback/feedback-banner-contract";
 
 import {

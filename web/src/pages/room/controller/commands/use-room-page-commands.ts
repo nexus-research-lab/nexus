@@ -7,7 +7,7 @@ import {
   updateRoomConversation,
 } from "@/lib/api/conversation/room-command-api";
 import type { RoomDialogSubmission } from "@/features/conversation/room/members/create-room-dialog";
-import { notifyRoomDirectoryUpdated } from "@/lib/conversation/room-directory-events";
+import { notifyRoomDirectoryUpdated } from "@/lib/conversation/conversation-events";
 import type { RoomContextAggregate } from "@/types/conversation/room";
 
 import { saveRoomManagement } from "./room-management-command";

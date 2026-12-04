@@ -1,6 +1,6 @@
 import { getAgentApiBaseUrl } from "@/config/runtime-endpoints";
 import { requestApi } from "@/lib/api/core/http";
-import { notifyRoomDirectoryUpdated } from "@/lib/conversation/room-directory-events";
+import { notifyRoomDirectoryUpdated } from "@/lib/conversation/conversation-events";
 import type {
   ApiRoomContextAggregate,
   CreateRoomConversationParams,

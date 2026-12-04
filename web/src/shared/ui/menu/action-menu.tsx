@@ -40,7 +40,7 @@ import { OPEN_OVERLAY_DATA_ATTRIBUTES } from "../overlay/overlay-contract";
 import {
   ANCHORED_OVERLAY_MOTION_CLASS_NAME,
   OVERLAY_SURFACE_CLASS_NAME,
-} from "../overlay/overlay-styles";
+} from "../overlay/overlay-contract";
 
 export interface UiActionMenuItem {
   value: string;

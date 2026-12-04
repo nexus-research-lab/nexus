@@ -7,7 +7,7 @@
 
 import type { ReactNode } from "react";
 
-import { APP_NARROW_VIEWPORT_HIDDEN_CLASS_NAME } from "@/shared/ui/layout/home-layout";
+import { APP_NARROW_VIEWPORT_HIDDEN_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 

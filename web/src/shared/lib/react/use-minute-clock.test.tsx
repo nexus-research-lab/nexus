@@ -4,7 +4,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { useMinuteClock } from "./use-minute-clock";
+import { useMinuteClock } from "./dom-hooks";
 
 const NOW = Date.UTC(2026, 8, 7, 12, 0, 15);
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });

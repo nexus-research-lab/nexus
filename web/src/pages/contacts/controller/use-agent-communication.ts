@@ -21,7 +21,7 @@ import {
   listAgentPrivateThreadsApi,
 } from "@/lib/api/agent/private-domain-api";
 import { createRoomConversation } from "@/lib/api/conversation/room-command-api";
-import { getRoomContexts } from "@/lib/api/conversation/room-resource-api";
+import { getRoomContexts } from "@/lib/api/conversation/conversation-resources-api";
 import { ApiRequestError } from "@/lib/api/core/http-error";
 import { getResourceFailure } from "@/lib/error-message";
 import { useAppEventSubscription, useWebSocket } from "@/lib/websocket";

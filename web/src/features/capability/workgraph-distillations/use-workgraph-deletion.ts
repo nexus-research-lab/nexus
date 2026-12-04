@@ -2,7 +2,7 @@
 // OUTPUT: Independent pending/unconfirmed locks and read-only reconciliation.
 // POS: Named WorkGraph deletion recovery; GET never replays deletion.
 import { useCallback, useRef, useState } from "react";
-import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
+import { usePendingCommand } from "@/shared/lib/react/state-hooks";
 import { deleteWorkGraphWorkflowApi } from "@/lib/api/conversation/execution-api";
 import { projectMutationFailure, type MutationFailureEffect } from "@/lib/error-message";
 import { useI18n } from "@/shared/i18n/i18n-context";

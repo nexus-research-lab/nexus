@@ -6,6 +6,7 @@ package realtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -366,4 +367,60 @@ func (s *Service) SetReplyPreviewRepository(repository *roomrepo.SQLRepository) 
 // PendingAgentInteraction 只暴露成员执行会话的等待事实与变化信号，不暴露审批内容。
 func (s *Service) PendingAgentInteraction(conversationID, agentID string) (bool, <-chan struct{}) {
 	return s.Permission.PendingRequestState(protocol.BuildRoomAgentSessionKey(conversationID, agentID, "group"))
+}
+
+// RequireWiring 校验生产装配必须注入的依赖；缺失属于装配错误，应在启动时失败。
+// Room 广播器由 WebSocket handler 在 HTTP 装配阶段注入，不在此检查。
+func (s *Service) RequireWiring() error {
+	required := []struct {
+		name  string
+		wired bool
+	}{
+		{"rooms", s.rooms != nil},
+		{"agents", s.Agents != nil},
+		{"runtime", s.Runtime != nil},
+		{"permission", s.Permission != nil},
+		{"providers", s.Providers != nil},
+		{"admission", s.Admission != nil},
+		{"preferences", s.Preferences != nil},
+		{"queue admission store", s.QueueTrust != nil},
+		{"usage recorder", s.Usage != nil},
+		{"quota checker", s.Quota != nil},
+		{"goal context provider", s.goals != nil},
+		{"execution context provider", s.ExecutionContext != nil},
+		{"subagent admission provider", s.SubagentAdmission != nil},
+		{"MCP server builder", s.MCPServers != nil},
+		{"configuration runtime environment builder", s.ConfigurationRuntimeEnv != nil},
+		{"Nexus MCP server builder", s.NexusMCP != nil},
+		{"runtime slash expander", s.RuntimeSlashExpander != nil},
+		{"title generator", s.titles != nil},
+	}
+	var missing []string
+	for _, dependency := range required {
+		if !dependency.wired {
+			missing = append(missing, dependency.name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("Room realtime service missing dependencies: %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+func (s *Service) closeSlotForSandboxPolicyChange(ctx context.Context, slot *activeRoomSlot, client runtimectx.Client) error {
+	const reason = "沙箱权限已变更，当前执行已停止；新请求将使用更新后的权限"
+	slot.suppressOutput()
+	slot.setInterruptReason(reason)
+	slot.setStatus("cancelled")
+	slot.cancelRuntime()
+	if s.Permission != nil {
+		s.Permission.CancelRequestsForSession(slot.RuntimeSessionKey, reason)
+	}
+	client.Retire()
+	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runtimectx.RoundIdleAbortTimeout)
+	defer cancel()
+	if err := client.Disconnect(closeCtx); err != nil {
+		return fmt.Errorf("等待旧 Room sandbox runtime 退出: %w", err)
+	}
+	return nil
 }

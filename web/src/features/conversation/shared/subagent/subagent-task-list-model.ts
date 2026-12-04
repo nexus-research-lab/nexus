@@ -5,7 +5,7 @@
 import type {
   SubagentTask,
   SubagentTaskListResponse,
-} from "@/types/conversation/subagent-task";
+} from "@/types/conversation/conversation";
 
 import {
   isSubagentTaskActive,

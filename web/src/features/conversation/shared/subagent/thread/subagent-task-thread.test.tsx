@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
-import type { SubagentTask, SubagentTaskSource } from "@/types/conversation/subagent-task";
+import type { SubagentTask, SubagentTaskSource } from "@/types/conversation/conversation";
 import { createSubagentTaskThreadScope } from "./subagent-task-thread-model";
 import { useSubagentTaskThread } from "./use-subagent-task-thread";
 import { SubagentTaskThread } from "./subagent-task-thread";

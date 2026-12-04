@@ -20,7 +20,7 @@ import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiSkeleton } from "@/shared/ui/display/skeleton";
 import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { WORKSPACE_CONTENT_BLEED_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_BLEED_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type { ScheduledTaskItem } from "@/types/capability/scheduled-task/task";
 import type { AutomationPermissionDecision } from "@/types/capability/scheduled-task/permission";

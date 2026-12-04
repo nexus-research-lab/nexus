@@ -6,8 +6,8 @@
 import { useRef, useState } from "react";
 
 import { WorkspaceFilePreviewPanel } from "@/features/conversation/shared/editor/workspace-file-preview-panel";
-import { useMediaQuery } from "@/shared/lib/react/use-media-query";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useMediaQuery } from "@/shared/lib/react/dom-hooks";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { useI18n } from "@/shared/i18n/i18n-context";

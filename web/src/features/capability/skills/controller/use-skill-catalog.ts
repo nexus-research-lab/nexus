@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getAvailableSkillsApi } from "@/lib/api/capability/skill-api";
-import { getSkillCategoryLabel } from "@/lib/skill-category";
+import { getSkillCategoryLabel } from "@/lib/skill-description";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { SkillInfo } from "@/types/capability/skill";
 

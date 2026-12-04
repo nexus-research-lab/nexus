@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/shared/i18n/i18n-provider";
 import type { ToolResultContent } from "@/types/conversation/message/content";
 
-import type { MessageDetailResponse } from "@/types/conversation/history";
+import type { MessageDetailResponse } from "@/types/conversation/conversation";
 import { getSessionMessageDetailApi } from "@/lib/api/conversation/session-api";
 vi.mock("@/lib/api/conversation/session-api", () => ({ getSessionMessageDetailApi: vi.fn() }));
 

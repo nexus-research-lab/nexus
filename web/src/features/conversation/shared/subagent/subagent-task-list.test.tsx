@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { MESSAGES } from "@/shared/i18n/messages.test-support";
 import type { ComponentProps } from "react";
-import type { SubagentTask } from "@/types/conversation/subagent-task";
+import type { SubagentTask } from "@/types/conversation/conversation";
 
 import { SubagentTaskList } from "./subagent-task-list";
 

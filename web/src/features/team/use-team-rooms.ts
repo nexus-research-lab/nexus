@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTeamRefresh } from "./use-team-refresh";
-import { prepareTeamRooms } from "@/lib/api/conversation/team-node-api";
+import { prepareTeamRooms } from "@/lib/api/conversation/team-resources-api";
 
 import { listTeamRooms, type TeamRoomView } from "@/lib/api/conversation/team-api";
 import { ApiRequestError } from "@/lib/api/core/http-error";

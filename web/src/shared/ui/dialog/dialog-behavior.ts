@@ -1,26 +1,156 @@
 // INPUT: 模态根、初始焦点、关闭动作、启用状态与非输入法键盘事件。
-// OUTPUT: 模态栈注册、滚动锁、焦点循环及仅由当前模态子浮层让出的 Escape。
-// POS: Dialog 的 React 生命周期适配；焦点计算、键盘规则和栈状态分别归专用模块。
+// OUTPUT: 模态栈注册、引用计数滚动锁、nested 退暗标记、焦点计算、键盘动作判定与 React 模态生命周期。
+// POS: Dialog 模态运行时与行为适配；浮层父子关系和关闭仲裁由 Overlay runtime 负责。
 "use client";
 
 import { type RefObject, useEffect, useRef } from "react";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
-import { getTabbableElements } from "@/shared/lib/browser/focus-navigation";
-
-import {
-  focusDialogElement,
-  getDialogFocusState,
-} from "@/shared/ui/dialog/dialog-focus";
-import {
-  type DialogKeyboardAction,
-  resolveDialogKeyboardAction,
-} from "@/shared/ui/dialog/dialog-keyboard";
-import {
-  isTopDialogModal,
-  registerDialogModal,
-  unregisterDialogModal,
-} from "@/shared/ui/dialog/dialog-modal-runtime";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
+import { getTabbableElements } from "@/shared/lib/browser/dom-helpers";
 import { OPEN_OVERLAY_SELECTOR } from "@/shared/ui/overlay/overlay-contract";
+import {
+  registerModalOverlayScope,
+  unregisterModalOverlayScope,
+} from "@/shared/ui/overlay/overlay-dismissal-runtime";
+
+// ── Modal Stack & Scroll Lock Runtime ──────────────────────────────────────
+
+const dialogStack: symbol[] = [];
+const dialogRoots = new Map<symbol, HTMLElement>();
+let scrollLockCount = 0;
+let bodyOverflowBeforeLock = "";
+
+function lockBodyScroll(): void {
+  if (scrollLockCount === 0) {
+    bodyOverflowBeforeLock = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  }
+  scrollLockCount += 1;
+}
+
+function unlockBodyScroll(): void {
+  scrollLockCount = Math.max(0, scrollLockCount - 1);
+  if (scrollLockCount === 0) {
+    document.body.style.overflow = bodyOverflowBeforeLock;
+    bodyOverflowBeforeLock = "";
+  }
+}
+
+/**
+ * 被上层模态覆盖的父模态打上 `data-nested-dialog-open`，由主题 recipe 轻微退暗，视线只落在栈顶。
+ * 栈顶 DOM 若嵌在父根内部（未经 Portal），虚化父级会连带模糊栈顶，因此只标记不包含栈顶的根。
+ */
+function syncNestedDialogMarks(): void {
+  const topToken = dialogStack.at(-1);
+  const topRoot = topToken ? dialogRoots.get(topToken) : undefined;
+  for (const [token, root] of dialogRoots) {
+    const covered = token !== topToken && topRoot !== undefined && !root.contains(topRoot);
+    root.toggleAttribute("data-nested-dialog-open", covered);
+  }
+}
+
+export function registerDialogModal(root?: HTMLElement | null): symbol {
+  const token = Symbol("ui-dialog");
+  dialogStack.push(token);
+  if (root) {
+    registerModalOverlayScope(token, root);
+    dialogRoots.set(token, root);
+  }
+  lockBodyScroll();
+  syncNestedDialogMarks();
+  return token;
+}
+
+export function isTopDialogModal(token: symbol): boolean {
+  return dialogStack.at(-1) === token;
+}
+
+export function unregisterDialogModal(token: symbol): void {
+  const index = dialogStack.lastIndexOf(token);
+  if (index < 0) {
+    return;
+  }
+
+  dialogStack.splice(index, 1);
+  dialogRoots.get(token)?.removeAttribute("data-nested-dialog-open");
+  dialogRoots.delete(token);
+  unregisterModalOverlayScope(token);
+  unlockBodyScroll();
+  syncNestedDialogMarks();
+}
+
+// ── Focus & Keyboard Rules ─────────────────────────────────────────────────
+
+export function getDialogFocusState(
+  root: HTMLElement,
+  focusable: readonly HTMLElement[],
+): { activeIndex: number; focusInside: boolean } {
+  const activeElement = document.activeElement;
+  if (!(activeElement instanceof HTMLElement)) {
+    return { activeIndex: -1, focusInside: false };
+  }
+  return {
+    activeIndex: focusable.indexOf(activeElement),
+    focusInside: root.contains(activeElement),
+  };
+}
+
+export function focusDialogElement(element: HTMLElement | null | undefined): void {
+  element?.focus({ preventScroll: true });
+}
+
+export type DialogKeyboardAction =
+  | "close"
+  | "focus-first"
+  | "focus-last"
+  | "focus-root"
+  | "ignore";
+
+interface DialogKeyboardContext {
+  activeIndex: number;
+  focusInside: boolean;
+  focusableCount: number;
+  hasOpenOverlay: boolean;
+  key: string;
+  shiftKey: boolean;
+}
+
+interface DialogKeyboardRule {
+  action: DialogKeyboardAction;
+  matches: (context: DialogKeyboardContext) => boolean;
+}
+
+const DIALOG_KEYBOARD_RULES: readonly DialogKeyboardRule[] = [
+  {
+    action: "close",
+    matches: ({ hasOpenOverlay, key }) => key === "Escape" && !hasOpenOverlay,
+  },
+  {
+    action: "focus-root",
+    matches: ({ focusableCount, key }) => key === "Tab" && focusableCount === 0,
+  },
+  {
+    action: "focus-last",
+    matches: ({ activeIndex, focusInside, key, shiftKey }) => (
+      key === "Tab" && shiftKey && (!focusInside || activeIndex <= 0)
+    ),
+  },
+  {
+    action: "focus-first",
+    matches: ({ activeIndex, focusInside, focusableCount, key, shiftKey }) => (
+      key === "Tab"
+      && !shiftKey
+      && (!focusInside || activeIndex === focusableCount - 1)
+    ),
+  },
+];
+
+export function resolveDialogKeyboardAction(
+  context: DialogKeyboardContext,
+): DialogKeyboardAction {
+  return DIALOG_KEYBOARD_RULES.find((rule) => rule.matches(context))?.action ?? "ignore";
+}
+
+// ── React Lifecycle Hook ───────────────────────────────────────────────────
 
 interface DialogModalBehaviorOptions<T extends HTMLElement> {
   enabled?: boolean;

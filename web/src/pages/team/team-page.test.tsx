@@ -10,7 +10,13 @@ import { MemoryRouter, useNavigate } from "react-router-dom";
 import { AUTH_CONTEXT } from "@/shared/auth/auth-context";
 import { TeamPage } from "./team-page";
 const model = vi.hoisted(() => ({ agents: vi.fn(), read: vi.fn(), node: vi.fn(), prepare: vi.fn(), observe: vi.fn(), upload: vi.fn(), commands: vi.fn(), download: vi.fn(), cancel: vi.fn() }));
-vi.mock("@/lib/api/conversation/team-files-api", () => ({uploadTeamFile: model.upload, saveTeamFile: model.download}));
+vi.mock("@/lib/api/conversation/team-resources-api", async (original) => ({
+  ...await original<typeof import("@/lib/api/conversation/team-resources-api")>(),
+  uploadTeamFile: model.upload,
+  saveTeamFile: model.download,
+  getTeamNode: model.node,
+  prepareTeamRoom: model.prepare,
+}));
 vi.mock("@/lib/api/conversation/team-api", async (original) => ({
   ...await original<typeof import("@/lib/api/conversation/team-api")>(), getTeamCommands: model.commands, cancelTeamDelivery: model.cancel,
 }));
@@ -18,7 +24,6 @@ vi.mock("@/features/team/team-execution-thread", async (original) => ({
   ...await original<typeof import("@/features/team/team-execution-thread")>(),
   TeamExecutionObserver: (props: unknown) => { model.observe(props); return null; },
 }));
-vi.mock("@/lib/api/conversation/team-node-api", () => ({ getTeamNode: model.node, prepareTeamRoom: model.prepare }));
 vi.mock("@/features/team/use-team-room", () => ({ useTeamRoom: model.read }));
 vi.mock("@/features/team/use-team-members", () => ({ useTeamMembers: () => [] }));
 vi.mock("@/features/team/team-room-members-dialog", () => ({ TeamRoomMembersDialog: () => null }));

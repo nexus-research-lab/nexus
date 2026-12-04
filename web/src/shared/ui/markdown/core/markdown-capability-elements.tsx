@@ -24,7 +24,7 @@ import {
 import {
   type MarkdownCapabilities,
   useMarkdownCapabilities,
-} from "./markdown-capabilities-context";
+} from "./markdown-contexts";
 import { StreamingAwareCodeBlock, StreamingAwareMermaid } from "./markdown-streaming-code";
 
 interface MarkdownLinkProps {

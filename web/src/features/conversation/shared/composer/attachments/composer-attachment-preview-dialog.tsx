@@ -8,10 +8,10 @@
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import { useEffect } from "react";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { cn } from "@/shared/ui/class-name";
-import { UI_SOURCE_TEXT_CLASS_NAME } from "@/shared/ui/form/source-text-styles";
-import { UI_PREVIEW_VIEWPORT_CLASS_NAME } from "@/shared/ui/layout/preview-viewport-styles";
+import { UI_SOURCE_TEXT_CLASS_NAME } from "@/shared/ui/form/source-editor";
+import { UI_PREVIEW_VIEWPORT_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { useI18n } from "@/shared/i18n/i18n-context";

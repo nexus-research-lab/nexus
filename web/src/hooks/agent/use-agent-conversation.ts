@@ -11,7 +11,7 @@ import {
 } from "react";
 
 import { useWorkspaceLiveStore } from "@/store/workspace-live";
-import { WORKGRAPH_WORKFLOWS_CHANGED_EVENT } from "@/lib/conversation/workgraph-workflow-events";
+import { WORKGRAPH_WORKFLOWS_CHANGED_EVENT } from "@/lib/conversation/conversation-events";
 import type {
   CommandCatalogData,
   ContextUsageData,

@@ -7,7 +7,11 @@ package realtime
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sort"
 	"strconv"
+	"strings"
+	"sync"
 
 	roomdomain "github.com/nexus-research-lab/nexus/internal/chat/room"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
@@ -112,4 +116,194 @@ func (e *roomChatExecution) persistGoalCommandRecord(item protocol.Goal) bool {
 		roomdomain.WrapMessageEvent(e.roomID, e.conversationID, realtimeUserMessage, e.request.RoundID),
 	)
 	return true
+}
+
+func (s *Service) persistRoomGoalCompletionReceipts(
+	ctx context.Context,
+	roundValue *activeRoomRound,
+	refresh bool,
+) {
+	if roundValue == nil {
+		return
+	}
+	for _, slot := range roundValue.Slots {
+		s.persistRoomGoalCompletionReceipt(ctx, roundValue, slot, refresh)
+	}
+}
+
+func (s *Service) persistRoomGoalCompletionReceipt(
+	ctx context.Context,
+	roundValue *activeRoomRound,
+	slot *activeRoomSlot,
+	refresh bool,
+) {
+	if strings.TrimSpace(slot.WorkspacePath) == "" || strings.TrimSpace(slot.RuntimeSessionKey) == "" {
+		return
+	}
+	goalID, message, receipt, ok := slot.mutable.goal.PrepareGoalCompletionReceipt(ctx, s.goals, s.LoggerFor(ctx), slot.AgentRoundID, refresh)
+	if !ok {
+		return
+	}
+	if err := s.ensureSlotOutputAuthorized(ctx, roundValue, slot); err != nil {
+		return
+	}
+	if roomSlotPublishesPublicOutput(slot) {
+		if err := s.persistSharedInlineMessage(roundValue.OwnerUserID, roundValue.ConversationID, message); err != nil {
+			s.logRoomGoalCompletionReceiptError(ctx, roundValue, slot, goalID, err)
+			return
+		}
+	}
+	if err := s.persistPrivateOverlayMessage(slot, message); err != nil {
+		s.logRoomGoalCompletionReceiptError(ctx, roundValue, slot, goalID, err)
+		return
+	}
+	slot.mutable.goal.MarkGoalCompletionReceiptStored(goalID, receipt)
+	if roomSlotPublishesPublicOutput(slot) {
+		event := roomdomain.WrapMessageEvent(
+			roundValue.RoomID,
+			roundValue.ConversationID,
+			message,
+			roundValue.RootRoundID,
+		)
+		s.broadcastSharedEventWithTimeout(ctx, roundValue.SessionKey, roundValue.RoomID, event)
+	}
+}
+
+func (s *Service) logRoomGoalCompletionReceiptError(
+	ctx context.Context,
+	roundValue *activeRoomRound,
+	slot *activeRoomSlot,
+	goalID string,
+	err error,
+) {
+	s.LoggerFor(ctx).Warn(
+		"Room Goal 完成收据持久化失败",
+		"session_key", roundValue.SessionKey,
+		"goal_id", goalID,
+		"round_id", slot.AgentRoundID,
+		"err", err,
+	)
+}
+
+type roomGoalUsageScopeLockEntry struct {
+	mu   sync.Mutex
+	refs int
+}
+
+type roomGoalUsageScopeLockRegistry struct {
+	mu      sync.Mutex
+	entries map[string]*roomGoalUsageScopeLockEntry
+}
+
+func newRoomGoalUsageScopeLockRegistry() roomGoalUsageScopeLockRegistry {
+	return roomGoalUsageScopeLockRegistry{
+		entries: make(map[string]*roomGoalUsageScopeLockEntry),
+	}
+}
+
+func (r *roomGoalUsageScopeLockRegistry) lock(key string) func() {
+	r.mu.Lock()
+	if r.entries == nil {
+		r.entries = make(map[string]*roomGoalUsageScopeLockEntry)
+	}
+	entry := r.entries[key]
+	if entry == nil {
+		entry = &roomGoalUsageScopeLockEntry{}
+		r.entries[key] = entry
+	}
+	entry.refs++
+	r.mu.Unlock()
+
+	entry.mu.Lock()
+	return func() {
+		entry.mu.Unlock()
+		r.mu.Lock()
+		entry.refs--
+		if entry.refs == 0 && r.entries[key] == entry {
+			delete(r.entries, key)
+		}
+		r.mu.Unlock()
+	}
+}
+
+func roomGoalUsageScopeLockKey(ctx context.Context, slot *activeRoomSlot) string {
+	return strings.Join([]string{
+		goalUsageOwnerUserIDForRoomSlot(ctx, slot),
+		goalUsageSessionKeyForRoomSlot(slot, goalSessionKeyForSlot(slot)),
+		goalUsageScopeRoundIDForRoomSlot(slot),
+	}, "\x00")
+}
+
+func (s *Service) lockRoomGoalUsageScope(ctx context.Context, slot *activeRoomSlot) func() {
+	if slot == nil {
+		return func() {}
+	}
+	return s.goalUsageScopeLocks.lock(roomGoalUsageScopeLockKey(ctx, slot))
+}
+
+func (s *Service) roomGoalUsagePersistenceSlotsForScope(
+	ctx context.Context,
+	origin *activeRoomSlot,
+) []*activeRoomSlot {
+	if origin == nil {
+		return nil
+	}
+	ownerUserID := goalUsageOwnerUserIDForRoomSlot(ctx, origin)
+	sessionKey := goalUsageSessionKeyForRoomSlot(origin, goalSessionKeyForSlot(origin))
+	slots := make([]*activeRoomSlot, 0)
+	for _, candidate := range s.roomGoalUsageSlotsForScope(origin, sessionKey) {
+		if goalUsageOwnerUserIDForRoomSlot(ctx, candidate) != ownerUserID {
+			continue
+		}
+		slots = append(slots, candidate)
+	}
+	sort.Slice(slots, func(i, j int) bool {
+		if slots[i].RuntimeSessionKey != slots[j].RuntimeSessionKey {
+			return slots[i].RuntimeSessionKey < slots[j].RuntimeSessionKey
+		}
+		return slots[i].AgentRoundID < slots[j].AgentRoundID
+	})
+	return slots
+}
+
+// flushRoomSubagentUsageBeforeExternalBind 把当前进程已知的 child pending 先写成
+// 旧/空 Goal checkpoint。BindUsageScopeFromNow 随后才能把此刻以前的累计值排除，
+// 同时保留运行中 child evidence 作为新 Goal 的 terminal barrier。
+func (s *Service) flushRoomSubagentUsageBeforeExternalBind(
+	ctx context.Context,
+	origin *activeRoomSlot,
+) error {
+	_, ok := s.goals.(roomGoalUsageSourceRecorder)
+	if !ok {
+		return nil
+	}
+	for _, slot := range s.roomGoalUsagePersistenceSlotsForScope(ctx, origin) {
+		pending := slot.subagentUsageObservationPendingSnapshot()
+		if len(pending) == 0 {
+			continue
+		}
+		taskIDs := make([]string, 0, len(pending))
+		for taskID := range pending {
+			taskIDs = append(taskIDs, taskID)
+		}
+		sort.Strings(taskIDs)
+		goalID := slot.childGoalIDForUsage()
+		goalSessionKey := goalUsageSessionKeyForRoomSlot(slot, goalSessionKeyForSlot(slot))
+		for _, taskID := range taskIDs {
+			observation := pending[taskID]
+			_, err := runtimehost.RetryGoalUsage(ctx, s.goalUsageRetryBaseDelay, func() (protocol.GoalUsageSourceResult, error) {
+				return s.persistSubagentGoalUsageObservationForSlot(ctx, slot, taskID, observation, goalID, goalSessionKey)
+			})
+			if err != nil {
+				return fmt.Errorf(
+					"flush Room child usage before external Goal bind: runtime=%q task=%q: %w",
+					slot.RuntimeSessionKey,
+					taskID,
+					err,
+				)
+			}
+			slot.mutable.goal.ClearSubagentUsagePending(taskID, observation)
+		}
+	}
+	return nil
 }

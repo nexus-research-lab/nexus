@@ -5,7 +5,7 @@
 import type { WorkspaceFileOpenHandler } from "@/lib/workspace-file-action";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { Agent } from "@/types/agent/agent";
-import type { SubagentTaskSource } from "@/types/conversation/subagent-task";
+import type { SubagentTaskSource } from "@/types/conversation/conversation";
 
 import { RoomSubagentTaskSurface } from "../room-subagent-task-surface";
 import { RoomMobileOverlayFrame } from "./room-mobile-overlay-frame";

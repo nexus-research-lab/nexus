@@ -5,7 +5,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-import { usePendingCommand } from "./use-pending-command";
+import { usePendingCommand } from "./state-hooks";
 
 it("runs one command at a time and releases the lock after failure", async () => {
   const { result } = renderHook(() => usePendingCommand<{ kind: "save" }>());

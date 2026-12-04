@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 
 import { getWorkspaceFileHeadTextApi } from "@/lib/api/agent/agent-api";
 import { subscribeAuthOwnerScopeGeneration } from "@/shared/auth/auth-owner-generation";
-import type { DeliveryView } from "@/types/conversation/deliverable";
+import type { DeliveryView } from "@/types/conversation/conversation";
 
 import { type DeliverableSnippet, deliverableReadsHead, deliverableSnippet } from "./deliverables-model";
 

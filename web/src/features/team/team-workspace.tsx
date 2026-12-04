@@ -3,7 +3,7 @@
 // POS: 群共享工作区与本机 Agent 工作区的边界。
 import { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
-import { listTeamFiles, uploadTeamFile, saveTeamFile, type TeamFile } from "@/lib/api/conversation/team-files-api";
+import { listTeamFiles, uploadTeamFile, saveTeamFile, type TeamFile } from "@/lib/api/conversation/team-resources-api";
 import { useTeamRefresh } from "./use-team-refresh";
 import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";

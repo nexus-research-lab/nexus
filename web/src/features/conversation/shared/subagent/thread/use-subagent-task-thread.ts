@@ -8,7 +8,7 @@ import type {
   SubagentTask,
   SubagentTaskMessagesResponse,
   SubagentTaskSource,
-} from "@/types/conversation/subagent-task";
+} from "@/types/conversation/conversation";
 
 import {
   createSubagentTaskThreadScope,

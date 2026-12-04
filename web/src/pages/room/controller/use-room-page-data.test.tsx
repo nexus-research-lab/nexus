@@ -9,7 +9,7 @@ import type { RoomContextAggregate } from "@/types/conversation/room";
 
 const getRoomContexts = vi.fn<(roomId: string) => Promise<RoomContextAggregate[]>>();
 
-vi.mock("@/lib/api/conversation/room-resource-api", () => ({
+vi.mock("@/lib/api/conversation/conversation-resources-api", () => ({
   getRoomContexts: (roomId: string) => getRoomContexts(roomId),
 }));
 

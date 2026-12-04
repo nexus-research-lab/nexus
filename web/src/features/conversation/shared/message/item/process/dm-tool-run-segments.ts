@@ -8,7 +8,7 @@ import type {
   ToolUseContent,
 } from "@/types/conversation/message/content";
 
-import { ASK_USER_QUESTION_TOOL_NAME } from "../../message-tool-names";
+import { ASK_USER_QUESTION_TOOL_NAME } from "../../message-content-model";
 import {
   isRejectedToolResult,
   isInterruptedToolResult,

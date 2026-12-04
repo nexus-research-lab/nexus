@@ -22,7 +22,7 @@ import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiListRow } from "@/shared/ui/list/list-row";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import type { ThreadScope, ThreadView } from "@/types/conversation/thread";
+import type { ThreadScope, ThreadView } from "@/types/conversation/conversation";
 
 import { ResidentThreadDetail } from "./resident-thread-detail";
 

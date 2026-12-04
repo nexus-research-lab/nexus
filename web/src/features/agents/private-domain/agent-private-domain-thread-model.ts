@@ -3,7 +3,7 @@
 // POS: Agent 私域线程列表纯模型；不拥有布局、Typography、DOM 或交互样式。
 
 import { formatRelativeTime } from "@/lib/format/relative-time";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import type { AgentPrivateThread } from "@/types/agent/private-domain";
 

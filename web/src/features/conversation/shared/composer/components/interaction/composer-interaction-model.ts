@@ -6,7 +6,7 @@
 import { coalescePendingPermissions } from "@/lib/conversation/pending-permission-match";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
-import { ASK_USER_QUESTION_TOOL_NAME } from "../../../message/message-tool-names";
+import { ASK_USER_QUESTION_TOOL_NAME } from "../../../message/message-content-model";
 
 export type ComposerInteractionKind = "permission" | "plan" | "question";
 

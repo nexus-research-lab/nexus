@@ -10,7 +10,7 @@ import { ArrowLeft, Brain, ChevronRight } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { UiActionMenuContent } from "@/shared/ui/menu/action-menu";

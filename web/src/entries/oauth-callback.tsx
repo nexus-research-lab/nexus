@@ -1,4 +1,4 @@
-import { DesktopOAuthCallbackRouter } from "@/app/router/desktop-oauth-callback-router";
+import { DesktopOAuthCallbackRouter } from "@/app/router/desktop-routing";
 import { applyDesktopEntryRoute } from "@/bootstrap/desktop-entry-route";
 import { bootstrapPublicReactApp } from "@/bootstrap/root-bootstrap";
 import { I18nProvider } from "@/shared/i18n/i18n-provider";

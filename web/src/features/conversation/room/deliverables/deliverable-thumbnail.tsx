@@ -6,7 +6,7 @@
 import { getWorkspaceFilePreviewUrl } from "@/lib/api/agent/agent-api";
 import { cn } from "@/shared/ui/class-name";
 import { getWorkspaceFileVisual } from "@/shared/ui/workspace/tree/workspace-file-tree-model";
-import type { DeliveryView } from "@/types/conversation/deliverable";
+import type { DeliveryView } from "@/types/conversation/conversation";
 
 import { type DeliverableSnippet, deliverableFileName, deliverableThumbnailKind } from "./deliverables-model";
 

@@ -7,7 +7,7 @@ import { CircleCheck, CircleDashed, LoaderCircle } from "lucide-react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
-import type { TodoItem } from "@/types/conversation/todo";
+import type { TodoItem } from "@/types/conversation/conversation";
 
 export function AssistantPlanChecklist({ todos }: { todos: readonly TodoItem[] }) {
   const { t } = useI18n();

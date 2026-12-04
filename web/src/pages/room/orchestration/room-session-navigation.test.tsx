@@ -12,7 +12,7 @@ import { RoomSurfaceHeader } from "@/features/conversation/room/surface/layout/r
 import type { RoomSurfaceTabKey } from "@/features/conversation/room/surface/header/room-header-tabs";
 import { resolveSelectedDraftConversationId } from "@/features/navigation/conversation-tabs/room-conversation-tabs-model";
 import { closeRoomConversationRuntime, createRoomConversation } from "@/lib/api/conversation/room-command-api";
-import { getRoomContexts } from "@/lib/api/conversation/room-resource-api";
+import { getRoomContexts } from "@/lib/api/conversation/conversation-resources-api";
 import { advanceAuthOwnerScopeGeneration } from "@/shared/auth/auth-owner-generation";
 import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { resetRoomNavigationOwnerScope, setRoomNavigationOwnerScope, useRoomNavigationStore } from "@/store/room-navigation";
@@ -23,7 +23,7 @@ import { buildRoomConversationViews, resolveSelectedConversationId } from "../co
 import { useRoomPageData } from "../controller/use-room-page-data";
 import { useRoomPageNavigation } from "./use-room-page-navigation";
 
-vi.mock("@/lib/api/conversation/room-resource-api", () => ({ getRoomContexts: vi.fn() }));
+vi.mock("@/lib/api/conversation/conversation-resources-api", () => ({ getRoomContexts: vi.fn() }));
 vi.mock("@/lib/api/conversation/room-command-api", () => ({
   closeRoomConversationRuntime: vi.fn(async () => undefined),
   createRoomConversation: vi.fn(),

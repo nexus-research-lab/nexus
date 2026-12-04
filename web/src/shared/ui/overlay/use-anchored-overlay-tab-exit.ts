@@ -3,9 +3,9 @@
 // POS: 非模态锚定浮层的唯一 Tab 退出协议；初始焦点、Escape 与外部点击仍归调用方和 anchored overlay layer。
 
 import { useEffect, type RefObject } from "react";
-import { getTabbableElements } from "@/shared/lib/browser/focus-navigation";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
-import { focusAfterAnchoredOverlayExit } from "./overlay-focus-navigation";
+import { getTabbableElements } from "@/shared/lib/browser/dom-helpers";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
+import { focusAfterAnchoredOverlayExit } from "./overlay-dismissal-runtime";
 
 export interface AnchoredOverlayTabExitOptions {
   /** 浮层已挂载且完成定位；未定位时不注册，避免抢走尚未出现的焦点。 */

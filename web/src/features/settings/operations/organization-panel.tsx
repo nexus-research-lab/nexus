@@ -6,7 +6,7 @@
 import { SETTINGS_CONTENT_BODY_CLASS_NAME } from "@/features/settings/shared/settings-panel-ui";
 import { Copy } from "lucide-react";
 import { useCallback, useId, useState } from "react";
-import { usePendingCommand } from "@/shared/lib/react/use-pending-command";
+import { usePendingCommand } from "@/shared/lib/react/state-hooks";
 import { getOrganizationRoleLabelKey } from "@/features/settings/personal/personal-settings-model";
 
 import {
@@ -22,7 +22,7 @@ import {
 import { isRemoteAccountAuthenticated, useAuth } from "@/shared/auth/auth-context";
 import { Link } from "react-router-dom";
 import { OrganizationActions } from "./organization-actions";
-import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton } from "@/shared/ui/button/button";
 import { UiBadge } from "@/shared/ui/display/badge";

@@ -10,7 +10,7 @@ import {
   isAuthOwnerScopeGenerationCurrent,
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
-import { notifyRoomDirectoryUpdated } from "@/lib/conversation/room-directory-events";
+import { notifyRoomDirectoryUpdated } from "@/lib/conversation/conversation-events";
 import type { AgentConversationIdentity } from "@/types/agent/agent-conversation";
 import type {
   ConversationSnapshotPayload,

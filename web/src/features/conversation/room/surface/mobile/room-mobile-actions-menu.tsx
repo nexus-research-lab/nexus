@@ -7,7 +7,7 @@
 import { MoreHorizontal } from "lucide-react";
 import { useRef } from "react";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
 import { UiActionMenu } from "@/shared/ui/menu/action-menu";

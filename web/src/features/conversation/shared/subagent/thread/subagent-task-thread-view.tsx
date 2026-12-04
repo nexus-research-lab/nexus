@@ -22,7 +22,7 @@ import type { Message } from "@/types/conversation/message/entity";
 import type {
   SubagentTask,
   SubagentTaskMessagesResponse,
-} from "@/types/conversation/subagent-task";
+} from "@/types/conversation/conversation";
 
 import {
   canSendSubagentTaskMessage,

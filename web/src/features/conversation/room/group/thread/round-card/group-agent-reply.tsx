@@ -6,7 +6,7 @@
 "use client";
 
 import type { AgentMentionDirectory } from "@/features/conversation/shared/message/agent-mention-chip";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import { useI18n } from "@/shared/i18n/i18n-context";
 
 import type { GroupRoundAgentCardModel } from "./group-round-card-model";

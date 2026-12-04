@@ -4,8 +4,8 @@
 
 import type { KeyboardEvent } from "react";
 
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
-import { focusAfterAnchoredOverlayExit } from "@/shared/ui/overlay/overlay-focus-navigation";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
+import { focusAfterAnchoredOverlayExit } from "@/shared/ui/overlay/overlay-dismissal-runtime";
 import { getAnchoredOverlayAncestorRoots } from "@/shared/ui/overlay/overlay-dismissal-runtime";
 
 type PopupRole = "menu" | "listbox";

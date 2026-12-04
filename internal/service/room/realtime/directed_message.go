@@ -15,10 +15,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	roomdomain "github.com/nexus-research-lab/nexus/internal/chat/room"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	"github.com/nexus-research-lab/nexus/internal/runtime/exec"
 	roomsvc "github.com/nexus-research-lab/nexus/internal/service/room"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
@@ -1291,4 +1293,61 @@ func stopRoomWakeTimers(timers map[string]*time.Timer) {
 		timer.Stop()
 		delete(timers, key)
 	}
+}
+
+// PrivateDomainNotifier 接收私域投影失效通知，参数为受影响的 Agent ID。
+type PrivateDomainNotifier func(ctx context.Context, agentIDs []string)
+
+// SetPrivateDomainNotifier 注入私域投影失效通知器。
+func (s *Service) SetPrivateDomainNotifier(notifier PrivateDomainNotifier) {
+	s.privateDomainNotifier = notifier
+}
+
+// publishDirectedMessageCreated 广播房间事件，并令发送方与接收方的私域投影失效。
+func (s *Service) publishDirectedMessageCreated(
+	ctx context.Context,
+	sessionKey string,
+	message protocol.RoomDirectedMessageRecord,
+) {
+	s.broadcastSharedEventWithTimeout(ctx, sessionKey, message.RoomID, newRoomDirectedMessageEvent(message))
+	if s.privateDomainNotifier == nil {
+		return
+	}
+	if agentIDs := directedMessageAgentIDs(message); len(agentIDs) > 0 {
+		s.privateDomainNotifier(ctx, agentIDs)
+	}
+}
+
+func directedMessageAgentIDs(message protocol.RoomDirectedMessageRecord) []string {
+	agentIDs := make([]string, 0, len(message.Recipients)+1)
+	for _, agentID := range append([]string{message.SourceAgentID}, message.Recipients...) {
+		if agentID = strings.TrimSpace(agentID); agentID != "" {
+			agentIDs = append(agentIDs, agentID)
+		}
+	}
+	slices.Sort(agentIDs)
+	return slices.Compact(agentIDs)
+}
+
+// SetExternalInputHooks 在服务启动前连接外部 transport，不改变 Room 调度。
+func (s *Service) SetExternalInputHooks(
+	reply func(context.Context, string, string, string, protocol.Message) error,
+	permission func(context.Context, string, string, string) (sdkpermission.Handler, error),
+	prompt func(context.Context, string, string, string) (string, error),
+) {
+	s.externalReply = reply
+	s.externalPermission = permission
+	s.externalPrompt = prompt
+}
+
+// deliverExternalCompletion 只由整轮成功终态调用；单条 assistant 完成不代表最终答复。
+// 只回传公区可见的回复：私域定向唤醒的产出不属于群聊对话，不能经外部通道泄出。
+func (e *slotExecution) deliverExternalCompletion(result exec.RoundExecutionResult, value protocol.Message) error {
+	if !result.CompletedByAssistant || roomSlotTerminalStatus(result) != "finished" || e.slot.shouldSuppressOutput() || e.service.externalReply == nil || roomdomain.IsNoReplyAssistantMessage(value) {
+		return nil
+	}
+	if e.slot.Trigger.TriggerType == roomDirectedMessageTriggerType {
+		return nil
+	}
+	return e.service.externalReply(e.ctx, roomRootRoundID(e.round), e.slot.AgentID, e.slot.RuntimeSessionKey, roomdomain.StripNoReplyMarker(value))
 }

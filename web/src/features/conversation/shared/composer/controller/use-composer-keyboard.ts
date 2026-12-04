@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { KeyboardEvent } from "react";
 import { isCaretOnFirstLine, isCaretOnLastLine } from "./composer-textarea";
-import { isImeKeyboardEvent } from "@/shared/lib/browser/ime-keyboard-event";
+import { isImeKeyboardEvent } from "@/shared/lib/browser/dom-helpers";
 
 import {
   MENTION_NAVIGATION_KEYS,

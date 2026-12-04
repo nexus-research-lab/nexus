@@ -9,8 +9,8 @@ import { useEffect, useId, useMemo, type RefObject } from "react";
 import { Wrench } from "lucide-react";
 
 import { useScrollAnchoredState } from "@/features/conversation/shared/timeline/scroll/use-scroll-anchored-state";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
-import { isGenerativeUIWidgetToolName } from "@/lib/conversation/generative-ui";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
+import { isGenerativeUIWidgetToolName } from "@/lib/conversation/conversation-events";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";

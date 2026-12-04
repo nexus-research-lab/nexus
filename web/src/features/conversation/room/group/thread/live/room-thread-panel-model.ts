@@ -5,7 +5,7 @@
  */
 import { getRoomAgentRoundEntry, isAgentRoundActive } from "../../round/round-agent-model";
 import { getRoomThreadMessages } from "../../round/round-thread-model";
-import { getAgentDisplayName } from "@/lib/agent-display-name";
+import { getAgentDisplayName } from "@/lib/agent-helpers";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
 import type { ThreadTarget } from "../group-thread-state";

@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 
 import { Check, CircleAlert, LoaderCircle } from "lucide-react";
 
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { useAnchoredOverlayLayer } from "@/shared/ui/overlay/anchored-overlay-layer";
 import { resolveUiAnchoredOverlayPosition } from "@/shared/ui/overlay/anchored-overlay-layout";
@@ -20,8 +20,8 @@ import type { AgentOptionsPersistenceState } from "@/features/agents/options/age
 import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
-import { getUiOverlayLayerClassName } from "@/shared/ui/overlay/layer-styles";
-import { OVERLAY_SURFACE_CLASS_NAME } from "@/shared/ui/overlay/overlay-styles";
+import { getUiOverlayLayerClassName } from "@/shared/ui/overlay/overlay-contract";
+import { OVERLAY_SURFACE_CLASS_NAME } from "@/shared/ui/overlay/overlay-contract";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 export function AgentOptionsPersistenceStatus({

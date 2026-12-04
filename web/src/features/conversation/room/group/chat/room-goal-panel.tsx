@@ -9,7 +9,7 @@ import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import { useCallback, useMemo } from "react";
 import { UserRound } from "lucide-react";
 
-import { buildAgentSelectionOptions } from "@/lib/agent-selection-options";
+import { buildAgentSelectionOptions } from "@/lib/agent-helpers";
 import type { Agent } from "@/types/agent/agent";
 import type { Goal } from "@/types/conversation/goal";
 import {

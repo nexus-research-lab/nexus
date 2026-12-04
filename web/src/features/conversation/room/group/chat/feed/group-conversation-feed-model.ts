@@ -12,7 +12,7 @@ import type {
 import type { Message } from "@/types/conversation/message/entity";
 import type { RoomPendingAgentSlotState } from "@/types/agent/agent-conversation";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
-import type { SessionRoundIndexItem } from "@/types/conversation/history";
+import type { SessionRoundIndexItem } from "@/types/conversation/conversation";
 import type { ConversationFeedRefs } from "@/features/conversation/shared/feed/conversation-feed-model";
 
 

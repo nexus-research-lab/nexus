@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/shared/ui/class-name";
-import type { ThreadStatus } from "@/types/conversation/thread";
+import type { ThreadStatus } from "@/types/conversation/conversation";
 
 const STATUS_ICONS: Record<ThreadStatus, { icon: LucideIcon; className: string }> = {
   done: { className: "text-(--icon-muted)", icon: CircleCheck },

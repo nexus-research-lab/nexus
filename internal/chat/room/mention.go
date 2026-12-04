@@ -329,3 +329,47 @@ func BuildMentionAliases(contextValue *protocol.ConversationContextAggregate) ma
 	}
 	return aliases
 }
+
+// IsFinalPublicAssistantMessage 判断消息是否可作为 Room 公区最终 assistant 输出。
+func IsFinalPublicAssistantMessage(message protocol.Message) bool {
+	if protocol.MessageRole(message) != "assistant" {
+		return false
+	}
+	if message["is_complete"] == true {
+		return true
+	}
+	_, hasResultSummary := message["result_summary"]
+	return hasResultSummary
+}
+
+// IsMemberAgent 判断 agent_id 是否属于 Room 成员。
+func IsMemberAgent(members []protocol.MemberRecord, agentID string) bool {
+	agentID = strings.TrimSpace(agentID)
+	if agentID == "" {
+		return false
+	}
+	for _, member := range members {
+		if member.MemberType == protocol.MemberTypeAgent && strings.TrimSpace(member.MemberAgentID) == agentID {
+			return true
+		}
+	}
+	return false
+}
+
+// IsMemberParticipationPaused 判断目标是否是已暂停参与的 Room Agent。
+func IsMemberParticipationPaused(
+	members []protocol.MemberRecord,
+	agentID string,
+) bool {
+	normalizedAgentID := strings.TrimSpace(agentID)
+	if normalizedAgentID == "" {
+		return false
+	}
+	for _, member := range members {
+		if member.MemberType == protocol.MemberTypeAgent &&
+			strings.TrimSpace(member.MemberAgentID) == normalizedAgentID {
+			return member.ParticipationPaused
+		}
+	}
+	return false
+}

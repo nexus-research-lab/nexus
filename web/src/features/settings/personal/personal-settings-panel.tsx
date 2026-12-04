@@ -13,7 +13,7 @@ import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import { FeedbackBannerViewport } from "@/shared/ui/feedback/feedback-banner-viewport";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
-import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/workspace-content-layout";
+import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
 
 import { PersonalPasswordSection } from "./personal-password-section";
 import { PersonalProfileSection } from "./personal-profile-section";

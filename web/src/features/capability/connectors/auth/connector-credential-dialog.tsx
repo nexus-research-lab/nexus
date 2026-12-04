@@ -8,7 +8,7 @@ import { type FormEvent, useCallback, useId } from "react";
 
 import { useI18n, type I18nContextValue } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { UiButton, UiLinkButton } from "@/shared/ui/button/button";
 import {
   UiDialogBackdrop,

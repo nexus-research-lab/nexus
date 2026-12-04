@@ -4,8 +4,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAgentConversation } from "@/hooks/agent/use-agent-conversation";
 import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
-import type { TeamNodeJob } from "@/lib/api/conversation/team-node-api";
-import { recoverTeamJob } from "@/lib/api/conversation/team-node-api";
+import type { TeamNodeJob } from "@/lib/api/conversation/team-resources-api";
+import { recoverTeamJob } from "@/lib/api/conversation/team-resources-api";
 import { ConversationThreadPanel } from "@/features/conversation/shared/thread/conversation-thread-panel";
 import { getRoomThreadMessages } from "@/features/conversation/room/group/round/round-thread-model";
 import { getRoomAgentRoundEntry, isAgentRoundActive } from "@/features/conversation/room/group/round/round-agent-model";
@@ -16,7 +16,7 @@ import { UiButton } from "@/shared/ui/button/button";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { WorkspaceFileOpenHandler } from "@/lib/workspace-file-action";
 import type { RoomAgentExecutionState } from "@/types/agent/agent-conversation";
-import type { TeamRoomBinding } from "@/lib/api/conversation/team-node-api";
+import type { TeamRoomBinding } from "@/lib/api/conversation/team-resources-api";
 
 export type TeamExecutionControls = Pick<ReturnType<typeof useAgentConversation>, "pending_permissions" | "stop_generation" | "send_permission_response" | "room_agent_execution_states" | "stopping_agent_round_ids">;
 

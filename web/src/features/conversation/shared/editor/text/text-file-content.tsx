@@ -9,7 +9,7 @@ import {
 
 import { useWorkspaceMarkdown } from "@/hooks/agent/use-workspace-markdown";
 import { cn } from "@/shared/ui/class-name";
-import { UI_SOURCE_TEXT_CLASS_NAME } from "@/shared/ui/form/source-text-styles";
+import { UI_SOURCE_TEXT_CLASS_NAME } from "@/shared/ui/form/source-editor";
 import { UiMarkdownContent } from "@/shared/ui/markdown/markdown-content";
 import { LazyMermaidView } from "@/shared/ui/markdown/mermaid/lazy-mermaid-view";
 

@@ -14,7 +14,7 @@ import {
 } from "@/features/conversation/shared/message/item/view/message-activity-status";
 import { MessageUserAttachments } from "@/features/conversation/shared/message/item/view/user/message-user-attachments";
 import { MessageUserSection } from "@/features/conversation/shared/message/item/view/user/message-user-section";
-import { formatMessageTime } from "@/features/conversation/shared/message/message-time";
+import { formatMessageTime } from "@/features/conversation/shared/message/message-content-model";
 import type {
   ControlAgentDirectoryEntry,
   ControlMemberDirectoryEntry,
@@ -24,8 +24,8 @@ import {
   type TeamDeliveryStatus,
   type TeamMessage,
 } from "@/lib/api/conversation/team-api";
-import { saveTeamFile } from "@/lib/api/conversation/team-files-api";
-import type { TeamNodeJob } from "@/lib/api/conversation/team-node-api";
+import { saveTeamFile } from "@/lib/api/conversation/team-resources-api";
+import type { TeamNodeJob } from "@/lib/api/conversation/team-resources-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton } from "@/shared/ui/button/button";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";

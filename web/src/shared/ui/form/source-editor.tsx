@@ -1,11 +1,13 @@
 // INPUT: Native textarea value/events, read-only or disabled state and optional exact Field identity.
-// OUTPUT: A borderless source surface with shared code metrics and scrolling; like every text field, focus adds no ring (the caret is the focus).
-// POS: Source editing primitive; owns no draft, file identity, save command, shortcut or preview mode.
+// OUTPUT: Shared source typography metrics and a borderless source editing surface with code metrics and scrolling.
+// POS: Source typography and editing primitive; owns no draft, file identity, save command, shortcut or preview mode.
 
 import { forwardRef, type TextareaHTMLAttributes } from "react";
 import { cn } from "@/shared/ui/class-name";
 import { useFieldControlAttributes } from "./field-accessibility";
-import { UI_SOURCE_TEXT_CLASS_NAME } from "./source-text-styles";
+
+/** Shared 14px/24px monospace metrics for source editing, streaming and plain-text preview surfaces. */
+export const UI_SOURCE_TEXT_CLASS_NAME = "font-mono text-base leading-6";
 
 export const UiSourceEditor = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
   function UiSourceEditor({ className, spellCheck = false, autoCapitalize = "off", autoCorrect = "off", ...props }, ref) {

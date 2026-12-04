@@ -9,7 +9,7 @@ import type { ConversationRoundScrollHandleRef } from "../timeline/scroll/round-
 import type { AgentConversationRuntimePhase } from "@/types/agent/agent-conversation";
 import type { Message } from "@/types/conversation/message/entity";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
-import type { SessionRoundIndexItem } from "@/types/conversation/history";
+import type { SessionRoundIndexItem } from "@/types/conversation/conversation";
 
 export interface ConversationFeedRefs {
   bottomAnchorRef: RefObject<HTMLDivElement | null>;

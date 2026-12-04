@@ -2,7 +2,7 @@
 // OUTPUT: 保留列表、注释与公式完整性的稳定起点分块。
 // POS: 流式渲染分块 owner；只识别不可分割边界，语法与公式内容仍归 core。
 
-import { readMarkdownFenceMarker } from "../core/markdown-fence";
+import { readMarkdownFenceMarker } from "../core/markdown-code-model";
 
 type MarkdownStreamBlockState = "revealed" | "streaming";
 

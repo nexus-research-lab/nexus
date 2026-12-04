@@ -3,7 +3,7 @@
 // POS: Pure subagent projection regressions; no requests or UI rendering.
 
 import { describe, expect, it } from "vitest";
-import type { SubagentTask, SubagentTaskListResponse } from "@/types/conversation/subagent-task";
+import type { SubagentTask, SubagentTaskListResponse } from "@/types/conversation/conversation";
 import { buildSubagentTaskListModel } from "./subagent-task-list-model";
 import { canSendSubagentTaskMessage, normalizeSubagentTaskListResponse, preferFreshSubagentTask, subagentTaskTimestamp } from "./subagent-task-model";
 

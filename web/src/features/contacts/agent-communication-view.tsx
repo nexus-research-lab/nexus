@@ -24,10 +24,10 @@ import { MessageItem } from "@/features/conversation/shared/message/item/message
 import { useFollowScroll } from "@/features/conversation/shared/timeline/scroll/use-follow-scroll";
 import { useConversationHistoryLoader } from "@/features/conversation/shared/timeline/use-history-loader";
 import { RoomHistoryMenu } from "@/features/conversation/room/surface/history/room-history-menu";
-import { useMediaQuery } from "@/shared/lib/react/use-media-query";
-import { useResettableState } from "@/shared/lib/react/use-resettable-state";
+import { useMediaQuery } from "@/shared/lib/react/dom-hooks";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
-import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/home-layout";
+import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/layout-constants";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import { UiIconButton } from "@/shared/ui/button/button";
