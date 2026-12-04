@@ -6,6 +6,7 @@ package dm
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -144,7 +145,7 @@ func (s *Service) startCoordinatorMessageRound(ctx context.Context, target resid
 		Internal:             true,
 		InputOptions: sdkprotocol.OutboundMessageOptions{
 			Synthetic: true,
-			Metadata:  hostEventMetadata(event),
+			Metadata:  coordinatorMessageInputMetadata(event),
 		},
 		hostTrigger: true,
 	})
@@ -240,6 +241,32 @@ func coordinatorMessageMetadata(event inboxstore.Event) map[string]string {
 	if source.FromThreadID != "" {
 		metadata["from_thread_id"] = source.FromThreadID
 		metadata["from_thread_title"] = source.FromTitle
+	}
+	return metadata
+}
+
+// coordinatorMessageInputMetadata 在分隔条元数据基础上附带宿主逐字抄录的用户原话，
+// 供 nxs 的 auto 审核器从带外 metadata 获取真人授权证据（绝不从合成正文解析）。
+func coordinatorMessageInputMetadata(event inboxstore.Event) map[string]string {
+	metadata := coordinatorMessageMetadata(event)
+	source := threadSourceOf(event)
+	var quotes []string
+	switch {
+	case source.Start && source.ByUser:
+		if text := strings.TrimSpace(event.Payload.Content); text != "" {
+			quotes = []string{text}
+		}
+	case len(source.UserQuotes) > 0:
+		for _, quote := range source.UserQuotes {
+			if trimmed := strings.TrimSpace(quote); trimmed != "" {
+				quotes = append(quotes, trimmed)
+			}
+		}
+	}
+	if len(quotes) > 0 {
+		if encoded, err := json.Marshal(quotes); err == nil {
+			metadata["cited_user_messages"] = string(encoded)
+		}
 	}
 	return metadata
 }

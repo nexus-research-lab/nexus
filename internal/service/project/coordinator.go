@@ -57,9 +57,10 @@ func (s *Service) SetCoordinatorRuntime(agents MainAgents, coordinators Coordina
 
 // Coordinator 是项目对话（协调者或项目线程）运行时需要的项目事实；每次读取都重新探测工作目录。
 type Coordinator struct {
-	ProjectID    string
-	Status       protocol.ProjectStatus
-	WorkDirState protocol.ProjectWorkDirState
+	ProjectID      string
+	ConversationID string
+	Status         protocol.ProjectStatus
+	WorkDirState   protocol.ProjectWorkDirState
 	// Workspace 是协调者会话的运行环境覆盖：cwd 为工作目录，记忆落在项目状态目录。
 	Workspace clientopts.SessionWorkspace
 	// Announcement 是每轮头部：项目名称与状态、指令全文、附加上下文列表，变化时才重新告知模型。
@@ -145,9 +146,10 @@ func projectResident(value projectstore.Project, items []projectstore.ContextIte
 	stateRoot := filepath.Join(appfs.UserDataRoot(value.OwnerUserID), stateRelative(value.ProjectID))
 	contextDir := filepath.Join(stateRoot, stateContextDir)
 	return &Coordinator{
-		ProjectID:    value.ProjectID,
-		Status:       value.Status,
-		WorkDirState: value.WorkDirState,
+		ProjectID:      value.ProjectID,
+		ConversationID: value.ConversationID,
+		Status:         value.Status,
+		WorkDirState:   value.WorkDirState,
 		Workspace: clientopts.SessionWorkspace{
 			CWD:        value.WorkDir,
 			MemoryDir:  filepath.Join(stateRoot, stateMemoryDir),
