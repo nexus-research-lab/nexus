@@ -122,12 +122,15 @@ type AgentClientOptionsInput struct {
 	// ConfigurationEnv 只接受宿主按当前 runtime round 签发的 nexuscfg broker capability。
 	ConfigurationEnv           map[string]string
 	AgentSDKDiagnosticsEnabled bool
-	AutoMemoryDisabled         bool
-	AutoDreamDisabled          bool
-	ToolSearchEnabled          bool
-	WebSearch                  WebSearchConfig
-	RuntimeIsolationMode       string
-	RuntimeLauncherPath        string
+	// LongLivedSession 标出主智能体的常驻会话（主窗口、项目协调者、线程）：轮次之间常隔几分钟到几十分钟
+	// （等线程回报、等用户回来），在 Anthropic 官方端点上写 1 小时提示缓存。
+	LongLivedSession     bool
+	AutoMemoryDisabled   bool
+	AutoDreamDisabled    bool
+	ToolSearchEnabled    bool
+	WebSearch            WebSearchConfig
+	RuntimeIsolationMode string
+	RuntimeLauncherPath  string
 	// DesktopSandboxNetworkAdmission is a host-prepared exact-domain grant.
 	// A nil value means deny all sandbox network destinations. User/task
 	// settings must not manufacture this grant; changing it requires runtime
@@ -258,6 +261,7 @@ func BuildAgentClientOptionsWithConfig(
 	// input ownership only; it does not claim OS process or handle isolation
 	// from arbitrary descendants.
 	runtimeEnv = mergeRuntimeEnv(runtimeEnv, runtimeEnvFromConfig(runtimeConfig, effectiveRuntimeKind))
+	runtimeEnv = mergeRuntimeEnv(runtimeEnv, longLivedPromptCacheEnv(input, runtimeConfig, effectiveRuntimeKind))
 	if isNXS {
 		// 辅助视觉模型是可选能力：解析失败只降级为能力说明，不得阻断纯文本会话。
 		runtimeEnv = mergeRuntimeEnv(runtimeEnv, visionRuntimeEnvFromConfig(visionConfig, visionErr))

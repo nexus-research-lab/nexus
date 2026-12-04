@@ -420,6 +420,10 @@ func buildNXSRuntimeConfig(
 		cfg.ModelMetadata = meta
 	}
 	cfg.ContextAndCache = buildNXSContextCacheConfig(getenv)
+	if longLivedPromptCache(input, mainConfig, runtimeKindNXS) {
+		allowlist := longLivedPromptCacheAllowlist
+		cfg.ContextAndCache.PromptCache1hAllowlist = &allowlist
+	}
 	cfg.Memory = buildNXSMemoryConfig(input)
 	cfg.InstructionsAndTools = buildNXSInstructionsToolsConfig(input, getenv)
 	if diag := buildNXSDiagnosticsConfig(input.AgentSDKDiagnosticsEnabled, getenv); diag != nil {
@@ -466,6 +470,32 @@ func buildNXSModelMetadataConfig(
 		return nil
 	}
 	return meta
+}
+
+// longLivedPromptCacheAllowlist 只让主对话按 1 小时写缓存；compact、记忆抽取等 fork 沿用主对话的 TTL，
+// 子 Agent 一般几分钟内跑完，留在默认 5 分钟。
+const longLivedPromptCacheAllowlist = "repl_main_thread*"
+
+const nexusPromptCache1hEligibleEnvName = "NEXUS_PROMPT_CACHE_1H_ELIGIBLE"
+
+// longLivedPromptCache 判定这次启动是否写 1 小时提示缓存：主智能体常驻会话、nxs、Anthropic 官方端点。
+// 常驻会话的下一轮多半在 5 分钟之后（线程跑完才回报、用户隔一阵才回来），5 分钟缓存届时已过期，
+// 每次唤醒都要按 1.25 倍重写整段历史；1 小时缓存写入是 2 倍，只要一小时内再被唤醒一次就回本。
+// 兼容网关不一定认 ttl 字段，不开。
+func longLivedPromptCache(input AgentClientOptionsInput, runtimeConfig *RuntimeConfig, runtimeKind string) bool {
+	if !input.LongLivedSession || runtimeConfig == nil || !runtimeProfileForKind(runtimeKind).isNXS() {
+		return false
+	}
+	apiFormat := strings.TrimSpace(runtimeConfig.APIFormat)
+	return (apiFormat == "" || apiFormat == apiFormatAnthropicMessages) && isFirstPartyAnthropicBaseURL(runtimeConfig.BaseURL)
+}
+
+// longLivedPromptCacheEnv 声明 1 小时缓存资格；nxs 只在资格与白名单（runtime_config）同时满足时写 1 小时缓存。
+func longLivedPromptCacheEnv(input AgentClientOptionsInput, runtimeConfig *RuntimeConfig, runtimeKind string) map[string]string {
+	if !longLivedPromptCache(input, runtimeConfig, runtimeKind) {
+		return nil
+	}
+	return map[string]string{nexusPromptCache1hEligibleEnvName: "1"}
 }
 
 func buildNXSContextCacheConfig(getenv func(string) string) *agentclient.RuntimeContextCacheConfig {

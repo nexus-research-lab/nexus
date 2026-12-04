@@ -417,3 +417,44 @@ func TestBuildAgentClientOptionsMinimalNXSEnvSet(t *testing.T) {
 		t.Fatalf("NEXUS_RUNTIME_USER_ID should never be injected into child env")
 	}
 }
+
+// TestLongLivedSessionWritesHourPromptCacheOnFirstPartyAnthropic 常驻会话在 Anthropic 官方端点写 1 小时缓存；
+// 普通会话、兼容网关与 Claude Code runtime 保持默认 5 分钟。
+func TestLongLivedSessionWritesHourPromptCacheOnFirstPartyAnthropic(t *testing.T) {
+	t.Setenv(nexusPromptCache1hEligibleEnvName, "")
+	for _, test := range []struct {
+		name     string
+		kind     string
+		baseURL  string
+		longLive bool
+		want     bool
+	}{
+		{name: "resident first party", kind: runtimeKindNXS, baseURL: "https://api.anthropic.com", longLive: true, want: true},
+		{name: "resident default base url", kind: runtimeKindNXS, longLive: true, want: true},
+		{name: "ordinary session", kind: runtimeKindNXS, baseURL: "https://api.anthropic.com"},
+		{name: "resident gateway", kind: runtimeKindNXS, baseURL: "https://open.bigmodel.cn/api/anthropic", longLive: true},
+		{name: "resident claude runtime", kind: runtimeKindClaude, baseURL: "https://api.anthropic.com", longLive: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			options, err := BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{config: &RuntimeConfig{
+				Provider: "anthropic", AuthToken: "secret", BaseURL: test.baseURL, Model: "claude-opus-4-8", APIFormat: apiFormatAnthropicMessages,
+			}}, AgentClientOptionsInput{
+				RuntimeKind:      test.kind,
+				WorkspacePath:    t.TempDir(),
+				LongLivedSession: test.longLive,
+				ExtraEnv:         map[string]string{nexusPromptCache1hEligibleEnvName: "0"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			eligible := options.Env[nexusPromptCache1hEligibleEnvName] == "1"
+			var allowlist string
+			if cfg := options.RuntimeConfig; cfg != nil && cfg.ContextAndCache != nil && cfg.ContextAndCache.PromptCache1hAllowlist != nil {
+				allowlist = *cfg.ContextAndCache.PromptCache1hAllowlist
+			}
+			if eligible != test.want || (allowlist == longLivedPromptCacheAllowlist) != test.want {
+				t.Fatalf("eligible=%t allowlist=%q, want 1h cache %t", eligible, allowlist, test.want)
+			}
+		})
+	}
+}
