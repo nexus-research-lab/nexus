@@ -46,6 +46,8 @@ interface MessageItemProjectionOptions {
   assistantContentMode: AssistantContentMode;
   hiddenToolNames: readonly string[];
   hidePipelineTools: boolean;
+  /** 主窗口本身不显示过程：思考块在可见性投影入口移除，运行中也不进入回复面。 */
+  hideThinking: boolean;
   isLastRound?: boolean;
   isLoading?: boolean;
   messages: Message[];
@@ -57,6 +59,8 @@ interface MessageItemProjectionOptions {
 interface OrderedContentProjectionOptions {
   hiddenToolNames: readonly string[];
   hidePipelineTools: boolean;
+  /** 主窗口本身不显示过程：思考块在可见性投影入口移除，运行中也不进入回复面。 */
+  hideThinking: boolean;
   isLastRound?: boolean;
   isLoading?: boolean;
   messages: Message[];
@@ -77,6 +81,7 @@ export function useMessageItemProjection({
   assistantContentMode,
   hiddenToolNames,
   hidePipelineTools,
+  hideThinking,
   isLastRound,
   isLoading,
   messages,
@@ -87,6 +92,7 @@ export function useMessageItemProjection({
   const orderedContent = useOrderedContentProjection({
     hiddenToolNames,
     hidePipelineTools,
+    hideThinking,
     isLastRound,
     isLoading,
     messages,
@@ -307,6 +313,7 @@ function collectVisibleToolUseIds(projection: {
 function useOrderedContentProjection({
   hiddenToolNames,
   hidePipelineTools,
+  hideThinking,
   isLastRound,
   isLoading,
   messages,
@@ -344,7 +351,8 @@ function useOrderedContentProjection({
     () => buildVisibleOrderedAssistantEntries({
       hiddenToolNames: hiddenToolNameSet,
       hiddenToolUseIds,
-      hideProcessDetail: hidePipelineTools,
+      hideThinking,
+      hideToolErrors: hidePipelineTools,
       isLoading,
       mergedContent: contentMerge.mergedContent,
       mergedContentSourceMessageIds: contentMerge.mergedContentSourceMessageIds,
@@ -357,6 +365,7 @@ function useOrderedContentProjection({
       hiddenToolNameSet,
       hiddenToolUseIds,
       hidePipelineTools,
+      hideThinking,
       isLoading,
       sourceMessageOrderById,
       systemEventBlocks,

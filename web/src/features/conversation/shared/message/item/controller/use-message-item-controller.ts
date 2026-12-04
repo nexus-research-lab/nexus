@@ -48,7 +48,7 @@ export function useMessageItemController({
   roundId,
   runtimePhase,
 }: MessageItemControllerOptions) {
-  const { personal } = useConversationPresentation();
+  const { hideProcess = false, personal } = useConversationPresentation();
   const { copied: copiedAssistant, copy: copyAssistant } = useCopyToClipboard();
   const {
     isOpen: isProcessExpanded,
@@ -61,6 +61,7 @@ export function useMessageItemController({
     activityState,
     hiddenToolNames,
     hidePipelineTools: personal,
+    hideThinking: hideProcess,
     isLastRound,
     isLoading,
     messages,
@@ -71,7 +72,7 @@ export function useMessageItemController({
   const display = resolveAssistantDisplayState({
     assistantContentMode,
     hasStopHandler: Boolean(onStopMessage),
-    hideProcess: personal,
+    hideProcess,
     isLastRound: Boolean(isLastRound),
     isLoading: Boolean(isLoading),
     pendingPermissionCount: pendingPermissions.length,
