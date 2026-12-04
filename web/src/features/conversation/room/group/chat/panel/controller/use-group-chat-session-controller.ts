@@ -8,7 +8,6 @@ import { useCallback, useMemo } from "react";
 import { useConversationSession } from "@/features/conversation/shared/session/use-conversation-session";
 import {
   useConversationTaskRuns,
-  useConversationTodoProcesses,
 } from "@/features/conversation/shared/todos/use-conversation-todos";
 import {
   buildConversationActivityPatch,
@@ -97,7 +96,6 @@ function useGroupConversationObservers({
   ) => void;
   sessionKey: string | null;
 }) {
-  const taskProcesses = useConversationTodoProcesses(messages, sessionKey);
   const taskRuns = useConversationTaskRuns(messages, sessionKey);
   useConversationSnapshotReporter({
     build_snapshot: buildRoomSnapshot,
@@ -106,7 +104,6 @@ function useGroupConversationObservers({
     scope_key: conversationId,
   });
   return {
-    taskProcesses,
     taskRuns,
   };
 }

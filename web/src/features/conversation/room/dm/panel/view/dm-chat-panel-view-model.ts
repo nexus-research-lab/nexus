@@ -12,8 +12,6 @@ import type { ConversationPanelFrameModel } from "@/features/conversation/shared
 import type { ConversationFeed } from "@/features/conversation/shared/feed/conversation-feed";
 import type { ExecutionProcessPanel } from "@/features/conversation/shared/execution/execution-process-panel";
 import type { GoalPanel } from "@/features/conversation/shared/goal/goal-panel";
-import type { WorkspaceTaskSource } from "@/shared/ui/workspace/surface/workspace-task-strip";
-import type { TodoItem } from "@/types/conversation/todo";
 
 import type { DmEmbeddedEditorIntroduction } from "../dm-chat-panel-types";
 
@@ -39,8 +37,6 @@ export interface DmChatPanelViewModel extends ConversationPanelFrameModel {
   feed: FeedModel;
   goalPanel: GoalPanelModel;
   executionPanel: ComponentProps<typeof ExecutionProcessPanel> | null;
-  taskSource?: WorkspaceTaskSource;
-  todos: TodoItem[];
 }
 
 /**

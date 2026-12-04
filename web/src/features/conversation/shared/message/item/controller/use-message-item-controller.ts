@@ -1,6 +1,6 @@
 /**
  * INPUT: MessageItem 投影参数、对话呈现（个人助理呈现隐藏宿主管道工具）与用户交互回调。
- * OUTPUT: 用户消息列表、assistant 展示状态及复制/展开动作。
+ * OUTPUT: 用户消息列表、assistant 展示状态（含本轮计划清单）及复制/展开动作。
  * POS: 单轮消息视图的 controller 装配层。
  */
 import { useCallback } from "react";
@@ -151,6 +151,7 @@ export function useMessageItemController({
         stats: projection.stats,
         visible: display.footerVisible,
       },
+      plan: projection.plan,
       showMaxTokensWarning: projection.stopReason === "max_tokens",
       threadReferences: projection.threadReferences,
     },

@@ -1,10 +1,7 @@
 import { useCallback } from "react";
 
 import { useConversationSession } from "@/features/conversation/shared/session/use-conversation-session";
-import {
-  useConversationTaskRuns,
-  useConversationTodos,
-} from "@/features/conversation/shared/todos/use-conversation-todos";
+import { useConversationTaskRuns } from "@/features/conversation/shared/todos/use-conversation-todos";
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import {
   buildConversationActivityPatch,
@@ -17,7 +14,6 @@ import type {
 } from "@/types/agent/agent-conversation";
 import type { SessionSnapshotPayload } from "@/types/conversation/conversation";
 import type { Message } from "@/types/conversation/message/entity";
-import type { TodoItem } from "@/types/conversation/todo";
 
 interface UseDmChatSessionControllerOptions {
   identity: AgentConversationIdentity | null;
@@ -54,7 +50,7 @@ export function useDmChatSessionController({
     visibleAfterUnixMilli,
   });
 
-  const { taskRuns, todos } = useDmConversationObservers({
+  const { taskRuns } = useDmConversationObservers({
     identity,
     messages: session.conversation.messages,
     onConversationSnapshotChange,
@@ -64,7 +60,6 @@ export function useDmChatSessionController({
   return {
     ...session,
     taskRuns,
-    todos,
   };
 }
 
@@ -78,8 +73,7 @@ function useDmConversationObservers({
   messages: Message[];
   onConversationSnapshotChange?: (snapshot: SessionSnapshotPayload) => void;
   sessionKey: string | null;
-}): { taskRuns: ConversationTaskRun[]; todos: TodoItem[] } {
-  const todos = useConversationTodos(messages, sessionKey);
+}): { taskRuns: ConversationTaskRun[] } {
   const taskRuns = useConversationTaskRuns(messages, sessionKey);
   const buildSnapshot = useCallback(
     (input: ConversationSnapshotBuildInput) => buildDmSnapshot(input, identity),
@@ -91,7 +85,7 @@ function useDmConversationObservers({
     on_snapshot_change: onConversationSnapshotChange,
     scope_key: sessionKey,
   });
-  return { taskRuns, todos };
+  return { taskRuns };
 }
 
 function buildDmSnapshot(

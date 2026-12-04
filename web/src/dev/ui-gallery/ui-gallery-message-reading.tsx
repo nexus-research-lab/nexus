@@ -25,6 +25,7 @@ const ASSISTANT: MessageAssistantSectionProps["assistant"] = {
   process: { anchorRef: { current: null }, expanded: false, projection: { content: [], streamingIndexes: new Set() },
     summary: { errorCount: 0, kind: "details", latestDetail: null }, toggle: () => undefined, visible: false },
   showMaxTokensWarning: false,
+  plan: [],
   threadReferences: [],
 };
 

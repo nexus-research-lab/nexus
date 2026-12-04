@@ -177,7 +177,7 @@ export const UI_GALLERY_COVERAGE_GROUPS: readonly UiGalleryCoverageGroup[] = [
     renderer: "Workspace controls",
     components: [
       "WorkspaceConversationTabs", "WorkspaceConversationTab",
-      "ConversationTabsScrollRail", "WorkspaceTaskPanel",
+      "ConversationTabsScrollRail", "AssistantPlanChecklist",
     ],
   },
   {

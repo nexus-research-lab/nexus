@@ -9,6 +9,7 @@ import type {
 } from "react";
 
 import type { ContentBlock } from "@/types/conversation/message/content";
+import type { TodoItem } from "@/types/conversation/todo";
 import type {
   AgentMention,
   GoalCompletionReceipt,
@@ -100,6 +101,8 @@ interface MessageAssistantState {
   hidden: boolean;
   model?: string;
   permissions: AssistantPermissionState;
+  /** 本轮计划步骤，在对话里原位显示。 */
+  plan: TodoItem[];
   process: AssistantProcessState;
   showMaxTokensWarning: boolean;
   // 个人助理呈现下本轮开出的后台任务；其他呈现为空。

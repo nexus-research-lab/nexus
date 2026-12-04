@@ -1,7 +1,7 @@
 /**
  * INPUT: 当前会话消息、session 与 Room Agent 身份。
- * OUTPUT: 单会话任务列表、按 Agent 隔离的 legacy 进程，以及按 Agent round 精确隔离的节点局部 Task run。
- * POS: Conversation Todo/Task 工具到 DM/Room 进程 UI 的唯一纯投影入口。
+ * OUTPUT: 单个根轮次在对话里原位显示的计划，以及按 Agent round 精确隔离的节点局部 Task run。
+ * POS: Conversation Todo/Task 工具到对话清单与 WorkGraph 步骤的唯一纯投影入口。
  */
 import { areEquivalentSessionKeys } from "@/lib/conversation/session-key";
 import type {
@@ -31,12 +31,6 @@ interface TodoRoundProjection {
   kind: TodoRoundProjectionKind;
   plan: TodoItem[];
   runtimeTasks: TodoItem[];
-}
-
-export interface ConversationTodoProcess {
-  agentId: string;
-  latestTaskEventIndex: number;
-  todos: TodoItem[];
 }
 
 export interface ConversationTaskRun {
@@ -236,13 +230,13 @@ function buildTodoRoundProjection(
   round: MutableTodoRound,
 ): TodoRoundProjection {
   const runtimeTasks = [...round.runtimeTasksById.values()];
-  // 没有计划的轮次只有一次性后台任务，不成任务条。
+  // 没有计划的轮次只有一次性后台任务，不成 WorkGraph 节点步骤。
   if (!round.plan) {
     return { kind: "hidden", plan: [], runtimeTasks };
   }
 
   const plan = mergeTodoPlanWithRuntimeTasks(round.plan, runtimeTasks);
-  // 轮次已收口且全部步骤完成：任务条退场，不长期钉在输入框上方。
+  // 轮次已收口且全部步骤完成：节点步骤退场（对话里的清单另由 projectRoundTodos 保留）。
   const settled = round.latestSummary !== null
     && plan.every((todo) => todo.status === "completed");
   const shouldHidePlan =
@@ -262,11 +256,27 @@ function buildTodoRoundProjection(
   };
 }
 
-export function projectConversationTodos(
-  messages: Message[],
-  sessionKey: string | null,
-): TodoItem[] {
-  return projectConversationTodoProjection(messages, sessionKey).todos;
+/**
+ * 一个根轮次自己的计划，供对话里原位显示：Task 列表工具优先，否则取本轮最新 TodoWrite
+ * 并入本轮后台任务进度。完成或出错后照常保留，作为这一轮的记录；没有计划时为空。
+ */
+export function projectRoundTodos(messages: Message[]): TodoItem[] {
+  const sessionKey = messages.find((message) => message.session_key)?.session_key ?? "";
+  const taskList = projectTaskListToolTodos(messages, sessionKey);
+  if (taskList.observed) {
+    return taskList.todos;
+  }
+  const round = createTodoRound();
+  messages.forEach((message, messageIndex) => {
+    if (message.role === "assistant") {
+      indexAssistantMessage(round, message, messageIndex);
+    } else if (message.role === "system") {
+      upsertSystemRuntimeTask(round.runtimeTasksById, message);
+    }
+  });
+  return round.plan?.length
+    ? mergeTodoPlanWithRuntimeTasks(round.plan, [...round.runtimeTasksById.values()])
+    : [];
 }
 
 /**
@@ -345,10 +355,6 @@ function groupSessionMessages(
   return groups;
 }
 
-function agentGroupKey(message: Message): string | null {
-  return message.agent_id.trim() || null;
-}
-
 // \u0000 不会出现在 ID 中，保证 agent 与 agent round 拼接后仍可唯一拆分。
 const AGENT_ROUND_KEY_SEPARATOR = "\u0000";
 
@@ -358,35 +364,6 @@ function agentRoundGroupKey(message: Message): string | null {
   return agentId && agentRoundId
     ? `${agentId}${AGENT_ROUND_KEY_SEPARATOR}${agentRoundId}`
     : null;
-}
-
-export function projectConversationTodoProcesses(
-  messages: Message[],
-  sessionKey: string | null,
-  cache: TodoGroupProjectionCache = createTodoGroupProjectionCache(),
-): ConversationTodoProcess[] {
-  if (!sessionKey || messages.length === 0) {
-    cache.groups = new Map();
-    cache.sessionKey = sessionKey;
-    return [];
-  }
-
-  const groups = groupSessionMessages(messages, sessionKey, agentGroupKey);
-  const projections = projectTodoGroups(groups, sessionKey, cache);
-  const processes: ConversationTodoProcess[] = [];
-  for (const [agentId, group] of groups) {
-    const projection = projections.get(agentId);
-    if (!projection || projection.todos.length === 0) {
-      continue;
-    }
-    processes.push({
-      agentId,
-      latestTaskEventIndex:
-        group.indexes[projection.latestTaskEventIndex] ?? -1,
-      todos: projection.todos,
-    });
-  }
-  return processes;
 }
 
 export function projectConversationTaskRuns(
@@ -475,24 +452,6 @@ export function areTodoListsEqual(left: TodoItem[], right: TodoItem[]): boolean 
         && todo.content === other.content
         && todo.status === other.status
         && todo.active_form === other.active_form,
-      );
-    })
-  );
-}
-
-export function areTodoProcessListsEqual(
-  left: ConversationTodoProcess[],
-  right: ConversationTodoProcess[],
-): boolean {
-  return left === right || (
-    left.length === right.length
-    && left.every((process, index) => {
-      const other = right[index];
-      return Boolean(
-        other
-        && process.agentId === other.agentId
-        && process.latestTaskEventIndex === other.latestTaskEventIndex
-        && areTodoListsEqual(process.todos, other.todos),
       );
     })
   );

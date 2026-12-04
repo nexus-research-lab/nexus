@@ -7,7 +7,6 @@
 import type { ComponentProps } from "react";
 import { LoaderCircle, LockKeyhole } from "lucide-react";
 
-import type { ConversationTodoProcess } from "@/features/conversation/shared/todos/todo-projection-model";
 import { ExecutionProcessPanel } from "@/features/conversation/shared/execution/execution-process-panel";
 import {
   ComposerInteractionSurface,
@@ -31,7 +30,6 @@ import { ConversationSessionNavigator } from "@/features/conversation/shared/ses
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
 import { getConversationActivityChipClassName } from "@/shared/ui/workspace/surface/conversation-activity-chip-styles";
-import type { Agent } from "@/types/agent/agent";
 
 import { GroupConversationFeed } from "../../feed/group-conversation-feed";
 import type { GroupConversationFeedProps } from "../../feed/group-conversation-feed-model";
@@ -41,7 +39,6 @@ import {
   RoomGoalLeadControl,
   type RoomGoalLeadControlProps,
 } from "./room-goal-lead-control";
-import { RoomWorkspaceTaskPanel } from "./room-workspace-task-panel";
 
 export type GroupChatComposerModel = Omit<
   ComponentProps<typeof ComposerPanel>,
@@ -62,8 +59,6 @@ export interface GroupChatPanelViewModel extends ConversationPanelFrameModel {
   goalPanel: GoalPanelModel;
   handoffStatuses: AgentHandoffStatusMap;
   onCreateConversation: (title?: string) => void | Promise<string | null>;
-  taskProcesses: ConversationTodoProcess[];
-  taskProcessMembers: Agent[];
 }
 
 export function GroupChatPanelView({
@@ -128,7 +123,6 @@ function ActiveGroupConversation({
         <ConversationPanelViewport
           floatingDockOccupied={
             model.executionPanel !== null
-            || model.taskProcesses.length > 0
             || model.collaborationActivity !== null
           }
           isMobileLayout={isMobileLayout}
@@ -146,14 +140,6 @@ function ActiveGroupConversation({
         activity={
           model.executionPanel
             ? <ExecutionProcessPanel {...model.executionPanel} />
-            : model.taskProcesses.length > 0 && model.sessionKey
-            ? (
-                <RoomWorkspaceTaskPanel
-                  processes={model.taskProcesses}
-                  roomMembers={model.taskProcessMembers}
-                  scopeKey={model.sessionKey}
-                />
-              )
             : model.collaborationActivity
             ? <RoomCollaborationActivity state={model.collaborationActivity} />
             : undefined
