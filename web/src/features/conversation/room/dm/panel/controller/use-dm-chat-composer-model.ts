@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
 import { prepareWorkspaceAttachments } from "@/features/conversation/shared/composer/attachments/composer-attachments";
 import { useConversationComposerHandlers } from "@/features/conversation/shared/composer/use-conversation-composer-handlers";
@@ -16,10 +16,11 @@ import type {
   InputQueueItem,
   UseAgentConversationReturn,
 } from "@/types/agent/agent-conversation";
-import type { Message } from "@/types/conversation/message/entity";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 
 import type { DmChatComposerModel } from "../view/dm-chat-panel-view-model";
+
+const NO_QUEUE_ITEMS: InputQueueItem[] = [];
 
 type ComposerConversation = Pick<
   UseAgentConversationReturn,
@@ -79,12 +80,8 @@ export function useDmChatComposerModel({
       : sendDirect(content, options),
     [enqueueInput, queueMode, sendDirect],
   );
-  const inputQueueItems = useMemo(
-    () => queueMode === "inbox"
-      ? withoutItemsShownInConversation(conversation.input_queue_items, conversation.messages)
-      : conversation.input_queue_items,
-    [conversation.input_queue_items, conversation.messages, queueMode],
-  );
+  // 主窗口不显示输入框上方的待发送队列：发出的消息已在对话里。
+  const inputQueueItems = queueMode === "inbox" ? NO_QUEUE_ITEMS : conversation.input_queue_items;
   const draftScopeKey = buildComposerDraftScopeKey({ agentId, sessionKey });
   const historyScopeKey = buildComposerHistoryScopeKey({ agentId });
   const setGoal = conversation.set_goal;
@@ -163,19 +160,4 @@ export function useDmChatComposerModel({
     showActionMenu: !embeddedPlaceholder,
     tourAnchor: CONVERSATION_TOUR_ANCHORS.composer,
   };
-}
-
-/** inbox 里已在对话中显示的输入不再进待发送队列；刷新后丢了本地行的仍留在队列里可撤回。 */
-function withoutItemsShownInConversation(
-  items: InputQueueItem[],
-  messages: readonly Message[],
-): InputQueueItem[] {
-  if (items.length === 0) {
-    return items;
-  }
-  const shown = new Set(messages.flatMap((message) => (
-    message.role === "user" && message.client_message_id ? [message.client_message_id] : []
-  )));
-  const visible = items.filter((item) => !item.client_message_id || !shown.has(item.client_message_id));
-  return visible.length === items.length ? items : visible;
 }
