@@ -181,9 +181,8 @@ export function SetupPage() {
               </UiField>
             </div>
 
-            <p className={cn("min-h-5", getUiTypographyClassName({ role: "caption", tone: "danger" }))}>
-              {validationKey ? t(validationKey) : "\u00A0"}
-            </p>
+            {/* 校验文案只随输入出现/消失，属于用户输入后的位移，不计入 CLS；不常驻占位，保持字段与按钮之间的统一间距。 */}
+            {validationKey ? <p className={getUiTypographyClassName({ role: "caption", tone: "danger" })}>{t(validationKey)}</p> : null}
 
             <UiButton aria-busy={isSubmitting || undefined} className="w-full" disabled={Boolean(validationKey) || isSubmitting} size="lg" tone="primary" type="submit" variant="solid">
               <span className="inline-grid items-center justify-items-center">

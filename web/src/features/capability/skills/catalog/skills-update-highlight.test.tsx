@@ -44,6 +44,7 @@ describe("SkillsUpdateHighlight", () => {
           checkUpdateNotice={null}
           checkingUpdates={false}
           lastUpdateCheckedAt={null}
+          manualCheckInFlight={false}
           onCheckUpdates={onCheckUpdates}
           onOpenSkill={onOpenSkill}
           onUpdateSkill={onUpdateSkill}
@@ -69,5 +70,62 @@ describe("SkillsUpdateHighlight", () => {
       name: "capability.skills_recheck",
     }));
     expect(onCheckUpdates).toHaveBeenCalledOnce();
+  });
+
+  it("does not insert the summary for a background check but reveals it for a manual check", () => {
+    const props = {
+      busySkillNames: new Set<string>(),
+      checkUpdateNotice: null,
+      checkingUpdates: true,
+      lastUpdateCheckedAt: null,
+      onCheckUpdates: vi.fn(),
+      onOpenSkill: vi.fn(),
+      onUpdateSkill: vi.fn(),
+      updates: [],
+    };
+    const { rerender } = render(
+      <I18N_CONTEXT.Provider
+        value={{ locale: "zh", setLocale: vi.fn(), t: (key) => key }}
+      >
+        <SkillsUpdateHighlight {...props} manualCheckInFlight={false} />
+      </I18N_CONTEXT.Provider>,
+    );
+    expect(screen.queryByRole("button", { name: "capability.skills_checking" })).toBeNull();
+
+    rerender(
+      <I18N_CONTEXT.Provider
+        value={{ locale: "zh", setLocale: vi.fn(), t: (key) => key }}
+      >
+        <SkillsUpdateHighlight {...props} manualCheckInFlight />
+      </I18N_CONTEXT.Provider>,
+    );
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "capability.skills_checking" }).disabled).toBe(true);
+  });
+
+  it("locks the visible recheck action while a background check is in flight", async () => {
+    const user = userEvent.setup();
+    const onCheckUpdates = vi.fn();
+    render(
+      <I18N_CONTEXT.Provider
+        value={{ locale: "zh", setLocale: vi.fn(), t: (key) => key }}
+      >
+        <SkillsUpdateHighlight
+          busySkillNames={new Set()}
+          checkUpdateNotice={null}
+          checkingUpdates
+          lastUpdateCheckedAt={null}
+          manualCheckInFlight={false}
+          onCheckUpdates={onCheckUpdates}
+          onOpenSkill={vi.fn()}
+          onUpdateSkill={vi.fn()}
+          updates={[UPDATE]}
+        />
+      </I18N_CONTEXT.Provider>,
+    );
+
+    const recheck = screen.getByRole<HTMLButtonElement>("button", { name: "capability.skills_checking" });
+    expect(recheck.disabled).toBe(true);
+    await user.click(recheck);
+    expect(onCheckUpdates).not.toHaveBeenCalled();
   });
 });
