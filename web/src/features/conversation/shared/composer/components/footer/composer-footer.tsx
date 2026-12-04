@@ -1,6 +1,6 @@
 /**
  * INPUT: Composer 动作、运行态、输入元数据与提交投影。
- * OUTPUT: 普通模式左右两栏、Goal 模式控制/提交分栏及下一行状态；主窗口（个人助理呈现）收起权限模式、模型与上下文占用环。
+ * OUTPUT: 普通模式左右两栏、Goal 模式控制/提交分栏及下一行状态；主窗口（个人助理呈现）收起权限模式与上下文占用环，只留模型选择。
  * POS: Composer 壳内唯一的底部动作与状态布局。
  */
 
@@ -21,7 +21,7 @@ import {
 } from "./composer-footer-status";
 
 export function ComposerFooter(props: ComposerFooterProps) {
-  // 主窗口是个人助理：不放权限模式、模型下拉与上下文占用环，模型与权限留在设置里。
+  // 主窗口是个人助理：不放权限模式与上下文占用环（权限留在设置里），只留模型选择。
   const { personal } = useConversationPresentation();
   return (
     <div
@@ -78,17 +78,15 @@ export function ComposerFooter(props: ComposerFooterProps) {
       </div>
       <div className="nexus-chat-composer-footer-trailing flex min-w-0 items-center justify-self-end gap-2 overflow-hidden">
         {personal ? null : (
-          <>
-            <ComposerContextUsage
-              items={props.contextUsageItems}
-              usage={props.contextUsage}
-            />
-            <ComposerSessionControls
-              controller={props.sessionSettingsController}
-              slot="trailing"
-            />
-          </>
+          <ComposerContextUsage
+            items={props.contextUsageItems}
+            usage={props.contextUsage}
+          />
         )}
+        <ComposerSessionControls
+          controller={props.sessionSettingsController}
+          slot="trailing"
+        />
         <ComposerFooterMetadata
           charCount={props.charCount}
           historyIndex={props.historyIndex}

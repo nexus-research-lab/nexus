@@ -151,7 +151,7 @@ Thread 与 DM：
 - 由 DM 面板的 `personal` 声明，经 `ConversationPresentationContext` 交给消息与 Composer 子树，不在各层透传。
 - 宿主管道工具（`deliver_files`，`thread` 与 `follow_up` domain 的全部操作）连同其结果从 direct、process 与 final 投影里移除，分别由回复尾部的交付文件卡、流内任务卡与跟进分隔条承接；交付文件仍从完整内容提取。
 - 回复尾部在交付文件卡之前列出本条回复开出的后台任务（只认 `outcome=applied` 的 `start_thread` 结果）：标题与状态点，状态以任务快照为准、随 `threads` 推送实时更新；点开即在右侧任务面板打开该任务。线程回报（`thread_update`）分隔条的任务标题同样可点。
-- 消息页脚不显示耗时、token、费用、缓存与模型，改为动作区的「详情」图标悬停查看；Composer 不显示权限模式、模型下拉与上下文占用环。
+- 消息页脚不显示耗时、token、费用、缓存与模型，改为动作区的「详情」图标悬停查看；Composer 不显示权限模式与上下文占用环，保留模型选择。
 
 任务条（TodoWrite）：
 
