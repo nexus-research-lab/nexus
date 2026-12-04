@@ -191,10 +191,18 @@ func (c *dmClientStart) requirePreparationCurrent(session protocol.Session, sele
 }
 
 func (c *dmClientStart) resolvePermission() error {
+	var err error
+	if c.resident, err = c.s.residentTargetOf(c.ctx, c.agent, c.sessionKey); err != nil {
+		return err
+	}
 	sessionSettings := protocol.SessionRuntimeSettingsFromOptions(c.session.Options)
+	sessionMode := sessionSettings.PermissionMode
+	if sessionMode == "" && c.resident != nil && c.resident.isThread() {
+		sessionMode = c.s.coordinatorPermissionMode(c.ctx, c.resident)
+	}
 	c.permissionMode = resolvePermissionMode(
 		c.request.PermissionMode,
-		sessionSettings.PermissionMode,
+		sessionMode,
 		c.agent.Options.PermissionMode,
 	)
 	handler := c.request.PermissionHandler
@@ -211,9 +219,6 @@ func (c *dmClientStart) resolvePermission() error {
 
 func (c *dmClientStart) resolvePrompts() error {
 	var err error
-	if c.resident, err = c.s.residentTargetOf(c.ctx, c.agent, c.sessionKey); err != nil {
-		return err
-	}
 	if !c.scopedPolicyActive || !c.scopedPolicy.DisableSkills {
 		c.skillNames, c.disabledSkillNames, err = c.s.AgentRuntimeSkills(*c.agent, c.scopedPolicy.AllowedSkillNames)
 		if err != nil {

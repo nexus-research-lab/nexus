@@ -5,6 +5,7 @@ package dm
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	dmdomain "github.com/nexus-research-lab/nexus/internal/chat/dm"
@@ -45,6 +46,7 @@ func (s *Service) broadcastUserRoundMarker(
 	roundID string,
 	sourceRoundID string,
 	userMessageID string,
+	clientMessageID string,
 	inputSeq int64,
 	content string,
 	deliveryPolicy protocol.ChatDeliveryPolicy,
@@ -61,6 +63,10 @@ func (s *Service) broadcastUserRoundMarker(
 		deliveryPolicy,
 		attachments,
 	)
+	if clientMessageID = strings.TrimSpace(clientMessageID); clientMessageID != "" {
+		// client_message_id 让前端通过 input_queue / 主窗口 inbox 写入的本地乐观行在实时广播到达时原位收口。
+		message["client_message_id"] = clientMessageID
+	}
 	message = decorateHostTriggerMessage(message, triggerMetadata)
 	event := dmdomain.WrapSessionMessageEvent(sessionValue, message, "durable", roundID)
 	s.broadcastEventWithTimeout(ctx, sessionValue.SessionKey, event)

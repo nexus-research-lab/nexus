@@ -893,6 +893,7 @@ func (e *dmChatExecution) broadcastRoundStarted(ctx context.Context) {
 			e.request.RoundID,
 			"",
 			e.request.UserMessageID,
+			e.request.ClientMessageID,
 			e.request.InputSeq,
 			strings.TrimSpace(e.request.Content),
 			e.deliveryPolicy,

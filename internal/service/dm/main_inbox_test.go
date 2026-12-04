@@ -136,7 +136,18 @@ func TestMainInboxRunningInputConfirmsOnlyConsumedEvents(t *testing.T) {
 	f := newMainInboxFixture(t, "inbox-running-input")
 	f.client.runningInput = true
 	f.send(t, "先查一下项目结构", "client-1")
-	waitForEvent(t, f.sender.events, protocol.EventTypeRoundStatus, "running")
+	initialEvents := collectEventsUntil(t, f.sender.events, func(event protocol.EventMessage) bool {
+		return event.EventType == protocol.EventTypeRoundStatus && event.Data["status"] == "running"
+	})
+	var initialUser protocol.EventMessage
+	for _, event := range initialEvents {
+		if event.EventType == protocol.EventTypeMessage && event.Data["role"] == "user" {
+			initialUser = event
+		}
+	}
+	if initialUser.Data["client_message_id"] != "client-1" {
+		t.Fatalf("空闲起轮的用户广播必须携带 client_message_id 以收口本地乐观行: %+v", initialUser.Data)
+	}
 	f.waitOpen(t, 0)
 
 	f.send(t, "顺便看看错误日志", "client-2")
@@ -610,5 +621,77 @@ func TestMainWindowDefaultsEffortToLow(t *testing.T) {
 	}
 	if got := (&residentTarget{project: &projectsvc.Coordinator{}}).defaultEffort(); got != "" {
 		t.Fatalf("项目协调者 defaultEffort = %q, want empty", got)
+	}
+}
+
+func TestThreadInheritsCoordinatorPermissionModeAndStampsCitedUserQuotes(t *testing.T) {
+	// 1. 主窗口线程继承主窗口会话的 permission_mode，项目线程继承项目协调者会话的 permission_mode。
+	f := newMainWindowHostFixture(t, "main-perm-parent")
+	mainTarget := f.target(t)
+	if _, err := f.service.Files.ForOwner(mainTarget.owner()).UpsertSession(mainTarget.agent.WorkspacePath, protocol.Session{
+		SessionKey: f.sessionKey,
+		AgentID:    mainTarget.agent.AgentID,
+		Options:    map[string]any{protocol.OptionSessionPermissionMode: "bypassPermissions"},
+	}); err != nil {
+		t.Fatalf("写入主窗口权限模式失败: %v", err)
+	}
+	mainThread := &residentTarget{
+		agent:  mainTarget.agent,
+		thread: &threadsvc.Facts{ThreadID: "thr_1", Scope: protocol.MainThreadScope()},
+	}
+	if got := f.service.coordinatorPermissionMode(context.Background(), mainThread); got != "bypassPermissions" {
+		t.Fatalf("主窗口线程继承权限模式 = %q, want bypassPermissions", got)
+	}
+
+	projConvID := "pconv_perm_parent"
+	projKey := protocol.BuildRoomAgentSessionKey(projConvID, mainTarget.agent.AgentID, protocol.RoomTypeDM)
+	if _, err := f.service.Files.ForOwner(mainTarget.owner()).UpsertSession(mainTarget.agent.WorkspacePath, protocol.Session{
+		SessionKey: projKey,
+		AgentID:    mainTarget.agent.AgentID,
+		Options:    map[string]any{protocol.OptionSessionPermissionMode: "auto"},
+	}); err != nil {
+		t.Fatalf("写入项目协调者权限模式失败: %v", err)
+	}
+	projectThread := &residentTarget{
+		agent:   mainTarget.agent,
+		project: &projectsvc.Coordinator{ProjectID: "proj_1", ConversationID: projConvID},
+		thread:  &threadsvc.Facts{ThreadID: "thr_2", Scope: protocol.ProjectThreadScope("proj_1")},
+	}
+	if got := f.service.coordinatorPermissionMode(context.Background(), projectThread); got != "auto" {
+		t.Fatalf("项目线程继承权限模式 = %q, want auto", got)
+	}
+
+	// 2. 带外 metadata.cited_user_messages 仅在有宿主抄录的用户原话或用户直开任务时附带。
+	quoted := coordinatorMessageInputMetadata(inboxstore.Event{
+		Payload: inboxstore.Payload{
+			Content: "画一个秦始皇骑鹈鹕骑自行车",
+			Thread: &inboxstore.ThreadSource{
+				ThreadID:   "thr_1",
+				Title:      "画秦始皇骑鹈鹕",
+				Start:      true,
+				UserQuotes: []string{"你再画一个秦始皇骑鹈鹕骑自行车"},
+			},
+		},
+	})
+	if quoted["cited_user_messages"] != `["你再画一个秦始皇骑鹈鹕骑自行车"]` {
+		t.Fatalf("cited_user_messages = %q", quoted["cited_user_messages"])
+	}
+	byUser := coordinatorMessageInputMetadata(inboxstore.Event{
+		Payload: inboxstore.Payload{
+			Content: "直接帮我整理今天日程",
+			Thread:  &inboxstore.ThreadSource{ThreadID: "thr_2", Title: "整理日程", Start: true, ByUser: true},
+		},
+	})
+	if byUser["cited_user_messages"] != `["直接帮我整理今天日程"]` {
+		t.Fatalf("byUser cited_user_messages = %q", byUser["cited_user_messages"])
+	}
+	noQuote := coordinatorMessageInputMetadata(inboxstore.Event{
+		Payload: inboxstore.Payload{
+			Content: "内部补充",
+			Thread:  &inboxstore.ThreadSource{ThreadID: "thr_3", Title: "补充"},
+		},
+	})
+	if _, exists := noQuote["cited_user_messages"]; exists {
+		t.Fatalf("无用户原话时不应生成 cited_user_messages: %+v", noQuote)
 	}
 }

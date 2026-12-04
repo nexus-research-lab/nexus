@@ -229,6 +229,34 @@ func (t *residentTarget) sessionWorkspace() (*clientopts.SessionWorkspace, error
 	return &workspace, nil
 }
 
+// coordinatorPermissionMode 读取线程所属协调者（主窗口或项目协调者）会话的权限模式；
+// 线程自身未显式覆盖时沿用父会话档位，避免主窗口免打扰但后台任务反复弹窗。
+func (s *Service) coordinatorPermissionMode(ctx context.Context, target *residentTarget) string {
+	if s == nil || s.Files == nil || target == nil || !target.isThread() || target.agent == nil {
+		return ""
+	}
+	conversationID := ""
+	switch {
+	case target.inProject():
+		conversationID = strings.TrimSpace(target.project.ConversationID)
+	case s.mainWindowRooms != nil:
+		conversation, err := s.mainWindowRooms.EnsureDirectRoom(ctx, target.agent.AgentID)
+		if err != nil || conversation == nil {
+			return ""
+		}
+		conversationID = strings.TrimSpace(conversation.Conversation.ID)
+	}
+	if conversationID == "" {
+		return ""
+	}
+	coordinatorKey := protocol.BuildRoomAgentSessionKey(conversationID, target.agent.AgentID, protocol.RoomTypeDM)
+	parent, _, err := s.Files.ForOwner(target.owner()).FindSession([]string{target.agent.WorkspacePath}, coordinatorKey)
+	if err != nil || parent == nil {
+		return ""
+	}
+	return protocol.SessionRuntimeSettingsFromOptions(parent.Options).PermissionMode
+}
+
 // residentPrompt 是常驻会话系统提示词里的对话语境；主窗口返回 nil，沿用主窗口语境。
 func (t *residentTarget) residentPrompt() *agentsvc.ResidentPrompt {
 	switch {
