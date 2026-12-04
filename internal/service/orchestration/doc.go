@@ -40,7 +40,7 @@
 //     的跨 domain 稳定 mutation outcome/next-action envelope。
 //   - repository_contract.go：生产 SQL repository 的消费侧编译期接口检查。
 //   - runtime_graph_history.go：仅供版本化迁移使用的 exact Subagent 历史纯投影；普通 view 不读取 transcript。
-//   - prompt.go / prompt_policy.md：DM、Room 与 Goal continuation 共用执行提示。
+//   - prompt.go / prompt_policy.md / prompt_policy_dm.md：Room 完整执行提示与 DM 精简执行提示。
 //
 // 主要暴露接口：NewService 与 Service 的 Ensure/Get*/Read*/RuntimeContext、Plan、work、
 // review、Goal binding/promotion、Room WorkGraph/Runtime Graph observation、deadline coordinator 和 recovery 方法；

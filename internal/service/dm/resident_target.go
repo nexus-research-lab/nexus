@@ -251,6 +251,15 @@ func (t *residentTarget) basePrompt() string {
 	return agentsvc.MainWindowBasePrompt()
 }
 
+// defaultEffort 是主窗口的默认思考强度：前厅偏快问快答与聊天，未显式设置时用 low 缩短思考耗时；
+// 后台线程与项目对话为空，沿用模型默认深度思考。
+func (t *residentTarget) defaultEffort() string {
+	if t == nil || !t.isMainWindow() {
+		return ""
+	}
+	return "low"
+}
+
 // deniedTools 是主窗口收窄掉的工具：写文件、子智能体与浏览器操作（多步点按）只在后台线程里用，
 // 主窗口只留查、搜、小改与开线程；快速查网页用 WebSearch / WebFetch。
 func (t *residentTarget) deniedTools() []string {

@@ -4,6 +4,7 @@ package goal
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
@@ -287,5 +288,18 @@ func TestServiceCompletionCommandMissCompletesAfterRetry(t *testing.T) {
 	}
 	if got := repo.events[len(repo.events)-1]; got.EventType != "completed" || got.Payload["reason"] != "second miss" {
 		t.Fatalf("last event = %#v, want completed event with second miss reason", got)
+	}
+}
+
+func TestGoalPromptTemplatesUseNexusToolsAndObjectiveTag(t *testing.T) {
+	if !strings.Contains(continuationPromptTemplate, "TodoWrite") {
+		t.Fatal("continuation.md 应使用 TodoWrite 工具名")
+	}
+	if strings.Contains(continuationPromptTemplate, "update_plan") {
+		t.Fatal("continuation.md 不应残留外部工具名 update_plan")
+	}
+	if !strings.Contains(objectiveUpdatedPromptTemplate, "<objective>") ||
+		strings.Contains(objectiveUpdatedPromptTemplate, "<untrusted_objective>") {
+		t.Fatal("objective_updated.md 应统一使用 <objective> 标签")
 	}
 }

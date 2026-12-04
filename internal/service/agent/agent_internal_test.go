@@ -2,13 +2,18 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/nexus-research-lab/nexus/internal/config"
+	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
 
 // SetRuntimeEmotionBaseAtVersion 仅在 version 匹配时更新基础情绪。
@@ -121,4 +126,76 @@ func containsJSONField(payload []byte, field string) bool {
 	}
 	_, ok := values[field]
 	return ok
+}
+
+func TestMainAgentPromptBoundariesAndEmotionSuffix(t *testing.T) {
+	workspace := t.TempDir()
+	svc := &Service{prompts: newPromptBuilder(config.Config{
+		DefaultAgentID: "nexus",
+		WorkspacePath:  workspace,
+	})}
+	mainAgent := &protocol.Agent{
+		AgentID:       "nexus",
+		Name:          "Nexus",
+		IsMain:        true,
+		WorkspacePath: workspace,
+	}
+	ctx := context.Background()
+
+	// 主窗口：不带 deliver_files 与静态 Emotion State，底座与前厅路由不重复。
+	mainPrompt, err := svc.BuildRuntimePrompt(ctx, mainAgent)
+	if err != nil {
+		t.Fatalf("BuildRuntimePrompt(main) error = %v", err)
+	}
+	if !strings.Contains(mainPrompt, "start_thread") {
+		t.Fatal("主窗口提示词缺少 start_thread 分流规则")
+	}
+	for _, forbidden := range []string{"nexus.deliver_files", "Emotion State"} {
+		if strings.Contains(mainPrompt, forbidden) {
+			t.Fatalf("主窗口静态提示词不应包含 %q", forbidden)
+		}
+	}
+	basePrompt := MainWindowBasePrompt()
+	for _, duplicated := range []string{"# What to do here", "# Communication"} {
+		if strings.Contains(basePrompt, duplicated) {
+			t.Fatalf("主窗口底座不应重复包含 %q", duplicated)
+		}
+	}
+
+	// 后台线程与项目对话：保留 deliver_files，线程在最终回复前调用 close_thread。
+	for _, resident := range []ResidentPrompt{
+		{Kind: ResidentMainThread},
+		{Kind: ResidentProjectThread, WorkDir: workspace, MemoryDir: workspace},
+		{Kind: ResidentProjectCoordinator, WorkDir: workspace, MemoryDir: workspace},
+	} {
+		prompt, buildErr := svc.BuildResidentPrompt(ctx, mainAgent, resident)
+		if buildErr != nil {
+			t.Fatalf("BuildResidentPrompt(%s) error = %v", resident.Kind, buildErr)
+		}
+		if !strings.Contains(prompt, "nexus.deliver_files") {
+			t.Fatalf("%s 提示词缺少 nexus.deliver_files 规则", resident.Kind)
+		}
+		if strings.Contains(prompt, "Emotion State") {
+			t.Fatalf("%s 静态提示词不应包含 Emotion State", resident.Kind)
+		}
+		if resident.Kind != ResidentProjectCoordinator {
+			if !strings.Contains(prompt, "call `close_thread` before giving your final reply") {
+				t.Fatalf("%s 提示词应要求在最终回复前调用 close_thread", resident.Kind)
+			}
+			if strings.Contains(prompt, "after your final reply") {
+				t.Fatalf("%s 提示词仍存在回复后再关线程的错误时机", resident.Kind)
+			}
+		}
+	}
+
+	// 情绪态指引只在 emotionEnabled 开启时随动态后缀注入。
+	if got := svc.BuildRuntimeUserMessageSuffixForContext(ctx, mainAgent, "dm:test", false); got != "" {
+		t.Fatalf("emotion 关闭时不应注入动态后缀: %q", got)
+	}
+	suffix := svc.BuildRuntimeUserMessageSuffixForContext(ctx, mainAgent, "dm:test", true)
+	for _, want := range []string{"## Emotion State", "Guidance:"} {
+		if !strings.Contains(suffix, want) {
+			t.Fatalf("emotion 开启时动态后缀缺少 %q:\n%s", want, suffix)
+		}
+	}
 }
