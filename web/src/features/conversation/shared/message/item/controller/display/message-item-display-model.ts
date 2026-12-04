@@ -46,6 +46,8 @@ interface AssistantDisplayProjection {
 interface ResolveAssistantDisplayStateOptions {
   assistantContentMode: AssistantContentMode;
   hasStopHandler: boolean;
+  /** 主窗口（个人助理呈现）不显示过程：工具、思考与中间叙述都不出折叠栏，活动行改为独立显示。 */
+  hideProcess?: boolean;
   isLastRound: boolean;
   isLoading: boolean;
   pendingPermissionCount: number;
@@ -55,13 +57,14 @@ interface ResolveAssistantDisplayStateOptions {
 export function resolveAssistantDisplayState({
   assistantContentMode,
   hasStopHandler,
+  hideProcess = false,
   isLastRound,
   isLoading,
   pendingPermissionCount,
   projection,
 }: ResolveAssistantDisplayStateOptions) {
   const directVisible = projection.directOrderedProjection.content.length > 0;
-  const processVisible = hasVisibleProcessContent(
+  const processVisible = !hideProcess && hasVisibleProcessContent(
     assistantContentMode,
     projection.processProjection.content.length,
   );
