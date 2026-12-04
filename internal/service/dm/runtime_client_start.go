@@ -445,8 +445,12 @@ func (c *dmClientStart) buildOptions() error {
 }
 
 // withGuidanceHook 给运行中输入挂 PostToolUse 引导：常驻会话取 inbox，其余 DM 取 JSONL 待发送队列。
+// 主窗口另挂前厅工具边界：Bash / Agent 不能在后台跑，长活走 start_thread。
 func (c *dmClientStart) withGuidanceHook(options agentclient.Options) agentclient.Options {
 	if c.resident != nil {
+		if c.resident.isMainWindow() {
+			options = runtimectx.WithPreToolUseGuard(options, mainWindowBackgroundGuard)
+		}
 		return runtimectx.WithPostToolUseGuidanceHook(options, c.s.mainInboxGuidanceHook(*c.resident))
 	}
 	return c.s.withInputQueueGuidanceHook(options, c.sessionKey, workspacestore.InputQueueLocation{
