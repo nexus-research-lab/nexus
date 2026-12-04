@@ -344,7 +344,7 @@ function useOrderedContentProjection({
     () => buildVisibleOrderedAssistantEntries({
       hiddenToolNames: hiddenToolNameSet,
       hiddenToolUseIds,
-      hideToolErrors: hidePipelineTools,
+      hideProcessDetail: hidePipelineTools,
       isLoading,
       mergedContent: contentMerge.mergedContent,
       mergedContentSourceMessageIds: contentMerge.mergedContentSourceMessageIds,

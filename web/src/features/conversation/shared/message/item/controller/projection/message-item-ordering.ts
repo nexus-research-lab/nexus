@@ -21,8 +21,8 @@ import type {
 
 interface BlockProjectionContext {
   hiddenToolNames: ReadonlySet<string>;
-  /** 个人助理呈现不显示工具报错原文：agent 自己处理，结果由回复说明。 */
-  hideToolErrors: boolean;
+  /** 个人助理呈现不显示过程细节：思考与工具报错原文都不进入可见内容，结果由回复说明。 */
+  hideProcessDetail: boolean;
   hiddenToolUseIds: ReadonlySet<string>;
   showTaskProgress: boolean;
 }
@@ -56,7 +56,7 @@ const BLOCK_PROJECTORS: BlockProjector[] = [
   // 即时旁白只替换活动文案，不进入 direct/process/final 内容面。
   (block) => block.type === "progress_update" ? [] : null,
   (block, context) => block.type === "tool_use_error"
-    ? (block.content.trim() && !context.hideToolErrors ? [block] : [])
+    ? (block.content.trim() && !context.hideProcessDetail ? [block] : [])
     : null,
 ];
 
@@ -68,11 +68,16 @@ function projectVisibleTextBlock(block: ContentBlock): ContentBlock[] | null {
   return text ? splitTextBlockByToolUseError({ ...block, text }) : [];
 }
 
+// 主窗口（hideProcessDetail）不显示过程：思考与工具报错原文在这里一次性移除，运行中也不会漏进最终回复面。
 function projectVisibleThinkingBlock(
   block: ContentBlock,
+  context: BlockProjectionContext,
 ): ContentBlock[] | null {
   if (block.type !== "thinking") {
     return null;
+  }
+  if (context.hideProcessDetail) {
+    return [];
   }
   const thinking = stripRoomControlMarkers(block.thinking);
   return thinking ? [{ ...block, thinking }] : [];
@@ -97,7 +102,7 @@ interface OrderedSystemEventEntry extends OrderedAssistantEntry {
 export function buildVisibleOrderedAssistantEntries({
   hiddenToolNames,
   hiddenToolUseIds,
-  hideToolErrors = false,
+  hideProcessDetail = false,
   isLoading,
   mergedContent,
   mergedContentSourceMessageIds,
@@ -106,7 +111,7 @@ export function buildVisibleOrderedAssistantEntries({
 }: {
   hiddenToolNames: ReadonlySet<string>;
   hiddenToolUseIds: ReadonlySet<string>;
-  hideToolErrors?: boolean;
+  hideProcessDetail?: boolean;
   isLoading?: boolean;
   mergedContent: ContentBlock[];
   mergedContentSourceMessageIds: string[];
@@ -118,7 +123,7 @@ export function buildVisibleOrderedAssistantEntries({
   const projectionContext: BlockProjectionContext = {
     hiddenToolNames,
     hiddenToolUseIds,
-    hideToolErrors,
+    hideProcessDetail,
     showTaskProgress: Boolean(isLoading) || !hasVisibleText(mergedContent),
   };
   const assistantEntries = projectAssistantEntries({
