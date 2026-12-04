@@ -1361,8 +1361,14 @@
   [data-conversation-status-stack]:has(> *)
     + [data-conversation-composer-anchor]
     .nexus-chat-composer-edge::before {
-    top: 0;
-    background: var(--conversation-composer-backdrop, var(--background));
+    /* 保持 top: -24px 盒几何不变，仅把顶部 24px 渐变置透明，避免伪元素位移触发 Layout Shift。 */
+    background: linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 24px,
+      var(--conversation-composer-backdrop, var(--background)) 24px,
+      var(--conversation-composer-backdrop, var(--background)) 100%
+    );
   }
 
 

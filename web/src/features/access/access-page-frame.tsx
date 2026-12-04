@@ -18,7 +18,7 @@ export function AccessPageFrame({ children, formWidth = "regular", headerAction,
 }) {
   return (
     <main
-      className="relative min-h-screen overflow-hidden bg-(--secondary) px-5 py-8 text-foreground sm:px-8 lg:px-10"
+      className="relative min-h-svh overflow-x-hidden overflow-y-auto bg-(--secondary) px-5 py-8 text-foreground sm:px-8 lg:px-10"
       data-desktop-window-drag-region
     >
       <div aria-hidden="true" className="access-page-background pointer-events-none absolute inset-0" />
@@ -31,7 +31,7 @@ export function AccessPageFrame({ children, formWidth = "regular", headerAction,
       ) : null}
       {introduction || children ? (
         <div className={cn(
-          "relative mx-auto grid min-h-[calc(100vh-4rem)] w-full max-w-[1180px] grid-cols-1 items-center gap-8 lg:gap-16",
+          "relative mx-auto grid min-h-[calc(100svh-4rem)] w-full max-w-[1180px] grid-cols-1 content-start items-start gap-8 lg:content-center lg:items-center lg:gap-16",
           formWidth === "wide" ? "lg:grid-cols-[minmax(0,0.9fr)_minmax(420px,500px)]" : "lg:grid-cols-[minmax(0,0.96fr)_minmax(360px,430px)]",
         )}>
           {introduction}

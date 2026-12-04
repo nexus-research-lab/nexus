@@ -321,10 +321,21 @@ export function CreatePairingDialog({
               type="submit"
               variant="solid"
             >
-              {saving ? (
-                <Loader2 className={getUiSpinnerClassName({ size: "md" })} />
-              ) : null}
-              {saving ? t("capability.pairing_creating") : t(selected ? "capability.pairing_manage_existing" : "capability.pairing_new")}
+              <span className="inline-grid items-center justify-items-center">
+                <span
+                  aria-hidden={saving || undefined}
+                  className={saving ? "invisible col-start-1 row-start-1" : "col-start-1 row-start-1"}
+                >
+                  {t(selected ? "capability.pairing_manage_existing" : "capability.pairing_new")}
+                </span>
+                <span
+                  aria-hidden={!saving || undefined}
+                  className={saving ? "col-start-1 row-start-1 inline-flex items-center gap-1.5" : "invisible col-start-1 row-start-1 inline-flex items-center gap-1.5"}
+                >
+                  <Loader2 aria-hidden="true" className={getUiSpinnerClassName({ size: "md" })} />
+                  {t("capability.pairing_creating")}
+                </span>
+              </span>
             </UiButton>
           </UiDialogFooter>
         </UiDialogFormShell>

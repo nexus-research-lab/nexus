@@ -136,7 +136,9 @@ export function useSkillOperations({
   updateAvailableCount,
 }: UseSkillOperationsOptions): SkillOperationsController {
   const { locale, t } = useI18n();
-  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [updateCheckMode, setUpdateCheckMode] = useState<"auto" | "manual" | null>(null);
+  const checkingUpdates = updateCheckMode !== null;
+  const checkingUpdatesManual = updateCheckMode === "manual";
   const [checkUpdateNotice, setCheckUpdateNotice] =
     useState<SkillUpdateCheckNotice | null>(null);
   const [lastUpdateCheckedAt, setLastUpdateCheckedAt] = useState<number | null>(
@@ -408,7 +410,7 @@ export function useSkillOperations({
     if (checkingRef.current) return;
     if (manual) feedback.clear();
     checkingRef.current = true;
-    setCheckingUpdates(true);
+    setUpdateCheckMode(manual ? "manual" : "auto");
     let responseReceived = false;
     try {
       await executeMutation({
@@ -435,7 +437,7 @@ export function useSkillOperations({
     } finally {
       if (!manual && !responseReceived) recordUpdateCheck();
       checkingRef.current = false;
-      setCheckingUpdates(false);
+      setUpdateCheckMode(null);
     }
   }, [executeMutation, feedback, recordUpdateCheck, t]);
 
@@ -613,6 +615,7 @@ export function useSkillOperations({
     checkUpdateNotice,
     checkUpdates: () => runUpdateCheck(true),
     checkingUpdates,
+    checkingUpdatesManual,
     deleteSkill,
     fileInputRef,
     importDialogMode,

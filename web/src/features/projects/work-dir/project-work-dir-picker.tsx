@@ -118,48 +118,53 @@ function CandidateWorkDirPicker({
 
   return (
     <div className="space-y-2">
-      {controller.loading ? (
-        <UiResourceState size="sm" state="loading" title={t("common.loading")} variant="plain" />
-      ) : controller.loadFailed ? (
-        <UiResourceState
-          impact={t("state.read_failure_impact")}
-          primaryAction={{
-            icon: <RefreshCw className="h-3.5 w-3.5" />,
-            label: t("state.retry"),
-            onClick: () => void controller.reload(),
-          }}
-          size="sm"
-          state="error"
-          title={t("project.work_dir_candidates_failed")}
-        />
-      ) : controller.candidates.length === 0 ? (
-        <p className={getUiTypographyClassName({ role: "metadata", tone: "muted" })}>
-          {t("project.work_dir_candidates_empty")}
-        </p>
-      ) : (
-        <div className="soft-scrollbar flex max-h-56 flex-col gap-0.5 overflow-y-auto" role="listbox" aria-label={t("project.work_dir_label")}>
-          {controller.candidates.map((candidate) => {
-            const selected = candidate.work_dir === value;
-            const taken = candidate.in_use && candidate.work_dir !== ownWorkDir;
-            return (
-              <UiListRow
-                active={selected}
-                aria-selected={selected}
-                density="dense"
-                disabled={disabled || taken}
-                key={candidate.work_dir}
-                leading={<Folder aria-hidden className="h-4 w-4 shrink-0 text-(--icon-default)" />}
-                meta={taken ? t("project.work_dir_in_use") : undefined}
-                onClick={() => onChange(candidate.work_dir)}
-                right={selected ? <Check aria-hidden className="h-4 w-4 shrink-0 text-(--primary)" /> : null}
-                role="option"
-                title={candidate.name}
-                tooltip={candidate.work_dir}
-              />
-            );
-          })}
-        </div>
-      )}
+      <div className="flex h-44 flex-col">
+        {controller.loading ? (
+          <UiResourceState className="my-auto" size="sm" state="loading" title={t("common.loading")} variant="plain" />
+        ) : controller.loadFailed ? (
+          <UiResourceState
+            className="my-auto"
+            impact={t("state.read_failure_impact")}
+            primaryAction={{
+              icon: <RefreshCw className="h-3.5 w-3.5" />,
+              label: t("state.retry"),
+              onClick: () => void controller.reload(),
+            }}
+            size="sm"
+            state="error"
+            title={t("project.work_dir_candidates_failed")}
+          />
+        ) : controller.candidates.length === 0 ? (
+          <div className="flex flex-1 items-center justify-center rounded-(--radius-control-md) border border-dashed border-(--divider-subtle-color) px-4 text-center">
+            <p className={getUiTypographyClassName({ role: "metadata", tone: "muted" })}>
+              {t("project.work_dir_candidates_empty")}
+            </p>
+          </div>
+        ) : (
+          <div className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-gutter:stable]" role="listbox" aria-label={t("project.work_dir_label")}>
+            {controller.candidates.map((candidate) => {
+              const selected = candidate.work_dir === value;
+              const taken = candidate.in_use && candidate.work_dir !== ownWorkDir;
+              return (
+                <UiListRow
+                  active={selected}
+                  aria-selected={selected}
+                  density="dense"
+                  disabled={disabled || taken}
+                  key={candidate.work_dir}
+                  leading={<Folder aria-hidden className="h-4 w-4 shrink-0 text-(--icon-default)" />}
+                  meta={taken ? t("project.work_dir_in_use") : undefined}
+                  onClick={() => onChange(candidate.work_dir)}
+                  right={selected ? <Check aria-hidden className="h-4 w-4 shrink-0 text-(--primary)" /> : null}
+                  role="option"
+                  title={candidate.name}
+                  tooltip={candidate.work_dir}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
       <div className="flex items-center gap-2">
         <UiInput
           aria-label={t("project.work_dir_new_name")}

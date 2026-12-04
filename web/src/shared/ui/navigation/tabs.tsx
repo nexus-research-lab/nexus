@@ -68,8 +68,16 @@ export function UiTabs<TValue extends string>({
 
               type="button"
             >
-              {Icon ? <Icon aria-hidden="true" className="h-3.5 w-3.5" /> : null}
-              {option.label}
+              {Icon ? <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : null}
+              <span className="inline-grid items-center justify-items-center">
+                <span className="col-start-1 row-start-1">{option.label}</span>
+                <span
+                  aria-hidden="true"
+                  className="invisible col-start-1 row-start-1 select-none font-semibold"
+                >
+                  {option.label}
+                </span>
+              </span>
             </button></UiTooltip>
           </span>
         );

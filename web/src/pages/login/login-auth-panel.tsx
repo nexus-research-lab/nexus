@@ -128,23 +128,36 @@ function PasswordLoginForm({
           variant="surface"
         />
       </UiField>
-      <LoginErrorBanner notice={submitFailure} onCheckStatus={onRefresh} />
       <UiButton
-          aria-busy={isSubmitting || undefined}
-          className="w-full"
-          disabled={
-            isSubmitting
-            || Boolean(authFailure?.blocksSubmit)
-            || Boolean(submitFailure?.blocksSubmit)
-          }
-          size="lg"
-          tone="primary"
-          type="submit"
-          variant="solid"
-        >
-          <span>{isSubmitting ? t("login.submitting") : t(registering ? "organization.register" : "login.submit")}</span>
-          <ArrowRight className="h-4 w-4" />
-        </UiButton>
+        aria-busy={isSubmitting || undefined}
+        className="w-full"
+        disabled={
+          isSubmitting
+          || Boolean(authFailure?.blocksSubmit)
+          || Boolean(submitFailure?.blocksSubmit)
+        }
+        size="lg"
+        tone="primary"
+        type="submit"
+        variant="solid"
+      >
+        <span className="inline-grid items-center justify-items-center">
+          <span
+            aria-hidden={isSubmitting || undefined}
+            className={cn("col-start-1 row-start-1", isSubmitting && "invisible")}
+          >
+            {t(registering ? "organization.register" : "login.submit")}
+          </span>
+          <span
+            aria-hidden={!isSubmitting || undefined}
+            className={cn("col-start-1 row-start-1", !isSubmitting && "invisible")}
+          >
+            {t("login.submitting")}
+          </span>
+        </span>
+        <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+      </UiButton>
+      <LoginErrorBanner notice={submitFailure} onCheckStatus={onRefresh} />
     </form>
   );
 }

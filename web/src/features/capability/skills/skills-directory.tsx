@@ -164,7 +164,7 @@ export function SkillsDirectory() {
                   <SkillsUpdateHighlight
                     busySkillNames={operations.busySkillNames}
                     checkUpdateNotice={operations.checkUpdateNotice}
-                    checkingUpdates={operations.checkingUpdates}
+                    checkingUpdates={operations.checkingUpdatesManual}
                     lastUpdateCheckedAt={operations.lastUpdateCheckedAt}
                     onCheckUpdates={() => void operations.checkUpdates()}
                     onOpenSkill={openSkillPage}

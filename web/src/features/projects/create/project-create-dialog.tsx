@@ -111,8 +111,16 @@ function ProjectCreateDialogContent({ onClose, onCreated }: Omit<ProjectCreateDi
                 type="submit"
                 variant="solid"
               >
-                {form.submitting ? <LoaderCircle aria-hidden className={getUiSpinnerClassName({ size: "sm" })} /> : null}
-                {t("project.create_submit")}
+                <span className="inline-grid items-center justify-items-center">
+                  <span className={form.submitting ? "invisible col-start-1 row-start-1" : "col-start-1 row-start-1"}>
+                    {t("project.create_submit")}
+                  </span>
+                  {form.submitting ? (
+                    <span className="col-start-1 row-start-1 inline-flex items-center justify-center">
+                      <LoaderCircle aria-hidden className={getUiSpinnerClassName({ size: "sm" })} />
+                    </span>
+                  ) : null}
+                </span>
               </UiButton>
             )}
           </UiDialogFooter>

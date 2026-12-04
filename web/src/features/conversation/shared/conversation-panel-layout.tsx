@@ -115,40 +115,50 @@ export function ConversationPanelViewport({
     const bottomArea = layout.querySelector<HTMLElement>("[data-conversation-bottom-area]");
 
     let observedGoal: HTMLElement | null = null;
+    let observedStatus: HTMLElement | null = null;
     let observedDock: HTMLElement | null = null;
     let resizeObserver: ResizeObserver | null = null;
 
     const updateObservedElements = () => {
       const goal = layout.querySelector<HTMLElement>("[data-conversation-goal-float]");
+      const status = layout.querySelector<HTMLElement>("[data-conversation-status-stack]");
       const dock = layout.querySelector<HTMLElement>("[data-conversation-activity-dock]");
-      if (goal === observedGoal && dock === observedDock) {
-        return { goal, dock };
+      if (goal === observedGoal && status === observedStatus && dock === observedDock) {
+        return { goal, status, dock };
       }
       observedGoal = goal;
+      observedStatus = status;
       observedDock = dock;
       resizeObserver?.disconnect();
       if (goal) {
         resizeObserver?.observe(goal);
       }
+      if (status) {
+        resizeObserver?.observe(status);
+      }
       if (dock) {
         resizeObserver?.observe(dock);
       }
-      return { goal, dock };
+      return { goal, status, dock };
     };
 
     const updateClearance = () => {
-      const { goal, dock } = updateObservedElements();
+      const { goal, status, dock } = updateObservedElements();
       const goalHeight = goal
         ? Math.ceil(goal.getBoundingClientRect().height)
         : 0;
+      const statusHeight = status
+        ? Math.ceil(status.getBoundingClientRect().height)
+        : 0;
+      const overlayHeight = Math.max(goalHeight, statusHeight);
       const dockHeight = dock
         ? Math.ceil(dock.getBoundingClientRect().height)
         : 0;
-      const goalClearance = goalHeight > 0
-        ? goalHeight + (dockHeight > 0 ? dockHeight + CONVERSATION_ACTIVITY_STACK_GAP_PX : 0)
+      const overlayClearance = overlayHeight > 0
+        ? overlayHeight + (dockHeight > 0 ? dockHeight + CONVERSATION_ACTIVITY_STACK_GAP_PX : 0)
         : 0;
-      const nextClearance = goalClearance > 0
-        ? goalClearance
+      const nextClearance = overlayClearance > 0
+        ? overlayClearance
         : floatingDockOccupied || dockHeight > 0
           ? Math.max(
               CONVERSATION_ACTIVITY_STACK_MIN_CLEARANCE_PX,
@@ -326,9 +336,10 @@ export function ConversationPanelBottomArea({
   const providerStatusVisible = !conversationStatusVisible
     && !roundIndexStatusVisible
     && providerWarningVisible;
-  const visibleGoal = !conversationStatusVisible
-    && !roundIndexStatusVisible
-    && !providerStatusVisible
+  const hasStatusNotice = conversationStatusVisible
+    || roundIndexStatusVisible
+    || providerStatusVisible;
+  const visibleGoal = !hasStatusNotice
     ? goal
     : null;
   return (
@@ -340,43 +351,59 @@ export function ConversationPanelBottomArea({
         className="relative"
         data-conversation-bottom-stack
       >
-        {visibleGoal ? null : (
+        {visibleGoal || hasStatusNotice ? null : (
           <ConversationPanelFloatingControls
             activity={activity}
             isMobileLayout={isMobileLayout}
             scrollToLatest={scrollToLatest}
           />
         )}
-        <div data-conversation-status-stack>
-          {conversationStatusVisible ? (
-            <ConversationReliabilityNotice
-              compact={isMobileLayout}
-              isReconciling={isReconciling}
-              onReconcile={onReconcile}
-              reliability={reliability}
-            />
-          ) : roundIndexStatusVisible && roundIndexResource?.error ? (
-            <div
-              className={isMobileLayout
-                ? "px-4 pt-1"
-                : `${CONVERSATION_COMPOSER_LANE_CLASS_NAME} px-3 pt-1 sm:px-5 xl:px-6`}
-            >
-              <ReadResourceReliabilityNotice
-                impact={t(roundIndexResource.access
-                  ? "conversation.round_index_access_impact"
-                  : roundIndexResource.isStale
-                  ? "conversation.round_index_stale_impact"
-                  : "conversation.round_index_unavailable_impact")}
-                isRefreshing={roundIndexResource.isLoading}
-                onRefresh={roundIndexResource.retry}
-                problem={t("conversation.round_index_refresh_failed")}
-                resource="session-round-index"
-                stale={roundIndexResource.isStale}
-                variant="contained"
+        {/* 状态提示脱离文档流锚在 Composer 上缘，避免异步 Provider/连接态到达时顶起输入框和居中欢迎按钮。 */}
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-full z-20"
+          data-conversation-status-stack
+        >
+          {hasStatusNotice ? (
+            <div className="relative">
+              <div className="pointer-events-auto">
+                {conversationStatusVisible ? (
+                  <ConversationReliabilityNotice
+                    compact={isMobileLayout}
+                    isReconciling={isReconciling}
+                    onReconcile={onReconcile}
+                    reliability={reliability}
+                  />
+                ) : roundIndexStatusVisible && roundIndexResource?.error ? (
+                  <div
+                    className={isMobileLayout
+                      ? "px-4 pt-1"
+                      : `${CONVERSATION_COMPOSER_LANE_CLASS_NAME} px-3 pt-1 sm:px-5 xl:px-6`}
+                  >
+                    <ReadResourceReliabilityNotice
+                      impact={t(roundIndexResource.access
+                        ? "conversation.round_index_access_impact"
+                        : roundIndexResource.isStale
+                        ? "conversation.round_index_stale_impact"
+                        : "conversation.round_index_unavailable_impact")}
+                      isRefreshing={roundIndexResource.isLoading}
+                      onRefresh={roundIndexResource.retry}
+                      problem={t("conversation.round_index_refresh_failed")}
+                      resource="session-round-index"
+                      stale={roundIndexResource.isStale}
+                      variant="contained"
+                    />
+                  </div>
+                ) : providerStatusVisible ? (
+                  <ProviderUnavailableBanner compact={isMobileLayout} />
+                ) : null}
+              </div>
+              <ConversationPanelFloatingControls
+                activity={activity}
+                anchor="goal"
+                isMobileLayout={isMobileLayout}
+                scrollToLatest={scrollToLatest}
               />
             </div>
-          ) : providerStatusVisible ? (
-            <ProviderUnavailableBanner compact={isMobileLayout} />
           ) : null}
         </div>
         <div

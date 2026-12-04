@@ -181,7 +181,28 @@ export function SetupPage() {
               </UiField>
             </div>
 
-            {validationKey ? <p className={getUiTypographyClassName({ role: "caption", tone: "danger" })}>{t(validationKey)}</p> : null}
+            <p className={cn("min-h-5", getUiTypographyClassName({ role: "caption", tone: "danger" }))}>
+              {validationKey ? t(validationKey) : "\u00A0"}
+            </p>
+
+            <UiButton aria-busy={isSubmitting || undefined} className="w-full" disabled={Boolean(validationKey) || isSubmitting} size="lg" tone="primary" type="submit" variant="solid">
+              <span className="inline-grid items-center justify-items-center">
+                <span
+                  aria-hidden={isSubmitting || undefined}
+                  className={cn("col-start-1 row-start-1", isSubmitting && "invisible")}
+                >
+                  {t("setup.submit")}
+                </span>
+                <span
+                  aria-hidden={!isSubmitting || undefined}
+                  className={cn("col-start-1 row-start-1", !isSubmitting && "invisible")}
+                >
+                  {t("setup.submitting")}
+                </span>
+              </span>
+              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+            </UiButton>
+
             {failure ? (
               <UiInlineNotice
                 aria-live="assertive"
@@ -191,11 +212,6 @@ export function SetupPage() {
                 tone="danger"
               />
             ) : null}
-
-            <UiButton aria-busy={isSubmitting || undefined} className="w-full" disabled={Boolean(validationKey) || isSubmitting} size="lg" tone="primary" type="submit" variant="solid">
-              {isSubmitting ? t("setup.submitting") : t("setup.submit")}
-              <ArrowRight className="h-4 w-4" />
-            </UiButton>
           </fieldset>
         </form>
       </UiPanel>
