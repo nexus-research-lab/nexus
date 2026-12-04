@@ -1,6 +1,6 @@
 /**
  * INPUT: 一条回复开出的后台任务引用（消息投影已解析）、对话呈现（能否打开任务）与主窗口任务快照。
- * OUTPUT: 回复尾部的流内任务卡：每个本条回复开出的后台任务一行（↳、实时状态图标、标题、状态），可点时打开右侧任务详情。
+ * OUTPUT: 回复尾部的流内任务行：每个本条回复开出的后台任务一行（↳、标题、实时状态图标，状态文字只给读屏），可点时打开右侧任务详情。
  * POS: 主窗口里 `start_thread` 工具调用的产品载体；状态以任务快照为准（推送实时更新），快照里还没有时用开出时的状态。
  */
 import { CornerDownRight } from "lucide-react";
@@ -32,9 +32,8 @@ export function ThreadReferenceList({ className, references }: { className?: str
         const body = (
           <>
             <CornerDownRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-(--icon-muted)" />
+            <span className={cn("min-w-0 truncate", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>{title}</span>
             <ThreadStatusIcon className="h-3.5 w-3.5" status={status} />
-            <span className={cn("min-w-0 truncate", getUiTypographyClassName({ role: "body", tone: "strong" }))}>{title}</span>
-            <span className={cn("shrink-0", getUiTypographyClassName({ role: "caption", tone: "soft" }))}>{statusLabel}</span>
           </>
         );
         const rowClass = "flex w-fit max-w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left";

@@ -37,7 +37,6 @@ export function projectUserMessagePresentation(
 export type RuntimeWakeLabelKey =
   | "message.scheduled_task.triggered"
   | "message.follow_up.triggered"
-  | "message.coordinator_message.started"
   | "message.coordinator_message.triggered"
   | "message.thread_update.triggered"
   | "message.thread_message.triggered"
@@ -86,7 +85,7 @@ export type RuntimeWakeSource = "runtime_wake" | "scheduled_task" | "follow_up" 
 type HostEventMetadata = Record<string, unknown>;
 
 // 常驻会话宿主事件 input_kind 到分隔条的完整映射：来源图标、文案与摘要所在的 metadata 字段。
-// 线程收到的输入分三种：协调者开线程时的任务（thread_start）、协调者的补充、另一条线程的消息（from_thread_title）；
+// 线程收到的输入分三种：协调者开线程时的任务（thread_start，不显示：任务详情的标题已经说明）、协调者的补充、另一条线程的消息（from_thread_title）；
 // 协调者收到的线程输入分两种：一轮的回报与线程直接捎来的话（thread_message）。
 const HOST_EVENT_TRIGGERS: Record<string, {
   labelKey: RuntimeWakeLabelKey | ((metadata: HostEventMetadata) => RuntimeWakeLabelKey);
@@ -95,9 +94,7 @@ const HOST_EVENT_TRIGGERS: Record<string, {
 } | undefined> = {
   coordinator_message: {
     labelKey: (metadata) => (
-      metadata.from_thread_title ? "message.thread_message.triggered"
-        : metadata.thread_start === "true" ? "message.coordinator_message.started"
-          : "message.coordinator_message.triggered"
+      metadata.from_thread_title ? "message.thread_message.triggered" : "message.coordinator_message.triggered"
     ),
     source: "coordinator_message",
     summaryKey: "coordinator_note",
@@ -124,6 +121,16 @@ const RUNTIME_WAKE_TASK_LABELS: Record<string, RuntimeWakeLabelKey> = {
  * 与常驻会话宿主事件（metadata.input_kind=scheduled_task / follow_up / coordinator_message / thread_update）都返回触发事实供视图渲染为分隔条；
  * 普通用户消息返回 null。宿主事件行的正文是给模型的指令包装，只展示元数据里的名称或备注摘要。
  */
+/**
+ * 不显示的触发行：开线程时交来的任务包装（任务详情顶栏的标题已经说明这件事）；
+ * 个人助理呈现下的 runtime 自唤醒（后台任务收尾由紧接着的回复说明）。
+ */
+export function isHiddenHostTrigger(message: UserMessage, personal: boolean): boolean {
+  const kind = message.metadata?.input_kind;
+  return (kind === "coordinator_message" && message.metadata?.thread_start === "true")
+    || (personal && kind === "runtime_wake");
+}
+
 export function projectRuntimeWakePresentation(
   message: UserMessage,
   outcomeKey: HostRunOutcomeLabelKey | null = null,

@@ -14,10 +14,7 @@ import {
   type ConversationPanelEnvironment,
   type ConversationPanelSessionSource,
 } from "@/features/conversation/shared/conversation-panel-model";
-import type {
-  ConversationTaskRun,
-  ConversationTodoProcess,
-} from "@/features/conversation/shared/todos/todo-projection-model";
+import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import { buildGoalActivityKey } from "@/features/conversation/shared/goal/goal-model";
 import { coalescePendingPermissions } from "@/lib/conversation/pending-permission-match";
 import type { Agent } from "@/types/agent/agent";
@@ -85,7 +82,6 @@ type GroupChatSession = Omit<
     | "stopping_agent_round_ids"
   >;
   roundIndexItems: SessionRoundIndexItem[];
-  taskProcesses: ConversationTodoProcess[];
   taskRuns: ConversationTaskRun[];
   scroll: ConversationPanelSessionSource["scroll"] & {
     bottomAnchorRef: RefObject<HTMLDivElement | null>;
@@ -204,8 +200,6 @@ export function buildGroupChatPanelViewModel({
     }),
     onCreateConversation,
     scrollToLatest: frame.scrollToLatest,
-    taskProcesses: session.taskProcesses,
-    taskProcessMembers: roomMembers,
   };
 }
 

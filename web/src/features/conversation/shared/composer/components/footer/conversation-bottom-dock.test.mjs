@@ -128,9 +128,9 @@ test("DM Composer keeps direct Session permission and model controls", async () 
 });
 
 test("TodoWrite normalizes persisted task aliases and rejects malformed items", async () => {
-  const { projectConversationTodos } = await import("@/features/conversation/shared/todos/todo-projection-model.ts");
+  const { projectRoundTodos } = await import("@/features/conversation/shared/todos/todo-projection-model.ts");
   const sessionKey = "agent:finance:ws:dm:legacy";
-  const todos = projectConversationTodos([{
+  const todos = projectRoundTodos([{
     agent_id: "finance",
     content: [{
       id: "legacy-todo-write",
@@ -159,7 +159,7 @@ test("TodoWrite normalizes persisted task aliases and rejects malformed items", 
     round_id: "legacy-round",
     session_key: sessionKey,
     timestamp: 1,
-  }], sessionKey);
+  }]);
 
   assert.deepEqual(todos, [
     {
@@ -176,7 +176,7 @@ test("TodoWrite normalizes persisted task aliases and rejects malformed items", 
 });
 
 test("background task notifications only settle matching plan steps and never add steps", async () => {
-  const { projectConversationTodos } = await import("@/features/conversation/shared/todos/todo-projection-model.ts");
+  const { projectRoundTodos } = await import("@/features/conversation/shared/todos/todo-projection-model.ts");
   const sessionKey = "agent:devin:ws:room:legacy";
   const longResult = "完整子 Agent 结果不属于任务标题。\n".repeat(800);
   const plan = {
@@ -274,17 +274,16 @@ test("background task notifications only settle matching plan steps and never ad
     },
   ];
 
-  assert.deepEqual(projectConversationTodos(notificationsOnly, sessionKey), []);
-  assert.deepEqual(projectConversationTodos([plan, ...notificationsOnly], sessionKey), [
+  assert.deepEqual(projectRoundTodos(notificationsOnly), []);
+  assert.deepEqual(projectRoundTodos([plan, ...notificationsOnly]), [
     { active_form: undefined, content: "核对协同调度", status: "completed" },
     { content: "整理结论", status: "pending" },
   ]);
 });
 
-test("a finished round with every plan step completed retires the task strip", async () => {
-  const { projectConversationTodos } = await import("@/features/conversation/shared/todos/todo-projection-model.ts");
-  const sessionKey = "agent:nexus:ws:dm:main";
-  const planMessage = (result_summary) => ({
+test("a finished round keeps its completed plan as a record", async () => {
+  const { projectRoundTodos } = await import("@/features/conversation/shared/todos/todo-projection-model.ts");
+  assert.deepEqual(projectRoundTodos([{
     agent_id: "nexus",
     content: [{
       id: "plan-write",
@@ -293,54 +292,10 @@ test("a finished round with every plan step completed retires the task strip", a
       type: "tool_use",
     }],
     message_id: "plan-assistant",
+    result_summary: { is_error: false },
     role: "assistant",
     round_id: "round-1",
-    session_key: sessionKey,
+    session_key: "agent:nexus:ws:dm:main",
     timestamp: 1,
-    ...(result_summary ? { result_summary } : {}),
-  });
-
-  assert.deepEqual(projectConversationTodos([planMessage(null)], sessionKey), [
-    { content: "生成报告", status: "completed" },
-  ]);
-  assert.deepEqual(projectConversationTodos([planMessage({ is_error: false })], sessionKey), []);
-});
-
-test("a new conversation round hides the previous successful TodoWrite plan", async () => {
-  const { projectConversationTodos } = await import("@/features/conversation/shared/todos/todo-projection-model.ts");
-  const sessionKey = "agent:lucy:ws:dm:slides";
-  const todos = projectConversationTodos([
-    {
-      agent_id: "lucy",
-      content: [{
-        id: "old-todo-write",
-        input: {
-          todos: [{
-            activeForm: "构建文档",
-            content: "构建 PDF 并验证",
-            status: "completed",
-          }],
-        },
-        name: "TodoWrite",
-        type: "tool_use",
-      }],
-      message_id: "old-assistant",
-      result_summary: { is_error: false },
-      role: "assistant",
-      round_id: "old-round",
-      session_key: sessionKey,
-      timestamp: 1,
-    },
-    {
-      agent_id: "lucy",
-      content: "用 PPT 试试",
-      message_id: "new-user",
-      role: "user",
-      round_id: "new-round",
-      session_key: sessionKey,
-      timestamp: 2,
-    },
-  ], sessionKey);
-
-  assert.deepEqual(todos, []);
+  }]), [{ content: "生成报告", status: "completed" }]);
 });

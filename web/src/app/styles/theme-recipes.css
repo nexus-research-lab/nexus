@@ -2418,6 +2418,13 @@
    * 间距挂在后一轮顶部：最后一轮下方不留空白，新轮次到达时前一轮的测量高度也不变。
    * 用 index 而非 :first-child 判首轮，虚拟列表只渲染窗口内节点，首个 DOM 子项不一定是首轮。
    */
+  /* 时间分段线两侧的细波浪线：用遮罩画波形，颜色跟随分隔线 token，深浅主题自动适配。 */
+  .nexus-chat-time-divider-wave {
+    background-color: var(--content-divider-color);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3 Q3 0.5 6 3 T12 3' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E") repeat-x center / 12px 6px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3 Q3 0.5 6 3 T12 3' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E") repeat-x center / 12px 6px;
+  }
+
   .nexus-chat-feed .nexus-chat-round:not([data-conversation-round-index="0"]) {
     padding-top: calc(var(--chat-font-size, 14px) * var(--chat-line-height, 1.6) * 0.75);
   }

@@ -1,5 +1,5 @@
 /**
- * INPUT: DM 会话（含自身 Todo/TaskRun 投影）、当前 Agent、Goal、Composer、嵌入编辑器身份与面板环境。
+ * INPUT: DM 会话（含自身 TaskRun 投影）、当前 Agent、Goal、Composer、嵌入编辑器身份与面板环境。
  * OUTPUT: Feed、Goal、带来源的进程和输入区纯视图模型。
  * POS: DM Chat 控制器状态到纯视图 props 的唯一投影入口；导航与人工介入共用当前身份名称表。
  */
@@ -20,7 +20,6 @@ import { isMainAgent } from "@/config/runtime-options";
 import { coalescePendingPermissions } from "@/lib/conversation/pending-permission-match";
 import type { UseAgentConversationReturn } from "@/types/agent/agent-conversation";
 import type { SessionRoundIndexItem } from "@/types/conversation/history";
-import type { TodoItem } from "@/types/conversation/todo";
 import type { ExecutionView } from "@/types/conversation/execution";
 import type { Goal } from "@/types/conversation/goal";
 
@@ -45,7 +44,6 @@ type DmChatSession = Omit<
   >;
   roundIndexItems: SessionRoundIndexItem[];
   taskRuns: ConversationTaskRun[];
-  todos: TodoItem[];
   scroll: ConversationPanelSessionSource["scroll"] & {
     bottomAnchorRef: RefObject<HTMLDivElement | null>;
     feedRef: RefObject<HTMLDivElement | null>;
@@ -62,7 +60,7 @@ interface BuildDmChatPanelViewModelOptions {
   conversationId: string | null;
   currentAgentAvatar: string | null;
   currentAgentName: string | null;
-  /** 非 null 即嵌入编辑器：隐藏 Execution 与 Todo 活动层。 */
+  /** 非 null 即嵌入编辑器：隐藏 Execution 活动层。 */
   embeddedIntroduction: DmChatPanelViewModel["embeddedIntroduction"];
   environment: ConversationPanelEnvironment;
   introduction: DmChatPanelViewModel["introduction"];
@@ -164,14 +162,6 @@ export function buildDmChatPanelViewModel({
       session,
       onGoalChange,
     ),
-    taskSource: workspaceAgentId && currentAgentName
-      ? {
-          agentId: workspaceAgentId,
-          avatar: currentAgentAvatar,
-          name: currentAgentName,
-        }
-      : undefined,
-    todos: embedded ? [] : session.todos,
   };
 }
 

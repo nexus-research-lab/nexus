@@ -4,6 +4,7 @@
  * POS: DM / Room 共用的 user message 视图。
  */
 import { useCallback } from "react";
+import { useConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
 import { getInitials } from "@/shared/lib/avatar";
 
 import { cn } from "@/shared/ui/class-name";
@@ -18,6 +19,7 @@ import { UserMessageEditor } from "./user-message-editor";
 import { UserMessageHeader } from "./user-message-header";
 import {
   type HostRunOutcomeLabelKey,
+  isHiddenHostTrigger,
   projectAvailableUserMessageAction,
   projectRuntimeWakePresentation,
   projectUserMessagePresentation,
@@ -42,6 +44,10 @@ interface MessageUserSectionProps {
 
 export function MessageUserSection(props: MessageUserSectionProps) {
   const { message } = props;
+  const { personal } = useConversationPresentation();
+  if (isHiddenHostTrigger(message, personal)) {
+    return null;
+  }
   const runtimeWake = projectRuntimeWakePresentation(message, props.hostOutcome ?? null);
   if (runtimeWake) {
     return <UserRuntimeWakeTrigger compact={props.compact} presentation={runtimeWake} />;

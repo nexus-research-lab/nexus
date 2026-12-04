@@ -1,5 +1,5 @@
 // INPUT: 已投影的触发事实（runtime 自唤醒、定时任务或跟进到点、Nexus 交给线程的任务或补充、线程回报）与紧凑/展开阅读布局。
-// OUTPUT: 位于 Assistant 阅读轴上的单行触发分隔条：24px 图标槽、触发文案、宿主 run 结局、可截断的任务摘要与时间；
+// OUTPUT: 位于 Assistant 阅读轴上的单行触发分隔条：无框图标、触发文案、宿主 run 结局、可截断的任务摘要，时间悬停才显示；
 //         主窗口里线程回报的任务标题可点，打开右侧对应任务。
 // POS: 非用户输入的 round 起点；替代用户气泡，不提供编辑、重跑或复制动作。
 import { AlarmClock, BellRing, Hourglass, Split, SquareCheckBig } from "lucide-react";
@@ -10,7 +10,6 @@ import { cn } from "@/shared/ui/class-name";
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
-import { MessageAuthorAvatar } from "../../../ui/message-avatar";
 import { resolveAssistantMessageLayout } from "../message-reading-layout";
 import type { RuntimeWakePresentation } from "./user-message-model";
 
@@ -51,10 +50,8 @@ export function UserRuntimeWakeTrigger({ compact, presentation }: UserRuntimeWak
       data-message-kind={TRIGGER_KINDS[presentation.source]}
     >
       <div className={cn("w-full", layout.inner)}>
-        <div className="flex min-h-6 min-w-0 items-center gap-2" role="note">
-          <MessageAuthorAvatar>
-            <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-          </MessageAuthorAvatar>
+        <div className="group flex min-h-6 min-w-0 items-center gap-2" role="note">
+          <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-(--icon-muted)" />
           <span className={cn("shrink-0", getUiTypographyClassName({ role: "metadata", tone: "default", weight: "medium" }))}>
             {t(presentation.labelKey)}
           </span>
@@ -85,7 +82,8 @@ export function UserRuntimeWakeTrigger({ compact, presentation }: UserRuntimeWak
               </span>
             </UiTooltip>
           ) : null}
-          <span className={cn("nexus-chat-meta ml-auto shrink-0 pl-2", getUiTypographyClassName({ role: "caption", tone: "soft" }))}>
+          {/* 时间与消息动作一样悬停才显示；触屏常显。 */}
+          <span className={cn("nexus-chat-meta ml-auto shrink-0 pl-2 transition-opacity duration-(--motion-duration-fast) sm:opacity-0 sm:group-hover:opacity-100 [@media(hover:none)]:opacity-100", getUiTypographyClassName({ role: "caption", tone: "soft" }))}>
             {presentation.timestamp}
           </span>
         </div>

@@ -1,5 +1,5 @@
 /**
- * INPUT: DM 会话 Frame、Feed、嵌入编辑器接待话术、Goal、Task 与 Composer 视图模型。
+ * INPUT: DM 会话 Frame、Feed、嵌入编辑器接待话术、Goal 与 Composer 视图模型；计划清单在 Feed 里原位显示。
  * OUTPUT: 共享 viewport、仅 UI 接待说明及从 Composer 向上堆叠的对话布局；任务展开态沿精确会话隔离。
  * POS: DM 面板的纯视图层。
  */
@@ -21,7 +21,6 @@ import { ConversationSessionNavigator } from "@/features/conversation/shared/ses
 import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
 import { isMainAgent } from "@/config/runtime-options";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
-import { WorkspaceTaskPanel } from "@/shared/ui/workspace/surface/workspace-task-strip";
 
 import {
   projectDmConversationContent,
@@ -73,9 +72,7 @@ export function DmChatPanelView({
         ) : undefined}
       >
         <ConversationPanelViewport
-          floatingDockOccupied={!model.embedded && (
-            model.executionPanel !== null || model.todos.length > 0
-          )}
+          floatingDockOccupied={!model.embedded && model.executionPanel !== null}
           isMobileLayout={isMobileLayout}
           tourAnchor={CONVERSATION_TOUR_ANCHORS.feed}
           viewport={viewport}
@@ -89,19 +86,9 @@ export function DmChatPanelView({
         </ConversationPanelViewport>
       </ConversationPanelViewportArea>
       <ConversationPanelBottomArea
-        activity={!model.embedded ? (
-          model.executionPanel
-            ? <ExecutionProcessPanel {...model.executionPanel} />
-            : model.todos.length > 0
-            ? (
-                <WorkspaceTaskPanel
-                  scopeKey={model.sessionKey ?? undefined}
-                  source={model.taskSource}
-                  todos={model.todos}
-                />
-              )
-            : undefined
-        ) : undefined}
+        activity={!model.embedded && model.executionPanel
+          ? <ExecutionProcessPanel {...model.executionPanel} />
+          : undefined}
         goal={!model.embedded ? <GoalPanel {...model.goalPanel} compact={isMobileLayout} /> : undefined}
         isMobileLayout={isMobileLayout}
         isReconciling={model.isSessionLoading}

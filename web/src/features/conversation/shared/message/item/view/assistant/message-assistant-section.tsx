@@ -108,6 +108,7 @@ export function MessageAssistantSection({
                 }}
                 final={assistant.final}
                 permissions={assistant.permissions}
+                plan={assistant.plan}
                 process={assistant.process}
                 showMaxTokensWarning={assistant.showMaxTokensWarning}
                 threadReferences={assistant.threadReferences}
@@ -149,6 +150,7 @@ function hasAssistantBodyContent(
     assistant.final.visible,
     assistant.process.visible,
     assistant.permissions.unmatched.length > 0,
+    assistant.plan.length > 0,
     assistant.showMaxTokensWarning,
     assistant.threadReferences.length > 0,
   ].some(Boolean);

@@ -1,6 +1,6 @@
 /**
  * INPUT: Assistant direct/process/final 投影、活动状态、待确认请求切片与本轮开出的后台任务引用。
- * OUTPUT: DM/Thread 的折叠工具段、Room 主 Feed 的等高单行活动摘要、固定位置的 final 正文、回复尾部生成文件汇总与唯一人工响应面；
+ * OUTPUT: 原位更新的本轮计划清单、DM/Thread 的折叠工具段、Room 主 Feed 的等高单行活动摘要、固定位置的 final 正文、回复尾部生成文件汇总与唯一人工响应面；
  *         主窗口（个人助理呈现）在回复尾部文件卡之前显示本条回复开出的后台任务卡（管道工具已在投影入口移除）。
  * POS: Assistant 正文、过程、终态与人工介入的纯视图编排层；Room 公区不消费具体工具过程。
  */
@@ -15,6 +15,7 @@ import type {
   ContentBlock,
   ToolUseContent,
 } from "@/types/conversation/message/content";
+import type { TodoItem } from "@/types/conversation/todo";
 
 import { ThreadReferenceList } from "@/features/conversation/shared/resident-threads/thread-reference";
 import type { ThreadReference } from "@/features/conversation/shared/resident-threads/thread-reference-model";
@@ -33,6 +34,7 @@ import type {
   AssistantProcessState,
 } from "./assistant-message-model";
 import { AssistantToolRuns } from "./assistant-dm-tool-runs";
+import { AssistantPlanChecklist } from "./assistant-plan-checklist";
 import { AssistantProcessCallchain } from "./assistant-process-callchain";
 
 interface AssistantMessageContentProps {
@@ -41,6 +43,7 @@ interface AssistantMessageContentProps {
   environment: AssistantContentEnvironment;
   final: AssistantFinalState;
   permissions: AssistantPermissionState;
+  plan: TodoItem[];
   process: AssistantProcessState;
   showMaxTokensWarning: boolean;
   threadReferences: ThreadReference[];
@@ -52,6 +55,7 @@ export function AssistantMessageContent({
   environment,
   final,
   permissions,
+  plan,
   process,
   showMaxTokensWarning,
   threadReferences,
@@ -93,6 +97,8 @@ export function AssistantMessageContent({
         permissions={permissions}
         responseResumed={final.isStreaming}
       />
+      {/* 计划清单在过程与正文之前原位更新，后面的活动行与回复接在它下面。 */}
+      <AssistantPlanChecklist todos={plan} />
       <AssistantProcessCallchain
         activity={activity}
         environment={environment}

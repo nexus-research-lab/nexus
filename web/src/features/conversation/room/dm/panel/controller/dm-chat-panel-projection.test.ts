@@ -1,11 +1,10 @@
 // INPUT: 最小 DM Session、Composer 与嵌入编辑器身份。
-// OUTPUT: 证明 Todo 来自 Session 自身投影，嵌入编辑器在同一次投影中隐藏 Execution/Todo。
+// OUTPUT: 证明身份来自 Session 自身投影，嵌入编辑器在同一次投影中隐藏 Execution。
 // POS: DM 面板纯投影测试；不挂载 React 或发起会话请求。
 
 import { describe, expect, it, vi } from "vitest";
 
 import type { ExecutionView } from "@/types/conversation/execution";
-import type { TodoItem } from "@/types/conversation/todo";
 
 import { buildDmChatPanelViewModel } from "./dm-chat-panel-projection";
 
@@ -13,10 +12,6 @@ vi.mock("@/features/conversation/shared/execution/execution-process-model", asyn
   ...await importOriginal<object>(),
   isExecutionActivityVisible: () => true,
 }));
-
-const TODOS: TodoItem[] = [
-  { active_form: "Writing tests", content: "Write tests", status: "in_progress" },
-];
 
 function buildSession() {
   const ref = { current: null };
@@ -51,7 +46,6 @@ function buildSession() {
     sessionKey: "agent:a1:dm:c1",
     taskRuns: [],
     timeline: { feed_round_ids: [], message_groups: new Map() },
-    todos: TODOS,
   };
 }
 
@@ -89,20 +83,18 @@ function build(embedded: boolean) {
 }
 
 describe("buildDmChatPanelViewModel", () => {
-  it("projects the session's own todos and identity without caller mutation", () => {
+  it("projects the session's own identity without caller mutation", () => {
     const model = build(false);
-    expect(model.todos).toBe(TODOS);
     expect(model.executionPanel).not.toBeNull();
     expect(model.conversationId).toBe("c1");
     expect(model.embedded).toBe(false);
     expect(model.embeddedIntroduction).toBeNull();
   });
 
-  it("hides execution and todos for the embedded editor in the same projection", () => {
+  it("hides execution for the embedded editor in the same projection", () => {
     const model = build(true);
     expect(model.embedded).toBe(true);
     expect(model.embeddedIntroduction?.title).toBe("Editor");
     expect(model.executionPanel).toBeNull();
-    expect(model.todos).toEqual([]);
   });
 });

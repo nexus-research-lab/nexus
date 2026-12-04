@@ -97,7 +97,7 @@ import { WorkspacePageFrame } from "@/shared/ui/workspace/frame/workspace-page-f
 import { WorkspaceSurfaceHeader } from "@/shared/ui/workspace/surface/workspace-surface-header";
 import { WorkspaceSurfaceScaffold } from "@/shared/ui/workspace/surface/workspace-surface-scaffold";
 import { WorkspaceSurfaceView } from "@/shared/ui/workspace/surface/workspace-surface-view";
-import { WorkspaceTaskPanel } from "@/shared/ui/workspace/surface/workspace-task-strip";
+import { AssistantPlanChecklist } from "@/features/conversation/shared/message/item/view/assistant/assistant-plan-checklist";
 import { WorkspaceFileTree } from "@/shared/ui/workspace/tree/workspace-file-tree";
 import type { WorkspaceFileEntry } from "@/types/agent/agent";
 import type { TodoItem } from "@/types/conversation/todo";
@@ -735,7 +735,7 @@ export function WorkspaceGallery({ locale }: { locale: Locale }) {
       </PreviewSection>
 
       <PreviewSection
-        description={galleryText(locale, "会话标签、状态、搜索与任务条使用真实控制器或视图组件。", "Conversation tabs, status, search, and task strip use their real controllers or views.")}
+        description={galleryText(locale, "会话标签、状态、搜索与计划清单使用真实控制器或视图组件。", "Conversation tabs, status, search, and plan checklist use their real controllers or views.")}
         eyebrow="03 · CONTROLS"
         title={galleryText(locale, "Workspace 控件", "Workspace controls")}
       >
@@ -747,10 +747,9 @@ export function WorkspaceGallery({ locale }: { locale: Locale }) {
               <UiBadge icon={<Check className="h-3.5 w-3.5" />} tone="success">{galleryText(locale, "已完成", "Complete")}</UiBadge>
             </div>
           </PreviewCard>
-          <PreviewCard components={["WorkspaceTaskPanel"]}>
-            <div className="flex min-h-28 items-end justify-center rounded-[12px] border border-(--divider-subtle-color) px-2">
-              <WorkspaceTaskPanel
-                source={{ agentId: "gallery", avatar: null, name: "Nexus" }}
+          <PreviewCard components={["AssistantPlanChecklist"]}>
+            <div className="rounded-[12px] border border-(--divider-subtle-color) px-2">
+              <AssistantPlanChecklist
                 todos={WORKSPACE_TODOS.map((todo) => ({
                   ...todo,
                   active_form: todo.active_form ? galleryText(locale, "正在渲染真实双语 fixture", todo.active_form) : undefined,

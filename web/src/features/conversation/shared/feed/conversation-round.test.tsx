@@ -51,6 +51,7 @@ const archivedState: ConversationRoundState = {
   messages,
   nodeId: "r1",
   roundId: "r1",
+  timeDividerAt: null,
 };
 
 

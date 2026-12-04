@@ -14,11 +14,8 @@
  * - 普通 Header 的窄窗视图选择直接复用 UiSelectMenu；可访问名称含当前视图，未知当前值只显示选择提示。选项身份或当前值变化关闭旧菜单，名称/语言变化保留当前菜单；尺寸 observer 只读取 CSS 可见性，不复制 container 阈值，触发器隐藏后消费打开态。带 Session 导航的 Header 不挂载这个选择器，既有视图和 Group 成员入口继续按 container query 收为具名图标；移动端导航仍归 mobile Surface。
  * - Surface 与普通页面 Header 的文字动作直接使用 `UiButton size="2xs" variant="text"`，纯图标动作使用 `UiIconButton size="sm" variant="ghost"`；不得再增加 Header 专属 Button 适配器或在页面重写 hover、focus 和禁用态。
  * - Session 新建动作在等待事务完成时必须以共享 Spinner 替换加号并设置 `aria-busy`；不得旋转加号或让按钮私有定义加载动画。
- * - `workspace-task-strip-model.ts` 只从现有 Todo 状态选择运行中、下一项或最后完成项，计数和正文消费同一归一化列表，不创造第二套 Task 生命周期。
+ * - `workspace-task-strip-model.ts` 只从现有 Todo 状态选择运行中、下一项或最后完成项，计数和正文消费同一归一化列表，供 WorkGraph 节点步骤使用，不创造第二套 Task 生命周期；对话里的计划清单在消息流中原位显示，不再有浮动任务条。
  * - `conversation-activity-chip-styles.ts` 是 Task、WorkGraph Dock 与 Room 协作状态的共用材质、排版与活动间距入口；这些入口统一使用控件表面，`toolbar` 只表达多动作 Dock 的 36px 内框，主题 recipe 持有背景不透明度、边框与阴影，具体几何与状态色只在 `design.md` 定义。
- * - `workspace-task-strip.tsx` 拥有只读摘要与明细：摘要的独立原生按钮负责外层命中区与内层可换行视觉行，不能在其中嵌入成员菜单；展开内容通过共享 Portal、reference-list 定位和非模态关闭仲裁覆盖正文。明细首焦点在具名根，Tab 按自然控件顺序进入/退出；共同的退出焦点续接归 `overlay-focus-navigation.ts`。窗口/滚动和摘要内容变化都使用同一定位入口，不能自己拼视口公式或复制关闭监听。
- * - DM/Room 生产装配必须传入精确 `scopeKey`。会话变化、任务清空或关闭时重置临时展开；来源和目录结构变化只清空单项详情，允许在已打开列表内换成员。没有持久任务 ID 时只为唯一名称保留 DOM 连续性，同名任务变化保守关闭；状态/进展刷新不重置正常阅读，被移除控件丢失的焦点回到明细根。
- * - `WorkspaceTaskSource.label` 可承载领域提供的去歧义名称，`name` 继续给头像缩写；摘要和展开头部使用相同身份，图片由公共 Avatar 处理，Task Strip 不读取 Room 目录。Room 的来源切换由业务适配层注入已有成员选择器，不把选择规则下沉到共享 UI。
  * - `workspace-header-layout.ts` 保存侧边栏与主内容区共用的桌面高度基线：浏览器回退 60px，macOS 消费原生红灯中心推导值；布局双方不得复制数值，会话标签和动作随基线同步变化，不能只给外层追加空白。
  * - 桌面右侧工作台、在线 Room 辅助面板（工作区、子智能体）与 Thread 共用 `workspace-header-layout.ts` 的 44px 头部、12px 横向内边距、28px 图标点击区和 14px 线性图标基线；移动端统一消费平台感知的窄窗 Header 高度和 gutter，macOS 跟随原生窗口控件中心，Windows/浏览器保持 52px。业务视图不得复制这些几何值，面板 Agent 筛选器统一使用固定 112×28px 的 Panel 变体。
  * - `workspace-surface-scaffold.tsx` 只提供 Header 与主画布骨架；业务滚动、状态和命令留在调用方。
