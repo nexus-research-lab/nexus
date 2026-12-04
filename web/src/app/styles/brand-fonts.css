@@ -24,6 +24,18 @@
   font-weight: 200 800;
 }
 
+/* 与 Panchang-Variable 实测字宽/字高对齐的回退字体，避免冷加载字体切换时侧栏字标横向跳动。 */
+@font-face {
+  font-family: "Panchang Fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Liberation Sans"), local("DejaVu Sans");
+  size-adjust: 162%;
+  ascent-override: 59.88%;
+  descent-override: 16.05%;
+  line-gap-override: 5.56%;
+  font-style: normal;
+  font-weight: 200 800;
+}
+
 /* 代码与技术标识统一使用随应用发布的 PT Mono，避免依赖 Google Fonts。 */
 @font-face {
   font-family: "PT Mono";

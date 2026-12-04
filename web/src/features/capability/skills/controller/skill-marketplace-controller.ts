@@ -103,6 +103,7 @@ export interface SkillOperationsController {
   checkUpdateNotice: SkillUpdateCheckNotice | null;
   checkUpdates: () => Promise<void>;
   checkingUpdates: boolean;
+  checkingUpdatesManual: boolean;
   deleteSkill: (skill: SkillInfo) => Promise<boolean>;
   fileInputRef: RefObject<HTMLInputElement | null>;
   importDialogMode: SkillImportDialogMode | null;

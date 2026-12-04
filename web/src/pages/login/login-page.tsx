@@ -53,7 +53,9 @@ function LoginIntroduction() {
           <img
             alt=""
             className="login-hero-illustration relative h-auto w-[228px] xl:w-[246px]"
+            height={753}
             src="/nexus/relaxing-generated.png"
+            width={820}
           />
         </div>
       }
@@ -101,20 +103,31 @@ export function LoginPage() {
       </UiButton> : undefined}
       introduction={<LoginIntroduction />}
     >
-      <LoginAuthPanel
-        registering={controller.registering}
-        authFailure={controller.authFailure}
-        formMode={controller.pageState.formMode}
-        isSubmitting={controller.isSubmitting}
-        onChangePassword={controller.setPassword}
-        onChangeUsername={controller.setUsername}
-        onRefresh={controller.refresh}
-        onSubmit={controller.submit}
-        password={controller.password}
-        submitFailure={controller.submitFailure}
-        username={controller.username}
-      />
-      {controller.registrationEnabled ? <UiButton disabled={controller.isSubmitting} variant="text" onClick={() => controller.setRegistering(!controller.registering)}>{t(controller.registering ? "organization.back_login" : "organization.register")}</UiButton> : null}
+      <div className="flex w-full flex-col gap-3">
+        <LoginAuthPanel
+          registering={controller.registering}
+          authFailure={controller.authFailure}
+          formMode={controller.pageState.formMode}
+          isSubmitting={controller.isSubmitting}
+          onChangePassword={controller.setPassword}
+          onChangeUsername={controller.setUsername}
+          onRefresh={controller.refresh}
+          onSubmit={controller.submit}
+          password={controller.password}
+          submitFailure={controller.submitFailure}
+          username={controller.username}
+        />
+        {controller.registrationEnabled ? (
+          <UiButton
+            className="self-center"
+            disabled={controller.isSubmitting}
+            variant="text"
+            onClick={() => controller.setRegistering(!controller.registering)}
+          >
+            {t(controller.registering ? "organization.back_login" : "organization.register")}
+          </UiButton>
+        ) : null}
+      </div>
     </AccessPageFrame>
   );
 }

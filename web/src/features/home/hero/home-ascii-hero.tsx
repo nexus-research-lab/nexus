@@ -56,7 +56,7 @@ export function HomeAsciiHero({ children }: { children?: ReactNode }) {
       style={preservedVisualStyle}
     >
 
-      <div className="relative flex h-full min-h-0 flex-col overflow-y-auto">
+      <div className="scrollbar-stable-gutter relative flex h-full min-h-0 flex-col overflow-y-auto">
         {/* 字标带：Canvas 只铺满这一段，指针交互与时钟都限定在字标附近。 */}
         <div
           ref={sectionRef}

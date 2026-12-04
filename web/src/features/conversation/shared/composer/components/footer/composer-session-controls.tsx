@@ -28,15 +28,20 @@ import { buildSessionPermissionItems } from "./composer-session-control-options"
 
 interface ComposerSessionControlsProps {
   controller: ComposerSessionSettingsController;
+  reserveSlot?: boolean;
   slot: "leading" | "trailing";
 }
 
 export function ComposerSessionControls({
   controller,
+  reserveSlot = false,
   slot,
 }: ComposerSessionControlsProps) {
   const { scope } = controller;
   if (!scope || !controller.target) {
+    if (reserveSlot && slot === "trailing") {
+      return <span aria-hidden="true" className="inline-block h-7 w-[49px] shrink-0" />;
+    }
     return null;
   }
   const roomWide = scope.targets.length > 1;

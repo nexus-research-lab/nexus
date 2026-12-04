@@ -159,7 +159,7 @@ export const ContactsSidebarPanelContent = memo(function ContactsSidebarPanelCon
       <div
         ref={scrollRef}
         {...fadeProps}
-        className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-2 pl-2 pr-0.5 overscroll-contain max-[559px]:gap-1 max-[559px]:px-3"
+        className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-2 pl-2 pr-0.5 overscroll-contain [scrollbar-gutter:stable] max-[559px]:gap-1 max-[559px]:px-3"
       >
         {isLoading ? (
           <SidebarListLoadingRows />

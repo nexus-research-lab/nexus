@@ -85,6 +85,7 @@ export function ComposerFooter(props: ComposerFooterProps) {
         )}
         <ComposerSessionControls
           controller={props.sessionSettingsController}
+          reserveSlot={personal}
           slot="trailing"
         />
         <ComposerFooterMetadata

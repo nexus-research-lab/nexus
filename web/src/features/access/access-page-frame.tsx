@@ -18,10 +18,10 @@ export function AccessPageFrame({ children, formWidth = "regular", headerAction,
 }) {
   return (
     <main
-      className="relative min-h-screen overflow-hidden bg-(--secondary) px-5 py-8 text-foreground sm:px-8 lg:px-10"
+      className="relative h-svh overflow-x-hidden overflow-y-auto overscroll-contain bg-(--secondary) px-5 py-8 text-foreground sm:px-8 lg:px-10"
       data-desktop-window-drag-region
     >
-      <div aria-hidden="true" className="access-page-background pointer-events-none absolute inset-0" />
+      <div aria-hidden="true" className="access-page-background pointer-events-none fixed inset-0" />
       {/* 入口页没有应用壳顶栏：整页空白背景即窗口手势面（控件按全局规则 no-drag），
           返回等页面级动作只占左上角、排在 traffic lights 之后，不铺全宽遮罩。 */}
       {headerAction ? (
@@ -31,7 +31,7 @@ export function AccessPageFrame({ children, formWidth = "regular", headerAction,
       ) : null}
       {introduction || children ? (
         <div className={cn(
-          "relative mx-auto grid min-h-[calc(100vh-4rem)] w-full max-w-[1180px] grid-cols-1 items-center gap-8 lg:gap-16",
+          "relative mx-auto grid min-h-[calc(100svh-4rem)] w-full max-w-[1180px] grid-cols-1 content-start items-start gap-8 lg:content-center lg:items-center lg:gap-16",
           formWidth === "wide" ? "lg:grid-cols-[minmax(0,0.9fr)_minmax(420px,500px)]" : "lg:grid-cols-[minmax(0,0.96fr)_minmax(360px,430px)]",
         )}>
           {introduction}

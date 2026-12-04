@@ -28,6 +28,7 @@ interface SkillsUpdateHighlightProps {
   checkUpdateNotice: SkillUpdateCheckNotice | null;
   checkingUpdates: boolean;
   lastUpdateCheckedAt: number | null;
+  manualCheckInFlight: boolean;
   onCheckUpdates: () => void;
   onOpenSkill: (skillName: string) => void;
   onUpdateSkill: (skillName: string) => void;
@@ -154,6 +155,7 @@ export function SkillsUpdateHighlight({
   checkUpdateNotice,
   checkingUpdates,
   lastUpdateCheckedAt,
+  manualCheckInFlight,
   onCheckUpdates,
   onOpenSkill,
   onUpdateSkill,
@@ -164,6 +166,7 @@ export function SkillsUpdateHighlight({
     checkingUpdates,
     checkUpdateNotice,
     lastUpdateCheckedAt,
+    manualCheckInFlight,
     updateCount: updates.length,
   }, { locale, t });
   if (!model) {

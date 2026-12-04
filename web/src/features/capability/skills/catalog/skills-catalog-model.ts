@@ -29,7 +29,10 @@ export interface SkillsUpdateModel {
 }
 
 interface SkillUpdateContext {
+  /** 任一更新检查（含后台自动检查）进行中：锁定重新检查动作并展示检查态。 */
   checkingUpdates: boolean;
+  /** 用户手动发起的检查进行中：只有它可以让原本隐藏的更新摘要出现，后台检查不插入页内横幅。 */
+  manualCheckInFlight: boolean;
   checkUpdateNotice: SkillUpdateCheckNotice | null;
   lastUpdateCheckedAt: number | null;
   updateCount: number;
@@ -75,7 +78,7 @@ export function buildSkillsUpdateModel(
   context: SkillUpdateContext,
   localization: SkillCatalogLocalization,
 ): SkillsUpdateModel | null {
-  const shouldShow = context.checkingUpdates
+  const shouldShow = context.manualCheckInFlight
     || context.checkUpdateNotice !== null
     || context.updateCount > 0;
   if (!shouldShow) {

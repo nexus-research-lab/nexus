@@ -32,7 +32,7 @@ export function SidebarBrandLink({
       <GlassMagnifier underlay={<NexusGlassUnderlay />}>
         <span
           className="sidebar-brand-wordmark cursor-pointer whitespace-nowrap text-[clamp(12px,calc((100cqw_-_24px)/7),18px)] font-[400] leading-none tracking-[0.18em] text-(--text-strong) transition-opacity duration-(--motion-duration-fast) group-hover/brand:opacity-80"
-          style={{ fontFamily: '"Panchang", var(--font-sans)' }}
+          style={{ fontFamily: '"Panchang", "Panchang Fallback", var(--font-sans)' }}
         >
           NEXUS
         </span>

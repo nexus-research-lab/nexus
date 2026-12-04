@@ -55,12 +55,13 @@ export const ProjectsSidebarPanelContent = memo(function ProjectsSidebarPanelCon
       <div
         ref={scrollRef}
         {...fadeProps}
-        className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-2 pl-2 pr-0.5 overscroll-contain max-[559px]:gap-1 max-[559px]:px-3"
+        className="soft-scrollbar flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-2 pl-2 pr-0.5 overscroll-contain [scrollbar-gutter:stable] max-[559px]:gap-1 max-[559px]:px-3"
       >
         {!directory.loaded && directory.loading ? (
           <div aria-busy="true" aria-label={t("common.loading")} className="flex flex-col gap-0.5" role="status">
             {Array.from({ length: 3 }, (_, index) => (
-              <UiListRow density="sidebarCompact" key={index}>
+              <UiListRow density="dense" key={index}>
+                <UiSkeleton className="h-6 w-6 shrink-0 rounded-(--radius-control-xs)" tone="strong" />
                 <UiSkeleton className="h-3.5 w-28" tone="strong" />
               </UiListRow>
             ))}

@@ -111,8 +111,17 @@ function ProjectCreateDialogContent({ onClose, onCreated }: Omit<ProjectCreateDi
                 type="submit"
                 variant="solid"
               >
-                {form.submitting ? <LoaderCircle aria-hidden className={getUiSpinnerClassName({ size: "sm" })} /> : null}
-                {t("project.create_submit")}
+                <span className="inline-grid items-center justify-items-center">
+                  {/* 提交中只隐藏视觉文案、仍保留在可访问树中，避免按钮失去可访问名称。 */}
+                  <span className={form.submitting ? "col-start-1 row-start-1 opacity-0" : "col-start-1 row-start-1"}>
+                    {t("project.create_submit")}
+                  </span>
+                  {form.submitting ? (
+                    <span className="col-start-1 row-start-1 inline-flex items-center justify-center">
+                      <LoaderCircle aria-hidden className={getUiSpinnerClassName({ size: "sm" })} />
+                    </span>
+                  ) : null}
+                </span>
               </UiButton>
             )}
           </UiDialogFooter>

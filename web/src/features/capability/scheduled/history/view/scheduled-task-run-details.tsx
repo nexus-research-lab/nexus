@@ -61,8 +61,15 @@ export function ScheduledTaskRunDetails({
             size="xs"
             variant="text"
           >
-            <Copy className="h-3.5 w-3.5" />
-            {t(isCopied ? "capability.scheduled_history_copied" : "capability.scheduled_history_copy_diagnostics")}
+            <Copy aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <span className="inline-grid items-center justify-items-start">
+              <span aria-hidden={isCopied || undefined} className={cn("col-start-1 row-start-1", isCopied && "invisible")}>
+                {t("capability.scheduled_history_copy_diagnostics")}
+              </span>
+              <span aria-hidden={!isCopied || undefined} className={cn("col-start-1 row-start-1", !isCopied && "invisible")}>
+                {t("capability.scheduled_history_copied")}
+              </span>
+            </span>
           </UiButton>
         </UiPanel>
       </UiDisclosure>

@@ -181,7 +181,27 @@ export function SetupPage() {
               </UiField>
             </div>
 
+            {/* 校验文案只随输入出现/消失，属于用户输入后的位移，不计入 CLS；不常驻占位，保持字段与按钮之间的统一间距。 */}
             {validationKey ? <p className={getUiTypographyClassName({ role: "caption", tone: "danger" })}>{t(validationKey)}</p> : null}
+
+            <UiButton aria-busy={isSubmitting || undefined} className="w-full" disabled={Boolean(validationKey) || isSubmitting} size="lg" tone="primary" type="submit" variant="solid">
+              <span className="inline-grid items-center justify-items-center">
+                <span
+                  aria-hidden={isSubmitting || undefined}
+                  className={cn("col-start-1 row-start-1", isSubmitting && "invisible")}
+                >
+                  {t("setup.submit")}
+                </span>
+                <span
+                  aria-hidden={!isSubmitting || undefined}
+                  className={cn("col-start-1 row-start-1", !isSubmitting && "invisible")}
+                >
+                  {t("setup.submitting")}
+                </span>
+              </span>
+              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+            </UiButton>
+
             {failure ? (
               <UiInlineNotice
                 aria-live="assertive"
@@ -191,11 +211,6 @@ export function SetupPage() {
                 tone="danger"
               />
             ) : null}
-
-            <UiButton aria-busy={isSubmitting || undefined} className="w-full" disabled={Boolean(validationKey) || isSubmitting} size="lg" tone="primary" type="submit" variant="solid">
-              {isSubmitting ? t("setup.submitting") : t("setup.submit")}
-              <ArrowRight className="h-4 w-4" />
-            </UiButton>
           </fieldset>
         </form>
       </UiPanel>

@@ -166,6 +166,7 @@ export function SkillsDirectory() {
                     checkUpdateNotice={operations.checkUpdateNotice}
                     checkingUpdates={operations.checkingUpdates}
                     lastUpdateCheckedAt={operations.lastUpdateCheckedAt}
+                    manualCheckInFlight={operations.checkingUpdatesManual}
                     onCheckUpdates={() => void operations.checkUpdates()}
                     onOpenSkill={openSkillPage}
                     onUpdateSkill={(name) => void operations.updateSkill(name)}

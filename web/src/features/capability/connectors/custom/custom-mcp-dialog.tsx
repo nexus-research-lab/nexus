@@ -169,7 +169,14 @@ export function CustomMCPDialog({
               type="submit"
               variant="solid"
             >
-              {busy ? t("common.saving") : t("common.save")}
+              <span className="inline-grid items-center justify-items-center">
+                <span aria-hidden={busy || undefined} className={busy ? "invisible col-start-1 row-start-1" : "col-start-1 row-start-1"}>
+                  {t("common.save")}
+                </span>
+                <span aria-hidden={!busy || undefined} className={!busy ? "invisible col-start-1 row-start-1" : "col-start-1 row-start-1"}>
+                  {t("common.saving")}
+                </span>
+              </span>
             </UiButton>
           </UiDialogFooter>
         </UiDialogFormShell>

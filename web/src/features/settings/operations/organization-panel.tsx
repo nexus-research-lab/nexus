@@ -215,8 +215,15 @@ export function OrganizationPanel() {
                     <div className="flex min-w-0 gap-2">
                       <UiInput aria-label={t("members.invite_link")} className="min-w-0 flex-1" readOnly value={link} />
                       <UiButton className="shrink-0 whitespace-nowrap" onClick={() => void copyLink()} type="button" variant="outline">
-                        <Copy className="h-4 w-4" />
-                        {copied ? t("organization.invite_copied") : t("members.invite_copy")}
+                        <Copy aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        <span className="inline-grid items-center justify-items-center">
+                          <span aria-hidden={copied || undefined} className={copied ? "invisible col-start-1 row-start-1" : "col-start-1 row-start-1"}>
+                            {t("members.invite_copy")}
+                          </span>
+                          <span aria-hidden={!copied || undefined} className={!copied ? "invisible col-start-1 row-start-1" : "col-start-1 row-start-1"}>
+                            {t("organization.invite_copied")}
+                          </span>
+                        </span>
                       </UiButton>
                     </div>
                   </UiField>
