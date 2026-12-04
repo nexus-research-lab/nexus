@@ -4,6 +4,7 @@
  * INPUT: Agent/Room 身份、头像路径、成员集合与调用方投影的运行态。
  * OUTPUT: 从紧凑选择器到完整身份的唯一具名 rounded-square 头像，图片失败时保留完整字符回退。
  * POS: 头像尺寸、图片回退与按稳定成员身份排序的最多九成员拼图的唯一 UI owner；不读取业务状态。
+ *      调用方可用 `media` 替换图片内容（如动态视频），头像壳的尺寸、圆角、边框与运行光圈不变。
  *      Humation 素材按需加载，加载中保持空白头像壳，不先闪现姓名缩写再替换。
  */
 import { type HTMLAttributes, type ReactNode, useState } from "react";
@@ -18,7 +19,7 @@ import { isHumationAvatarId } from "@/shared/lib/humation/humation-avatar-loader
 import { useHumationAvatarsReady } from "@/shared/lib/humation/use-humation-avatars";
 import { cn } from "@/shared/ui/class-name";
 
-type UiAvatarSize = "xxs" | "xs" | "sm" | "md" | "lg" | "xl";
+type UiAvatarSize = "xxs" | "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
 type UiRoomAvatarSize = "sm" | "md" | "lg";
 
 interface UiAvatarMember {
@@ -32,6 +33,8 @@ interface UiAgentAvatarProps extends HTMLAttributes<HTMLSpanElement> {
   className?: string;
   imageClassName?: string;
   isWorking?: boolean;
+  /** 替换图片的头像内容，由头像壳裁切；提供时不解析 avatar 图片。 */
+  media?: ReactNode;
   name: string;
   /** 在线时在右下角显示状态点；未提供表示该表面不投影在线状态。 */
   online?: boolean;
@@ -58,6 +61,7 @@ const AVATAR_SIZE_CLASS_MAP: Record<UiAvatarSize, string> = {
   md: "h-10 w-10 text-compact",
   lg: "h-14 w-14 text-base",
   xl: "h-16 w-16 text-md",
+  "2xl": "h-24 w-24 text-lg",
 };
 
 const AVATAR_RADIUS_CLASS_MAP: Record<UiAvatarSize, string> = {
@@ -67,6 +71,7 @@ const AVATAR_RADIUS_CLASS_MAP: Record<UiAvatarSize, string> = {
   md: "rounded-(--radius-control-md)",
   lg: "rounded-(--radius-control-lg)",
   xl: "rounded-(--radius-control-lg)",
+  "2xl": "rounded-(--radius-surface-xl)",
 };
 
 const AVATAR_HALO_RADIUS_CLASS_MAP: Record<UiAvatarSize, string> = {
@@ -76,6 +81,7 @@ const AVATAR_HALO_RADIUS_CLASS_MAP: Record<UiAvatarSize, string> = {
   md: "after:rounded-[calc(var(--radius-control-md)+3px)]",
   lg: "after:rounded-[calc(var(--radius-control-lg)+3px)]",
   xl: "after:rounded-[calc(var(--radius-control-lg)+3px)]",
+  "2xl": "after:rounded-[calc(var(--radius-surface-xl)+3px)]",
 };
 
 const ROOM_AVATAR_SIZE_CLASS_MAP: Record<UiRoomAvatarSize, string> = {
@@ -132,6 +138,7 @@ export function UiAgentAvatar({
   className,
   imageClassName,
   isWorking = false,
+  media,
   name,
   online = false,
   onlineLabel,
@@ -159,14 +166,20 @@ export function UiAgentAvatar({
       role="img"
       {...props}
     >
-      <AvatarContent
-        fallback={humationAvatar && !humationReady
-          ? null
-          : getInitials(name, "AG", size === "xxs" || size === "xs" || size === "sm" ? 1 : 2)}
-        imageClassName={imageClassName}
-        key={avatarSrc}
-        src={avatarSrc}
-      />
+      {media ? (
+        <span className="flex h-full w-full min-w-0 items-center justify-center overflow-hidden [border-radius:inherit]">
+          {media}
+        </span>
+      ) : (
+        <AvatarContent
+          fallback={humationAvatar && !humationReady
+            ? null
+            : getInitials(name, "AG", size === "xxs" || size === "xs" || size === "sm" ? 1 : 2)}
+          imageClassName={imageClassName}
+          key={avatarSrc}
+          src={avatarSrc}
+        />
+      )}
       {online ? (
         <span
           aria-hidden="true"

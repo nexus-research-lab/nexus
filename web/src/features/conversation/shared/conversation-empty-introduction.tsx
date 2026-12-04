@@ -1,6 +1,7 @@
 /**
  * INPUT: 空会话身份、会话类型、可选的宿主语境介绍与建议文本选择动作。
  * OUTPUT: 居中的静态介绍与快捷建议，捕获建议发送失败并交给宿主诊断；主智能体只显示标题，起手建议由首页启动台提供；DM 头像离场时把位置交给顶栏头像接力。
+ * 主智能体仍用默认 Nexus 头像时，中央改为放大的 Nexus 状态视频头像。
  * 宿主（如 Project 协调者）提供 `content` 时改为该语境的标题、一句说明和一行紧凑建议，不显示头像、不参与头像接力。
  * POS: DM/Room canonical timeline 为空时的前端展示，不创建消息或 runtime round。
  */
@@ -20,6 +21,8 @@ import { useRef } from "react";
 
 import { notifyDesktopDiagnostic } from "@/config/desktop-runtime";
 import { useRecordIdentityAvatarDeparture } from "@/features/conversation/shared/identity-avatar-handoff";
+import { usesNexusMotionAvatar } from "@/features/conversation/shared/nexus-avatar/nexus-avatar-clips";
+import { NexusMotionAvatar } from "@/features/conversation/shared/nexus-avatar/nexus-motion-avatar";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton } from "@/shared/ui/button/button";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
@@ -103,7 +106,9 @@ export function ConversationEmptyIntroduction({
         {kind === "dm" ? (
           <div className="mb-5 flex justify-center">
             <div ref={avatarRef}>
-              <UiAgentAvatar avatar={agentAvatar} name={name} size="lg" />
+              {usesNexusMotionAvatar(isMain, agentAvatar)
+                ? <NexusMotionAvatar name={name} size="2xl" />
+                : <UiAgentAvatar avatar={agentAvatar} name={name} size="lg" />}
             </div>
           </div>
         ) : null}

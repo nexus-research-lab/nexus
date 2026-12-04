@@ -100,7 +100,6 @@ internal sealed class DesktopUpdateChecker
         }
         hasPerformedStartupCheck = true;
 
-        ResetPersistedUpdateState();
         StartAutomaticChecks(owner);
     }
 
@@ -161,8 +160,12 @@ internal sealed class DesktopUpdateChecker
         return "started";
     }
 
-    public Task ClearStaleUpdateCacheIfNeededAsync() =>
-        DesktopUpdateCacheCleaner.ClearStaleCachesIfNeededAsync(currentVersion, startupTimeline);
+    /// <summary>在创建主窗口前调用：网页首屏就会读取更新状态，上次运行留下的值必须先于它清掉。</summary>
+    public Task ClearStaleUpdateCacheIfNeededAsync()
+    {
+        ResetPersistedUpdateState();
+        return DesktopUpdateCacheCleaner.ClearStaleCachesIfNeededAsync(currentVersion, startupTimeline);
+    }
 
     /// <summary>已暂存的更新只活在本次进程里；清掉上次运行留下的“已就绪”和已被追上的“可用版本”。</summary>
     private void ResetPersistedUpdateState()
