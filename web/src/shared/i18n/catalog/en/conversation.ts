@@ -1000,7 +1000,6 @@ export const enConversationMessages = {
   "message.guidance": "Additional guidance",
   "message.scheduled_task.triggered": "Scheduled task",
   "message.follow_up.triggered": "Follow-up",
-  "message.coordinator_message.started": "Task from Nexus",
   "message.coordinator_message.triggered": "Note from Nexus",
   "message.thread_update.triggered": "Thread update",
   "message.thread_message.triggered": "Thread message",

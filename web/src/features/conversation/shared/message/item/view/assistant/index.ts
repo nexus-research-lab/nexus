@@ -28,7 +28,7 @@
  *
  * Assistant 页脚的派生会话动作属于微型图标动作，pending 使用共享 `xs` Spinner；不得在 Footer 动作里重写旋转或 reduced-motion class。
  *
- * - 主窗口个人助理呈现（`ConversationPresentationContext.personal`）由消息投影入口（`message-item-ordering.ts` 的 `collectHiddenToolUseIds`）按整轮隐藏宿主管道工具（`tool-activity.ts` 的 `isPersonalPipelineTool`：交付文件、线程与跟进命令）及其结果，过程摘要与可见性随之一致；回复尾部在文件卡之前列出投影解析出的本轮后台任务卡，过程只剩文件卡时不留折叠栏；页脚统计与模型收进「详情」图标的悬停提示。
+ * - 主窗口个人助理呈现（`ConversationPresentationContext.personal`）由消息投影入口（`message-item-ordering.ts` 的 `collectHiddenToolUseIds`）按整轮隐藏宿主管道工具（`tool-activity.ts` 的 `isPersonalPipelineTool`：交付文件、线程与跟进命令）及其结果，过程摘要与可见性随之一致；系统事件（自动审核说明、状态更新、重试、上下文压缩等）与工具报错原文也不进入可见内容；回复尾部在文件卡之前列出投影解析出的本轮后台任务行（↳ 标题 + 状态图标），过程只剩文件卡时不留折叠栏；页脚统计与模型收进「详情」图标的悬停提示。
  * - 文件产物在 DM/Thread/Room 主 Feed 的 direct/process/final 投影中统一抽离到回复尾部，删除卡片时必须同步重排 streamingIndexes；展开过程不再重复展示同一文件卡。
  *
  * - 回复尾部只消费持久化结构化交付；隐藏 direct/process 不隐藏其交付文件，working_file 不提升为交付。正文与目录只能用于文件引用，不能生成或覆盖交付记录。明确 producer_agent_id 必须属于当前消息 Agent，workspace_agent_id 继续决定实际文件打开位置；历史无 role 记录保持兼容。

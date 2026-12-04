@@ -997,7 +997,6 @@ export const zhConversationMessages = {
   "message.guidance": "补充要求",
   "message.scheduled_task.triggered": "定时任务",
   "message.follow_up.triggered": "跟进",
-  "message.coordinator_message.started": "Nexus 交来的任务",
   "message.coordinator_message.triggered": "Nexus 的补充",
   "message.thread_update.triggered": "线程回报",
   "message.thread_message.triggered": "线程消息",

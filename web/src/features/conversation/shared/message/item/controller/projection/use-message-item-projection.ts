@@ -1,7 +1,7 @@
 /**
  * INPUT: 一个 root round 的消息（含结构化来源 metadata）、权限、runtime 状态与是否按个人助理呈现。
  * OUTPUT: MessageItem 所需的 user/assistant 内容、排除 ephemeral 的身份、欢迎语模型隐藏、即时自然语言活动标签，
- *         本轮计划清单，以及个人助理呈现下本轮开出的后台任务引用（管道工具本身已从可见内容移除）。
+ *         本轮计划清单，以及个人助理呈现下本轮开出的后台任务引用（管道工具与系统事件不进入可见内容）。
  * POS: 会话消息实体到单轮视图模型的投影边界。
  */
 import { useMemo } from "react";
@@ -16,7 +16,7 @@ import type {
   RecalledMemoryReference,
   ResultSummary,
 } from "@/types/conversation/message/entity";
-import type { ContentBlock } from "@/types/conversation/message/content";
+import type { ContentBlock, SystemEventContent } from "@/types/conversation/message/content";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
 import { resolveLiveActivityState } from "../../activity/message-live-activity";
@@ -209,6 +209,7 @@ export function useMessageItemProjection({
 }
 
 const NO_THREAD_REFERENCES: ThreadReference[] = [];
+const NO_SYSTEM_EVENTS: SystemEventContent[] = [];
 
 const PROGRESS_LABEL_ACTIVITY_STATES = new Set<MessageActivityState>([
   "browsing",
@@ -315,12 +316,13 @@ function useOrderedContentProjection({
     isLoading,
     messages,
   });
+  // 个人助理呈现不显示系统事件（自动审核说明、状态更新、重试等），进展由活动行与清单表达。
   const systemEventBlocks = useMemo(
-    () => buildSystemEventBlocks(
+    () => hidePipelineTools ? NO_SYSTEM_EVENTS : buildSystemEventBlocks(
       messages,
       shouldIncludeTransientSystemEvents(isLastRound, isLoading),
     ),
-    [isLastRound, isLoading, messages],
+    [hidePipelineTools, isLastRound, isLoading, messages],
   );
   const sourceMessageOrderById = useMemo(
     () => new Map(messages.map((message, index) => [message.message_id, index])),
@@ -342,6 +344,7 @@ function useOrderedContentProjection({
     () => buildVisibleOrderedAssistantEntries({
       hiddenToolNames: hiddenToolNameSet,
       hiddenToolUseIds,
+      hideToolErrors: hidePipelineTools,
       isLoading,
       mergedContent: contentMerge.mergedContent,
       mergedContentSourceMessageIds: contentMerge.mergedContentSourceMessageIds,
@@ -353,6 +356,7 @@ function useOrderedContentProjection({
       contentMerge.mergedContentSourceMessageIds,
       hiddenToolNameSet,
       hiddenToolUseIds,
+      hidePipelineTools,
       isLoading,
       sourceMessageOrderById,
       systemEventBlocks,

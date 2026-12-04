@@ -21,6 +21,8 @@ import type {
 
 interface BlockProjectionContext {
   hiddenToolNames: ReadonlySet<string>;
+  /** 个人助理呈现不显示工具报错原文：agent 自己处理，结果由回复说明。 */
+  hideToolErrors: boolean;
   hiddenToolUseIds: ReadonlySet<string>;
   showTaskProgress: boolean;
 }
@@ -53,8 +55,8 @@ const BLOCK_PROJECTORS: BlockProjector[] = [
   (block) => block.type === "workspace_file_artifact" ? [block] : null,
   // 即时旁白只替换活动文案，不进入 direct/process/final 内容面。
   (block) => block.type === "progress_update" ? [] : null,
-  (block) => block.type === "tool_use_error"
-    ? (block.content.trim() ? [block] : [])
+  (block, context) => block.type === "tool_use_error"
+    ? (block.content.trim() && !context.hideToolErrors ? [block] : [])
     : null,
 ];
 
@@ -95,6 +97,7 @@ interface OrderedSystemEventEntry extends OrderedAssistantEntry {
 export function buildVisibleOrderedAssistantEntries({
   hiddenToolNames,
   hiddenToolUseIds,
+  hideToolErrors = false,
   isLoading,
   mergedContent,
   mergedContentSourceMessageIds,
@@ -103,6 +106,7 @@ export function buildVisibleOrderedAssistantEntries({
 }: {
   hiddenToolNames: ReadonlySet<string>;
   hiddenToolUseIds: ReadonlySet<string>;
+  hideToolErrors?: boolean;
   isLoading?: boolean;
   mergedContent: ContentBlock[];
   mergedContentSourceMessageIds: string[];
@@ -114,6 +118,7 @@ export function buildVisibleOrderedAssistantEntries({
   const projectionContext: BlockProjectionContext = {
     hiddenToolNames,
     hiddenToolUseIds,
+    hideToolErrors,
     showTaskProgress: Boolean(isLoading) || !hasVisibleText(mergedContent),
   };
   const assistantEntries = projectAssistantEntries({
