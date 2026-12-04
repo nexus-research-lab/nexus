@@ -66,7 +66,7 @@
   - 接口：`GET /main/threads` 列出、`POST /main/threads`（`{task, title?}`，用户直接开的任务，界面目前不提供入口，`created_by=user`，标题缺省取任务第一行前 40 字，任务正文作为用户原话 `<cited author="user">` 交给线程）、`POST /main/threads/{thread_id}/close`（`outcome` 为 `done` / `stopped`）；错误 code 为 `thread.*`。变化时广播 `resource_changed{resource: "threads", scope: "main"}`。
 - **个人助理呈现（前端）**：主窗口与它的后台任务用个人助理呈现，普通 Agent DM、Room 与项目对话保持开发态。
   - 宿主管道工具（`deliver_files`、`thread` 与 `follow_up` domain）不显示工具行，分别由回复尾部的交付文件卡、流内任务卡（`↳ ● 标题 状态`，点开右侧任务详情）与跟进分隔条承接；线程回报分隔条的任务标题同样可点。
-  - 消息页脚不铺耗时、token、费用、缓存与模型，只留一个「详情」图标按需查看；输入框不放权限模式与上下文占用环，保留模型选择。
+  - 输入框不放权限模式与上下文占用环，保留模型选择（消息尾部只留时间、动作浮在右上角，各对话面一致）。
   - 顶栏有「后台任务」入口，侧栏固定的 Nexus 行也读同一快照：有任务等你回复亮品牌蓝点，有任务在跑亮成功绿点；Nexus 行与主窗口自身活动合并时等你优先。工作台打开时 Header 让出入口，由工作台顶栏的同一入口（没开「任务」标签时）或「任务」标签图标上的圆点接替。右侧工作台的「任务」标签按今天 / 昨天 / 更早列出任务（状态图标、标题、时间，下一行是状态与最近回复首句；等你回复用品牌蓝，在跑用转动的成功绿），任务只由 Nexus 开出、面板不新建；点开即在面板里与该任务对话、审批、预览交付文件、标为完成或停止；打开的任务已不存在时回到列表。
   - 右侧工作台另有「产出」标签：主窗口与它的后台任务用 `deliver_files` 交付过的文件，最近的在上（同一路径只留最近一次，最多 200 条），每行是纸张缩略图（图片原图、文档开头几行、其余文件类型图标）与标题（Markdown 标题、网页 `<title>`，否则去掉扩展名的文件名），第二行是「类型 · 时间」，来自后台任务的悬停提示任务标题；点一行在「文件」标签打开预览。交付在 `deliver_files` 校验通过时记入 `file_deliveries`（owner、agent、session key、round、path），读取时只保留主窗口会话与主窗口线程会话的记录。接口 `GET /main/deliverables`，错误 code 为 `delivery.*`；记入新交付时广播 `resource_changed{resource: "deliverables", scope: "main"}`。
 - 主窗口是长期单会话，上下文压缩与其他 Agent DM 共用 runtime 机制，宿主不另设压缩流程：

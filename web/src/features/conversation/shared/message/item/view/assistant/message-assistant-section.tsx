@@ -119,6 +119,7 @@ export function MessageAssistantSection({
           <AssistantFooter
             footer={assistant.footer}
             model={assistant.model}
+            timestamp={layout.showMetadata ? undefined : assistant.header.timestamp}
           />
         </div>
       </div>
@@ -168,12 +169,15 @@ function useOpenAgentContact(
   return scope.canOpenContact ? handleOpenAgentContact : undefined;
 }
 
+// 紧凑布局的头部已经显示时间，尾部不再重复。
 function AssistantFooter({
   footer,
   model,
+  timestamp,
 }: {
   footer: AssistantFooterState;
   model?: string;
+  timestamp?: number;
 }) {
   if (!footer.visible) {
     return null;
@@ -187,6 +191,7 @@ function AssistantFooter({
       onFork={footer.onFork}
       stats={footer.stats}
       model={model}
+      timestamp={timestamp}
     />
   );
 }

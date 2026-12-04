@@ -1,7 +1,7 @@
 /**
- * INPUT: Assistant 统计、Goal 完成回执、模型与记忆引用投影。
- * OUTPUT: 可压缩的消息尾部元数据（桌面 hover/焦点才显现，Goal 回执常显）、共享微型动作与语义记忆引用浮层；
- *         主窗口（个人助理呈现）不铺耗时 / token / 费用 / 缓存 / 模型，只在动作区留一个「详情」图标按需查看。
+ * INPUT: Assistant 时间、统计、Goal 完成回执、模型与记忆引用投影。
+ * OUTPUT: 消息尾部时间（桌面 hover/焦点才显现；Goal 回执常显）与右上角悬浮动作工具条（记忆、复制、分支、详情）；
+ *         耗时 / token / 费用 / 缓存 / 模型不铺在尾部，只收进工具条「详情」图标的悬停提示。
  * POS: Assistant 消息正文下方的唯一统计与回执展示面。
  */
 import {
@@ -20,7 +20,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { useConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
@@ -38,6 +37,8 @@ import type {
   RecalledMemoryReference,
 } from "@/types/conversation/message/entity";
 
+import { formatMessageTime } from "../../../message-time";
+import { MessageHoverToolbar } from "../message-hover-toolbar";
 import type { AssistantFooterStats } from "./assistant-message-model";
 import { buildGoalCompletionReceiptItems } from "./goal-completion-receipt";
 
@@ -49,6 +50,7 @@ export function AssistantMessageStats({
   onCopy,
   onFork,
   stats,
+  timestamp,
 }: {
   copied: boolean;
   goalCompletionReceipt: GoalCompletionReceipt | null;
@@ -57,24 +59,33 @@ export function AssistantMessageStats({
   onCopy?: () => Promise<void>;
   onFork?: () => Promise<void>;
   stats: AssistantFooterStats | null;
+  timestamp?: number;
 }) {
   const { locale, t } = useI18n();
-  const { personal } = useConversationPresentation();
-  const statsItems = [
+  const telemetry = [
     stats?.duration,
     stats?.tokens,
     stats?.cost,
     stats?.cacheReadTokens
       ? t("message.cache_read", { count: stats.cacheReadTokens })
       : null,
+    model?.trim() || null,
   ].filter((item): item is string => Boolean(item));
-  const modelName = model?.trim() || null;
-  // 主窗口不铺技术遥测（耗时、token、费用、缓存、模型）：收进一个「详情」图标的悬停提示，按需查看。
-  const details = personal ? [...statsItems, ...(modelName ? [modelName] : [])].join(" · ") : "";
-  const hasSecondaryMetadata = !personal && (statsItems.length > 0 || Boolean(modelName));
+  // 尾部只留时间；技术遥测（耗时、token、费用、缓存、模型）收进工具条「详情」图标的悬停提示，按需查看。
+  const details = telemetry.join(" · ");
+  const time = timestamp ? formatMessageTime(timestamp) : null;
   const receiptItems = goalCompletionReceipt
     ? buildGoalCompletionReceiptItems(goalCompletionReceipt, locale, t)
     : [];
+  const toolbar = (
+    <AssistantToolbar
+      copied={copied}
+      details={details}
+      memories={memories}
+      onCopy={onCopy}
+      onFork={onFork}
+    />
+  );
 
   return (
     <div className="nexus-chat-message-stats min-w-0 pt-1 text-xs tabular-nums text-(--text-muted)">
@@ -92,71 +103,31 @@ export function AssistantMessageStats({
               </span>
             ))}
           </div>
-          {!hasSecondaryMetadata ? (
-            <AssistantStatsTrailing
-              copied={copied}
-              details={details}
-              memories={memories}
-              onCopy={onCopy}
-              onFork={onFork}
-            />
-          ) : null}
+          {time ? null : toolbar}
         </div>
       ) : null}
 
-      {hasSecondaryMetadata || receiptItems.length === 0 ? (
+      {time || receiptItems.length === 0 ? (
         <div
           className={cn(
-            // 耗时、用量、模型与动作只在 hover / 键盘焦点时显现；透明不出流，显现时正文不跳动。触屏保持常显。
-            "flex min-w-0 items-center justify-between gap-3 transition-opacity duration-(--motion-duration-fast) sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 [@media(hover:none)]:opacity-100",
+            // 时间只在 hover / 键盘焦点时显现；透明不出流，显现时正文不跳动。触屏保持常显。
+            // 动作进悬浮工具条，可悬停设备上浮到消息右上角，不留在这一行。
+            "flex min-h-5 min-w-0 items-center gap-3 transition-opacity duration-(--motion-duration-fast) sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 [@media(hover:none)]:opacity-100",
             receiptItems.length > 0 && "pt-1",
           )}
           data-assistant-stats-row
         >
-          <div className="flex min-w-0 flex-1 items-center">
-            {statsItems.length > 0 ? (
-              <div className="nexus-chat-message-stat-list flex min-w-0 flex-nowrap items-center gap-x-1.5 overflow-hidden whitespace-nowrap leading-tight">
-                {statsItems.map((item, index) => (
-                  <span className="contents" key={`${item}-${index}`}>
-                    {index > 0 ? (
-                      <span className="shrink-0 text-(--text-soft)/70">•</span>
-                    ) : null}
-                    <span className="min-w-0 truncate tabular-nums text-(--text-muted)">
-                      {item}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-            {modelName ? (
-              <span
-                className={cn(
-                  "flex shrink-0 items-center gap-x-1.5 whitespace-nowrap leading-none text-(--text-muted)",
-                  statsItems.length > 0 && "ml-1.5",
-                )}
-              >
-                {statsItems.length > 0 ? (
-                  <span className="text-(--text-soft)/70">•</span>
-                ) : null}
-                <span>{modelName}</span>
-              </span>
-            ) : null}
-          </div>
-
-          <AssistantStatsTrailing
-            copied={copied}
-            details={details}
-            memories={memories}
-            onCopy={onCopy}
-            onFork={onFork}
-          />
+          {time ? (
+            <span className="nexus-chat-meta min-w-0 flex-1 truncate leading-tight">{time}</span>
+          ) : null}
+          {toolbar}
         </div>
       ) : null}
     </div>
   );
 }
 
-function AssistantStatsTrailing({
+function AssistantToolbar({
   copied,
   details,
   memories,
@@ -169,17 +140,18 @@ function AssistantStatsTrailing({
   onCopy?: () => Promise<void>;
   onFork?: () => Promise<void>;
 }) {
+  if (memories.length === 0 && !onCopy && !onFork && !details) {
+    return null;
+  }
   return (
-    <div className="ml-auto flex h-5 shrink-0 items-center gap-0.5">
+    <MessageHoverToolbar>
       {memories.length > 0 ? (
         <AssistantMemoryReferences memories={memories} />
       ) : null}
-      <div className="flex items-center opacity-100 transition-opacity duration-(--motion-duration-fast) sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-        {onCopy ? <AssistantCopyAction copied={copied} onCopy={onCopy} /> : null}
-        {onFork ? <AssistantForkAction onFork={onFork} /> : null}
-        {details ? <AssistantDetailsAction details={details} /> : null}
-      </div>
-    </div>
+      {onCopy ? <AssistantCopyAction copied={copied} onCopy={onCopy} /> : null}
+      {onFork ? <AssistantForkAction onFork={onFork} /> : null}
+      {details ? <AssistantDetailsAction details={details} /> : null}
+    </MessageHoverToolbar>
   );
 }
 
@@ -188,11 +160,11 @@ function AssistantDetailsAction({ details }: { details: string }) {
   return (
     <UiIconButton
       aria-label={`${t("message.details")}：${details}`}
-      size="2xs"
+      size="xs"
       tooltip={details}
       variant="ghost"
     >
-      <Info className="h-3 w-3" />
+      <Info className="h-3.5 w-3.5" />
     </UiIconButton>
   );
 }
@@ -224,15 +196,15 @@ function AssistantForkAction({
       aria-label={label}
       disabled={state === "pending"}
       onClick={() => void handleFork()}
-      size="2xs"
+      size="xs"
       tone={state === "failed" ? "danger" : "default"}
       tooltip={label}
       variant="ghost"
     >
       <Icon
         className={state === "pending"
-          ? getUiSpinnerClassName({ size: "xs" })
-          : "h-3 w-3"}
+          ? getUiSpinnerClassName({ size: "sm" })
+          : "h-3.5 w-3.5"}
       />
     </UiIconButton>
   );
@@ -281,11 +253,11 @@ function AssistantMemoryReferences({
         aria-label={label}
         onClick={() => setIsOpen((current) => !current)}
         shape="round"
-        size="2xs"
+        size="xs"
         tooltip={label}
         variant="ghost"
       >
-        <BookOpenText className="h-3 w-3" />
+        <BookOpenText className="h-3.5 w-3.5" />
       </UiIconButton>
 
       {isOpen && portalContainer ? createPortal(
@@ -340,12 +312,12 @@ function AssistantCopyAction({
     <UiIconButton
       aria-label={t("message.copy_reply")}
       onClick={onCopy}
-      size="2xs"
+      size="xs"
       tone={copied ? "success" : "default"}
       tooltip={t("message.copy_reply")}
       variant="ghost"
     >
-      <Icon className="h-3 w-3" />
+      <Icon className="h-3.5 w-3.5" />
     </UiIconButton>
   );
 }
