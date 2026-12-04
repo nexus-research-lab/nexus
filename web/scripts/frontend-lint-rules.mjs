@@ -56,6 +56,12 @@ export const frontendRules = {
         if (/(?:drop-)?shadow-\[[^\]]+\]|\bz-\[\d+\]/.test(value)) {
           context.report({ node, message: "Use shared semantic elevation and layer recipes instead of arbitrary shadows or numeric z-index utilities." });
         }
+        if (/\bduration-\d+\b|duration-\[\d+m?s\]|ease-\[cubic-bezier/.test(value)) {
+          context.report({ node, message: "Use shared motion duration/easing tokens instead of hardcoded Tailwind duration or cubic-bezier utilities." });
+        }
+        if (/(?:bg|text|border|fill|stroke)-\[#[0-9a-fA-F]{3,8}\]/.test(value)) {
+          context.report({ node, message: "Use semantic CSS color tokens instead of raw hex Tailwind arbitrary color utilities." });
+        }
       }
       return { Literal: node => check(node, node.value), TemplateElement: node => check(node, node.value.cooked) };
     },

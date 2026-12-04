@@ -10,6 +10,7 @@ import {
   useEffect,
   useReducer,
   useRef,
+  useState,
 } from "react";
 
 import { isDesktopRuntime } from "@/config/desktop-runtime";
@@ -37,6 +38,7 @@ import {
   subscribeAuthOwnerScopeGeneration,
 } from "@/shared/auth/auth-owner-generation";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import { ConfirmDialog } from "@/shared/ui/dialog/decision/decision-dialog";
 import {
   UiDialogBackdrop,
   UiDialogBody,
@@ -115,6 +117,7 @@ export function ProviderSetupDialog({
     undefined,
     createProviderSetupState,
   );
+  const [newIntentConfirmOpen, setNewIntentConfirmOpen] = useState(false);
   const {
     busy,
     ccSwitchOpen,
@@ -248,9 +251,11 @@ export function ProviderSetupDialog({
   };
 
   const startNewIntent = () => {
-    if (!window.confirm(t("onboarding.provider_setup_new_intent_confirm"))) {
-      return;
-    }
+    setNewIntentConfirmOpen(true);
+  };
+
+  const confirmNewIntent = () => {
+    setNewIntentConfirmOpen(false);
     forgetJournal();
     dispatch({ customProviderKey: createCustomProviderKey(), type: "newIntentStarted" });
   };
@@ -1116,6 +1121,14 @@ export function ProviderSetupDialog({
           requireDefault
         />
       ) : null}
+      <ConfirmDialog
+        confirmText={t("onboarding.provider_setup_new_intent_action")}
+        isOpen={isOpen && newIntentConfirmOpen}
+        message={t("onboarding.provider_setup_new_intent_confirm")}
+        onCancel={() => setNewIntentConfirmOpen(false)}
+        onConfirm={confirmNewIntent}
+        title={t("onboarding.provider_setup_new_intent_action")}
+      />
     </>
   );
 }

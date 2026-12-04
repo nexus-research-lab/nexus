@@ -66,7 +66,9 @@ test("ESLint diagnoses relative, alias, re-export and dynamic upward dependencie
 });
 test("semantic style lint examines syntax values without interpreting comments as UI", () => {
   assert.equal(lint('const style = "z-[999]";', "src/features/example.ts", "semantic-style-owners").length, 1);
-  assert.equal(lint('// z-[999]\nconst style = "ui-layer-popover";', "src/features/example.ts", "semantic-style-owners").length, 0);
+  assert.equal(lint('const style = "duration-200";', "src/features/example.ts", "semantic-style-owners").length, 1);
+  assert.equal(lint('const style = "bg-[#ff00aa]";', "src/features/example.ts", "semantic-style-owners").length, 1);
+  assert.equal(lint('// z-[999] duration-200 bg-[#ff00aa]\nconst style = "ui-layer-popover";', "src/features/example.ts", "semantic-style-owners").length, 0);
 });
 test("file contract lint preserves structural ownership without freezing prose", () => {
   const file = "src/shared/ui/button/example.ts";
@@ -83,8 +85,24 @@ test("directory doc index.ts carries an L2 header instead of a file contract", (
 });
 
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 test("module docs live in directory index.ts, not per-directory Markdown under src", () => {
   const webRoot = new URL("..", import.meta.url);
   const stray = execFileSync("git", ["ls-files", "src/**CLAUDE.md", "src/**AGENTS.md"], { cwd: webRoot, encoding: "utf8" }).trim();
   assert.equal(stray, "", `Move these into the directory index.ts L2 header:\n${stray}`);
+});
+
+test("src contains no generic catch-all utils/helpers/common filenames", () => {
+  const webRoot = new URL("..", import.meta.url);
+  const tracked = execFileSync("git", ["ls-files", "src"], { cwd: webRoot, encoding: "utf8" })
+    .split(/\r?\n/)
+    .filter(Boolean);
+  const forbidden = new Set(["utils.ts", "utils.tsx", "helpers.ts", "helpers.tsx", "common.ts", "common.tsx"]);
+  const hits = tracked.filter((file) => forbidden.has(file.split("/").pop() ?? ""));
+  assert.deepEqual(hits, [], `Replace catch-all helper files with domain-named modules:\n${hits.join("\n")}`);
+});
+
+test("dev-only ui-gallery.html is never bundled as a Vite production entry", () => {
+  const viteConfig = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8");
+  assert.equal(/ui-gallery/i.test(viteConfig), false, "ui-gallery.html must remain dev-only and never appear in vite.config.ts");
 });

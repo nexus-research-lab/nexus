@@ -10,10 +10,11 @@ on:
       - "scripts/check-go-changed.sh"
       - "scripts/check-go-scope/**"
       - "tools/protocol-tsgen/**"
+      - "tools/trimcheck/**"
       - "web/src/types/generated/protocol.ts"
       - "go.mod"
       - "go.sum"
-      - "Makefile"
+      - "makefile"
       - ".github/workflows/backend-check.yml"
       - "!**/README.md"
       - "!**/CLAUDE.md"
@@ -28,10 +29,11 @@ on:
       - "scripts/check-go-changed.sh"
       - "scripts/check-go-scope/**"
       - "tools/protocol-tsgen/**"
+      - "tools/trimcheck/**"
       - "web/src/types/generated/protocol.ts"
       - "go.mod"
       - "go.sum"
-      - "Makefile"
+      - "makefile"
       - ".github/workflows/backend-check.yml"
       - "!**/README.md"
       - "!**/CLAUDE.md"
@@ -65,6 +67,8 @@ jobs:
         run: |
           go generate ./internal/protocol
           git diff --exit-code -- web/src/types/generated/protocol.ts
+      - name: Check string normalization boundaries
+        run: make check-normalization
       - name: Static analysis
         run: go vet -p=4 ./...
 
