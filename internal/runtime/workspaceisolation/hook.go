@@ -40,10 +40,10 @@ var shellRemoteURLExpansionPattern = regexp.MustCompile(
 var shellFileURLExpansionPattern = regexp.MustCompile(`(?i)(?:[-=+?])file:/+`)
 var windowsShellVariablePattern = regexp.MustCompile(`%[A-Za-z_][A-Za-z0-9_]*%`)
 var nexusctlCommandTextPattern = regexp.MustCompile(
-	`(?i)(?:^|[^A-Za-z0-9_.-])nexusctl(?:\.(?:bat|cmd|exe|ps1))?(?:$|[^A-Za-z0-9_.-])`,
+	`(?i)(?:^|[^A-Za-z0-9_.-])(?:__)?nexusctl(?:\.(?:bat|cmd|exe|ps1))?(?:$|[^A-Za-z0-9_.-])`,
 )
 var nexuscfgCommandTextPattern = regexp.MustCompile(
-	`(?i)(?:^|[^A-Za-z0-9_.-])nexuscfg(?:\.(?:bat|cmd|exe|ps1))?(?:$|[^A-Za-z0-9_.-])`,
+	`(?i)(?:^|[^A-Za-z0-9_.-])(?:__)?nexuscfg(?:\.(?:bat|cmd|exe|ps1))?(?:$|[^A-Za-z0-9_.-])`,
 )
 var shellEscapeReplacer = strings.NewReplacer(`\`, "", "^", "", "`", "")
 
@@ -66,6 +66,7 @@ var nexusctlScopeFlags = map[string]struct{}{
 }
 
 var nexusctlExecutableNames = map[string]struct{}{
+	"__nexusctl":   {},
 	"nexusctl":     {},
 	"nexusctl.bat": {},
 	"nexusctl.cmd": {},
@@ -74,6 +75,7 @@ var nexusctlExecutableNames = map[string]struct{}{
 }
 
 var nexuscfgExecutableNames = map[string]struct{}{
+	"__nexuscfg":   {},
 	"nexuscfg":     {},
 	"nexuscfg.bat": {},
 	"nexuscfg.cmd": {},

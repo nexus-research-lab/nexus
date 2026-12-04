@@ -229,6 +229,10 @@ func TestWorkspacePolicyHookChecksBashAndNexusctlWithoutBlockingSystemTools(t *t
 		},
 		{name: "global nexusctl", command: "nexusctl --scope global agents list", denied: true},
 		{name: "forged owner", command: "NEXUSCTL_USER_ID=owner-b nexusctl agents list", denied: true},
+		{name: "multicall nexusctl prefix", command: "nexus-server __nexusctl agent list", denied: true},
+		{name: "concatenated multicall nexusctl prefix", command: `nexus-server "__""nexusctl" agent list`, denied: true},
+		{name: "forged multicall nexuscfg broker", command: `NEXUSCFG_BROKER_URL=http://127.0.0.1:9 nexus-server __nexuscfg inspect`, denied: true},
+		{name: "go test nexus-server source stays allowed", command: "go test ./cmd/nexus-server", denied: false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			violation := inspectToolAccess(policy, sdkhook.Input{

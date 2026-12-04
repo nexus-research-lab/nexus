@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$Configuration = "Release",
   [string]$RuntimeIdentifier = "win-x64",
   [string]$AppName = "Nexus",
@@ -177,8 +177,7 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
 
 $intermediateDir = Join-Path $windowsDir ".build/intermediates"
 $sidecarPath = Join-Path $intermediateDir "nexus-server.exe"
-$nexusctlPath = Join-Path $intermediateDir "nexusctl.exe"
-$nexuscfgPath = Join-Path $intermediateDir "nexuscfg.exe"
+$cliShimPath = Join-Path $intermediateDir "nexus-cli-shim.exe"
 $publishDir = Join-Path $intermediateDir "publish"
 $resourcesDir = Join-Path $OutputDir "Resources"
 $resourcesBinDir = Join-Path $resourcesDir "bin"
@@ -210,10 +209,10 @@ try {
   # Desktop bundles are built as an independent module. A repository go.work
   # must not change the package's build graph.
   $env:GOWORK = "off"
-  Write-Host "==> Building Go binaries (nexus-server, nexusctl, nexuscfg)"
+  Write-Host "==> Building Go binaries (nexus-server, nexus-cli-shim)"
   $versionPackage = "github.com/nexus-research-lab/nexus/internal/version"
   $ldflags = "-s -w -X $versionPackage.AppVersion=$appVersion -X $versionPackage.GitCommit=$gitCommit -X $versionPackage.BuildDate=$buildDate"
-  go build -trimpath -ldflags $ldflags -o "$intermediateDir/" ./cmd/nexus-server ./cmd/nexusctl ./cmd/nexuscfg
+  go build -trimpath -ldflags $ldflags -o "$intermediateDir/" ./cmd/nexus-server ./cmd/nexus-cli-shim
   if ($LASTEXITCODE -ne 0) {
     throw "Failed to build Go desktop binaries with exit code $LASTEXITCODE"
   }
@@ -251,8 +250,9 @@ New-Item -ItemType Directory -Force -Path $resourcesBinDir | Out-Null
 
 Copy-Item -Recurse -Force (Join-Path $publishDir "*") $OutputDir
 Copy-Item -Force $sidecarPath (Join-Path $resourcesDir "nexus-server.exe")
-Copy-Item -Force $nexusctlPath (Join-Path $resourcesBinDir "nexusctl.exe")
-Copy-Item -Force $nexuscfgPath (Join-Path $resourcesBinDir "nexuscfg.exe")
+# nexusctl.exe / nexuscfg.exe 使用薄转发器转调 ..\nexus-server.exe，避免打包三份完整 Go 后端。
+Copy-Item -Force $cliShimPath (Join-Path $resourcesBinDir "nexusctl.exe")
+Copy-Item -Force $cliShimPath (Join-Path $resourcesBinDir "nexuscfg.exe")
 if (-not [string]::IsNullOrWhiteSpace($CUAPackageRoot)) {
   $cuaRoot = (Resolve-Path -LiteralPath $CUAPackageRoot).Path
   foreach ($required in @("nexuscua.exe", "manifest.json", "sbom.spdx.json", "THIRD_PARTY_NOTICES.md", "LICENSE")) {
