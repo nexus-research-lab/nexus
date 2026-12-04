@@ -28,10 +28,8 @@ import {
 } from "./conversation-control-actions";
 import {
   createInputQueueDraftFingerprint,
-  deleteInputQueueMessage,
   enqueueInputQueueMessage,
   guideInputQueueMessage,
-  reorderInputQueueMessages,
   resolveInputQueueClientMessageId,
 } from "./input-queue-actions";
 import type { OutboundRequestDescriptor } from "./outbound-request";
@@ -446,23 +444,9 @@ export function useAgentConversationActions({
     [inputQueueClientMessageIDs, sendDurableSubmission, settleRequestAckWaitFailure],
   );
 
-  const deleteQueueMessage = useCallback(
-    async (itemId: string): Promise<void> => {
-      deleteInputQueueMessage(itemId, actionContextRef.current);
-    },
-    [],
-  );
-
   const guideQueueMessage = useCallback(
     async (itemId: string): Promise<void> => {
       guideInputQueueMessage(itemId, actionContextRef.current);
-    },
-    [],
-  );
-
-  const reorderQueueMessages = useCallback(
-    async (orderedIds: string[]): Promise<void> => {
-      reorderInputQueueMessages(orderedIds, actionContextRef.current);
     },
     [],
   );
@@ -519,10 +503,8 @@ export function useAgentConversationActions({
   );
 
   return {
-    deleteQueueMessage,
     enqueueQueueMessage,
     guideQueueMessage,
-    reorderQueueMessages,
     rewriteLastMessage,
     sendMessage,
     sendPermissionResponse,

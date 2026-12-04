@@ -12,19 +12,17 @@ import {
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { Agent } from "@/types/agent/agent";
 import type {
+  AgentConversationDeliveryPolicy,
   AgentConversationSendOptions,
-  InputQueueItem,
   UseAgentConversationReturn,
 } from "@/types/agent/agent-conversation";
+import type { MessageAttachment } from "@/types/conversation/message/attachment";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 
 import type { DmChatComposerModel } from "../view/dm-chat-panel-view-model";
 
-const NO_QUEUE_ITEMS: InputQueueItem[] = [];
-
 type ComposerConversation = Pick<
   UseAgentConversationReturn,
-  | "delete_input_queue_message"
   | "command_catalog"
   | "context_usage"
   | "enqueue_input_queue_message"
@@ -35,7 +33,6 @@ type ComposerConversation = Pick<
   | "is_history_loading"
   | "is_session_loading"
   | "ws_state"
-  | "reorder_input_queue_messages"
   | "runtime_phase"
   | "send_message"
   | "set_goal"
@@ -68,20 +65,23 @@ export function useDmChatComposerModel({
   const { t } = useI18n();
   const agentId = agent.agent_id;
   const defaultDeliveryPolicy = useDefaultChatDeliveryPolicy();
-  const queueMode = !embeddedPlaceholder && isMainAgent(agentId) ? "inbox" : "queue";
+  const inbox = !embeddedPlaceholder && isMainAgent(agentId);
   const enqueueInput = conversation.enqueue_input_queue_message;
   const sendDirect = conversation.send_message;
+  // 排队的输入发出即在对话里显示本地行，服务端用户行带同一 client_message_id 原位收口。
+  const enqueueMessage = useCallback(
+    (content: string, policy?: AgentConversationDeliveryPolicy, attachments?: MessageAttachment[], targets?: string[]) =>
+      enqueueInput(content, policy, attachments, targets, true),
+    [enqueueInput],
+  );
   // 主窗口的所有输入（Composer、空态建议、初始草稿）都追加到服务端 inbox：
   // 空闲立即开跑、运行中在安全点注入，前端不在 chat 与队列之间做选择。
-  // 发出即在对话里显示（本地行等服务端用户行原位收口），不在输入框上方的队列里闪一下。
   const sendMessage = useCallback(
-    (content: string, options?: AgentConversationSendOptions) => queueMode === "inbox"
-      ? enqueueInput(content, options?.delivery_policy, options?.attachments, options?.target_agent_ids, true)
+    (content: string, options?: AgentConversationSendOptions) => inbox
+      ? enqueueMessage(content, options?.delivery_policy, options?.attachments, options?.target_agent_ids)
       : sendDirect(content, options),
-    [enqueueInput, queueMode, sendDirect],
+    [enqueueMessage, inbox, sendDirect],
   );
-  // 主窗口不显示输入框上方的待发送队列：发出的消息已在对话里。
-  const inputQueueItems = queueMode === "inbox" ? NO_QUEUE_ITEMS : conversation.input_queue_items;
   const draftScopeKey = buildComposerDraftScopeKey({ agentId, sessionKey });
   const historyScopeKey = buildComposerHistoryScopeKey({ agentId });
   const setGoal = conversation.set_goal;
@@ -126,19 +126,16 @@ export function useDmChatComposerModel({
     draftScopeKey,
     goalScopeLabel,
     historyScopeKey,
-    inputQueueItems,
+    inputQueueItems: conversation.input_queue_items,
     isLoading: conversation.is_loading,
     localDirectorySessionKey: embeddedPlaceholder ? undefined : sessionKey ?? undefined,
     workGraphSessionKey: embeddedPlaceholder ? undefined : sessionKey ?? undefined,
     onCreateGoal: !embeddedPlaceholder && sessionKey ? createGoal : undefined,
-    onDeleteQueuedMessage: conversation.delete_input_queue_message,
-    onEnqueueMessage: conversation.enqueue_input_queue_message,
+    onEnqueueMessage: enqueueMessage,
     onGuideQueuedMessage: conversation.guide_input_queue_message,
     onPrepareAttachments: handlers.handlePrepareAttachments,
-    onReorderQueueMessages: conversation.reorder_input_queue_messages,
     onSendMessage: handlers.handleSendMessage,
     onStop: conversation.stop_generation,
-    queueMode,
     runtimePhase: conversation.runtime_phase,
     runtimeKind,
     sessionSettings: !embeddedPlaceholder && sessionKey

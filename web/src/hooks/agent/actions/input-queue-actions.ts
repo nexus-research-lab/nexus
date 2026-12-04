@@ -103,15 +103,6 @@ export function enqueueInputQueueMessage(
   return request;
 }
 
-export function deleteInputQueueMessage(
-  itemId: string,
-  context: AgentConversationActionContext,
-): void {
-  if (itemId.trim()) {
-    sendInputQueueCommand(context, { action: "delete", item_id: itemId });
-  }
-}
-
 export function guideInputQueueMessage(
   itemId: string,
   context: AgentConversationActionContext,
@@ -119,14 +110,4 @@ export function guideInputQueueMessage(
   if (itemId.trim()) {
     sendInputQueueCommand(context, { action: "guide", item_id: itemId });
   }
-}
-
-export function reorderInputQueueMessages(
-  orderedIds: string[],
-  context: AgentConversationActionContext,
-): void {
-  sendInputQueueCommand(context, {
-    action: "reorder",
-    ordered_ids: orderedIds,
-  });
 }

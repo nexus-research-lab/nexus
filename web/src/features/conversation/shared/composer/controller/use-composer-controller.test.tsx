@@ -15,7 +15,7 @@ function props(): ComposerPanelProps { return {
   continuationReady: true,
   continuationMessages: [{ role: "user", message_id: "u", round_id: "r" }, { role: "assistant", message_id: "a", agent_id: "agent", round_id: "r", result_summary: { subtype: "interrupted" } }] as Message[],
   onSendMessage: vi.fn().mockResolvedValue(undefined), onStop: vi.fn(),
-  inputQueueItems: [], onEnqueueMessage: vi.fn(), onDeleteQueuedMessage: vi.fn(), onGuideQueuedMessage: vi.fn(), onReorderQueueMessages: vi.fn(),
+  inputQueueItems: [], onEnqueueMessage: vi.fn(), onGuideQueuedMessage: vi.fn(),
   defaultDeliveryPolicy: "queue", onPrepareAttachments: vi.fn(), goalScopeLabel: "", tourAnchor: "",
 }; }
 it("changes empty-input continuation to ordinary send when typing, and to stop while running", async () => {

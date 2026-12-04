@@ -249,7 +249,7 @@ Widget 可认识 Agent、Room、Goal 等产品对象，但只组合下层合同�
   - 不复制背景或表单材质；认证状态和初始化命令不进入该展示 Pattern。
   - 装饰背景上的独立表单用 `UiPanel variant="filled"`（只由 Panel 消费面板背景 token）；透明 card、虚线和无壳 plain 各有用途，消费者不另加背景和阴影。
 - **Conversation**：
-  - Composer 浮动工作栈属 conversation widget，不为复用 DM/Room 放进 `shared`。Composer 间距配方（含待发送队列）只在视图消费 `composer-styles`，不经 controller/model 返回 CSS。
+  - Composer 浮动工作栈属 conversation widget，不为复用 DM/Room 放进 `shared`。Composer 间距配方只在视图消费 `composer-styles`，不经 controller/model 返回 CSS。
   - Composer 附件预览与移除组合 `UiButton / UiIconButton`，保留独立兄弟命中区；领域只拥有缩略图几何、文件与草稿作用域；图片角移除用共享 micro 尺寸。Chip、输入壳与 Composer 聚焦壳的圆角只由共享 recipe 定义。
   - 私域目录预览与时间线复用 filled Panel 与 Typography；事件视图只保留方向表达与 Markdown 正文；头像叠放/溢出计数归身份图形。
   - User 消息编辑器组合公共输入壳、按钮与原生无壳 textarea；原位正文测量和独立 Footer 属该编辑器。Composer 与消息编辑共用中立 IME 事件识别，组合生命周期和快捷键策略留在各自边界。

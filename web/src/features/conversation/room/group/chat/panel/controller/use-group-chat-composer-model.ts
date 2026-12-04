@@ -28,7 +28,6 @@ import type { RoomGoalComposerModel } from "./use-room-goal-composer";
 
 type ComposerConversation = Pick<
   UseAgentConversationReturn,
-  | "delete_input_queue_message"
   | "command_catalog"
   | "context_usage"
   | "context_usage_by_agent"
@@ -41,7 +40,6 @@ type ComposerConversation = Pick<
   | "is_session_loading"
   | "ws_state"
   | "pending_agent_slots"
-  | "reorder_input_queue_messages"
   | "room_agent_execution_states"
   | "runtime_phase"
   | "send_message"
@@ -174,11 +172,9 @@ export function useGroupChatComposerModel({
     onCreateGoal: sessionKey
       ? (objective: string) => createGoal(objective)
       : undefined,
-    onDeleteQueuedMessage: conversation.delete_input_queue_message,
     onEnqueueMessage: conversation.enqueue_input_queue_message,
     onGuideQueuedMessage: conversation.guide_input_queue_message,
     onPrepareAttachments: handlers.handlePrepareAttachments,
-    onReorderQueueMessages: conversation.reorder_input_queue_messages,
     onSendMessage: handlers.handleSendMessage,
     onStop: activeAgentRoundIds.length > 0
       ? stopAllAgentOutputs

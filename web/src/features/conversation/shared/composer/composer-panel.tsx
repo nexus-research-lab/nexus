@@ -2,7 +2,7 @@
 
 /**
  * INPUT: 当前会话草稿、投递能力、Goal/附件动作、人工介入与 runtime 状态。
- * OUTPUT: 常驻输入壳与其上方的人工确认卡；队列及工作图选择器临时交互按完整 Session 草稿作用域隔离。
+ * OUTPUT: 常驻输入壳与其上方的人工确认卡；工作图选择器临时交互按完整 Session 草稿作用域隔离；待处理输入显示在对话里，不在输入框上方。
  * POS: DM 与 Room 共用 Composer 的纯视图装配入口。
  */
 
@@ -20,7 +20,6 @@ import { ComposerSessionSettingsReliability } from "./components/footer/composer
 import { ComposerInputRow } from "./components/composer-input-row";
 import { ComposerQuoteBar } from "./components/composer-quote-bar";
 import { ComposerLocalDirectories } from "./components/composer-local-directories";
-import { ComposerPendingQueue } from "./components/pending-queue/composer-pending-queue";
 import { WorkGraphDistillationPickerDialog } from "./components/workgraph-distillation-picker/workgraph-distillation-picker-dialog";
 import {
   MAX_COMPOSER_INPUT_LENGTH,
@@ -115,16 +114,6 @@ const ComposerPanelView = memo((props: ComposerPanelProps) => {
           ref={refs.composerShellRef}
           className={COMPOSER_SHELL_CLASS_NAME}
         >
-          <ComposerPendingQueue
-            key={props.draftScopeKey}
-            compact={props.compact}
-            inputQueueItems={props.inputQueueItems}
-            mode={props.queueMode ?? "queue"}
-            onDeleteQueuedMessage={props.onDeleteQueuedMessage}
-            onGuideQueuedMessage={props.onGuideQueuedMessage}
-            onReorderQueueMessages={props.onReorderQueueMessages}
-          />
-
           {props.showActionMenu !== false ? (
             <ComposerAttachmentList
               attachments={attachments.attachments}

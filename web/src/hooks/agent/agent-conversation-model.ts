@@ -55,10 +55,8 @@ export function resolveAgentConversationConfig(
 }
 
 interface AgentConversationPublicActions {
-  deleteQueueMessage: UseAgentConversationReturn["delete_input_queue_message"];
   enqueueQueueMessage: UseAgentConversationReturn["enqueue_input_queue_message"];
   guideQueueMessage: UseAgentConversationReturn["guide_input_queue_message"];
-  reorderQueueMessages: UseAgentConversationReturn["reorder_input_queue_messages"];
   rewriteLastMessage: UseAgentConversationReturn["rewrite_last_user_message"];
   sendMessage: UseAgentConversationReturn["send_message"];
   sendPermissionResponse: UseAgentConversationReturn["send_permission_response"];
@@ -126,7 +124,6 @@ export function buildAgentConversationResult({
     command_catalog: commandCatalog,
     context_usage: contextUsage,
     context_usage_by_agent: contextUsageByAgent,
-    delete_input_queue_message: actions.deleteQueueMessage,
     enqueue_input_queue_message: actions.enqueueQueueMessage,
     guide_input_queue_message: actions.guideQueueMessage,
     has_more_history: session.hasMoreHistory,
@@ -146,7 +143,6 @@ export function buildAgentConversationResult({
     reliability,
     room_agent_execution_states: runtime.roomAgentExecutionStates,
     resolved_history_round_ids: session.resolvedHistoryRoundIds,
-    reorder_input_queue_messages: actions.reorderQueueMessages,
     reset_session: session.resetSession,
     return_to_latest_messages: session.returnToLatestMessages,
     set_history_eviction_edge: historyWindow.setEvictionEdge,

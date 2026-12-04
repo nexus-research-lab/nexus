@@ -142,11 +142,9 @@ function HomeLaunchComposer({
             inputMinHeight={HOME_COMPOSER_INPUT_MIN_HEIGHT_PX}
             inputQueueItems={EMPTY_INPUT_QUEUE}
             isLoading={controller.isSubmitting}
-            onDeleteQueuedMessage={ignoreQueuedMessage}
             onEnqueueMessage={controller.sendToMainAgent}
             onGuideQueuedMessage={ignoreQueuedMessage}
             onPrepareAttachments={controller.prepareAttachments}
-            onReorderQueueMessages={ignoreQueueOrder}
             onSendMessage={controller.sendToMainAgent}
             queueWhenSessionBusy={false}
             roomMembers={[]}
@@ -412,4 +410,3 @@ function formatUpcomingTime(timestamp: number | null, locale: string): string {
 
 async function ignoreQueuedMessage(): Promise<void> {}
 
-async function ignoreQueueOrder(_orderedIds: string[]): Promise<void> {}
