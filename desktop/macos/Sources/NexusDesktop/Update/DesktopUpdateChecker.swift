@@ -87,7 +87,6 @@ final class DesktopUpdateChecker {
     }
     hasPerformedStartupCheck = true
 
-    resetPersistedUpdateState()
     startAutomaticChecks()
   }
 
@@ -104,7 +103,9 @@ final class DesktopUpdateChecker {
     startUpdateOperation(preferredRelease: nil)
   }
 
+  /// 在创建主窗口前调用：网页首屏就会读取更新状态，上次运行留下的值必须先于它清掉。
   func clearStaleUpdateCacheIfNeeded() async {
+    resetPersistedUpdateState()
     await DesktopUpdateCacheCleaner.clearStaleCachesIfNeeded(
       currentVersion: currentVersion,
       startupTimeline: startupTimeline,
