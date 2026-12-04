@@ -82,8 +82,9 @@ export function AssistantMessageContent({
   const artifacts = useWorkspaceFileArtifactsFromContent(filePresentation.content, environment.workspaceAgentId);
   // 尾部活动行只有一个 owner：final 已有可见内容（正文、Widget 等）时它在最底部，过程区让出活动行。
   const finalOwnsTail = final.visible && hasVisibleContent(filePresentation.final.content);
-  // 有计划清单而回复还没开始时，活动行接在清单下面，过程区与开头的独立活动行都让出。
-  const planOwnsTail = plan.length > 0 && !finalOwnsTail;
+  // 计划清单固定在回复内容最下面，文字（过程叙述与正文）始终在它上方；
+  // 有清单时尾部活动行接在清单下面，过程区、正文末尾与开头的独立活动行都让出。
+  const planOwnsTail = plan.length > 0;
   return (
     <>
       {planOwnsTail ? null : (
@@ -101,13 +102,6 @@ export function AssistantMessageContent({
         permissions={permissions}
         responseResumed={final.isStreaming}
       />
-      {/* 计划清单在过程与正文之前原位更新，后面的活动行与回复接在它下面。 */}
-      <AssistantPlanChecklist todos={plan} />
-      <PlanTailActivity
-        activity={activity}
-        environment={environment}
-        visible={planOwnsTail && (activity.standalone || direct.visible)}
-      />
       <AssistantProcessCallchain
         activity={activity}
         environment={environment}
@@ -124,7 +118,14 @@ export function AssistantMessageContent({
       <FinalTailActivity
         activity={activity}
         environment={environment}
-        visible={finalOwnsTail && !final.isStreaming}
+        visible={finalOwnsTail && !final.isStreaming && !planOwnsTail}
+      />
+      <AssistantPlanChecklist todos={plan} />
+      {/* 正文流式输出时文字本身就是「正在回复」，清单下不再追加活动行。 */}
+      <PlanTailActivity
+        activity={activity}
+        environment={environment}
+        visible={planOwnsTail && !final.isStreaming}
       />
       <RoomResultProcessActivity
         activity={activity}
@@ -288,7 +289,7 @@ function FinalTailActivity({
   );
 }
 
-/** 计划清单下方的尾部活动行：回复正文出现之前，进度状态跟在清单后面而不是压在它上方。 */
+/** 计划清单下方的尾部活动行：有清单时它是整条回复唯一的尾部活动行。 */
 function PlanTailActivity({
   activity,
   environment,
