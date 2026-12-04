@@ -112,10 +112,12 @@ type AgentRuntimeOptionsInput struct {
 	// SessionWorkspace 是宿主为当前会话解析的运行环境覆盖；nil 时沿用 Agent workspace。
 	SessionWorkspace *clientopts.SessionWorkspace
 	// BasePrompt 非空时替换 nxs 内置底座提示词（主窗口前厅）；StablePrompt / DynamicPrompt 仍追加在后。
-	BasePrompt       string
-	StablePrompt     string
-	DynamicPrompt    string
-	ResumeSessionID  string
+	BasePrompt      string
+	StablePrompt    string
+	DynamicPrompt   string
+	ResumeSessionID string
+	// LongLivedSession 标出主智能体的常驻会话，按 1 小时写提示缓存（见 clientopts.AgentClientOptionsInput）。
+	LongLivedSession bool
 	MCPServers       map[string]sdkmcp.ServerConfig
 	ExtraEnv         map[string]string
 	ConfigurationEnv map[string]string
@@ -167,6 +169,7 @@ func (h *Host) BuildAgentRuntimeOptions(
 		WorkspaceInstructionFiles:  workspaceFiles,
 		WorkspaceInstructionPrompt: workspacePrompt,
 		AgentSDKDiagnosticsEnabled: selection.AgentSDKDiagnosticsEnabled,
+		LongLivedSession:           input.LongLivedSession,
 		AutoMemoryDisabled:         selection.AutoMemoryDisabled,
 		AutoDreamDisabled:          selection.AutoDreamDisabled,
 		ToolSearchEnabled:          selection.ToolSearchEnabled,

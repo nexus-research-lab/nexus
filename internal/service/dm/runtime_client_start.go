@@ -431,6 +431,7 @@ func (c *dmClientStart) buildOptions() error {
 		StablePrompt:          c.stablePrompt(),
 		DynamicPrompt:         c.dynamicPrompt,
 		ResumeSessionID:       textutil.FirstNonEmpty(c.forkSourceSessionID, textutil.PointerValue(c.session.SessionID)),
+		LongLivedSession:      c.resident != nil,
 		MCPServers:            c.mcpServers,
 		ConfigurationEnv:      c.configurationEnv,
 	})

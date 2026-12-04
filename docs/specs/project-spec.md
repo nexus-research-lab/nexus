@@ -105,6 +105,7 @@ users/<owner>/
   - 定时任务默认回到项目对话；跟进间隔逐次拉长，三次左右没变化就告诉用户在等什么并停下；不在轮次里轮询或 sleep。
   - `Agent Identity` 的 `WORKING DIRECTORY` 换成项目工作目录，并列出 `PROJECT MEMORY`，写入只限这两处。路径随项目稳定，不影响 prompt cache。
 - **每轮项目头部**：以宿主上下文告知 `project` 注入，只放随项目设置变化的事实：`<project id status>` 下的名称、`<project_instructions>` 全文与 `<context_files>` 列表（标签、路径、大小）。角色与工作方式在系统提示词里；日期由 runtime 提供，不放进头部，免得每天整块重发；`goal` 字段界面已不再写入，也不再告知模型。内容变化才重发，compact 或新 SDK 会话后重新告知。项目记忆索引不放进头部，由 runtime 从项目记忆目录加载。
+- **提示缓存**：协调者与线程（及主窗口）是常驻会话，nxs + Anthropic 官方端点时主对话按 1 小时写 prompt cache，其余会话与兼容网关保持默认 5 分钟。
 - **定时任务**：目标为 `bound`、绑定到协调者 session key 的任务，到点写进协调者 inbox（`scheduled_task` 事件）后即收口 run；同一任务只留最新一条待处理。归档项目拒绝写入。协调者经 `nexus automation` 新建任务时，没给执行方式就默认绑定协调者会话（`context_mode=current`），执行在自己会话里且没给投递选项时不另行投递，结果直接留在项目对话（与主窗口 main 目标一致）。
 - **跟进**：协调者轮次同样可用 `follow_up`，写进协调者自己的 inbox。
 
