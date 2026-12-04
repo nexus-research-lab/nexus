@@ -22,7 +22,7 @@ func (s *deliveryService) ValidateDeliverables(ctx context.Context, agent string
 
 func TestDeliveryToolBindsScopeAndValidatesBeforeService(t *testing.T) {
 	svc := &deliveryService{}
-	tool := BuildTools(svc, Context{OwnerUserID: "owner", AgentID: "author", AgentRoundID: "round"})[0]
+	tool := BuildTools(svc, nil, Context{OwnerUserID: "owner", AgentID: "author", AgentRoundID: "round"})[0]
 	for _, input := range []map[string]any{
 		{"paths": []string{"out.pdf"}, "agent_id": "other"},
 		{"paths": []any{42}}, {"paths": []string{}}, {"paths": []string{" "}},
@@ -44,7 +44,7 @@ func TestDeliveryToolBindsScopeAndValidatesBeforeService(t *testing.T) {
 	if !result.IsError || result.StructuredContent != nil {
 		t.Fatal("failed validation yielded receipt")
 	}
-	tool = BuildTools(svc, Context{OwnerUserID: "owner", AgentID: "author"})[0]
+	tool = BuildTools(svc, nil, Context{OwnerUserID: "owner", AgentID: "author"})[0]
 	result, _ = tool.Handler(context.Background(), map[string]any{"paths": []string{"out.pdf"}})
 	if !result.IsError {
 		t.Fatal("missing round accepted")

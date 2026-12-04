@@ -6,7 +6,7 @@
  *
  * - `resident-threads-entry.tsx`：主窗口的后台任务入口（DM Header 尾部；工作台打开且没开「任务」标签时在工作台顶栏）与「任务」标签图标上的活动圆点，等你回复亮品牌蓝、在跑亮成功绿。
  *
- * 列表快照、推送刷新与收尾 / 新建命令只归 `conversation/shared/resident-threads/`，这里不调用 API、不轮询。
+ * 列表快照、推送刷新与收尾命令只归 `conversation/shared/resident-threads/`，这里不调用 API、不轮询。
  *
  * L2 | 父级: web/CLAUDE.md（L1）
  *

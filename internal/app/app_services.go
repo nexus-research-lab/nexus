@@ -34,6 +34,7 @@ import (
 	configurationsvc "github.com/nexus-research-lab/nexus/internal/service/configuration"
 	connectorsvc "github.com/nexus-research-lab/nexus/internal/service/connectors"
 	"github.com/nexus-research-lab/nexus/internal/service/conversation/titlegen"
+	deliverysvc "github.com/nexus-research-lab/nexus/internal/service/delivery"
 	dmsvc "github.com/nexus-research-lab/nexus/internal/service/dm"
 	echosvc "github.com/nexus-research-lab/nexus/internal/service/echo"
 	goalsvc "github.com/nexus-research-lab/nexus/internal/service/goal"
@@ -58,6 +59,7 @@ import (
 	workbenchbrowsersvc "github.com/nexus-research-lab/nexus/internal/service/workbenchbrowser"
 	workgraphworkflowsvc "github.com/nexus-research-lab/nexus/internal/service/workgraphworkflow"
 	workspacepkg "github.com/nexus-research-lab/nexus/internal/service/workspace"
+	deliverystore "github.com/nexus-research-lab/nexus/internal/storage/delivery"
 	goalstore "github.com/nexus-research-lab/nexus/internal/storage/goal"
 	"github.com/nexus-research-lab/nexus/internal/storage/imdelivery"
 	inboxstore "github.com/nexus-research-lab/nexus/internal/storage/inbox"
@@ -80,6 +82,7 @@ type AppServices struct {
 	SharedWorkspace        *sharedworkspacesvc.Service
 	Project                *projectsvc.Service
 	Thread                 *threadsvc.Service
+	Delivery               *deliverysvc.Service
 	Skills                 *skillsvc.Service
 	Connectors             *connectorsvc.Service
 	ConnectorAuthorization *connectorsvc.AuthorizationControl
@@ -244,6 +247,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	sharedWorkspaceService := sharedworkspacesvc.NewService(cfg)
 	projectService := projectsvc.NewService(projectstore.NewRepository(cfg, db))
 	threadService := threadsvc.NewService(threadstore.NewRepository(cfg, db))
+	deliveryService := deliverysvc.NewService(deliverystore.NewRepository(cfg, db))
 	skillService := skillsvc.NewServiceWithDB(cfg, db, core.Agent, workspaceService)
 	core.Room.SetSkillCatalog(skillService)
 	connectorService := connectorsvc.NewService(cfg, db)
@@ -418,6 +422,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	dmService.SetResidentScopes(projectService, threadService)
 	projectService.SetCoordinatorRuntime(core.Agent, dmService, automationService, threadService)
 	threadService.SetRuntime(core.Agent, dmService, projectService, core.Room)
+	deliveryService.SetMainWindow(core.Agent, core.Room, threadService)
 	memoryMaintenance := memorymaintenancesvc.NewCoordinator(cfg, core.Agent, providerService, preferencesService, authService, runtimeManager)
 	memoryMaintenance.SetLogger(logger.With("component", "memory.maintenance"))
 	configurationService := configurationsvc.NewService(
@@ -524,7 +529,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		appruntime.NewConnectorAuthorizationToolBuilder(connectorAuthorization, core.Agent),
 		appruntime.NewChannelAuthorizationToolBuilder(channelAuthorization, core.Agent),
 		appruntime.NewVisualizeToolBuilder(),
-		appruntime.NewArtifactToolBuilder(workspaceService),
+		appruntime.NewArtifactToolBuilder(workspaceService, deliveryService),
 		appruntime.NewImagegenToolBuilder(imagegenService, providerService),
 		appruntime.NewBrowserToolBuilder(browserService, workbenchBrowserService, preferencesService),
 		appruntime.NewTerminalToolBuilder(cfg, terminalService),
@@ -568,6 +573,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		SharedWorkspace:        sharedWorkspaceService,
 		Project:                projectService,
 		Thread:                 threadService,
+		Delivery:               deliveryService,
 		Skills:                 skillService,
 		Connectors:             connectorService,
 		ConnectorAuthorization: connectorAuthorization,

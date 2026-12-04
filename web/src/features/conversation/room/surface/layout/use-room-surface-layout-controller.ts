@@ -143,6 +143,10 @@ export function useRoomSurfaceLayoutController({
     openSingletonTabInStore(roomKey, "workgraph");
   }, [openSingletonTabInStore, roomKey]);
 
+  const handleOpenDeliverables = useCallback(() => {
+    openSingletonTabInStore(roomKey, "deliverables");
+  }, [openSingletonTabInStore, roomKey]);
+
   const handleOpenTasks = useCallback((threadId?: string | null) => {
     openTasksTabInStore(roomKey, threadId);
   }, [openTasksTabInStore, roomKey]);
@@ -238,6 +242,7 @@ export function useRoomSurfaceLayoutController({
     handleCloseTab,
     handleCloseWorkbench,
     handleOpenBrowser,
+    handleOpenDeliverables,
     handleOpenFiles,
     handleOpenSubagentTask,
     handleOpenSubagents,

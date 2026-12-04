@@ -63,6 +63,13 @@ func configureRealtimeInvalidation(
 			})
 		})
 	}
+	if services.Delivery != nil {
+		services.Delivery.SetChangedNotifier(func(ctx context.Context, _ string) {
+			broadcaster.BroadcastResourceChanged(ctx, protocol.ResourceDeliverables, map[string]any{
+				"scope": "main",
+			})
+		})
+	}
 	if services.Configuration != nil {
 		services.Configuration.SetNotifier(configurationRealtimeNotifier{broadcaster: broadcaster})
 	}

@@ -1,5 +1,5 @@
 // INPUT: 当前 Room 工作台状态、Agent/成员上下文、Execution/Subagent 资源与业务回调。
-// OUTPUT: 多标签、收起保活的右侧工作台面板（含顶部标签栏、启动页与懒加载业务面；主窗口另有后台任务标签）。
+// OUTPUT: 多标签、收起保活的右侧工作台面板（含顶部标签栏、启动页与懒加载业务面；主窗口另有后台任务与产出标签）。
 // POS: 桌面聊天右侧工作台总装配层；标签集合归 useWorkbenchStore，子业务面按首次挂载懒加载。
 
 "use client";
@@ -39,6 +39,9 @@ const WorkbenchBrowserView = lazy(() => import(
 const ResidentThreadsPanel = lazy(() => import(
   "@/features/conversation/room/resident-threads/resident-threads-panel"
 ).then((module) => ({ default: module.ResidentThreadsPanel })));
+const DeliverablesPanel = lazy(() => import(
+  "@/features/conversation/room/deliverables/deliverables-panel"
+).then((module) => ({ default: module.DeliverablesPanel })));
 const WorkbenchTerminalView = lazy(() => import(
   "@/features/conversation/shared/terminal/workbench-terminal-view"
 ).then((module) => ({ default: module.WorkbenchTerminalView })));
@@ -52,13 +55,14 @@ interface RoomWorkbenchPanelProps {
   executionResource: ExecutionResource;
   executionTaskRuns: ConversationTaskRun[];
   hasSubagentTasks: boolean;
-  /** 主窗口才有后台任务标签。 */
+  /** 主窗口才有后台任务与产出标签。 */
   hasTasks: boolean;
   hasWorkGraph: boolean;
   isDm: boolean;
   onClosePanel: () => void;
   onCloseTab: (tabId: string) => void;
   onOpenBrowser: (url?: string) => void;
+  onOpenDeliverables: () => void;
   onOpenFiles: (path?: string | null) => void;
   onOpenSubagents: () => void;
   onOpenTasks: (threadId?: string | null) => void;
@@ -95,6 +99,7 @@ export function RoomWorkbenchPanel({
   onClosePanel,
   onCloseTab,
   onOpenBrowser,
+  onOpenDeliverables,
   onOpenFiles,
   onOpenSubagents,
   onOpenTasks,
@@ -135,6 +140,9 @@ export function RoomWorkbenchPanel({
       case "tasks":
         onOpenTasks();
         return;
+      case "deliverables":
+        onOpenDeliverables();
+        return;
       case "files":
         onOpenFiles(null);
         return;
@@ -151,7 +159,7 @@ export function RoomWorkbenchPanel({
         onOpenSubagents();
         return;
     }
-  }, [onOpenBrowser, onOpenFiles, onOpenSubagents, onOpenTasks, onOpenTerminal, onOpenWorkGraph]);
+  }, [onOpenBrowser, onOpenDeliverables, onOpenFiles, onOpenSubagents, onOpenTasks, onOpenTerminal, onOpenWorkGraph]);
 
   // 没有任何已打开标签且面板关闭时无需挂载容器；有存活标签时折叠仅隐藏以保活。
   if (!workbench.isOpen && workbench.tabs.length === 0) {
@@ -216,6 +224,16 @@ export function RoomWorkbenchPanel({
             onOpenWorkspaceFile={onOpenWorkspaceFile}
             openThreadId={tab.threadId}
             scope={MAIN_THREAD_SCOPE}
+            visible={workbench.isOpen && isActive}
+          />,
+        );
+      case "deliverables":
+        if (!hasTasks) {
+          return null;
+        }
+        return suspend(
+          <DeliverablesPanel
+            onOpenWorkspaceFile={onOpenWorkspaceFile}
             visible={workbench.isOpen && isActive}
           />,
         );

@@ -83,6 +83,7 @@ function WorkbenchHarness() {
     onClosePanel: vi.fn(),
     onCloseTab: (tabId) => closeTab(roomKey, tabId),
     onOpenBrowser: (url) => openBrowserTab(roomKey, { url }),
+    onOpenDeliverables: vi.fn(),
     onOpenFiles: (path) => openFilesTab(roomKey, { path: path ?? null, agentId: agent.agent_id }),
     onOpenSubagents: () => openSingletonTab(roomKey, "subagents"),
     onOpenTasks: vi.fn(),
