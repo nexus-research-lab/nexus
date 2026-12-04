@@ -37,6 +37,9 @@ var mainWindowPrompt string
 //go:embed prompt_main_window_base.md
 var mainWindowBasePrompt string
 
+//go:embed prompt_thread_common.md
+var threadCommonPrompt string
+
 //go:embed prompt_main_thread.md
 var mainThreadPrompt string
 
@@ -200,9 +203,9 @@ func (scope promptBuildScope) conversationPrompt() string {
 	}
 	switch scope.resident.Kind {
 	case ResidentMainThread:
-		return mainThreadPrompt
+		return strings.TrimSpace(mainThreadPrompt) + "\n\n" + strings.TrimSpace(threadCommonPrompt)
 	case ResidentProjectThread:
-		return projectThreadPrompt
+		return strings.TrimSpace(projectThreadPrompt) + "\n\n" + strings.TrimSpace(threadCommonPrompt)
 	default:
 		return projectCoordinatorPrompt
 	}
@@ -398,7 +401,7 @@ func (b *promptBuilder) BuildUserMessageSuffix(ctx context.Context, agentValue *
 	// 且秒级时间戳会污染 prompt 前缀缓存。此处只保留情绪态。
 	emotionView := loadRuntimeEmotionViewForScope(scope, emotionContextID, time.Now())
 	sections := make([]string, 0, 1)
-	sections = appendPromptSection(sections, buildRuntimeEmotionSection(agentValue, emotionView))
+	sections = appendPromptSection(sections, buildRuntimeEmotionSection(emotionView))
 	if len(sections) == 0 {
 		return ""
 	}
@@ -425,11 +428,7 @@ func loadRuntimeEmotionViewForScope(
 	return buildRuntimeEmotionView(scope.workspacePath, state, contextID, now)
 }
 
-func buildRuntimeEmotionSection(agentValue *protocol.Agent, view RuntimeEmotionView) string {
-	name := agentValueName(agentValue)
-	if name == "" {
-		name = "Nexus"
-	}
+func buildRuntimeEmotionSection(view RuntimeEmotionView) string {
 	lines := []string{
 		"## Emotion State",
 		fmt.Sprintf("Base: %s (energy %d/10, valence %d/10) - %s", view.Base.Mood, view.Base.Energy, view.Base.Valence, view.Base.Description),
@@ -440,16 +439,7 @@ func buildRuntimeEmotionSection(agentValue *protocol.Agent, view RuntimeEmotionV
 	lines = append(lines,
 		fmt.Sprintf("Composite: %s (energy %d/10, valence %d/10) - %s", view.Composite.Mood, view.Composite.Energy, view.Composite.Valence, view.Composite.Description),
 		fmt.Sprintf("Fatigue: %s (%d/100)", view.Fatigue.Status, view.Fatigue.Level),
+		"Guidance: Colors tone only; never mention it or let it override facts, permissions, the user's goal, or reply length. When the conversation meaningfully changes how you feel, update the emotion domain via nexus-configuration (`set_base` only for durable changes when permitted).",
 	)
 	return strings.Join(lines, "\n")
-}
-
-func agentValueName(agentValue *protocol.Agent) string {
-	if agentValue == nil {
-		return ""
-	}
-	if name := strings.TrimSpace(agentValue.Name); name != "" {
-		return name
-	}
-	return strings.TrimSpace(agentValue.AgentID)
 }

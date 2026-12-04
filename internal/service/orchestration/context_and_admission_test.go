@@ -878,3 +878,21 @@ func addSecondDelegableAssignment(snapshot *protocol.ExecutionSnapshot) {
 		Version:         1,
 	})
 }
+
+func TestDMStablePromptOmitsRoomOnlyJargon(t *testing.T) {
+	dm := DMStablePrompt()
+	for _, want := range []string{"execution-orchestrator", "<nexus_execution_context>", "<nexus_round>"} {
+		if !strings.Contains(dm, want) {
+			t.Fatalf("DMStablePrompt 缺少 %q", want)
+		}
+	}
+	for _, forbidden := range []string{"Room Assignment", "Room conversational round", "unbound member"} {
+		if strings.Contains(dm, forbidden) {
+			t.Fatalf("DMStablePrompt 不应包含 Room 专属术语 %q", forbidden)
+		}
+	}
+	room := StablePrompt()
+	if !strings.Contains(room, "Room Assignment") || strings.Contains(room, "Raw mentions are transport only") {
+		t.Fatalf("StablePrompt 应保留 Room 编排且不与 Room 提示词重复 @mention 规则:\n%s", room)
+	}
+}

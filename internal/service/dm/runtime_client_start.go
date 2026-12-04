@@ -395,6 +395,9 @@ func (c *dmClientStart) buildOptions() error {
 		c.selection.Provider = textutil.FirstNonEmpty(fingerprint.provider, c.selection.Provider)
 		c.selection.Model = textutil.FirstNonEmpty(fingerprint.model, c.selection.Model)
 	}
+	if strings.TrimSpace(c.selection.Effort) == "" {
+		c.selection.Effort = c.resident.defaultEffort()
+	}
 	if err = c.s.Agents.EnsureRuntimeVisionSettingsProjection(*c.agent, c.selection.VisionProvider, c.selection.VisionModel); err != nil {
 		return err
 	}
@@ -458,7 +461,7 @@ func (c *dmClientStart) stablePrompt() string {
 			return ""
 		}
 	}
-	return orchestration.StablePrompt()
+	return orchestration.DMStablePrompt()
 }
 
 // withGuidanceHook 给运行中输入挂 PostToolUse 引导：常驻会话取 inbox，其余 DM 取 JSONL 待发送队列。

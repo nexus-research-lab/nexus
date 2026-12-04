@@ -15,7 +15,9 @@ import (
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
 	permissionctx "github.com/nexus-research-lab/nexus/internal/runtime/permission"
 	orchestrationsvc "github.com/nexus-research-lab/nexus/internal/service/orchestration"
+	projectsvc "github.com/nexus-research-lab/nexus/internal/service/project"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
+	threadsvc "github.com/nexus-research-lab/nexus/internal/service/thread"
 	inboxstore "github.com/nexus-research-lab/nexus/internal/storage/inbox"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
 )
@@ -572,5 +574,41 @@ func TestMainInboxCurrentRecoveryRunsHiddenRound(t *testing.T) {
 	consumed := f.waitStatus(t, "current", inboxstore.StatusConsumed)
 	if want := strings.Replace(event.EventID, "inbox_", "round_", 1); consumed.RoundID != want {
 		t.Fatalf("恢复轮 ID = %q, want %q", consumed.RoundID, want)
+	}
+}
+
+func TestMainWindowDefaultsEffortToLow(t *testing.T) {
+	// 1. 主窗口未显式设置 effort 时默认落到 low，减少聊天场景的过度思考。
+	f := newMainInboxFixture(t, "main-effort-default")
+	f.send(t, "早上好", "client-effort-1")
+	waitForEvent(t, f.sender.events, protocol.EventTypeRoundStatus, "running")
+	if got := f.factory.options[0].Runtime.Effort; got != "low" {
+		t.Fatalf("主窗口默认 effort = %q, want low", got)
+	}
+	f.finishRound("main-effort-default")
+
+	// 2. 用户显式覆盖 session_effort 时，以用户选择为准。
+	override := newMainInboxFixture(t, "main-effort-override")
+	overrideTarget := override.target(t)
+	if _, err := override.service.Files.ForOwner(overrideTarget.owner()).UpsertSession(overrideTarget.agent.WorkspacePath, protocol.Session{
+		SessionKey: override.sessionKey,
+		AgentID:    overrideTarget.agent.AgentID,
+		Options:    map[string]any{protocol.OptionSessionEffort: "high"},
+	}); err != nil {
+		t.Fatalf("写入 session_effort 失败: %v", err)
+	}
+	override.send(t, "仔细帮我想想", "client-effort-2")
+	waitForEvent(t, override.sender.events, protocol.EventTypeRoundStatus, "running")
+	if got := override.factory.options[0].Runtime.Effort; got != "high" {
+		t.Fatalf("主窗口显式覆盖 effort = %q, want high", got)
+	}
+	override.finishRound("main-effort-override")
+
+	// 3. 线程与项目协调者不强设 low，沿用模型默认。
+	if got := (&residentTarget{thread: &threadsvc.Facts{}}).defaultEffort(); got != "" {
+		t.Fatalf("线程 defaultEffort = %q, want empty", got)
+	}
+	if got := (&residentTarget{project: &projectsvc.Coordinator{}}).defaultEffort(); got != "" {
+		t.Fatalf("项目协调者 defaultEffort = %q, want empty", got)
 	}
 }
