@@ -127,6 +127,10 @@ func (s *AssistantSegment) ApplyDelta(index int, delta map[string]any) (int, boo
 }
 
 func applyToolInputProjection(block map[string]any, partial string) {
+	if isProxyToolCallBlock(block) {
+		applyProxyToolCallInput(block, partial)
+		return
+	}
 	input := map[string]any{}
 	if strings.TrimSpace(partial) != "" && json.Unmarshal([]byte(partial), &input) == nil {
 		block["input"] = input
@@ -165,6 +169,11 @@ func isVisualizeShowWidgetTool(name string) bool {
 }
 
 func decodePartialJSONStringField(raw string, field string) (string, bool) {
+	return partialJSONStringField(raw, field, true)
+}
+
+// partialJSONStringField 在未完成的 JSON 中查找字符串字段；allowPrefix 为 false 时只接受已闭合的值。
+func partialJSONStringField(raw string, field string, allowPrefix bool) (string, bool) {
 	marker, _ := json.Marshal(field)
 	searchStart := 0
 	for searchStart < len(raw) {
@@ -177,6 +186,9 @@ func decodePartialJSONStringField(raw string, field string) (string, bool) {
 		if cursor < len(raw) && raw[cursor] == ':' {
 			cursor = skipJSONSpace(raw, cursor+1)
 			if cursor < len(raw) && raw[cursor] == '"' {
+				if _, complete := jsonStringEnd(raw, cursor); !complete && !allowPrefix {
+					return "", false
+				}
 				return decodeJSONStringPrefix(raw, cursor)
 			}
 		}

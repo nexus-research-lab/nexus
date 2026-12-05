@@ -244,6 +244,7 @@ func normalizeContentBlocks(blocks []sdkprotocol.ContentBlock) []map[string]any 
 			payload["source_type"] = sourceType
 		}
 		mergeNormalizedBlockPayload(payload, block)
+		unwrapProxyToolCall(payload)
 		result = append(result, payload)
 	}
 	return result
@@ -278,6 +279,7 @@ func normalizeContentBlock(raw any) map[string]any {
 			result["source_type"] = value
 		}
 	}
+	unwrapProxyToolCall(result)
 	return result
 }
 
