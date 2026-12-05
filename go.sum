@@ -75,6 +75,8 @@ github.com/nexus-research-lab/nexus-agent-sdk-bridge v0.3.1 h1:7EwGeUp0G1Odj0cs+
 github.com/nexus-research-lab/nexus-agent-sdk-bridge v0.3.1/go.mod h1:pmdout3vU786wrLWOck8IxMLoaX76Rh/nvTfHhcIrdc=
 github.com/nexus-research-lab/nexus-agent-sdk-bridge v0.3.2-0.20261204034005-7414a0c5a468 h1:9GhrpYp/GLTrVmmZ8wM7PsypH+5bZmQMQVxeuOP+2So=
 github.com/nexus-research-lab/nexus-agent-sdk-bridge v0.3.2-0.20261204034005-7414a0c5a468/go.mod h1:pmdout3vU786wrLWOck8IxMLoaX76Rh/nvTfHhcIrdc=
+github.com/nexus-research-lab/nexus-agent-sdk-bridge v0.3.2-0.20261205174201-d1ccbf3a3da5 h1:AJu8Mn809aOEezP2zZY9SjDlqd5n25lpp10BBY38/90=
+github.com/nexus-research-lab/nexus-agent-sdk-bridge v0.3.2-0.20261205174201-d1ccbf3a3da5/go.mod h1:pmdout3vU786wrLWOck8IxMLoaX76Rh/nvTfHhcIrdc=
 github.com/nexus-research-lab/nexus-cua/sdk/go v0.2.0 h1:cKsIfA0O4U61lTwvoOm44nIgshF8pW3IhE03TIloRdE=
 github.com/nexus-research-lab/nexus-cua/sdk/go v0.2.0/go.mod h1:kpyjRR4TNNCih9QtOEh7Af29FykKJxZkAIYnLdoHawI=
 github.com/open-dingtalk/dingtalk-stream-sdk-go v0.9.2-beta.1 h1:5WwR5TV6A12taXMH7SggT8yCMMJMF9jWE7Wj+4AuHck=

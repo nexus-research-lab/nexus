@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 修复项目协调者与项目线程重启后无法 `resume` 上一次会话的问题：这类会话的运行 cwd 是项目工作目录，nxs 以前按 cwd 把 transcript 写到项目目录对应的 `runtime/projects/<slug>` 下，宿主却按 Agent workspace 查找。现在 nxs 会话通过新的 `--session-dir`（`session_dir_v1`）把会话文件固定写到 Agent workspace 对应的数据目录，cwd 只决定工具在哪执行；修改项目工作目录后会话也能继续。项目对话只支持 nxs runtime，选择 Claude Code 类模型时会明确报错。
 - 修复多处网页端布局抖动（Layout Shift）：新建项目弹窗目录选择区固定高度不再骤缩、技能页后台自动检查更新不再插拔页内横幅（检查期间仍锁定「重新检查」按钮）、对话与项目详情底部状态条改为贴附浮层不再顶起输入框与欢迎快捷按钮、登录与初始化页补齐主图固有尺寸、将错误提示移至提交按钮下方并在矮窗口内可滚动、顶栏 `NEXUS` 品牌字体预加载并配置度量匹配的 fallback 字体、首页输入框预留模型选择器槽位、项目侧栏骨架对齐列表行高、标签页与多处动态文案操作按钮固定宽度并补齐等宽数字与稳定滚动条留槽。
 - 修复主窗口与 DM 排队发送在空闲起轮时出现两条重复用户气泡的问题：`broadcastUserRoundMarker` 补齐 `client_message_id`，让前端本地乐观用户行在实时用户消息广播到达时原位收口。
 - 修复后台线程在 `auto` 模式下反复误弹审批的问题：线程自身未覆盖权限模式时默认继承所属主窗口或项目协调者的权限模式，且起手消息通过带外 `metadata.cited_user_messages` 向 nxs `auto` 审核器提供宿主逐字抄录的用户原话。
@@ -70,6 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 升级提示
 
+- 项目对话依赖带 `session_dir_v1` 能力的 nxs runtime；随包 nxs 需升级到包含 `--session-dir` 的版本，旧 nxs 会在项目对话启动时被拒绝连接。12 月 3 日至今已写在项目工作目录对应目录下的旧项目 transcript 不会自动迁移。
 - **Chrome 扩展**：Nexus Browser 扩展升级至 `0.9.0`（协议 7），升级后请在 Chrome 扩展管理页重新加载。
 - **跨版本升级**：2026 年 10 月之前（或 `0.3.0` 之前开发构建）的旧安装，请先升级并启动一次 `0.3.0`，再升至本版本。
 - **Heartbeat 移除**：周期 Heartbeat 已下线，原「下一次 Heartbeat 执行」的定时任务改为到点立即执行；升级时排队中的旧主会话任务会被取消，可手动重跑。

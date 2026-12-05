@@ -19,6 +19,7 @@ import (
 	preferencessvc "github.com/nexus-research-lab/nexus/internal/service/preferences"
 	runtimeselectionsvc "github.com/nexus-research-lab/nexus/internal/service/runtimeselection"
 	workspacepkg "github.com/nexus-research-lab/nexus/internal/service/workspace"
+	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
 )
 
 // RuntimePreferences 读取用户级 runtime 偏好。
@@ -154,6 +155,7 @@ func (h *Host) BuildAgentRuntimeOptions(
 		SkillDirectories:           workspacepkg.SkillLibraryRoots(h.Config, agent.OwnerUserID),
 		AdditionalDirectories:      input.AdditionalDirectories,
 		SessionWorkspace:           input.SessionWorkspace,
+		SessionDataDir:             workspacestore.TranscriptSessionDataDir(agent.OwnerUserID, agent.WorkspacePath),
 		SettingSources:             agent.Options.SettingSources,
 		BaseSystemPrompt:           input.BasePrompt,
 		AppendSystemPrompt:         JoinPromptSections(input.StablePrompt, input.DynamicPrompt),
