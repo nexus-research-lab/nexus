@@ -518,7 +518,7 @@ func (r *roundRunner) writeUsage(message protocol.Message) bool {
 	return true
 }
 
-const mainWindowBackgroundDenial = "In the main chat, long or background work goes to a background thread. " +
+const mainWindowBackgroundDenial = "In this conversation, long or background work goes to a background thread. " +
 	"Continue the thread that already has this work with message_thread, or call start_thread with a short title and a self-contained task " +
 	"(quote_user: true when it comes from the user's request), " +
 	"confirm in one sentence, and end your turn. Do not run it here."
