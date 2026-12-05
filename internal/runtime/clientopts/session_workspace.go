@@ -10,9 +10,6 @@ import (
 	"strings"
 )
 
-// claudeMemoryRootEnvName 让 Claude Code 把自动记忆落在指定根下（其下仍按 cwd 分子目录）。
-const claudeMemoryRootEnvName = "CLAUDE_CODE_REMOTE_MEMORY_DIR"
-
 // MemoryMode 表示会话对覆盖记忆目录的写权限。
 type MemoryMode string
 
@@ -83,13 +80,10 @@ func (input AgentClientOptionsInput) runtimeLoadsWorkspaceInstructions(runtimeKi
 	return runtimeProfileForKind(runtimeKind).isNXS() && input.SessionWorkspace == nil
 }
 
-// sessionWorkspaceRuntimeEnv 把记忆目录交给对应 runtime；在环境装配末尾合并，调用方环境不能覆盖。
-func sessionWorkspaceRuntimeEnv(w *SessionWorkspace, runtimeKind string) map[string]string {
+// sessionWorkspaceRuntimeEnv 把记忆目录交给 nxs；在环境装配末尾合并，调用方环境不能覆盖。
+func sessionWorkspaceRuntimeEnv(w *SessionWorkspace) map[string]string {
 	if w == nil {
 		return nil
 	}
-	if runtimeProfileForKind(runtimeKind).isNXS() {
-		return map[string]string{nexusMemoryDirEnvName: w.MemoryDir}
-	}
-	return map[string]string{claudeMemoryRootEnvName: w.MemoryDir}
+	return map[string]string{nexusMemoryDirEnvName: w.MemoryDir}
 }
