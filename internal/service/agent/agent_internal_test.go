@@ -142,13 +142,15 @@ func TestMainAgentPromptBoundariesAndEmotionSuffix(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	// 主窗口：不带 deliver_files 与静态 Emotion State，底座与前厅路由不重复。
+	// 主窗口：不带 deliver_files 与静态 Emotion State，保留活泼聊天口吻，底座与前厅路由不重复。
 	mainPrompt, err := svc.BuildRuntimePrompt(ctx, mainAgent)
 	if err != nil {
 		t.Fatalf("BuildRuntimePrompt(main) error = %v", err)
 	}
-	if !strings.Contains(mainPrompt, "start_thread") {
-		t.Fatal("主窗口提示词缺少 start_thread 分流规则")
+	for _, want := range []string{"start_thread", "banter", "emoji"} {
+		if !strings.Contains(mainPrompt, want) {
+			t.Fatalf("主窗口提示词缺少 %q", want)
+		}
 	}
 	for _, forbidden := range []string{"nexus.deliver_files", "Emotion State"} {
 		if strings.Contains(mainPrompt, forbidden) {
@@ -158,15 +160,30 @@ func TestMainAgentPromptBoundariesAndEmotionSuffix(t *testing.T) {
 	basePrompt := MainWindowBasePrompt()
 	for _, duplicated := range []string{"# What to do here", "# Communication"} {
 		if strings.Contains(basePrompt, duplicated) {
-			t.Fatalf("主窗口底座不应重复包含 %q", duplicated)
+			t.Fatalf("前厅底座不应重复包含 %q", duplicated)
 		}
 	}
 
-	// 后台线程与项目对话：保留 deliver_files，线程在最终回复前调用 close_thread。
+	// 项目协调者：同样是前厅，不带 deliver_files / Emotion State / 活泼打趣口吻，长活交给线程。
+	projCoordPrompt, err := svc.BuildResidentPrompt(ctx, mainAgent, ResidentPrompt{
+		Kind: ResidentProjectCoordinator, WorkDir: workspace, MemoryDir: workspace,
+	})
+	if err != nil {
+		t.Fatalf("BuildResidentPrompt(project_coordinator) error = %v", err)
+	}
+	if !strings.Contains(projCoordPrompt, "start_thread") || !strings.Contains(projCoordPrompt, "message_thread") {
+		t.Fatal("项目协调者提示词缺少线程委派与复用规则")
+	}
+	for _, forbidden := range []string{"nexus.deliver_files", "Emotion State", "banter", "emoji"} {
+		if strings.Contains(projCoordPrompt, forbidden) {
+			t.Fatalf("项目协调者静态提示词不应包含 %q", forbidden)
+		}
+	}
+
+	// 后台线程：保留 deliver_files，不带活泼打趣口吻，在最终回复前调用 close_thread。
 	for _, resident := range []ResidentPrompt{
 		{Kind: ResidentMainThread},
 		{Kind: ResidentProjectThread, WorkDir: workspace, MemoryDir: workspace},
-		{Kind: ResidentProjectCoordinator, WorkDir: workspace, MemoryDir: workspace},
 	} {
 		prompt, buildErr := svc.BuildResidentPrompt(ctx, mainAgent, resident)
 		if buildErr != nil {
@@ -175,16 +192,16 @@ func TestMainAgentPromptBoundariesAndEmotionSuffix(t *testing.T) {
 		if !strings.Contains(prompt, "nexus.deliver_files") {
 			t.Fatalf("%s 提示词缺少 nexus.deliver_files 规则", resident.Kind)
 		}
-		if strings.Contains(prompt, "Emotion State") {
-			t.Fatalf("%s 静态提示词不应包含 Emotion State", resident.Kind)
+		for _, forbidden := range []string{"Emotion State", "banter", "emoji"} {
+			if strings.Contains(prompt, forbidden) {
+				t.Fatalf("%s 静态提示词不应包含 %q", resident.Kind, forbidden)
+			}
 		}
-		if resident.Kind != ResidentProjectCoordinator {
-			if !strings.Contains(prompt, "call `close_thread` before giving your final reply") {
-				t.Fatalf("%s 提示词应要求在最终回复前调用 close_thread", resident.Kind)
-			}
-			if strings.Contains(prompt, "after your final reply") {
-				t.Fatalf("%s 提示词仍存在回复后再关线程的错误时机", resident.Kind)
-			}
+		if !strings.Contains(prompt, "call `close_thread` before giving your final reply") {
+			t.Fatalf("%s 提示词应要求在最终回复前调用 close_thread", resident.Kind)
+		}
+		if strings.Contains(prompt, "after your final reply") {
+			t.Fatalf("%s 提示词仍存在回复后再关线程的错误时机", resident.Kind)
 		}
 	}
 

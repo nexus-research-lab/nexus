@@ -615,12 +615,20 @@ func TestMainWindowDefaultsEffortToLow(t *testing.T) {
 	}
 	override.finishRound("main-effort-override")
 
-	// 3. 线程与项目协调者不强设 low，沿用模型默认。
-	if got := (&residentTarget{thread: &threadsvc.Facts{}}).defaultEffort(); got != "" {
-		t.Fatalf("线程 defaultEffort = %q, want empty", got)
+	// 3. 项目协调者与主窗口同为前厅：使用前厅底座、收窄重型工具、默认 low 思考；后台线程保持内置底座、全工具与模型默认思考。
+	projCoord := &residentTarget{project: &projectsvc.Coordinator{}}
+	if projCoord.defaultEffort() != "low" || projCoord.basePrompt() == "" || len(projCoord.deniedTools()) == 0 {
+		t.Fatalf("项目协调者应与主窗口共用前厅底座、工具边界与 low 思考: effort=%q base=%t denied=%v",
+			projCoord.defaultEffort(), projCoord.basePrompt() != "", projCoord.deniedTools())
 	}
-	if got := (&residentTarget{project: &projectsvc.Coordinator{}}).defaultEffort(); got != "" {
-		t.Fatalf("项目协调者 defaultEffort = %q, want empty", got)
+	for _, thread := range []*residentTarget{
+		{thread: &threadsvc.Facts{}},
+		{project: &projectsvc.Coordinator{}, thread: &threadsvc.Facts{}},
+	} {
+		if thread.defaultEffort() != "" || thread.basePrompt() != "" || len(thread.deniedTools()) != 0 {
+			t.Fatalf("线程应沿用内置底座、全工具与模型默认思考: effort=%q base=%t denied=%v",
+				thread.defaultEffort(), thread.basePrompt() != "", thread.deniedTools())
+		}
 	}
 }
 

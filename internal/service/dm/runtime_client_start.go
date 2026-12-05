@@ -459,10 +459,11 @@ func (c *dmClientStart) buildOptions() error {
 	return nil
 }
 
-// stablePrompt 是追加段里的执行编排（Goal / Execution / 子智能体）；主窗口不编排执行，交给后台线程，
-// 只有已绑定 Goal 的续跑轮次保留，旧会话的 Goal 能收尾。
+// stablePrompt 是追加段里的执行编排（Goal / Execution / 子智能体）；
+// 主智能体的常驻对话（主窗口、项目协调者与各自后台线程）统一走线程协作，不带 Goal/Execution 编排，
+// 只有已绑定旧 Goal 的续跑轮次保留，旧会话的 Goal 能收尾。
 func (c *dmClientStart) stablePrompt() string {
-	if c.resident != nil && c.resident.isMainWindow() {
+	if c.resident != nil {
 		if _, bound := c.goalAuthority.Load(); !bound {
 			return ""
 		}
@@ -471,10 +472,10 @@ func (c *dmClientStart) stablePrompt() string {
 }
 
 // withGuidanceHook 给运行中输入挂 PostToolUse 引导：常驻会话取 inbox，其余 DM 取 JSONL 待发送队列。
-// 主窗口另挂前厅工具边界：Bash / PowerShell 不能在后台跑，长活走 start_thread。
+// 前厅（主窗口与项目协调者）另挂工具边界：Bash / PowerShell 不能在后台跑，长活走 start_thread。
 func (c *dmClientStart) withGuidanceHook(options agentclient.Options) agentclient.Options {
 	if c.resident != nil {
-		if c.resident.isMainWindow() {
+		if c.resident.isCoordinator() {
 			options = runtimectx.WithPreToolUseGuard(options, mainWindowBackgroundGuard)
 		}
 		return runtimectx.WithPostToolUseGuidanceHook(options, c.s.mainInboxGuidanceHook(*c.resident))
