@@ -134,13 +134,18 @@ func (s *Service) refreshSessionMetaAfterRoundMarkerForOwner(
 func (s *Service) refreshSessionMetaAfterMessageForOwner(
 	ownerUserID string,
 	workspacePath string,
+	transcriptWorkspacePath string,
 	current protocol.Session,
 	message protocol.Message,
 ) (*protocol.Session, error) {
+	resolvedTranscriptWorkspace := textutil.FirstNonEmpty(
+		transcriptWorkspacePath,
+		protocol.SessionTranscriptWorkspace(workspacePath, current),
+	)
 	nextSessionID := s.preferPersistableMessageSessionIDForOwner(
 		ownerUserID,
 		context.Background(),
-		workspacePath,
+		resolvedTranscriptWorkspace,
 		current,
 		textutil.AnyString(message["session_id"]),
 	)
@@ -154,6 +159,12 @@ func (s *Service) refreshSessionMetaAfterMessageForOwner(
 		[]string{nextSessionIDValue},
 	)
 	current.SessionID = nextSessionID
+	if nextSessionID != nil && resolvedTranscriptWorkspace != "" && resolvedTranscriptWorkspace != strings.TrimSpace(workspacePath) {
+		if current.Options == nil {
+			current.Options = map[string]any{}
+		}
+		current.Options[protocol.OptionRuntimeCWD] = resolvedTranscriptWorkspace
+	}
 	current = closePersistedSessionMeta(current)
 	current.LastActivity = time.Now().UTC()
 	current.MessageCount++
@@ -270,11 +281,20 @@ func (s *Service) syncSDKSessionIDForOwner(
 	if len(constraints) > 0 {
 		constraint = constraints[0]
 	}
+	transcriptWorkspacePath := textutil.FirstNonEmpty(
+		constraint.transcriptWorkspacePath,
+		protocol.SessionTranscriptWorkspace(workspacePath, current),
+	)
+	runtimeCWD := ""
+	if transcriptWorkspacePath != "" && transcriptWorkspacePath != strings.TrimSpace(workspacePath) {
+		runtimeCWD = transcriptWorkspacePath
+	}
 	sync := sdkSessionSync{
 		service:                      s,
 		ctx:                          ctx,
 		ownerUserID:                  strings.TrimSpace(ownerUserID),
 		workspacePath:                workspacePath,
+		transcriptWorkspacePath:      transcriptWorkspacePath,
 		current:                      current,
 		nextSessionID:                strings.TrimSpace(sessionID),
 		expectedConfigurationVersion: constraint.configurationVersion,
@@ -284,14 +304,16 @@ func (s *Service) syncSDKSessionIDForOwner(
 			provider:    strings.TrimSpace(runtimeProvider),
 			model:       strings.TrimSpace(runtimeModel),
 			toolSurface: strings.TrimSpace(toolSurfaceFingerprint),
+			cwd:         runtimeCWD,
 		},
 	}
 	return sync.run()
 }
 
 type sdkSessionSyncConstraint struct {
-	configurationVersion int64
-	connectorSelection   *protocol.SessionConnectorSelection
+	configurationVersion    int64
+	connectorSelection      *protocol.SessionConnectorSelection
+	transcriptWorkspacePath string
 }
 
 type sessionRuntimeFingerprint struct {
@@ -299,6 +321,7 @@ type sessionRuntimeFingerprint struct {
 	provider    string
 	model       string
 	toolSurface string
+	cwd         string
 }
 
 func runtimeFingerprintFromSession(session protocol.Session) sessionRuntimeFingerprint {
@@ -306,11 +329,13 @@ func runtimeFingerprintFromSession(session protocol.Session) sessionRuntimeFinge
 	provider, _ := session.Options[protocol.OptionRuntimeProvider].(string)
 	model, _ := session.Options[protocol.OptionRuntimeModel].(string)
 	toolSurface, _ := session.Options[protocol.OptionRuntimeToolSurfaceFingerprint].(string)
+	cwd, _ := session.Options[protocol.OptionRuntimeCWD].(string)
 	return sessionRuntimeFingerprint{
 		kind:        strings.TrimSpace(kind),
 		provider:    strings.TrimSpace(provider),
 		model:       strings.TrimSpace(model),
 		toolSurface: strings.TrimSpace(toolSurface),
+		cwd:         strings.TrimSpace(cwd),
 	}
 }
 
@@ -319,6 +344,11 @@ func (f sessionRuntimeFingerprint) apply(options map[string]any) {
 	options[protocol.OptionRuntimeProvider] = f.provider
 	options[protocol.OptionRuntimeModel] = f.model
 	options[protocol.OptionRuntimeToolSurfaceFingerprint] = f.toolSurface
+	if f.cwd != "" {
+		options[protocol.OptionRuntimeCWD] = f.cwd
+	} else {
+		delete(options, protocol.OptionRuntimeCWD)
+	}
 }
 
 type sdkSessionSync struct {
@@ -326,6 +356,7 @@ type sdkSessionSync struct {
 	ctx                          context.Context
 	ownerUserID                  string
 	workspacePath                string
+	transcriptWorkspacePath      string
 	current                      protocol.Session
 	nextSessionID                string
 	nextFingerprint              sessionRuntimeFingerprint
@@ -362,7 +393,7 @@ func (s *sdkSessionSync) decideSessionPersistence() {
 	s.canPersistSession = !s.sessionIDChanged || s.service.canPersistSDKSessionIDForOwner(
 		s.ownerUserID,
 		s.ctx,
-		s.workspacePath,
+		s.transcriptWorkspacePath,
 		s.current,
 		s.nextSessionID,
 	)
@@ -387,9 +418,11 @@ func (s *sdkSessionSync) apply() {
 	}
 	nextFingerprint := s.nextFingerprint
 	if s.sessionIDChanged && !s.canPersistSession {
-		// 新 transcript 尚不可恢复时，不能把它的工具面基线提交到旧 SDK session；
-		// 否则下一轮会把旧物理 identity 误判为已经采用新工具面。
-		nextFingerprint.toolSurface = runtimeFingerprintFromSession(s.current).toolSurface
+		// 新 transcript 尚不可恢复时，不能把它的工具面基线和运行 cwd 提交到旧 SDK session；
+		// 否则下一轮会把旧物理 identity 误判为已经采用新工具面或新 transcript 根目录。
+		previous := runtimeFingerprintFromSession(s.current)
+		nextFingerprint.toolSurface = previous.toolSurface
+		nextFingerprint.cwd = previous.cwd
 	}
 	nextFingerprint.apply(s.current.Options)
 }

@@ -191,6 +191,26 @@ func (s *AgentHistoryStore) openTranscriptPath(
 	return root, relative, info, err
 }
 
+// openProjectTranscriptPath 只打开 owner 的 runtime/projects 根内的 transcript 文件；
+// 项目对话的运行 cwd 在 owner workspace 之外，但 transcript 仍在 owner 自己的 projects 根内。
+func (s *AgentHistoryStore) openProjectTranscriptPath(
+	workspacePath string,
+	transcriptPath string,
+) (*confinedfs.Root, string, os.FileInfo, error) {
+	if strings.TrimSpace(s.ownerUserID) == "" {
+		return openTranscriptPath(workspacePath, transcriptPath)
+	}
+	projectsRoot, err := s.paths.openOwnerTranscriptProjectsRoot(s.ownerUserID, false)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	defer projectsRoot.Close()
+	return openTranscriptPathAt([]transcriptRootCandidate{{
+		path: projectsRoot.Name(),
+		root: projectsRoot,
+	}}, transcriptPath)
+}
+
 // resolveTranscriptLinkTarget 只读取授权根内的链接本身。返回的目标仍需再次经过
 // openTranscriptPath 校验，因此相对链接、绝对链接和链接链都不能逃逸授权根。
 func resolveTranscriptLinkTarget(workspacePath string, transcriptPath string) (string, error) {

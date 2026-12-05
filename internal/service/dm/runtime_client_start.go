@@ -72,12 +72,13 @@ type dmClientStart struct {
 	mcpServers          map[string]sdkmcp.ServerConfig
 
 	// 常驻目标在提示词阶段解析（协调者换项目语境），选项阶段再带上运行环境覆盖；另有本轮 runtime 选择与工具面指纹。
-	resident               *residentTarget
-	selection              runtimeselectionsvc.Selection
-	options                agentclient.Options
-	runtimeProvider        string
-	toolSurfaceFingerprint string
-	toolSurfaceComplete    bool
+	resident                *residentTarget
+	selection               runtimeselectionsvc.Selection
+	options                 agentclient.Options
+	runtimeProvider         string
+	transcriptWorkspacePath string
+	toolSurfaceFingerprint  string
+	toolSurfaceComplete     bool
 }
 
 func (s *Service) ensureClient(
@@ -438,6 +439,7 @@ func (c *dmClientStart) buildOptions() error {
 	if err != nil {
 		return err
 	}
+	c.transcriptWorkspacePath = textutil.FirstNonEmpty(c.options.CWD, c.agent.WorkspacePath)
 	c.options = c.s.WithAgentRuntimeHooks(c.options, c.sessionKey,
 		c.s.LoggerFor(context.Background()).With("session_key", c.sessionKey, "agent_id", c.agent.AgentID),
 		c.withGuidanceHook,
@@ -500,7 +502,7 @@ func (c *dmClientStart) connect() (dmClientPreparation, error) {
 	}
 	resumeID, toolSurfaceFork := c.s.resolveReusableSDKSessionID(
 		c.ctx,
-		c.agent.WorkspacePath,
+		c.transcriptWorkspacePath,
 		c.session,
 		c.runtimeProvider,
 		c.options,
@@ -593,6 +595,7 @@ func (c *dmClientStart) connect() (dmClientPreparation, error) {
 		runtimeProvider:          c.runtimeProvider,
 		runtimeModel:             strings.TrimSpace(c.options.Model),
 		toolSurfaceFingerprint:   c.toolSurfaceFingerprint,
+		transcriptWorkspacePath:  c.transcriptWorkspacePath,
 		forkSourceSessionID:      forkSourceSessionID,
 		session:                  c.session,
 		emotionEnabled:           c.selection.EmotionEnabled,
@@ -623,12 +626,12 @@ func (c *dmClientStart) commitFork(client runtimectx.Client, resumeID string) (s
 		// 在 round 收到该事件前保持旧 identity/工具面基线不变。
 		return resumeID, true, nil
 	}
-	syncArguments := []sdkSessionSyncConstraint(nil)
+	syncConstraint := sdkSessionSyncConstraint{
+		transcriptWorkspacePath: c.transcriptWorkspacePath,
+	}
 	if c.request.runtimePreparationOnly {
-		syncArguments = append(syncArguments, sdkSessionSyncConstraint{
-			configurationVersion: c.request.expectedConfigurationVersion,
-			connectorSelection:   c.request.expectedConnectorSelection,
-		})
+		syncConstraint.configurationVersion = c.request.expectedConfigurationVersion
+		syncConstraint.connectorSelection = c.request.expectedConnectorSelection
 	}
 	updatedSession, err := c.s.syncSDKSessionIDForOwner(
 		c.ctx,
@@ -640,7 +643,7 @@ func (c *dmClientStart) commitFork(client runtimectx.Client, resumeID string) (s
 		c.runtimeProvider,
 		strings.TrimSpace(c.options.Model),
 		c.toolSurfaceFingerprint,
-		syncArguments...,
+		syncConstraint,
 	)
 	if err != nil {
 		_, _ = runtimehost.RetireRuntimeClient(c.startup)

@@ -90,3 +90,34 @@ it("lets the first subscription reconcile skip by revision but forces a full rel
   act(() => socket.onMessage(directoryEvent({ reason: "app_events_subscribed", directory_revision: 3 })));
   expect(socket.refresh).toHaveBeenLastCalledWith(undefined);
 });
+
+it("ignores project coordinator, thread, and internal scoped sessions for chat notifications and directory refresh", () => {
+  const completed = setup();
+  for (const sessionKey of [
+    "agent:nexus:ws:dm:pconv_9cf42ed32a6d722765a26e1d",
+    "agent:nexus:ws:dm:tconv_1234567890",
+    "agent:nexus:ws:dm:workgraph_editor_abcdef",
+    "agent:nexus:internal:dm:distill_1",
+  ]) {
+    act(() => socket.onMessage({
+      protocol_version: 1,
+      session_key: sessionKey,
+      timestamp: 10,
+      event_type: "message",
+      delivery_mode: "durable",
+      data: {
+        agent_id: "nexus",
+        message_id: `msg-${sessionKey}`,
+        round_id: "round-1",
+        role: "assistant",
+        is_complete: true,
+        stop_reason: "end_turn",
+        content: [{ type: "text", text: "Project reply" }],
+        timestamp: 10,
+      },
+    }));
+  }
+  expect(completed).not.toHaveBeenCalled();
+  expect(socket.update).not.toHaveBeenCalled();
+  expect(socket.refresh).not.toHaveBeenCalled();
+});

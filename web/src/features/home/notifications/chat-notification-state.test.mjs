@@ -201,3 +201,22 @@ test("Room sidebar preserves other Conversations and opens the earliest sequence
   assert.equal(item.unreadConversationId, "conversation-first");
   assert.equal(item.unreadTargetKey, firstKey);
 });
+
+test("non-chat project and thread sessions do not produce chat notification targets", async () => {
+  const { buildMessageNotificationTarget } = await import("@/features/home/notifications/chat-notification-model.ts");
+  const { buildChatNotificationDirectoryIndex } = await import("@/features/home/notifications/chat-notification-directory.ts");
+  const index = buildChatNotificationDirectoryIndex({ agents: [], conversations: [], rooms: [] });
+  for (const sessionKey of [
+    "agent:nexus:ws:dm:pconv_9cf42ed32a6d722765a26e1d",
+    "agent:nexus:ws:dm:tconv_abcdef123456",
+    "agent:nexus:ws:dm:workgraph_editor_1234",
+    "agent:nexus:internal:dm:task_1",
+  ]) {
+    const target = buildMessageNotificationTarget(
+      { event_type: "message", session_key: sessionKey },
+      { agent_id: "nexus", message_id: "m1", role: "assistant", session_key: sessionKey, timestamp: 1 },
+      index,
+    );
+    assert.equal(target, null, `${sessionKey} must not map to a chat notification target`);
+  }
+});

@@ -494,6 +494,7 @@ func (e *dmChatExecution) newRoundRunner() *roundRunner {
 	return &roundRunner{
 		service:                    e.service,
 		workspacePath:              e.agent.WorkspacePath,
+		transcriptWorkspacePath:    protocol.SessionTranscriptWorkspace(e.agent.WorkspacePath, e.session),
 		session:                    e.session,
 		agent:                      e.agent,
 		sessionKey:                 e.sessionKey,
@@ -531,6 +532,9 @@ func (r *roundRunner) bindRuntime(preparation dmRuntimePreparation) {
 	r.runtimeProvider = preparation.runtimeProvider
 	r.runtimeModel = preparation.runtimeModel
 	r.toolSurfaceFingerprint = preparation.toolSurfaceFingerprint
+	if preparation.transcriptWorkspacePath != "" {
+		r.transcriptWorkspacePath = preparation.transcriptWorkspacePath
+	}
 	r.forkSourceSessionID = preparation.forkSourceSessionID
 	r.Context = preparation.goalContext
 	r.IDForUsage = preparation.goalIDForUsage

@@ -68,6 +68,7 @@ func (r *roundRunner) failRoundAtPhase(
 		if updated, updateErr := r.service.refreshSessionMetaAfterMessageForOwner(
 			r.ownerUserID,
 			r.workspacePath,
+			r.transcriptWorkspacePath,
 			r.session,
 			resultMessage,
 		); updateErr != nil {
@@ -191,6 +192,7 @@ func (r *roundRunner) finishInterrupted(result exec.RoundExecutionResult, result
 		if updated, updateErr := r.service.refreshSessionMetaAfterMessageForOwner(
 			r.ownerUserID,
 			r.workspacePath,
+			r.transcriptWorkspacePath,
 			r.session,
 			resultMessage,
 		); updateErr != nil {

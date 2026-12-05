@@ -18,6 +18,9 @@ const (
 	// OptionRuntimeToolSurfaceFingerprint 表示当前 SDK session 首次采用的模型可见工具面。
 	// 该脱敏指纹只用于判断旧物理 session 是否需要 fork，不是 provider cache key。
 	OptionRuntimeToolSurfaceFingerprint = "runtime_tool_surface_fingerprint"
+	// OptionRuntimeCWD 表示覆盖了 Agent 默认 workspace 的 SDK 运行工作目录（如项目工作目录）；
+	// SDK transcript 按该目录的 slug 落盘，meta 与 overlay 仍保留在 Agent workspace。
+	OptionRuntimeCWD = "runtime_cwd"
 	// OptionRuntimeSegmentedTranscript 表示一次 Nexus Session 跨多个非复制 SDK transcript 续写。
 	OptionRuntimeSegmentedTranscript = "runtime_segmented_transcript"
 	// OptionRuntimeForkSourceSessionID 表示尚待首次用户输入物化的 fork source。
@@ -78,6 +81,17 @@ func SessionIsHiddenFromDirectory(session Session) bool {
 func SessionPurpose(session Session) string {
 	purpose, _ := session.Options[OptionSessionPurpose].(string)
 	return strings.TrimSpace(purpose)
+}
+
+// SessionTranscriptWorkspace 返回该 Session 的 SDK transcript 对应的工作目录：
+// 项目对话等覆盖了运行 cwd 时返回 runtime_cwd，其余返回 Agent workspacePath。
+func SessionTranscriptWorkspace(workspacePath string, session Session) string {
+	if cwd, _ := session.Options[OptionRuntimeCWD].(string); cwd != "" {
+		if trimmed := strings.TrimSpace(cwd); trimmed != "" {
+			return trimmed
+		}
+	}
+	return strings.TrimSpace(workspacePath)
 }
 
 // SessionRuntimeSettings 表示当前 Nexus Session 的运行时覆盖。

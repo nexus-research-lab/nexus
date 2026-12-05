@@ -33,6 +33,10 @@ import type { EventMessage } from "@/types/generated/protocol";
 
 import type { ChatNotificationDirectoryIndex } from "./chat-notification-directory";
 import { isCompletedAssistantMessage } from "./chat-notification-model";
+import {
+  isNonChatScopedConversationId,
+  isNonChatScopedSessionKey,
+} from "./chat-notification-target";
 
 interface UseChatNotificationSocketOptions {
   directoryIndex: ChatNotificationDirectoryIndex;
@@ -116,6 +120,14 @@ export function useChatNotificationSocket({
       deliveryMode: event.delivery_mode,
       sessionKey: event.session_key,
     });
+    const eventSessionKey = event.session_key ?? message?.session_key;
+    const eventConversationId = event.conversation_id ?? message?.conversation_id;
+    if (
+      isNonChatScopedSessionKey(eventSessionKey)
+      || isNonChatScopedConversationId(eventConversationId)
+    ) {
+      return;
+    }
     if (message && !isExternalSessionChannel(null, event.session_key ?? message.session_key)
       && (message.role === "user" || (message.role === "assistant" && message.is_complete))) {
       const roomId = resolveRoomActivityRoomId(event, directoryIndexRef.current);
