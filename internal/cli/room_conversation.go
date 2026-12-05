@@ -3,88 +3,33 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/nexus-research-lab/nexus/internal/app"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
 
 func addRoomConversationCommands(command *cobra.Command, services *cliServiceProvider) {
-	command.AddCommand(func() *cobra.Command {
-		var title string
-		createConversation := &cobra.Command{
-			Use:   "create-conversation [room_id]",
-			Short: "创建 Room 话题",
-			Args:  exactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Core.Room
-				item, err := service.CreateConversation(cmd.Context(), args[0], protocol.CreateConversationRequest{
-					Title: title,
-				})
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "room",
-					"action": "create_conversation",
-					"item":   item,
-				})
-			},
-		}
-		createConversation.Flags().StringVar(&title, "title", "", "conversation title")
-		return createConversation
-	}())
-
-	command.AddCommand(func() *cobra.Command {
-		var title string
-		updateConversation := &cobra.Command{
-			Use:   "update-conversation [room_id] [conversation_id]",
-			Short: "更新 Room 话题",
-			Args:  exactArgs(2),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Core.Room
-				item, err := service.UpdateConversation(cmd.Context(), args[0], args[1], protocol.UpdateConversationRequest{
-					Title: title,
-				})
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "room",
-					"action": "update_conversation",
-					"item":   item,
-				})
-			},
-		}
-		updateConversation.Flags().StringVar(&title, "title", "", "conversation title")
-		_ = updateConversation.MarkFlagRequired("title")
-		return updateConversation
-	}())
-
-	command.AddCommand(&cobra.Command{
-		Use:   "delete-conversation [room_id] [conversation_id]",
-		Short: "删除 Room 话题",
-		Args:  exactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			service := appServices.Core.Room
-			item, err := service.DeleteConversation(cmd.Context(), args[0], args[1])
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "room",
-				"action": "delete_conversation",
-				"item":   item,
-			})
+	var createTitle string
+	createConversation := itemCmd(services, "room", "create_conversation", "create-conversation [room_id]", "创建 Room 话题", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Core.Room.CreateConversation(cmd.Context(), args[0], protocol.CreateConversationRequest{Title: createTitle})
 		},
-	})
+	)
+	createConversation.Flags().StringVar(&createTitle, "title", "", "conversation title")
+
+	var updateTitle string
+	updateConversation := itemCmd(services, "room", "update_conversation", "update-conversation [room_id] [conversation_id]", "更新 Room 话题", exactArgs(2),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Core.Room.UpdateConversation(cmd.Context(), args[0], args[1], protocol.UpdateConversationRequest{Title: updateTitle})
+		},
+	)
+	updateConversation.Flags().StringVar(&updateTitle, "title", "", "conversation title")
+	markFlagsRequired(updateConversation, "title")
+
+	deleteConversation := itemCmd(services, "room", "delete_conversation", "delete-conversation [room_id] [conversation_id]", "删除 Room 话题", exactArgs(2),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Core.Room.DeleteConversation(cmd.Context(), args[0], args[1])
+		},
+	)
+
+	command.AddCommand(createConversation, updateConversation, deleteConversation)
 }

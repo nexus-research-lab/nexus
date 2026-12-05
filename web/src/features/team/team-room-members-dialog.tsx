@@ -114,8 +114,8 @@ export function TeamRoomMembersDialog({
   const memberRole = (member: TeamRoomMember) => {
     if (member.state === "invited") return t("team.member_invited");
     if (member.role === "owner") return t("team.role_owner");
-    if (member.role === "admin") return t("team.role_admin");
-    return t("team.role_member");
+    if (member.role === "admin") return t("settings.personal.role_admin");
+    return t("settings.personal.role_member");
   };
 
   const matches = (name: string) => name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
@@ -193,7 +193,7 @@ export function TeamRoomMembersDialog({
                         leading={<UiAgentAvatar avatar={member.member_id === currentUserId ? selfAvatar : directory.find((entry) => entry.user_id === member.member_id)?.avatar} name={name} online={member.online} onlineLabel={t("team.online")} size="sm" />}
                         right={editable ? <UiSelectMenu ariaLabel={t("team.member_role", { name })} className="w-24 shrink-0 max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:w-full" disabled={resource.busy}
                           onChange={(value) => { void resource.setRole(member.member_id, value as "admin" | "member"); }}
-                          options={[{ label: t("team.role_member"), value: "member" }, { label: t("team.role_admin"), value: "admin" }]}
+                          options={[{ label: t("settings.personal.role_member"), value: "member" }, { label: t("settings.personal.role_admin"), value: "admin" }]}
                           size="sm" surface="plain" value={member.role} /> : <UiBadge size="xs" tone={member.state === "invited" ? "warning" : "default"}>{memberRole(member)}</UiBadge>}
                         actions={member.state === "invited" && canManage ? <UiIconButton aria-label={`${t("team.revoke")}: ${name}`} disabled={resource.busy} onClick={() => { void resource.revoke(member.member_id); }} size="xs" variant="ghost"><Trash2 className="h-3.5 w-3.5" /></UiIconButton>
                           : removable ? <TeamMemberActions name={name} disabled={resource.busy} items={[

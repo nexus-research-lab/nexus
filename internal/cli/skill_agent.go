@@ -10,89 +10,40 @@ import (
 )
 
 func addSkillAgentCommands(parent *cobra.Command, services *cliServiceProvider) {
-	parent.AddCommand(
-		newSkillAgentListCommand(services),
-		newSkillInstallCommand(services),
-		newSkillUninstallCommand(services),
+	var listAgentID string
+	agentListCmd := itemsCmd(services, "skill", "agent_list", "agent-list", "列出 Agent 已可见技能", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Skills.GetAgentSkills(cmd.Context(), listAgentID)
+		},
 	)
-}
+	agentListCmd.Flags().StringVar(&listAgentID, "agent-id", "", "agent id")
+	markFlagsRequired(agentListCmd, "agent-id")
 
-func newSkillAgentListCommand(services *cliServiceProvider) *cobra.Command {
-	var agentID string
-	command := &cobra.Command{
-		Use:   "agent-list",
-		Short: "列出 Agent 已可见技能",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			service, err := skillService(services)
+	var installAgentID, installSkillName string
+	installCmd := itemCmd(services, "skill", "install", "install", "为 Agent 安装技能", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			targetAgentID, err := resolveSkillInstallAgentID(cmd, apps, installAgentID)
 			if err != nil {
-				return err
+				return nil, err
 			}
-			items, err := service.GetAgentSkills(cmd.Context(), agentID)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "skill", "action": "agent_list", "items": items})
+			return apps.Skills.InstallSkill(cmd.Context(), targetAgentID, installSkillName)
 		},
-	}
-	command.Flags().StringVar(&agentID, "agent-id", "", "agent id")
-	_ = command.MarkFlagRequired("agent-id")
-	return command
-}
+	)
+	installCmd.Flags().StringVar(&installAgentID, "agent-id", "", "agent id，未传时尝试从 Agent workspace 推断")
+	installCmd.Flags().StringVar(&installSkillName, "skill-name", "", "skill name")
+	markFlagsRequired(installCmd, "skill-name")
 
-func newSkillInstallCommand(services *cliServiceProvider) *cobra.Command {
-	var agentID string
-	var skillName string
-	command := &cobra.Command{
-		Use:   "install",
-		Short: "为 Agent 安装技能",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			targetAgentID, err := resolveSkillInstallAgentID(cmd, appServices, agentID)
-			if err != nil {
-				return err
-			}
-			item, err := appServices.Skills.InstallSkill(cmd.Context(), targetAgentID, skillName)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "skill", "action": "install", "item": item})
+	var uninstallAgentID, uninstallSkillName string
+	uninstallCmd := successCmd(services, "skill", "uninstall", "uninstall", "从 Agent 卸载技能", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) error {
+			return apps.Skills.UninstallSkill(cmd.Context(), uninstallAgentID, uninstallSkillName)
 		},
-	}
-	command.Flags().StringVar(&agentID, "agent-id", "", "agent id，未传时尝试从 Agent workspace 推断")
-	command.Flags().StringVar(&skillName, "skill-name", "", "skill name")
-	_ = command.MarkFlagRequired("skill-name")
-	return command
-}
+	)
+	uninstallCmd.Flags().StringVar(&uninstallAgentID, "agent-id", "", "agent id")
+	uninstallCmd.Flags().StringVar(&uninstallSkillName, "skill-name", "", "skill name")
+	markFlagsRequired(uninstallCmd, "agent-id", "skill-name")
 
-func newSkillUninstallCommand(services *cliServiceProvider) *cobra.Command {
-	var agentID string
-	var skillName string
-	command := &cobra.Command{
-		Use:   "uninstall",
-		Short: "从 Agent 卸载技能",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			service, err := skillService(services)
-			if err != nil {
-				return err
-			}
-			if err = service.UninstallSkill(cmd.Context(), agentID, skillName); err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "skill",
-				"action": "uninstall",
-				"item":   map[string]any{"success": true},
-			})
-		},
-	}
-	command.Flags().StringVar(&agentID, "agent-id", "", "agent id")
-	command.Flags().StringVar(&skillName, "skill-name", "", "skill name")
-	_ = command.MarkFlagRequired("agent-id")
-	_ = command.MarkFlagRequired("skill-name")
-	return command
+	parent.AddCommand(agentListCmd, installCmd, uninstallCmd)
 }
 
 func resolveSkillInstallAgentID(

@@ -64,9 +64,9 @@ it("keeps the room avatar independent from members and resolves my remote avatar
 });
 it("opens the shared header panels without inventing a remote Agent execution session", () => {
   render(page());
-  for (const name of ["room.workgraph", "subagents.label", "room.workspace"]) {
+  for (const name of ["room.workgraph", "subagents.label", "login.intro_workspace_title"]) {
     fireEvent.click(screen.getByRole("button", {name}));
-    expect(screen.getByText(name === "room.workspace" ? "shared files" : "team.execution_empty")).toBeTruthy();
+    expect(screen.getByText(name === "login.intro_workspace_title" ? "shared files" : "team.execution_empty")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", {name: "common.close"}));
     expect(screen.queryByText("team.execution_empty")).toBeNull();
   }

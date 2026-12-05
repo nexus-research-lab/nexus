@@ -36,20 +36,8 @@ type resolvedAuthorizationActor struct {
 
 // IsConnectorAuthorizationStartCall 判断 permission 请求是否为统一授权工具的启动 action。
 func IsConnectorAuthorizationStartCall(toolName string, input map[string]any) bool {
-	toolName = strings.TrimSpace(toolName)
-	matched := toolName == ConnectorAuthorizationToolName
-	if !matched {
-		for _, separator := range []string{"__", ".", "/"} {
-			if strings.HasSuffix(
-				toolName,
-				separator+ConnectorAuthorizationToolName,
-			) {
-				matched = true
-				break
-			}
-		}
-	}
-	return matched && stringToolInput(input, "action") == ConnectorAuthorizationActionStart
+	return permissionctx.MatchesToolLeaf(toolName, ConnectorAuthorizationToolName) &&
+		stringToolInput(input, "action") == ConnectorAuthorizationActionStart
 }
 
 // RecordHumanToolApproval 在真实 WebSocket permission allow 后持久保存完整意图。
@@ -105,12 +93,8 @@ func (c *AuthorizationControl) RecordHumanToolApproval(
 	}
 
 	now := c.now()
-	expiresAt := approval.ExpiresAt.UTC()
-	maximumExpiry := now.Add(maximumAuthorizationApprovalLifetime)
-	if expiresAt.IsZero() || expiresAt.After(maximumExpiry) {
-		expiresAt = maximumExpiry
-	}
-	if !expiresAt.After(now) {
+	expiresAt, validExpiry := permissionctx.ClampApprovalExpiry(now, approval.ExpiresAt, maximumAuthorizationApprovalLifetime)
+	if !validExpiry {
 		return errors.New("Connector authorization 人工批准已过期")
 	}
 	sessionID := sql.NullString{}
@@ -214,30 +198,50 @@ func (c *AuthorizationControl) resolveActor(
 			"Connector authorization 私有 DM 业务身份与 runtime lease 不匹配",
 		)
 	}
-	parsed := protocol.ParseSessionKey(actor.BusinessSessionKey)
-	if !parsed.IsStructured ||
-		parsed.Kind != protocol.SessionKeyKindAgent ||
-		parsed.Channel != protocol.SessionChannelWebSocketSegment ||
-		parsed.ChatType != protocol.RoomTypeDM ||
-		strings.TrimSpace(parsed.AgentID) != actor.AgentID {
-		return nil, errors.New(
-			"Connector authorization 只允许主智能体的 WebSocket 私有 DM",
-		)
-	}
-	agentValue, err := c.agents.GetAgent(ctx, actor.AgentID)
+	agentValue, err := c.requireMainAgentPrivateDM(
+		ctx,
+		actor.OwnerUserID,
+		actor.AgentID,
+		actor.BusinessSessionKey,
+		"Connector authorization 只允许主智能体的 WebSocket 私有 DM",
+		"重新验证 Connector authorization Agent",
+		"Connector authorization 只允许当前 owner 的主智能体私有 DM",
+	)
 	if err != nil {
-		return nil, fmt.Errorf("重新验证 Connector authorization Agent: %w", err)
-	}
-	if agentValue == nil ||
-		strings.TrimSpace(agentValue.OwnerUserID) != actor.OwnerUserID ||
-		!agentValue.IsMain {
-		return nil, errors.New(
-			"Connector authorization 只允许当前 owner 的主智能体私有 DM",
-		)
+		return nil, err
 	}
 	return &resolvedAuthorizationActor{
 		AuthorizationActor: actor, Agent: agentValue,
 	}, nil
+}
+
+func (c *AuthorizationControl) requireMainAgentPrivateDM(
+	ctx context.Context,
+	ownerUserID string,
+	agentID string,
+	businessSessionKey string,
+	sessionErrMsg string,
+	loadErrPrefix string,
+	mainAgentErrMsg string,
+) (*protocol.Agent, error) {
+	parsed := protocol.ParseSessionKey(businessSessionKey)
+	if !parsed.IsStructured ||
+		parsed.Kind != protocol.SessionKeyKindAgent ||
+		parsed.Channel != protocol.SessionChannelWebSocketSegment ||
+		parsed.ChatType != protocol.RoomTypeDM ||
+		strings.TrimSpace(parsed.AgentID) != agentID {
+		return nil, errors.New(sessionErrMsg)
+	}
+	agentValue, err := c.agents.GetAgent(ctx, agentID)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", loadErrPrefix, err)
+	}
+	if agentValue == nil ||
+		strings.TrimSpace(agentValue.OwnerUserID) != ownerUserID ||
+		!agentValue.IsMain {
+		return nil, errors.New(mainAgentErrMsg)
+	}
+	return agentValue, nil
 }
 
 func authorizationActorFromApproval(

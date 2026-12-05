@@ -8,15 +8,12 @@
 
 import { useCallback, useMemo, useState } from "react";
 
-import { isMainAgent } from "@/config/runtime-options";
-import { WorkspaceSurfaceScaffold } from "@/shared/ui/workspace/surface/workspace-surface-scaffold";
-import { buildComposerDraftScopeKey } from "@/features/conversation/shared/composer/composer-draft-scope";
-import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
-import { useI18n } from "@/shared/i18n/i18n-context";
-import { ReadResourceReliabilityNotice } from "@/features/conversation/shared/read-resource-reliability-notice";
 import { useHasSubagentTasks } from "@/features/conversation/shared/subagent/use-has-subagent-tasks";
+import { WorkspaceSurfaceScaffold } from "@/shared/ui/workspace/surface/workspace-surface-scaffold";
 
 import { RoomChatSurface } from "../room-chat-surface";
+import { deriveRoomSurfaceScope, pickRoomChatSurfaceBaseProps } from "../room-surface-model";
+import { RoomExternalSessionsNotice } from "../room-surface-shared";
 import { RoomWorkbenchPanel } from "../workbench/room-workbench-panel";
 import { RoomSurfaceHeader } from "./room-surface-header";
 import type { RoomSurfaceLayoutProps } from "./room-surface-layout-types";
@@ -29,59 +26,19 @@ type RoomSurfaceContentProps = RoomSurfaceLayoutProps & {
   isThreadPanelOpen: boolean;
 };
 
-export function RoomSurfaceContent({
-  activeWorkspacePath,
-  availableRoomAgents,
-  conversationId,
-  currentAgent,
-  currentAgentSessionIdentity,
-  currentRoomConversations,
-  currentRoomTitle,
-  currentRoomType,
-  runtimeKind,
-  executionResource,
-  executionTaskRuns,
-  externalSessionsReliability,
-  sidePanelWidthPercent,
-  initialDraft = null,
-  isThreadPanelOpen,
-  onCloseConversation,
-  onConversationSnapshotChange,
-  onCreateConversation,
-  onReplaceFinalConversation,
-  onDeleteConversation,
-  onExecutionTaskRunsChange,
-  onInitialDraftConsumed,
-  onManageRoom,
-  onOpenAgentContact,
-  onOpenMemberManager,
-  onOpenWorkspaceFile,
-  onRoomEvent,
-  onSelectConversation,
-  onSidePanelWidthChange,
-  onUpdateConversationTitle,
-  roomAvatar,
-  roomHostAgentId,
-  roomHostAutoReplyEnabled,
-  roomId,
-  roomMembers,
-  roomPrivateMessagesEnabled,
-  roomSkillNames,
-}: RoomSurfaceContentProps) {
-  const { t } = useI18n();
-  const isDm = currentRoomType === "dm";
-  // 主窗口（主智能体 DM）才有后台任务：顶栏入口、流内任务卡与工作台任务标签。
-  const isMainWindow = isDm && isMainAgent(currentAgent.agent_id);
-  const composerSessionKey = isDm
-    ? currentAgentSessionIdentity?.session_key?.trim() || null
-    : conversationId
-    ? buildRoomSharedSessionKey(conversationId)
-    : null;
-  const composerDraftScopeKey = buildComposerDraftScopeKey({
-    agentId: isDm ? currentAgent.agent_id : null,
-    roomId: isDm ? null : roomId,
-    sessionKey: composerSessionKey,
-  });
+export function RoomSurfaceContent(props: RoomSurfaceContentProps) {
+  const {
+    activeWorkspacePath, availableRoomAgents, conversationId, currentAgent,
+    currentAgentSessionIdentity, currentRoomConversations, currentRoomTitle,
+    executionResource, executionTaskRuns, externalSessionsReliability,
+    isThreadPanelOpen, onCloseConversation, onCreateConversation,
+    onDeleteConversation, onManageRoom, onOpenAgentContact, onOpenMemberManager,
+    onOpenWorkspaceFile, onReplaceFinalConversation, onSelectConversation,
+    onSidePanelWidthChange, onUpdateConversationTitle, roomAvatar, roomHostAgentId,
+    roomHostAutoReplyEnabled, roomId, roomMembers, roomPrivateMessagesEnabled,
+    roomSkillNames, sidePanelWidthPercent,
+  } = props;
+  const { composerDraftScopeKey, isDm, isMainWindow } = deriveRoomSurfaceScope(props);
   const [isSidePanelResizing, setIsSidePanelResizing] = useState(false);
   const layout = useRoomSurfaceLayoutController({
     conversationId,
@@ -96,10 +53,10 @@ export function RoomSurfaceContent({
   const hasSubagentTasks = useHasSubagentTasks(layout.subagentTaskSource);
   // 没有工作图或子智能体任务时不在 Header 放空入口；消息内入口仍可直接打开对应面板。
   const hasWorkGraph = executionResource.execution !== null;
-  const tabAvailability = useMemo(() => ({
-    subagents: hasSubagentTasks !== false,
-    workgraph: hasWorkGraph,
-  }), [hasSubagentTasks, hasWorkGraph]);
+  const tabAvailability = useMemo(
+    () => ({ subagents: hasSubagentTasks !== false, workgraph: hasWorkGraph }),
+    [hasSubagentTasks, hasWorkGraph],
+  );
 
   const effectiveWidthPercent = layout.storedWidthPercent || sidePanelWidthPercent;
   const handleWidthChange = useCallback((percent: number) => {
@@ -112,15 +69,11 @@ export function RoomSurfaceContent({
     workspaceAgentId?: string | null,
   ) => {
     onOpenWorkspaceFile(path, workspaceAgentId);
-    if (path) {
-      layout.handleOpenFiles(path, workspaceAgentId);
-    }
+    if (path) layout.handleOpenFiles(path, workspaceAgentId);
   }, [layout, onOpenWorkspaceFile]);
 
   return (
-    <section
-      className="flex min-h-0 min-w-0 flex-1"
-    >
+    <section className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <WorkspaceSurfaceScaffold
           bodyClassName="relative"
@@ -139,12 +92,12 @@ export function RoomSurfaceContent({
                 onCloseAuxiliaryPanel={layout.handleCloseWorkbench}
                 onCloseConversation={onCloseConversation}
                 onCreateConversation={onCreateConversation}
-                onReplaceFinalConversation={onReplaceFinalConversation}
                 onDeleteConversation={onDeleteConversation}
                 onManageRoom={onManageRoom}
                 onOpenAgentContact={onOpenAgentContact}
                 onOpenMemberManager={onOpenMemberManager}
                 onOpenTasks={isMainWindow ? () => layout.handleOpenTasks(null) : undefined}
+                onReplaceFinalConversation={onReplaceFinalConversation}
                 onSelectConversation={onSelectConversation}
                 onToggleWorkbench={layout.handleToggleWorkbench}
                 onUpdateConversationTitle={onUpdateConversationTitle}
@@ -157,20 +110,7 @@ export function RoomSurfaceContent({
                 roomSkillNames={roomSkillNames}
                 tabAvailability={tabAvailability}
               />
-              {isDm && externalSessionsReliability.failure ? (
-                <ReadResourceReliabilityNotice
-                  impact={t(externalSessionsReliability.failure.access
-                    ? "conversation.external_sessions_access_impact"
-                    : externalSessionsReliability.isStale
-                    ? "conversation.external_sessions_stale_impact"
-                    : "conversation.external_sessions_unavailable_impact")}
-                  isRefreshing={externalSessionsReliability.isLoading}
-                  onRefresh={externalSessionsReliability.refresh}
-                  problem={t("conversation.external_sessions_refresh_failed")}
-                  resource="room-external-sessions"
-                  stale={externalSessionsReliability.isStale}
-                />
-              ) : null}
+              <RoomExternalSessionsNotice isDm={isDm} reliability={externalSessionsReliability} />
             </>
           )}
         >
@@ -180,50 +120,29 @@ export function RoomSurfaceContent({
                 className="nexus-room-conversation-reading-edge min-h-0 min-w-0 flex-1"
                 data-room-conversation-reading-edge="true"
               >
-                {/* 只挂载当前会话；标签列表只消费标题元数据，切换会话后按需加载，切换右栏不清理当前连接。 */}
                 <RoomChatSurface
-                  conversationId={conversationId}
-                  currentAgent={currentAgent}
-                  currentAgentSessionIdentity={currentAgentSessionIdentity}
-                  currentRoomType={currentRoomType}
-                  executionResource={executionResource}
-                  initialDraft={initialDraft}
+                  {...pickRoomChatSurfaceBaseProps(props)}
                   layout="desktop"
-                  onConversationSnapshotChange={onConversationSnapshotChange}
-                  onCreateConversation={onCreateConversation}
-                  onExecutionTaskRunsChange={onExecutionTaskRunsChange}
-                  onInitialDraftConsumed={onInitialDraftConsumed}
-                  onOpenAgentContact={onOpenAgentContact}
-                  onOpenSubagentTask={layout.subagentTaskSource
-                    ? layout.handleOpenSubagentTask
-                    : undefined}
+                  onOpenSubagentTask={layout.subagentTaskSource ? layout.handleOpenSubagentTask : undefined}
                   onOpenThread={isMainWindow ? layout.handleOpenTasks : undefined}
                   onOpenWorkGraph={layout.handleOpenWorkGraph}
                   onOpenWorkspaceFile={handleOpenWorkspaceFileAndFocus}
-                  onRoomEvent={onRoomEvent}
-                  roomHostAgentId={roomHostAgentId}
-                  roomHostAutoReplyEnabled={roomHostAutoReplyEnabled}
-                  roomId={roomId}
-                  roomMembers={roomMembers}
-                  runtimeKind={runtimeKind}
                 />
               </div>
             </div>
 
-
             {!isDm && !layout.isWorkbenchOpen ? (
               <RoomThreadInlinePanel
                 isWorkbenchOpen={layout.isWorkbenchOpen}
-                sidePanelWidthPercent={effectiveWidthPercent}
                 onSidePanelResizingChange={setIsSidePanelResizing}
                 onSidePanelWidthChange={handleWidthChange}
+                sidePanelWidthPercent={effectiveWidthPercent}
               />
             ) : null}
           </div>
         </WorkspaceSurfaceScaffold>
       </div>
 
-      {/* 工作台是与聊天列并排的整高列：标签栏与会话 Header 同处顶行，不压在会话 Header 下方。 */}
       <RoomWorkbenchPanel
         activeWorkspacePath={activeWorkspacePath}
         composerDraftScopeKey={composerDraftScopeKey}
@@ -234,6 +153,7 @@ export function RoomSurfaceContent({
         hasTasks={isMainWindow}
         hasWorkGraph={hasWorkGraph}
         isDm={isDm}
+        onBindTerminalTab={layout.handleBindTerminalTab}
         onClosePanel={layout.handleCloseWorkbench}
         onCloseTab={layout.handleCloseTab}
         onOpenBrowser={layout.handleOpenBrowser}
@@ -249,7 +169,6 @@ export function RoomSurfaceContent({
         onSidePanelWidthChange={handleWidthChange}
         onToggleExpand={layout.handleToggleExpand}
         onUpdateBrowserTab={layout.handleUpdateBrowserTab}
-        onBindTerminalTab={layout.handleBindTerminalTab}
         roomMembers={roomMembers}
         sidePanelWidthPercent={effectiveWidthPercent}
         subagentRequest={layout.subagentRequest}

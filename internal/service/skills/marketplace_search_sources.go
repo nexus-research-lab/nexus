@@ -3,13 +3,34 @@ package skills
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
 )
+
+func fetchExternalJSON(ctx context.Context, requestURL string, label string, searchJSONErr bool, target any) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+	if err != nil {
+		return err
+	}
+	response, err := externalSkillsHTTPClient.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s 搜索失败: HTTP %d", label, response.StatusCode)
+	}
+	if err = json.NewDecoder(response.Body).Decode(target); err != nil {
+		if searchJSONErr {
+			return fmt.Errorf("%s 搜索返回 JSON 解析失败", label)
+		}
+		return fmt.Errorf("%s 返回 JSON 解析失败", label)
+	}
+	return nil
+}
 
 func (s *Service) searchClaudePluginsSource(ctx context.Context, source externalSkillSource, needle string) ([]ExternalSkillSearchItem, error) {
 	requestURL, err := externalSearchURL(source.URL, "/api/skills", map[string]string{
@@ -19,23 +40,11 @@ func (s *Service) searchClaudePluginsSource(ctx context.Context, source external
 	if err != nil {
 		return nil, err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	response, err := externalSkillsHTTPClient.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("claude-plugins.dev 搜索失败: HTTP %d", response.StatusCode)
-	}
 	var payload struct {
 		Skills []map[string]any `json:"skills"`
 	}
-	if err = json.NewDecoder(response.Body).Decode(&payload); err != nil {
-		return nil, errors.New("claude-plugins.dev 搜索返回 JSON 解析失败")
+	if err = fetchExternalJSON(ctx, requestURL, "claude-plugins.dev", true, &payload); err != nil {
+		return nil, err
 	}
 	items := make([]ExternalSkillSearchItem, 0, len(payload.Skills))
 	for _, row := range payload.Skills {
@@ -63,25 +72,24 @@ func (s *Service) searchClaudePluginsSource(ctx context.Context, source external
 		}
 		detailURL := textutil.FirstNonEmpty(textutil.AnyString(row["sourceUrl"]), githubTreeURL(gitURL, gitPath), rawURL, gitURL)
 		items = append(items, ExternalSkillSearchItem{
-			Name:           name,
-			Title:          textutil.FirstNonEmpty(textutil.AnyString(row["title"]), name),
-			Description:    repairClaudePluginsText(textutil.AnyString(row["description"])),
-			Source:         textutil.FirstNonEmpty(textutil.AnyString(row["namespace"]), gitURL, source.URL),
-			PackageSpec:    packageSpec,
-			SkillSlug:      name,
-			Installs:       anyInt(row["installs"]),
-			DetailURL:      detailURL,
-			ReadmeMarkdown: "",
-			SourceKind:     externalSourceKindClaudePlugins,
-			SourceKey:      source.Key,
-			SourceName:     source.Name,
-			SourceTrust:    source.Trust,
-			ImportMode:     importMode,
-			GitURL:         gitURL,
-			GitPath:        gitPath,
-			RawURL:         rawURL,
-			Tags:           anyStringSlice(row["tags"]),
-			Version:        textutil.FirstNonEmpty(textutil.AnyString(row["version"]), packageSpec),
+			Name:        name,
+			Title:       textutil.FirstNonEmpty(textutil.AnyString(row["title"]), name),
+			Description: repairClaudePluginsText(textutil.AnyString(row["description"])),
+			Source:      textutil.FirstNonEmpty(textutil.AnyString(row["namespace"]), gitURL, source.URL),
+			PackageSpec: packageSpec,
+			SkillSlug:   name,
+			Installs:    anyInt(row["installs"]),
+			DetailURL:   detailURL,
+			SourceKind:  externalSourceKindClaudePlugins,
+			SourceKey:   source.Key,
+			SourceName:  source.Name,
+			SourceTrust: source.Trust,
+			ImportMode:  importMode,
+			GitURL:      gitURL,
+			GitPath:     gitPath,
+			RawURL:      rawURL,
+			Tags:        anyStringSlice(row["tags"]),
+			Version:     textutil.FirstNonEmpty(textutil.AnyString(row["version"]), packageSpec),
 		})
 	}
 	return items, nil
@@ -96,24 +104,12 @@ func (s *Service) searchSkillsShSource(ctx context.Context, source externalSkill
 	if err != nil {
 		return nil, err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	response, err := externalSkillsHTTPClient.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("skills.sh 搜索失败: HTTP %d", response.StatusCode)
-	}
 	var payload struct {
 		Skills  []map[string]any `json:"skills"`
 		Results []map[string]any `json:"results"`
 	}
-	if err = json.NewDecoder(response.Body).Decode(&payload); err != nil {
-		return nil, errors.New("skills.sh 搜索返回 JSON 解析失败")
+	if err = fetchExternalJSON(ctx, requestURL, "skills.sh", true, &payload); err != nil {
+		return nil, err
 	}
 	rows := payload.Skills
 	if len(rows) == 0 {
@@ -129,25 +125,23 @@ func (s *Service) searchSkillsShSource(ctx context.Context, source externalSkill
 			continue
 		}
 		packageSpec := buildSkillsPackageSpec(textutil.FirstNonEmpty(id, sourceRef), skillSlug, name)
-		item := ExternalSkillSearchItem{
-			Name:           name,
-			Title:          textutil.FirstNonEmpty(textutil.AnyString(row["title"]), name),
-			Description:    textutil.AnyString(row["description"]),
-			Source:         sourceRef,
-			PackageSpec:    packageSpec,
-			SkillSlug:      skillSlug,
-			Installs:       anyInt(row["installs"]),
-			DetailURL:      skillsShDetailURL(apiURL, sourceRef, skillSlug),
-			ReadmeMarkdown: "",
-			SourceKind:     externalSourceKindSkillsSh,
-			SourceKey:      source.Key,
-			SourceName:     source.Name,
-			SourceTrust:    source.Trust,
-			ImportMode:     externalSourceKindSkillsSh,
-			Tags:           anyStringSlice(row["tags"]),
-			Version:        textutil.FirstNonEmpty(textutil.AnyString(row["version"]), packageSpec),
-		}
-		items = append(items, item)
+		items = append(items, ExternalSkillSearchItem{
+			Name:        name,
+			Title:       textutil.FirstNonEmpty(textutil.AnyString(row["title"]), name),
+			Description: textutil.AnyString(row["description"]),
+			Source:      sourceRef,
+			PackageSpec: packageSpec,
+			SkillSlug:   skillSlug,
+			Installs:    anyInt(row["installs"]),
+			DetailURL:   skillsShDetailURL(apiURL, sourceRef, skillSlug),
+			SourceKind:  externalSourceKindSkillsSh,
+			SourceKey:   source.Key,
+			SourceName:  source.Name,
+			SourceTrust: source.Trust,
+			ImportMode:  externalSourceKindSkillsSh,
+			Tags:        anyStringSlice(row["tags"]),
+			Version:     textutil.FirstNonEmpty(textutil.AnyString(row["version"]), packageSpec),
+		})
 	}
 	return items, nil
 }
@@ -157,23 +151,11 @@ func (s *Service) searchClawhubSource(ctx context.Context, source externalSkillS
 	if err != nil {
 		return nil, err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	response, err := externalSkillsHTTPClient.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("clawhub.ai 搜索失败: HTTP %d", response.StatusCode)
-	}
 	var payload struct {
 		Results []map[string]any `json:"results"`
 	}
-	if err = json.NewDecoder(response.Body).Decode(&payload); err != nil {
-		return nil, errors.New("clawhub.ai 搜索返回 JSON 解析失败")
+	if err = fetchExternalJSON(ctx, requestURL, "clawhub.ai", true, &payload); err != nil {
+		return nil, err
 	}
 	items := make([]ExternalSkillSearchItem, 0, len(payload.Results))
 	for _, row := range payload.Results {
@@ -189,45 +171,39 @@ func (s *Service) searchClawhubSource(ctx context.Context, source externalSkillS
 		}
 		stats := anyMap(row["stats"])
 		items = append(items, ExternalSkillSearchItem{
-			Name:           slug,
-			Title:          name,
-			Description:    textutil.FirstNonEmpty(textutil.AnyString(row["summary"]), textutil.AnyString(row["description"])),
-			Source:         textutil.FirstNonEmpty(owner, source.URL),
-			PackageSpec:    rawURL,
-			SkillSlug:      slug,
-			Installs:       firstNonZero(anyInt(row["downloads"]), anyInt(row["installs"]), anyInt(row["installsAllTime"]), anyInt(stats["downloads"]), anyInt(stats["installsAllTime"])),
-			DetailURL:      clawhubDetailURL(source.URL, owner, slug),
-			ReadmeMarkdown: "",
-			SourceKind:     externalSourceKindClawhub,
-			SourceKey:      source.Key,
-			SourceName:     source.Name,
-			SourceTrust:    source.Trust,
-			ImportMode:     externalSourceKindURL,
-			RawURL:         rawURL,
-			Version:        textutil.FirstNonEmpty(textutil.AnyString(row["version"]), slug),
+			Name:        slug,
+			Title:       name,
+			Description: textutil.FirstNonEmpty(textutil.AnyString(row["summary"]), textutil.AnyString(row["description"])),
+			Source:      textutil.FirstNonEmpty(owner, source.URL),
+			PackageSpec: rawURL,
+			SkillSlug:   slug,
+			Installs:    firstNonZero(anyInt(row["downloads"]), anyInt(row["installs"]), anyInt(row["installsAllTime"]), anyInt(stats["downloads"]), anyInt(stats["installsAllTime"])),
+			DetailURL:   clawhubDetailURL(source.URL, owner, slug),
+			SourceKind:  externalSourceKindClawhub,
+			SourceKey:   source.Key,
+			SourceName:  source.Name,
+			SourceTrust: source.Trust,
+			ImportMode:  externalSourceKindURL,
+			RawURL:      rawURL,
+			Version:     textutil.FirstNonEmpty(textutil.AnyString(row["version"]), slug),
 		})
 	}
 	return items, nil
 }
 
-func (s *Service) searchHermesIndexSource(ctx context.Context, source externalSkillSource, needle string) ([]ExternalSkillSearchItem, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL, nil)
-	if err != nil {
-		return nil, err
-	}
-	response, err := externalSkillsHTTPClient.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Hermes Skills Index 搜索失败: HTTP %d", response.StatusCode)
-	}
+func (s *Service) searchStaticIndexSource(
+	ctx context.Context,
+	source externalSkillSource,
+	label string,
+	needle string,
+	parseRow func(externalSkillSource, map[string]any) ExternalSkillSearchItem,
+	valid func(ExternalSkillSearchItem) bool,
+) ([]ExternalSkillSearchItem, error) {
 	var payload struct {
 		Skills []map[string]any `json:"skills"`
 	}
-	if err = json.NewDecoder(response.Body).Decode(&payload); err != nil {
-		return nil, errors.New("Hermes Skills Index 返回 JSON 解析失败")
+	if err := fetchExternalJSON(ctx, source.URL, label, false, &payload); err != nil {
+		return nil, err
 	}
 	limit := externalSkillSearchLimit(s.config.SkillsAPISearchLimit)
 	items := make([]ExternalSkillSearchItem, 0, limit)
@@ -235,80 +211,37 @@ func (s *Service) searchHermesIndexSource(ctx context.Context, source externalSk
 		if len(items) >= limit {
 			break
 		}
-		item := hermesIndexRowItem(source, row)
-		if item.Name == "" || item.SkillSlug == "" || item.GitURL == "" || item.GitPath == "" {
-			continue
-		}
-		if !externalItemMatchesQuery(item, needle) {
+		item := parseRow(source, row)
+		if !valid(item) || !externalItemMatchesQuery(item, needle) {
 			continue
 		}
 		items = append(items, item)
 	}
 	return items, nil
+}
+
+func (s *Service) searchHermesIndexSource(ctx context.Context, source externalSkillSource, needle string) ([]ExternalSkillSearchItem, error) {
+	return s.searchStaticIndexSource(ctx, source, "Hermes Skills Index", needle, hermesIndexRowItem, func(item ExternalSkillSearchItem) bool {
+		return item.Name != "" && item.SkillSlug != "" && item.GitURL != "" && item.GitPath != ""
+	})
 }
 
 func (s *Service) searchBrowseShSource(ctx context.Context, source externalSkillSource, needle string) ([]ExternalSkillSearchItem, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL, nil)
-	if err != nil {
-		return nil, err
-	}
-	response, err := externalSkillsHTTPClient.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("browse.sh 搜索失败: HTTP %d", response.StatusCode)
-	}
-	var payload struct {
-		Skills []map[string]any `json:"skills"`
-	}
-	if err = json.NewDecoder(response.Body).Decode(&payload); err != nil {
-		return nil, errors.New("browse.sh 返回 JSON 解析失败")
-	}
-	limit := externalSkillSearchLimit(s.config.SkillsAPISearchLimit)
-	items := make([]ExternalSkillSearchItem, 0, limit)
-	for _, row := range payload.Skills {
-		if len(items) >= limit {
-			break
-		}
-		item := browseShRowItem(source, row)
-		if item.Name == "" || item.SkillSlug == "" || item.RawURL == "" {
-			continue
-		}
-		if !externalItemMatchesQuery(item, needle) {
-			continue
-		}
-		items = append(items, item)
-	}
-	return items, nil
+	return s.searchStaticIndexSource(ctx, source, "browse.sh", needle, browseShRowItem, func(item ExternalSkillSearchItem) bool {
+		return item.Name != "" && item.SkillSlug != "" && item.RawURL != ""
+	})
 }
 
 func (s *Service) searchWellKnownSource(ctx context.Context, source externalSkillSource, needle string) ([]ExternalSkillSearchItem, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL, nil)
-	if err != nil {
-		return nil, err
-	}
-	response, err := externalSkillsHTTPClient.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s 搜索失败: HTTP %d", source.Name, response.StatusCode)
-	}
 	var payload any
-	if err = json.NewDecoder(response.Body).Decode(&payload); err != nil {
-		return nil, fmt.Errorf("%s 返回 JSON 解析失败", source.Name)
+	if err := fetchExternalJSON(ctx, source.URL, source.Name, false, &payload); err != nil {
+		return nil, err
 	}
 	rows := externalIndexRows(payload)
 	items := make([]ExternalSkillSearchItem, 0, len(rows))
 	for _, row := range rows {
 		item := externalIndexRowItem(source, row)
-		if item.SkillSlug == "" || item.Name == "" {
-			continue
-		}
-		if !externalItemMatchesQuery(item, needle) {
+		if item.SkillSlug == "" || item.Name == "" || !externalItemMatchesQuery(item, needle) {
 			continue
 		}
 		items = append(items, item)

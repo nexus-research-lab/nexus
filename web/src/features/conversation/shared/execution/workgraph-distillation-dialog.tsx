@@ -347,7 +347,7 @@ function WorkGraphDistillationContent({
                   <div className={cn("flex items-start gap-2", getUiTypographyClassName({ role: "caption", tone: "default" }))}>
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-(--success)" />
                     <div>
-                      <div className="font-semibold text-(--text-strong)">{t("execution.workflow_saved_title")}</div>
+                      <div className="font-semibold text-(--text-strong)">{t("agent_options.save_success")}</div>
                       <div className="mt-0.5 leading-5 text-(--text-muted)">
                     {t("execution.workflow_saved_message", {
                       command: `/${normalizedSlashName}`,
@@ -370,10 +370,10 @@ function WorkGraphDistillationContent({
                       <LoaderCircle className={getUiSpinnerClassName({ size: "sm" })} />
                     ) : null}
                     {t(saveState === "saving"
-                      ? "execution.workflow_scheduling"
+                      ? "capability.scheduled_dialog_saving"
                       : saveFailure
                         ? "state.retry"
-                        : "execution.workflow_save_sketch")}
+                        : "common.save")}
                   </UiButton>
                 )}
               </div>

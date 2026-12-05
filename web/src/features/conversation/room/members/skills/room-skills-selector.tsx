@@ -45,7 +45,7 @@ export function RoomSkillsSelector({
         options={options}
         placeholder={t("room.skills_none")}
         query={query}
-        searchPlaceholder={t("agent_options.skills.search_placeholder")}
+        searchPlaceholder={t("capability.skills_search_catalog")}
         value={value}
       />
       {error ? (

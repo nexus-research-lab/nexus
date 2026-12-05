@@ -314,24 +314,12 @@ export function TaskSchedulePanel({
       {mutationFailure ? (
         <UiResourceState
           className="min-h-0 py-3"
-          impact={t(mutationFailure.effect === "not_applied"
-              ? "capability.scheduled_mutation_not_applied_impact"
-            : mutationFailure.effect === "accepted"
-              ? "capability.scheduled_mutation_accepted_impact"
-              : mutationFailure.effect === "committed"
-                ? "capability.scheduled_mutation_committed_impact"
-                : "capability.scheduled_mutation_unknown_impact")}
+          impact={t(`capability.scheduled_mutation_${mutationFailure.effect}_impact` as TranslationKey)}
           primaryAction={mutationFailure.blocksRepeat
             ? isRestoredCreateIntent
-              ? {
-                  label: t("capability.scheduled_dialog_create_start_new"),
-                  onClick: onStartNewCreateIntent,
-                }
+              ? { label: t("capability.scheduled_dialog_create_start_new"), onClick: onStartNewCreateIntent }
               : isMutationReviewed
-                ? {
-                    label: t("capability.scheduled_mutation_review_unlock_action"),
-                    onClick: onConfirmMutationReviewed,
-                  }
+                ? { label: t("capability.scheduled_mutation_review_unlock_action"), onClick: onConfirmMutationReviewed }
                 : {
                     busy: isReconciling,
                     busyLabel: t("capability.scheduled_dialog_reconciling"),
@@ -342,13 +330,7 @@ export function TaskSchedulePanel({
           size="sm"
           state="error"
           tone={mutationFailure.effect === "not_applied" ? "danger" : "warning"}
-          title={t(mutationFailure.effect === "not_applied"
-              ? "capability.scheduled_mutation_not_applied_title"
-            : mutationFailure.effect === "accepted"
-              ? "capability.scheduled_mutation_accepted_title"
-              : mutationFailure.effect === "committed"
-                ? "capability.scheduled_mutation_committed_title"
-                : "capability.scheduled_mutation_unknown_title")}
+          title={t(`capability.scheduled_mutation_${mutationFailure.effect}_title` as TranslationKey)}
         />
       ) : formError ? (
         <UiResourceState

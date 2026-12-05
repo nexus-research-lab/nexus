@@ -21,7 +21,7 @@ const base: Omit<Props, "activeTab" | "onClose"> = {
   executionResource: { dismiss: vi.fn(), error: null, execution: null, isLoading: false, isStale: false, lastSuccessfulAt: null, refresh: vi.fn(), sessionKey: null },
   executionTaskRuns: [], isDm: false, onOpenWorkspaceFile: vi.fn(), roomMembers: [agent],
 };
-const titleKey = { workgraph: "room.workgraph", workspace: "room.workspace" } as const;
+const titleKey = { workgraph: "room.workgraph", workspace: "login.intro_workspace_title" } as const;
 beforeEach(() => { vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{} as DOMRect] as unknown as DOMRectList); });
 afterEach(() => vi.restoreAllMocks());
 

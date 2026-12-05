@@ -206,7 +206,7 @@ func (s *Service) handleChatLocked(ctx context.Context, request ChatRequest) (er
 		return err
 	}
 	if wake := request.runtimeWake; wake != nil && wake.lost(s.Runtime.SessionClient(wake.runtimeSessionKey)) {
-		return errRoomRuntimeWakeLost
+		return runtimehost.ErrRuntimeWakeLost
 	}
 	if !request.Internal && request.ExecutionOrigin != "queue" {
 		if err := s.setRoomInputQueuePaused(execution.ctx, execution.contextValue, execution.targetAgentIDs, false); err != nil {

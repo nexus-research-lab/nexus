@@ -148,7 +148,7 @@ function RoomMemberOption({
 }) {
   const { t } = useI18n();
   const actionLabel = t(
-    selected ? "room.agent_select_remove" : "room.agent_select_add",
+    selected ? "room.skill_remove_label" : "room.agent_select_add",
     { name: agent.name },
   );
   const SelectionIcon = selected ? Check : Plus;

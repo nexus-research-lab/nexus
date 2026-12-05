@@ -103,39 +103,25 @@ func (s *Service) sessionDomainValues(
 func validateSessionsChange(request ChangeRequest) error {
 	switch request.Operation {
 	case "update_title":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&sessionTitleInput{})
+		return request.requireTargetAndDecode(&sessionTitleInput{})
 	case "delete":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&struct{}{})
+		return request.requireTargetAndDecode(&struct{}{})
 	default:
 		return unsupportedChange(request)
 	}
 }
 
 func (s *Service) executeSessionsChange(ctx context.Context, actor *resolvedActor, request ChangeRequest, stateVersion int64) (any, error) {
+	if s.sessions == nil {
+		return nil, errors.New("Sessions 配置服务未装配")
+	}
 	switch request.Operation {
 	case "update_title":
-		if s.sessions == nil {
-			return nil, errors.New("Sessions 配置服务未装配")
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Session 标题更新缺少 configuration_version；请重新 plan")
-		}
-		var input sessionTitleInput
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[sessionTitleInput](request, stateVersion, "Session 标题更新", "configuration_version")
+		if err != nil {
 			return nil, err
 		}
-		updated, err := s.sessions.UpdateSessionTitleAtVersion(
-			ctx,
-			request.Target,
-			input.Title,
-			stateVersion,
-		)
+		updated, err := s.sessions.UpdateSessionTitleAtVersion(ctx, request.Target, input.Title, stateVersion)
 		if err != nil {
 			return nil, err
 		}
@@ -144,11 +130,8 @@ func (s *Service) executeSessionsChange(ctx context.Context, actor *resolvedActo
 		}
 		return safeSessionTitleChangeResult(*updated), nil
 	case "delete":
-		if s.sessions == nil {
-			return nil, errors.New("Sessions 配置服务未装配")
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Session 删除缺少 configuration_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Session 删除", "configuration_version"); err != nil {
+			return nil, err
 		}
 		err := s.sessions.DeleteSessionAtVersion(ctx, request.Target, stateVersion)
 		return map[string]any{

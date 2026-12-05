@@ -2,11 +2,12 @@
 // OUTPUT: 经白名单校验的头像配置和本地 SVG 图片地址。
 // POS: 内置 Humation 的唯一持久化与渲染适配，不接受外部 SVG。
 import { generateUuid } from "@/shared/lib/uuid";
-import { manifest } from "./assets";
+import rawManifest from "./assets.json";
 import { createAvatar, fnv1a } from "./create-avatar";
 import { nexusParts } from "./nexus-parts";
-import type { AvatarJson } from "./types";
+import type { AvatarJson, HumationManifest } from "./types";
 
+const manifest = rawManifest as HumationManifest;
 export const avatarAssets = { ...manifest, parts: [...manifest.parts, ...nexusParts] };
 // 字段顺序属于 h1 持久协议，不能随素材目录排序改变。
 export const avatarSlots = ["head", "body", "bottom", "item", "glasses"] as const;

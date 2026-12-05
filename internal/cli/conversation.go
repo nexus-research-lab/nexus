@@ -5,188 +5,69 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/nexus-research-lab/nexus/internal/app"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
 
 func newConversationCommand(services *cliServiceProvider) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "conversation",
-		Short: "conversation 领域命令",
-	}
-
+	command := &cobra.Command{Use: "conversation", Short: "conversation 领域命令"}
 	command.AddCommand(newConversationPruneEmptyCommand(services))
 
-	command.AddCommand(func() *cobra.Command {
-		var roomID string
-		listCommand := &cobra.Command{
-			Use:   "list",
-			Short: "列出 Room 下的全部话题",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				roomService := appServices.Core.Room
-				items, err := roomService.GetRoomContexts(cmd.Context(), roomID)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "conversation",
-					"action": "list",
-					"items":  items,
-				})
-			},
-		}
-		listCommand.Flags().StringVar(&roomID, "room-id", "", "room id")
-		_ = listCommand.MarkFlagRequired("room-id")
-		return listCommand
-	}())
-
-	command.AddCommand(&cobra.Command{
-		Use:   "get [conversation_id]",
-		Short: "读取单个话题上下文",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			roomService := appServices.Core.Room
-			item, err := roomService.GetConversationContext(cmd.Context(), args[0])
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "conversation",
-				"action": "get",
-				"item":   item,
-			})
+	var listRoomID string
+	listCmd := itemsCmd(services, "conversation", "list", "list", "列出 Room 下的全部话题", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Room.GetRoomContexts(cmd.Context(), listRoomID)
 		},
-	})
+	)
+	listCmd.Flags().StringVar(&listRoomID, "room-id", "", "room id")
+	markFlagsRequired(listCmd, "room-id")
 
-	command.AddCommand(func() *cobra.Command {
-		var roomID string
-		var title string
-		createCommand := &cobra.Command{
-			Use:   "create",
-			Short: "创建 Room 话题",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				roomService := appServices.Core.Room
-				item, err := roomService.CreateConversation(cmd.Context(), roomID, protocol.CreateConversationRequest{
-					Title: title,
-				})
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "conversation",
-					"action": "create",
-					"item":   item,
-				})
-			},
-		}
-		createCommand.Flags().StringVar(&roomID, "room-id", "", "room id")
-		createCommand.Flags().StringVar(&title, "title", "", "conversation title")
-		_ = createCommand.MarkFlagRequired("room-id")
-		return createCommand
-	}())
+	getCmd := itemCmd(services, "conversation", "get", "get [conversation_id]", "读取单个话题上下文", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Core.Room.GetConversationContext(cmd.Context(), args[0])
+		},
+	)
 
-	command.AddCommand(func() *cobra.Command {
-		var roomID string
-		var conversationID string
-		var title string
-		updateCommand := &cobra.Command{
-			Use:   "update",
-			Short: "更新 Room 话题",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				roomService := appServices.Core.Room
-				item, err := roomService.UpdateConversation(cmd.Context(), roomID, conversationID, protocol.UpdateConversationRequest{
-					Title: title,
-				})
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "conversation",
-					"action": "update",
-					"item":   item,
-				})
-			},
-		}
-		updateCommand.Flags().StringVar(&roomID, "room-id", "", "room id")
-		updateCommand.Flags().StringVar(&conversationID, "conversation-id", "", "conversation id")
-		updateCommand.Flags().StringVar(&title, "title", "", "conversation title")
-		_ = updateCommand.MarkFlagRequired("room-id")
-		_ = updateCommand.MarkFlagRequired("conversation-id")
-		_ = updateCommand.MarkFlagRequired("title")
-		return updateCommand
-	}())
+	var createRoomID, createTitle string
+	createCmd := itemCmd(services, "conversation", "create", "create", "创建 Room 话题", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Room.CreateConversation(cmd.Context(), createRoomID, protocol.CreateConversationRequest{Title: createTitle})
+		},
+	)
+	createCmd.Flags().StringVar(&createRoomID, "room-id", "", "room id")
+	createCmd.Flags().StringVar(&createTitle, "title", "", "conversation title")
+	markFlagsRequired(createCmd, "room-id")
 
-	command.AddCommand(func() *cobra.Command {
-		var roomID string
-		var conversationID string
-		deleteCommand := &cobra.Command{
-			Use:   "delete",
-			Short: "删除 Room 话题",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				roomService := appServices.Core.Room
-				item, err := roomService.DeleteConversation(cmd.Context(), roomID, conversationID)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "conversation",
-					"action": "delete",
-					"item":   item,
-				})
-			},
-		}
-		deleteCommand.Flags().StringVar(&roomID, "room-id", "", "room id")
-		deleteCommand.Flags().StringVar(&conversationID, "conversation-id", "", "conversation id")
-		_ = deleteCommand.MarkFlagRequired("room-id")
-		_ = deleteCommand.MarkFlagRequired("conversation-id")
-		return deleteCommand
-	}())
+	var updateRoomID, updateConvID, updateTitle string
+	updateCmd := itemCmd(services, "conversation", "update", "update", "更新 Room 话题", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Room.UpdateConversation(cmd.Context(), updateRoomID, updateConvID, protocol.UpdateConversationRequest{Title: updateTitle})
+		},
+	)
+	updateCmd.Flags().StringVar(&updateRoomID, "room-id", "", "room id")
+	updateCmd.Flags().StringVar(&updateConvID, "conversation-id", "", "conversation id")
+	updateCmd.Flags().StringVar(&updateTitle, "title", "", "conversation title")
+	markFlagsRequired(updateCmd, "room-id", "conversation-id", "title")
 
-	command.AddCommand(func() *cobra.Command {
-		var conversationID string
-		messagesCommand := &cobra.Command{
-			Use:   "messages",
-			Short: "读取共享对话消息",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				sessionService := appServices.Core.Session
-				items, err := sessionService.GetSessionMessages(cmd.Context(), fmt.Sprintf("room:group:%s", conversationID))
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "conversation",
-					"action": "messages",
-					"items":  items,
-				})
-			},
-		}
-		messagesCommand.Flags().StringVar(&conversationID, "conversation-id", "", "conversation id")
-		_ = messagesCommand.MarkFlagRequired("conversation-id")
-		return messagesCommand
-	}())
+	var deleteRoomID, deleteConvID string
+	deleteCmd := itemCmd(services, "conversation", "delete", "delete", "删除 Room 话题", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Room.DeleteConversation(cmd.Context(), deleteRoomID, deleteConvID)
+		},
+	)
+	deleteCmd.Flags().StringVar(&deleteRoomID, "room-id", "", "room id")
+	deleteCmd.Flags().StringVar(&deleteConvID, "conversation-id", "", "conversation id")
+	markFlagsRequired(deleteCmd, "room-id", "conversation-id")
 
+	var messagesConvID string
+	messagesCmd := itemsCmd(services, "conversation", "messages", "messages", "读取共享对话消息", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Session.GetSessionMessages(cmd.Context(), fmt.Sprintf("room:group:%s", messagesConvID))
+		},
+	)
+	messagesCmd.Flags().StringVar(&messagesConvID, "conversation-id", "", "conversation id")
+	markFlagsRequired(messagesCmd, "conversation-id")
+
+	command.AddCommand(listCmd, getCmd, createCmd, updateCmd, deleteCmd, messagesCmd)
 	return command
 }

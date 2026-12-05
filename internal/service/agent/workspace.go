@@ -104,7 +104,7 @@ func agentWorkspaceFileMode(defaultMode fs.FileMode) fs.FileMode {
 // WorkspaceBasePath 返回 workspace 根目录。
 func WorkspaceBasePath(cfg config.Config) string {
 	if strings.TrimSpace(cfg.WorkspacePath) != "" {
-		return expandHome(cfg.WorkspacePath)
+		return appfs.ExpandHomePath(cfg.WorkspacePath)
 	}
 	return appfs.UsersRoot()
 }
@@ -147,23 +147,4 @@ func ensureDirectoryWithinRoot(boundaryRoot string, targetPath string, mode os.F
 		return err
 	}
 	return child.Close()
-}
-
-func expandHome(path string) string {
-	value := strings.TrimSpace(path)
-	switch {
-	case value == "~":
-		home, err := os.UserHomeDir()
-		if err == nil {
-			return home
-		}
-	case strings.HasPrefix(value, "~/"), strings.HasPrefix(value, `~\`):
-		home, err := os.UserHomeDir()
-		if err == nil {
-			relative := strings.TrimLeft(value[2:], `/\`)
-			relative = strings.ReplaceAll(relative, `\`, "/")
-			return filepath.Join(home, filepath.FromSlash(relative))
-		}
-	}
-	return value
 }

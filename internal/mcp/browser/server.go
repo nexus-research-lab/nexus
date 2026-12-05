@@ -41,7 +41,7 @@ func (c Context) targets() []string {
 	if c.Workbench != nil && c.WorkbenchScope.OwnerUserID != "" && c.WorkbenchScope.AgentID != "" {
 		targets = append(targets, TargetWorkbench)
 	}
-	if c.Extension != nil && strings.TrimSpace(c.SessionKey) != "" && strings.TrimSpace(c.RoundID) != "" {
+	if c.Extension != nil && c.SessionKey != "" && c.RoundID != "" {
 		targets = append(targets, TargetExtension)
 	}
 	return targets
@@ -65,7 +65,7 @@ func BuildTools(scope Context) []sdktool.Tool {
 			OpenWorld:   true,
 		},
 		Handler: func(ctx context.Context, input map[string]any) (sdktool.ToolResult, error) {
-			target := strings.ToLower(strings.TrimSpace(stringInput(input, "target")))
+			target := strings.ToLower(sdktool.StringArg(input, "target"))
 			if target == "" {
 				target = defaultTarget
 			}
@@ -83,7 +83,7 @@ func BuildTools(scope Context) []sdktool.Tool {
 			case int:
 				timeout = time.Duration(milliseconds) * time.Millisecond
 			}
-			return render(scope.Runtime.Run(ctx, key, env, stringInput(input, "code"), timeout)), nil
+			return render(scope.Runtime.Run(ctx, key, env, sdktool.StringArg(input, "code"), timeout)), nil
 		},
 	}}
 }
@@ -136,26 +136,14 @@ func attachmentContent(attachment browsercode.Attachment) map[string]any {
 }
 
 func browserSchema(targets []string, defaultTarget string) map[string]any {
-	return map[string]any{
-		"type":     "object",
-		"required": []string{"code"},
-		"properties": map[string]any{
-			"code": map[string]any{
-				"type":        "string",
-				"description": "要执行的 JavaScript。变量跨调用保留；最后一个表达式的值会被输出。",
-			},
-			"target": map[string]any{
-				"type":        "string",
-				"enum":        targets,
-				"description": "浏览器后端，省略时为 " + defaultTarget + "。",
-			},
-			"timeout_ms": map[string]any{
-				"type":        "number",
-				"description": fmt.Sprintf("本次执行的总预算，默认 %d，最大 %d。", browsercode.DefaultTimeout.Milliseconds(), browsercode.MaxTimeout.Milliseconds()),
-			},
-		},
-		"additionalProperties": false,
-	}
+	return sdktool.ToolObjectSchema(map[string]any{
+		"code":   sdktool.StringProp("要执行的 JavaScript。变量跨调用保留；最后一个表达式的值会被输出。"),
+		"target": sdktool.EnumProp("浏览器后端，省略时为 "+defaultTarget+"。", targets...),
+		"timeout_ms": sdktool.NumberProp(fmt.Sprintf(
+			"本次执行的总预算，默认 %d，最大 %d。",
+			browsercode.DefaultTimeout.Milliseconds(), browsercode.MaxTimeout.Milliseconds(),
+		)),
+	}, "code")
 }
 
 const codeGuide = `用 JavaScript 驱动浏览器。代码在一个持久的 REPL 里同步执行：变量跨调用保留，浏览器函数都是同步的（不需要 await，用了也可以），最后一个表达式的值会输出。
@@ -230,9 +218,4 @@ func describeProfiles(status map[string]any) string {
 	return "当前：已连接 " + fmt.Sprint(len(profiles)) + " 个 Chrome 配置：" + strings.Join(names, "、") +
 		"。会话第一次打开或接管标签时使用用户最近在用的配置，之后一直固定在这个配置（标签关光或扩展重启也不变）；" +
 		"用户指明要用某个配置（如工作账号）时先 chrome('use_profile', 名称)，chrome('profiles') 查看全部。\n"
-}
-
-func stringInput(input map[string]any, key string) string {
-	value, _ := input[key].(string)
-	return value
 }

@@ -83,7 +83,7 @@ export function SkillDetailView({
   const { t } = useI18n();
   return (
     <CapabilityDetailPage
-      backLabel={t("capability.skills_detail_back")}
+      backLabel={t("composer.context_category_skills")}
       currentTitle={getSkillDetailSnapshotTitle(snapshot) ?? undefined}
       onBack={onBack}
     >
@@ -383,8 +383,8 @@ function SkillAgentBindings({
                         ? () => onStartNewToggleIntent(binding.agent_id)
                         : failure.blocksRepeat ? onRetryBindings : undefined}
                       refreshLabel={t(failure.canStartNewIntent
-                        ? "capability.skill_operation_new_intent_action"
-                        : "state.reload_check")}
+                        ? "capability.connector_new_intent_action"
+                        : "common.refresh")}
                     />
                   ) : null}
                 </div>
@@ -536,7 +536,7 @@ function SkillDeleteButton({
       <Trash2 className="h-3.5 w-3.5" />
       {activeAction === "delete"
         ? t("capability.skills_detail_deleting")
-        : t("capability.skills_detail_delete")}
+        : t("common.delete")}
     </UiButton>
   );
 }

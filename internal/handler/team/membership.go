@@ -102,11 +102,7 @@ func (h *Handlers) HandleUpdateRoom(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	result, err := h.relay.UpdateRoom(request.Context(), token, roomID, key, input)
-	if err != nil {
-		h.writeRelayError(writer, request, err, true)
-		return
-	}
-	h.api.WriteSuccess(writer, result)
+	h.writeRelayResult(writer, request, result, err, true)
 }
 
 // HandleGetRoom 返回当前 active 真人成员可见的 Room 管理快照。
@@ -122,11 +118,7 @@ func (h *Handlers) HandleGetRoom(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	result, err := h.relay.GetRoom(request.Context(), token, roomID)
-	if err != nil {
-		h.writeRelayError(writer, request, err, false)
-		return
-	}
-	h.api.WriteSuccess(writer, result)
+	h.writeRelayResult(writer, request, result, err, false)
 }
 
 // HandleListInvitations 返回当前真人尚未处理的在线 Room 邀请。
@@ -137,11 +129,7 @@ func (h *Handlers) HandleListInvitations(writer http.ResponseWriter, request *ht
 		return
 	}
 	result, err := h.relay.ListInvitations(request.Context(), token)
-	if err != nil {
-		h.writeRelayError(writer, request, err, false)
-		return
-	}
-	h.api.WriteSuccess(writer, result)
+	h.writeRelayResult(writer, request, result, err, false)
 }
 
 // HandleInviteMember 邀请一名当前 Organization 真人加入 Room。
@@ -152,26 +140,11 @@ func (h *Handlers) HandleInviteMember(writer http.ResponseWriter, request *http.
 		return
 	}
 	token, ok := h.exchangeToken(writer, request, true)
-	if !ok {
-		return
-	}
-	principal := authsvc.PrincipalFromContext(request.Context())
-	if err := h.tokens.VerifyOrganizationMembers(request.Context(), principal, []string{input.UserID}); err != nil {
-		if errors.Is(err, authsvc.ErrOrganizationMemberInvalid) {
-			h.api.WriteError(writer, request, http.StatusForbidden, handlershared.FailureSpec{
-				Code: "team.organization_member_required", Category: protocol.FailureCategoryAuthorization,
-				Effect: protocol.FailureEffectNotApplied, Detail: "只能邀请当前组织的成员",
-			})
-			return
-		}
-		h.api.WriteError(writer, request, http.StatusBadGateway, handlershared.FailureSpec{
-			Code: "team.organization_check_failed", Category: protocol.FailureCategoryUnavailable,
-			Effect: protocol.FailureEffectNotApplied, Detail: "暂时无法确认成员的组织归属", Cause: err,
-		})
+	if !ok || !h.verifyOrganizationMembers(writer, request, []string{input.UserID}, "暂时无法确认成员的组织归属") {
 		return
 	}
 	result, err := h.relay.InviteUser(request.Context(), token, roomID, key, input)
-	h.writeMembershipResult(writer, request, result, err)
+	h.writeRelayResult(writer, request, result, err, true)
 }
 
 // HandleAcceptInvitation 接受当前真人自己的 Room 邀请。
@@ -276,11 +249,7 @@ func (h *Handlers) membershipMutationInput(writer http.ResponseWriter, request *
 }
 
 func (h *Handlers) writeMembershipResult(writer http.ResponseWriter, request *http.Request, result relaycontract.RoomMembershipMutation, err error) {
-	if err != nil {
-		h.writeRelayError(writer, request, err, true)
-		return
-	}
-	h.api.WriteSuccess(writer, result)
+	h.writeRelayResult(writer, request, result, err, true)
 }
 
 // HandleRoomDeliveryStatuses 限定消息批量大小；成员和组织权限由 Relay 重验。
@@ -300,11 +269,7 @@ func (h *Handlers) HandleRoomDeliveryStatuses(w http.ResponseWriter, r *http.Req
 		return
 	}
 	result, err := h.relay.RoomDeliveryStatuses(r.Context(), token, roomID, ids)
-	if err != nil {
-		h.writeRelayError(w, r, err, false)
-		return
-	}
-	h.api.WriteSuccess(w, result)
+	h.writeRelayResult(w, r, result, err, false)
 }
 
 func (h *Handlers) HandleRoomMembers(w http.ResponseWriter, r *http.Request) {
@@ -321,9 +286,5 @@ func (h *Handlers) HandleRoomMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.relay.RoomMembers(r.Context(), token, roomID, cursor, epoch, version)
-	if err != nil {
-		h.writeRelayError(w, r, err, false)
-		return
-	}
-	h.api.WriteSuccess(w, result)
+	h.writeRelayResult(w, r, result, err, false)
 }

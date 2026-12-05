@@ -7,15 +7,22 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
 	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
+	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
+	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
+	"github.com/nexus-research-lab/nexus/internal/mcp/command"
+	messageutil "github.com/nexus-research-lab/nexus/internal/message"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
 	"github.com/nexus-research-lab/nexus/internal/runtime/clientopts"
+	exec "github.com/nexus-research-lab/nexus/internal/runtime/exec"
 	goalsvc "github.com/nexus-research-lab/nexus/internal/service/goal"
+	orchestrationsvc "github.com/nexus-research-lab/nexus/internal/service/orchestration"
 )
 
 // GoalUsagePersistAttempts 是 terminal Goal 用量结算的最大尝试次数。
@@ -461,4 +468,344 @@ func RecordGoalUsageDelta(
 		return nil, err == nil
 	}
 	return updated, true
+}
+
+// GoalUsageFinalizationProvider 由支持 durable 用量终态冻结的 Goal provider 实现。
+type GoalUsageFinalizationProvider interface {
+	UsageByGoalID(context.Context, string) (*protocol.GoalUsageReport, error)
+	FinalizeUsageForGoal(context.Context, string, protocol.GoalUsage, string) (*protocol.Goal, error)
+}
+
+// GoalUsageParentRecorder 由支持 durable parent 用量账本的 Goal provider 实现。
+type GoalUsageParentRecorder interface {
+	RecordUsageParentSnapshot(context.Context, protocol.GoalUsageParentSnapshot) (protocol.GoalUsageParentResult, error)
+}
+
+// GoalUsageSourceRecorder 由支持 durable child 用量快照的 Goal provider 实现。
+type GoalUsageSourceRecorder interface {
+	RecordUsageSourceSnapshot(context.Context, protocol.GoalUsageSourceSnapshot) (protocol.GoalUsageSourceResult, error)
+}
+
+// GoalAccountingCallbacks 聚合单轮 Goal 记账回调，避免 DM 与 Room 重复 6 组注册/反注册。
+type GoalAccountingCallbacks struct {
+	Identity    func() string
+	Flush       func(context.Context) error
+	Clear       func()
+	Finalize    func() bool
+	Activate    func(context.Context, string) error
+	CreateGuard func() bool
+}
+
+// RegisterGoalAccounting 统一注册单轮 Goal 记账回调并返回对称清理函数。
+func (h *Host) RegisterGoalAccounting(sessionKey, roundID, scopeRoundID string, cb GoalAccountingCallbacks) func() {
+	if h == nil || h.Runtime == nil || sessionKey == "" || roundID == "" {
+		return func() {}
+	}
+	h.Runtime.RegisterGoalAccountingIdentity(sessionKey, roundID, cb.Identity)
+	h.Runtime.RegisterGoalAccountingFlush(sessionKey, roundID, cb.Flush)
+	h.Runtime.RegisterGoalAccountingClear(sessionKey, roundID, cb.Clear)
+	h.Runtime.RegisterGoalAccountingFinalize(sessionKey, roundID, cb.Finalize)
+	h.Runtime.RegisterGoalAccountingActivate(sessionKey, roundID, cb.Activate)
+	h.Runtime.RegisterGoalAccountingCreateGuard(sessionKey, roundID, scopeRoundID, cb.CreateGuard)
+	return func() {
+		h.Runtime.RegisterGoalAccountingFlush(sessionKey, roundID, nil)
+		h.Runtime.RegisterGoalAccountingIdentity(sessionKey, roundID, nil)
+		h.Runtime.RegisterGoalAccountingClear(sessionKey, roundID, nil)
+		h.Runtime.RegisterGoalAccountingFinalize(sessionKey, roundID, nil)
+		h.Runtime.RegisterGoalAccountingActivate(sessionKey, roundID, nil)
+		h.Runtime.RegisterGoalAccountingCreateGuard(sessionKey, roundID, "", nil)
+	}
+}
+
+// PrepareGoalUsageDelta 统一计算本轮增量用量；有累加器时委托累加器，否则按快照直出。
+func PrepareGoalUsageDelta(acc *goalsvc.RuntimeUsageAccumulator, snapshot goalsvc.RuntimeUsageSnapshot) (protocol.GoalUsage, bool) {
+	if acc != nil {
+		return acc.PrepareDelta(snapshot)
+	}
+	usage := snapshot.Usage
+	usage.RuntimeSeconds = snapshot.ElapsedSeconds
+	return usage, !usage.IsZero()
+}
+
+// BuildSubagentUsageSourceSnapshot 构造统一的 nxs 子任务 durable 用量快照。
+func BuildSubagentUsageSourceSnapshot(
+	ownerUserID, runtimeSessionKey, taskID, goalID, goalSessionKey, roundID, scopeRoundID string,
+	observation goalsvc.SubagentUsageObservation,
+) protocol.GoalUsageSourceSnapshot {
+	return protocol.GoalUsageSourceSnapshot{
+		OwnerUserID:            ownerUserID,
+		RuntimeSessionKey:      runtimeSessionKey,
+		SourceKind:             protocol.GoalUsageSourceKindNXSTask,
+		SourceID:               strings.TrimSpace(taskID),
+		CumulativeActualTokens: observation.CumulativeTotal,
+		EvidenceRequired:       true,
+		Terminal:               observation.Terminal,
+		TokenUsageObserved:     observation.TerminalTokenUsageObserved,
+		GoalID:                 strings.TrimSpace(goalID),
+		GoalSessionKey:         goalSessionKey,
+		RoundID:                roundID,
+		ScopeRoundID:           scopeRoundID,
+		ObservedAt:             observation.ObservedAt,
+	}
+}
+
+// GoalContinuationSettlementOutcome 描述 DM 或 Room 一轮结束时结算 Goal 续跑所需的全部事实。
+type GoalContinuationSettlementOutcome struct {
+	SessionKey             string
+	GoalID                 string
+	Identity               goalsvc.ContinuationRuntimeIdentity
+	ObjectiveRevision      int64
+	Purpose                string
+	UserStopped            bool
+	ExplicitlyStopped      bool
+	Result                 exec.RoundExecutionResult
+	FinalAssistant         protocol.Message
+	HasCompletionCandidate bool
+	HasToolProgress        bool
+	HasPendingWork         bool
+	LogPrefix              string
+}
+
+type goalContinuationSettlementProvider interface {
+	RecordContinuationRuntimeFailure(context.Context, string, goalsvc.ContinuationRuntimeIdentity, string, ...int64) (*protocol.Goal, error)
+	RecordContinuationUserStop(context.Context, string, goalsvc.ContinuationRuntimeIdentity, ...int64) (*protocol.Goal, error)
+	RecordGoalActivity(context.Context, string, string, ...int64) (*protocol.Goal, error)
+}
+
+type goalContinuationProgressByIdentity interface {
+	RecordContinuationRuntimeProgress(context.Context, string, goalsvc.ContinuationRuntimeIdentity, bool, ...int64) (*protocol.Goal, error)
+}
+
+type goalContinuationProgressByRound interface {
+	RecordContinuationProgress(context.Context, string, string, bool, ...int64) (*protocol.Goal, error)
+}
+
+type goalCompletionMissByIdentity interface {
+	RecordContinuationRuntimeCompletionCommandMiss(context.Context, string, goalsvc.ContinuationRuntimeIdentity, string, ...int64) (*protocol.Goal, error)
+}
+
+type goalCompletionMissByRound interface {
+	RecordCompletionCommandMiss(context.Context, string, string, string, ...int64) (*protocol.Goal, error)
+}
+
+// SettleGoalContinuationOutcome 统一结算 DM/Room 轮次结束后的 Goal 续跑状态（用户停止、宿主停止、错误、活动、漏调完成命令、进展）。
+func SettleGoalContinuationOutcome(
+	ctx context.Context,
+	provider any,
+	logger *slog.Logger,
+	o GoalContinuationSettlementOutcome,
+) {
+	p, ok := provider.(goalContinuationSettlementProvider)
+	if !ok || strings.TrimSpace(o.GoalID) == "" {
+		return
+	}
+	logFail := func(msg string, err error, fields ...any) {
+		LogGoalMutationFailure(logger, msg, err, o.SessionKey, o.GoalID, o.Identity.AuditRoundID, fields...)
+	}
+	if o.UserStopped {
+		_, err := p.RecordContinuationUserStop(ctx, o.GoalID, o.Identity, o.ObjectiveRevision)
+		logFail("记录用户停止 "+o.LogPrefix+"Goal 续跑失败", err)
+		return
+	}
+	if o.ExplicitlyStopped {
+		if o.Purpose == "goal_continuation" {
+			err := SettleGoalContinuationAfterRuntime(ctx, provider, o.GoalID, o.Identity.ReceiptRoundID, o.ObjectiveRevision)
+			logFail("结算已中断 "+o.LogPrefix+"Goal 续跑回执失败", err)
+		}
+		return
+	}
+	if o.Purpose == "goal_continuation" && o.Result.TerminalStatus == "error" {
+		reason := textutil.FirstNonEmpty(
+			strings.TrimSpace(o.Result.ErrorMessage),
+			messageutil.ExtractAssistantDisplayText(o.FinalAssistant),
+			"Goal continuation runtime failed",
+		)
+		_, err := p.RecordContinuationRuntimeFailure(ctx, o.GoalID, o.Identity, reason, o.ObjectiveRevision)
+		logFail("记录 "+o.LogPrefix+"Goal 续跑失败原因失败", err)
+		return
+	}
+	if o.Purpose != "goal_continuation" {
+		_, err := p.RecordGoalActivity(ctx, o.GoalID, o.Identity.AuditRoundID, o.ObjectiveRevision)
+		logFail("记录 "+o.LogPrefix+"Goal 显式活动失败", err)
+		return
+	}
+	if messageutil.AssistantMissedGoalCompletionCommand(o.FinalAssistant, o.HasCompletionCandidate) {
+		const reason = "assistant claimed goal completion without an applied nexus.command update_goal receipt"
+		var err error
+		if byID, ok := provider.(goalCompletionMissByIdentity); ok {
+			_, err = byID.RecordContinuationRuntimeCompletionCommandMiss(ctx, o.GoalID, o.Identity, reason, o.ObjectiveRevision)
+		} else if byRound, ok := provider.(goalCompletionMissByRound); ok {
+			_, err = byRound.RecordCompletionCommandMiss(ctx, o.GoalID, o.Identity.AuditRoundID, reason, o.ObjectiveRevision)
+		}
+		logFail("记录 "+o.LogPrefix+"Goal 完成命令漏调用失败", err)
+		return
+	}
+	if !o.HasToolProgress && o.HasPendingWork {
+		err := SettleGoalContinuationAfterRuntime(ctx, provider, o.GoalID, o.Identity.ReceiptRoundID, o.ObjectiveRevision)
+		logFail("结算已启动 "+o.LogPrefix+"Goal 续跑回执失败", err)
+		return
+	}
+	var err error
+	if byID, ok := provider.(goalContinuationProgressByIdentity); ok {
+		_, err = byID.RecordContinuationRuntimeProgress(ctx, o.GoalID, o.Identity, o.HasToolProgress, o.ObjectiveRevision)
+	} else if byRound, ok := provider.(goalContinuationProgressByRound); ok {
+		_, err = byRound.RecordContinuationProgress(ctx, o.GoalID, o.Identity.AuditRoundID, o.HasToolProgress, o.ObjectiveRevision)
+	}
+	logFail("记录 "+o.LogPrefix+"Goal 续跑进展失败", err, "progressed", o.HasToolProgress)
+}
+
+// SettleGoalInterruptedOutcome 统一处理宿主取消 DM round 或 Room slot 时的 Goal 收口。
+func SettleGoalInterruptedOutcome(
+	ctx context.Context,
+	provider any,
+	logger *slog.Logger,
+	sessionKey, goalID string,
+	identity goalsvc.ContinuationRuntimeIdentity,
+	objectiveRevision int64,
+	purpose string,
+	userStopped bool,
+	logPrefix string,
+) {
+	SettleGoalContinuationOutcome(ctx, provider, logger, GoalContinuationSettlementOutcome{
+		SessionKey:        sessionKey,
+		GoalID:            goalID,
+		Identity:          identity,
+		ObjectiveRevision: objectiveRevision,
+		Purpose:           purpose,
+		UserStopped:       userStopped,
+		ExplicitlyStopped: true,
+		LogPrefix:         logPrefix,
+	})
+}
+
+const (
+	subagentUsageRetryInitialDelay = 320 * time.Millisecond
+	subagentUsageRetryMaxDelay     = 5 * time.Second
+)
+
+// SubagentUsageRetryDelay 计算子任务用量后台重试的下一次退避间隔。
+func SubagentUsageRetryDelay(baseDelay, current time.Duration) time.Duration {
+	if current > 0 {
+		return min(current*2, subagentUsageRetryMaxDelay)
+	}
+	if baseDelay > 0 {
+		return baseDelay
+	}
+	return subagentUsageRetryInitialDelay
+}
+
+// FlushGoalUsageCheckpoint 把 round 中途的用量快照作为非 terminal 检查点落库；
+// 结算边界即使没有增量也必须执行一次。
+func FlushGoalUsageCheckpoint(
+	ctx context.Context,
+	snapshot goalsvc.RuntimeUsageSnapshot,
+	hasSnapshot bool,
+	record func(context.Context, goalsvc.RuntimeUsageSnapshot) bool,
+	errMsg string,
+) error {
+	settlementBoundary := goalsvc.RuntimeUsageSettlementBoundary(ctx)
+	if !hasSnapshot && !settlementBoundary {
+		return nil
+	}
+	// 外部 Goal mutation 的 flush 是中途检查点，不是 provider terminal，
+	// estimated actual 必须等待真正终态以便 exact total 向下校准。
+	snapshot.Terminal = false
+	snapshot.SettlementBoundary = settlementBoundary
+	if record(ctx, snapshot) {
+		return nil
+	}
+	return errors.New(errMsg)
+}
+
+type goalRuntimeContextReader interface {
+	RuntimeContext(context.Context, string) (string, *protocol.Goal, error)
+}
+
+// LookupModelCreatedGoal 读取模型在当前轮次刚创建的 Goal；不存在时返回 nil 且不记录告警。
+func LookupModelCreatedGoal(
+	ctx context.Context,
+	provider any,
+	logger *slog.Logger,
+	sessionKey string,
+	roundID string,
+	logMsg string,
+) *protocol.Goal {
+	reader, ok := provider.(goalRuntimeContextReader)
+	if !ok {
+		return nil
+	}
+	_, goal, err := reader.RuntimeContext(ctx, sessionKey)
+	if err != nil {
+		if !goalsvc.IsAbsent(err) {
+			logger.Warn(logMsg, "session_key", sessionKey, "round_id", roundID, "err", err)
+		}
+		return nil
+	}
+	if goal == nil || strings.TrimSpace(goal.ID) == "" {
+		return nil
+	}
+	return goal
+}
+
+// RecordSubagentGoalUsageFallback 在无 durable source ledger 的测试/非 SQL provider 上按 runtime delta 记账。
+func RecordSubagentGoalUsageFallback(
+	ctx context.Context,
+	rt *runtimectx.Manager,
+	runtimeSessionKey string,
+	observations []SubagentUsageSettlement,
+	attributed bool,
+	recordDelta func(context.Context, protocol.GoalUsage),
+) []SubagentUsageSettlement {
+	settled := make([]SubagentUsageSettlement, 0, len(observations))
+	for _, child := range observations {
+		if rt != nil {
+			delta := rt.ObserveSubagentUsage(runtimeSessionKey, child.TaskID, child.Observation.CumulativeTotal)
+			if delta > 0 && attributed && recordDelta != nil {
+				recordDelta(ctx, protocol.GoalUsage{ActualTotalTokens: delta})
+			}
+		}
+		settled = append(settled, SubagentUsageSettlement{
+			TaskID:      child.TaskID,
+			Observation: child.Observation,
+		})
+	}
+	return settled
+}
+
+// ObserveAssistantGoalReceipts 处理 assistant 消息携带的 Execution/Goal 命令回执。
+func (h *Host) ObserveAssistantGoalReceipts(
+	receipts []nexusmcp.CommandReceipt,
+	actor *orchestrationsvc.ActorContext,
+	goalsPresent bool,
+	ignored bool,
+	state *GoalRoundState,
+) (hasCreate, hasUpdate, trackGoal bool) {
+	if actor != nil && nexusmcp.HasDomain(receipts, command.DomainExecution) {
+		h.ExecutionObserver().ObserveCommandReceipts(*actor, receipts)
+	}
+	if !goalsPresent || ignored {
+		return false, false, false
+	}
+	state.RememberGoalToolProgress(nexusmcp.HasGoalProgress(receipts))
+	hasCreate = nexusmcp.HasAppliedOperation(receipts, command.DomainGoal, command.GoalOperationCreate)
+	hasUpdate = nexusmcp.HasAppliedOperation(receipts, command.DomainGoal, command.GoalOperationUpdate)
+	return hasCreate, hasUpdate, true
+}
+
+// GoalSetMetadataStrings 返回 /goal 设置记录的字符串元数据（供 DM round marker 使用）。
+func GoalSetMetadataStrings(item protocol.Goal) map[string]string {
+	return map[string]string{
+		"subtype":                 "goal_set",
+		"goal_id":                 item.ID,
+		"goal_objective_revision": strconv.FormatInt(item.ObjectiveRevision(), 10),
+	}
+}
+
+// GoalSetMetadata 返回 /goal 设置记录的通用元数据（供 Room 控制消息使用）。
+func GoalSetMetadata(item protocol.Goal) map[string]any {
+	return map[string]any{
+		"subtype":                 "goal_set",
+		"goal_id":                 item.ID,
+		"goal_objective_revision": strconv.FormatInt(item.ObjectiveRevision(), 10),
+	}
 }

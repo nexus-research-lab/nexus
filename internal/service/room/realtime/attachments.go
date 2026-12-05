@@ -14,12 +14,7 @@ import (
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
 )
 
-func (s *Service) normalizeChatAttachments(
-	attachments []protocol.ChatAttachment,
-	defaultAgentID string,
-	defaultRoomID string,
-	defaultConversationID string,
-) []protocol.ChatAttachment {
+func (s *Service) normalizeChatAttachments(attachments []protocol.ChatAttachment, defaultAgentID, defaultRoomID, defaultConversationID string) []protocol.ChatAttachment {
 	normalized := protocol.NormalizeChatAttachments(attachments, defaultAgentID)
 	for index := range normalized {
 		if normalized[index].Scope != protocol.ChatAttachmentScopeRoomConversation {
@@ -36,71 +31,33 @@ func (s *Service) normalizeChatAttachments(
 	return normalized
 }
 
-func (s *Service) renderRuntimeContentWithAttachments(
-	ctx context.Context,
-	content string,
-	attachments []protocol.ChatAttachment,
-) (conversationsvc.RuntimeContent, error) {
-	return conversationsvc.RenderRuntimeContentWithAttachments(
-		ctx,
-		content,
-		attachments,
-		s.resolveRuntimeAttachmentPath,
-	)
+func (s *Service) renderRuntimeContentWithAttachments(ctx context.Context, content string, attachments []protocol.ChatAttachment) (conversationsvc.RuntimeContent, error) {
+	return conversationsvc.RenderRuntimeContentWithAttachments(ctx, content, attachments, s.resolveRuntimeAttachmentPath)
 }
 
-func (s *Service) appendRuntimeUserContext(
-	ctx context.Context,
-	conversationID string,
-	agentValue *protocol.Agent,
-	runtimeContent conversationsvc.RuntimeContent,
-	emotionEnabled bool,
-) conversationsvc.RuntimeContent {
+func (s *Service) appendRuntimeUserContext(ctx context.Context, conversationID string, agentValue *protocol.Agent, runtimeContent conversationsvc.RuntimeContent, emotionEnabled bool) conversationsvc.RuntimeContent {
 	if agentValue == nil || runtimeContent.IsEmpty() || s.Agents == nil || !emotionEnabled {
 		return runtimeContent
 	}
-	return runtimeContent.AppendText(s.Agents.BuildRuntimeUserMessageSuffixForContext(
-		ctx,
-		agentValue,
-		"room:"+strings.TrimSpace(conversationID),
-		emotionEnabled,
-	))
+	return runtimeContent.AppendText(s.Agents.BuildRuntimeUserMessageSuffixForContext(ctx, agentValue, "room:"+strings.TrimSpace(conversationID), emotionEnabled))
 }
 
-func (s *Service) resolveRuntimeAttachmentPath(
-	ctx context.Context,
-	attachment protocol.ChatAttachment,
-) (conversationsvc.ResolvedAttachment, error) {
+func (s *Service) resolveRuntimeAttachmentPath(ctx context.Context, attachment protocol.ChatAttachment) (conversationsvc.ResolvedAttachment, error) {
 	if attachment.Scope == protocol.ChatAttachmentScopeRoomConversation {
 		conversationID := strings.TrimSpace(attachment.ConversationID)
 		if conversationID == "" {
 			return conversationsvc.ResolvedAttachment{}, errors.New("room attachment conversation_id is required")
 		}
-		absolutePath, file, err := workspacestore.New(s.Config.WorkspacePath).OpenRoomConversationAssetFile(
-			authctx.OwnerUserID(ctx),
-			conversationID,
-			attachment.WorkspacePath,
-		)
+		absolutePath, file, err := workspacestore.New(s.Config.WorkspacePath).OpenRoomConversationAssetFile(authctx.OwnerUserID(ctx), conversationID, attachment.WorkspacePath)
 		if err != nil {
 			return conversationsvc.ResolvedAttachment{}, err
 		}
-		return conversationsvc.ResolvedAttachment{
-			AbsolutePath: absolutePath,
-			File:         file,
-		}, nil
+		return conversationsvc.ResolvedAttachment{AbsolutePath: absolutePath, File: file}, nil
 	}
-
-	agentValue, err := s.Agents.GetAgent(ctx, strings.TrimSpace(attachment.WorkspaceAgentID))
-	if err != nil {
-		return conversationsvc.ResolvedAttachment{}, err
-	}
-	return conversationsvc.OpenAgentWorkspaceAttachment(ctx, s.Config.WorkspacePath, *agentValue, attachment.WorkspacePath)
+	return s.ResolveAgentWorkspaceAttachment(ctx, attachment)
 }
 
-func (s *Service) renderRuntimeAttachmentMessages(
-	ctx context.Context,
-	messages []protocol.Message,
-) ([]protocol.Message, error) {
+func (s *Service) renderRuntimeAttachmentMessages(ctx context.Context, messages []protocol.Message) ([]protocol.Message, error) {
 	if len(messages) == 0 {
 		return messages, nil
 	}

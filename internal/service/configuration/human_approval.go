@@ -103,12 +103,8 @@ func (s *Service) RecordHumanToolApproval(
 	}
 
 	now := s.humanApprovalNow()
-	expiresAt := approval.ExpiresAt.UTC()
-	maximumExpiry := now.Add(maximumHumanApprovalLifetime)
-	if expiresAt.IsZero() || expiresAt.After(maximumExpiry) {
-		expiresAt = maximumExpiry
-	}
-	if !expiresAt.After(now) {
+	expiresAt, validExpiry := permissionctx.ClampApprovalExpiry(now, approval.ExpiresAt, maximumHumanApprovalLifetime)
+	if !validExpiry {
 		return errors.New("配置批准请求已过期")
 	}
 	record := humanApprovalRecord{
@@ -154,17 +150,7 @@ func (s *Service) RecordHumanToolApproval(
 }
 
 func isConfigurationApplyApprovalTool(toolName string) bool {
-	const leaf = "apply_nexus_configuration_change"
-	toolName = strings.TrimSpace(toolName)
-	if toolName == leaf {
-		return true
-	}
-	for _, separator := range []string{"__", ".", "/"} {
-		if strings.HasSuffix(toolName, separator+leaf) {
-			return true
-		}
-	}
-	return false
+	return permissionctx.MatchesToolLeaf(toolName, "apply_nexus_configuration_change")
 }
 
 func (s *Service) actorFromHumanApproval(

@@ -8,7 +8,7 @@ export const OPERATIONS_SECTIONS = [
   { key: "operations-subscriptions", labelKey: "operations.tabs.user_subscriptions" },
   { key: "operations-plans", labelKey: "operations.tabs.subscription_plans" },
   { key: "operations-providers", labelKey: "operations.tabs.subscription_providers" },
-  { key: "operations-shared-workspaces", labelKey: "operations.tabs.shared_workspaces" },
+  { key: "operations-shared-workspaces", labelKey: "settings.shared_workspaces.title" },
 ] as const;
 
 export type OperationsSectionKey = typeof OPERATIONS_SECTIONS[number]["key"];
@@ -56,7 +56,7 @@ export const SETTINGS_NAVIGATION_GROUPS: readonly SettingsNavigationGroup[] = [
       { key: "workspace", labelKey: "settings.navigation.workspace" },
       { key: "permissions", labelKey: "settings.navigation.permissions" },
       { key: "sandbox", labelKey: "settings.navigation.sandbox" },
-		{ key: "browser", labelKey: "settings.navigation.browser" },
+		{ key: "browser", labelKey: "workbench.tab_browser" },
       { key: "computer-use", labelKey: "settings.navigation.computer_use" },
     ],
   },
@@ -70,7 +70,7 @@ export const SETTINGS_NAVIGATION_GROUPS: readonly SettingsNavigationGroup[] = [
   },
   {
     key: "models",
-    labelKey: "settings.navigation.models",
+    labelKey: "settings.providers.models",
     items: [
       { key: "default-models", labelKey: "settings.tabs.default_models" },
       { key: "providers", labelKey: "settings.tabs.providers" },

@@ -48,7 +48,7 @@ describe("SkillsSearchBar", () => {
     await user.click(screen.getByRole("button", { name: "capability.skills_tab_catalog" }));
     expect(onChangeDiscoveryMode).toHaveBeenCalledWith("catalog");
 
-    expect(screen.queryByRole("button", { name: "capability.skills_tour_search_title" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "common.search" })).toBeNull();
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
     expect(onSubmitExternalSearch).toHaveBeenCalledTimes(1);
     const input = screen.getByRole("searchbox");

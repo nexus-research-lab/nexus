@@ -15,7 +15,6 @@ import (
 
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
-	"github.com/nexus-research-lab/nexus/internal/protocol"
 	connectorstore "github.com/nexus-research-lab/nexus/internal/storage/connectors"
 )
 
@@ -200,40 +199,15 @@ func (c *AuthorizationControl) Status(
 	}
 	now := c.now()
 	if authorizationFlowIsActive(flow.Status) && !flow.ExpiresAt.After(now) {
-		_, err = c.flows.MarkTerminal(
-			ctx, flow.OwnerUserID, flow.FlowID,
-			AuthorizationStatusExpired, "Connector 授权已过期", now,
-		)
-		if err != nil {
-			return nil, err
-		}
-		flow, err = c.flows.Get(ctx, flow.OwnerUserID, flow.FlowID)
-		if err != nil {
-			return nil, err
-		}
-		return c.projectFlow(ctx, flow)
+		return c.markTerminalAndProject(ctx, flow, AuthorizationStatusExpired, "Connector 授权已过期", now)
 	}
 	if authorizationFlowIsActive(flow.Status) {
-		state, stateErr := c.connectors.GetConfigurationState(
-			ctx, flow.OwnerUserID, flow.ConnectorID,
-		)
+		state, stateErr := c.connectors.GetConfigurationState(ctx, flow.OwnerUserID, flow.ConnectorID)
 		if stateErr != nil {
 			return nil, stateErr
 		}
 		if state.ConfigurationVersion != flow.ExpectedConfigurationVersion {
-			_, err = c.flows.MarkTerminal(
-				ctx, flow.OwnerUserID, flow.FlowID,
-				AuthorizationStatusConflict,
-				"Connector 配置已变化，请重新开始授权", now,
-			)
-			if err != nil {
-				return nil, err
-			}
-			flow, err = c.flows.Get(ctx, flow.OwnerUserID, flow.FlowID)
-			if err != nil {
-				return nil, err
-			}
-			return c.projectFlow(ctx, flow)
+			return c.markTerminalAndProject(ctx, flow, AuthorizationStatusConflict, "Connector 配置已变化，请重新开始授权", now)
 		}
 	}
 	if flow.AuthorizationMethod == AuthorizationMethodDevice &&
@@ -428,31 +402,35 @@ func (c *AuthorizationControl) resolveAuthorizationRedirectBinding(
 			"Connector authorization redirect flow 绑定无效",
 		)
 	}
-	parsed := protocol.ParseSessionKey(actor.BusinessSessionKey)
-	if !parsed.IsStructured ||
-		parsed.Kind != protocol.SessionKeyKindAgent ||
-		parsed.Channel != protocol.SessionChannelWebSocketSegment ||
-		parsed.ChatType != protocol.RoomTypeDM ||
-		strings.TrimSpace(parsed.AgentID) != actor.AgentID {
-		return AuthorizationActor{}, nil, errors.New(
-			"Connector authorization redirect 只允许主智能体 WebSocket 私有 DM",
-		)
-	}
-	agentValue, err := c.agents.GetAgent(ctx, actor.AgentID)
-	if err != nil {
-		return AuthorizationActor{}, nil, fmt.Errorf(
-			"重新验证 Connector authorization redirect Agent: %w",
-			err,
-		)
-	}
-	if agentValue == nil ||
-		strings.TrimSpace(agentValue.OwnerUserID) != actor.OwnerUserID ||
-		!agentValue.IsMain {
-		return AuthorizationActor{}, nil, errors.New(
-			"Connector authorization redirect 主智能体权限已变化",
-		)
+	if _, err := c.requireMainAgentPrivateDM(
+		ctx,
+		actor.OwnerUserID,
+		actor.AgentID,
+		actor.BusinessSessionKey,
+		"Connector authorization redirect 只允许主智能体 WebSocket 私有 DM",
+		"重新验证 Connector authorization redirect Agent",
+		"Connector authorization redirect 主智能体权限已变化",
+	); err != nil {
+		return AuthorizationActor{}, nil, err
 	}
 	return actor, flow, nil
+}
+
+func (c *AuthorizationControl) markTerminalAndProject(
+	ctx context.Context,
+	flow *connectorstore.AuthorizationFlow,
+	status string,
+	message string,
+	now time.Time,
+) (*AuthorizationFlowView, error) {
+	if _, err := c.flows.MarkTerminal(ctx, flow.OwnerUserID, flow.FlowID, status, message, now); err != nil {
+		return nil, err
+	}
+	reloaded, err := c.flows.Get(ctx, flow.OwnerUserID, flow.FlowID)
+	if err != nil {
+		return nil, err
+	}
+	return c.projectFlow(ctx, reloaded)
 }
 
 // CompletionRecord 返回统一审计层可持久引用的完成记录，不含流程秘密。

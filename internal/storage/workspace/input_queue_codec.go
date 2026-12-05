@@ -98,7 +98,7 @@ func inputQueueItemFromAny(value any) (protocol.InputQueueItem, bool) {
 			Content:                   stringFromAny(typed["content"]),
 			Attachments:               protocol.ChatAttachmentsFromAny(typed["attachments"]),
 			DeliveryPolicy:            protocol.ChatDeliveryPolicy(stringFromAny(typed["delivery_policy"])),
-			ReplyRoute:                inputQueueReplyRouteFromAny(typed["reply_route"]),
+			ReplyRoute:                roomReplyRouteFromAny(typed["reply_route"]),
 			OwnerUserID:               stringFromAny(typed["owner_user_id"]),
 			RootRoundID:               stringFromAny(typed["root_round_id"]),
 			HopIndex:                  intFromAny(typed["hop_index"]),
@@ -277,23 +277,6 @@ func normalizeInputQueueReplyRoute(route protocol.RoomReplyRoute) protocol.RoomR
 	default:
 		return protocol.RoomReplyRoute{}
 	}
-}
-
-func inputQueueReplyRouteFromAny(value any) protocol.RoomReplyRoute {
-	typed, ok := value.(map[string]any)
-	if !ok {
-		return protocol.RoomReplyRoute{}
-	}
-	route := protocol.RoomReplyRoute{
-		Mode:       protocol.RoomReplyRouteMode(stringFromAny(typed["mode"])),
-		Recipients: stringSliceFromAny(typed["recipients"]),
-		WakePolicy: protocol.RoomWakePolicy(stringFromAny(typed["wake_policy"])),
-	}
-	next := inputQueueReplyRouteFromAny(typed["next_reply_route"])
-	if next.Mode != "" {
-		route.NextReplyRoute = &next
-	}
-	return route
 }
 
 func continuationPauseRevisionFromAny(value any) *int64 {

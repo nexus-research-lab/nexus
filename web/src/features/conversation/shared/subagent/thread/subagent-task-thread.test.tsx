@@ -56,7 +56,7 @@ describe("Subagent task confirmations", () => {
     await user.click(screen.getByRole("button", { name: "Send instruction" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Review the final evidence." } });
-    await user.click(within(dialog).getByRole("button", { name: MESSAGES.en["subagents.message_send"] }));
+    await user.click(within(dialog).getByRole("button", { name: MESSAGES.en["composer.enter_send"] }));
     expect(send).toHaveBeenCalledExactlyOnceWith("Review the final evidence.");
     expect(screen.queryByRole("dialog")).toBeNull();
   });

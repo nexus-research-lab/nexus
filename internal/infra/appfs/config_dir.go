@@ -202,7 +202,7 @@ func HostSkillRoot() string {
 }
 
 func normalizeStateRoot(path string) string {
-	clean := filepath.Clean(expandHome(path))
+	clean := filepath.Clean(ExpandHomePath(path))
 	parent := filepath.Dir(clean)
 	if (filepath.Base(clean) == "app" || filepath.Base(clean) == "config") &&
 		filepath.Base(parent) == ".nexus" {
@@ -256,18 +256,19 @@ func isReservedWindowsPathSegment(value string) bool {
 	}
 }
 
-func expandHome(path string) string {
+// ExpandHomePath 展开路径前导的 ~ / ~/ / ~\ 为当前用户主目录。
+func ExpandHomePath(path string) string {
 	value := strings.TrimSpace(path)
 	switch {
 	case value == "~":
-		home, err := os.UserHomeDir()
-		if err == nil {
+		if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
 			return home
 		}
 	case strings.HasPrefix(value, "~/"), strings.HasPrefix(value, `~\`):
-		home, err := os.UserHomeDir()
-		if err == nil {
-			return filepath.Join(home, value[2:])
+		if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+			relative := strings.TrimLeft(value[2:], `/\`)
+			relative = strings.ReplaceAll(relative, `\`, "/")
+			return filepath.Join(home, filepath.FromSlash(relative))
 		}
 	}
 	return value

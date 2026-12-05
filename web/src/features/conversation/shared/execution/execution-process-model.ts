@@ -58,9 +58,9 @@ export const EXECUTION_STATUS_LABEL_KEY: Record<
 > = {
   active: "execution.status_active",
   waiting: "execution.status_waiting",
-  paused: "execution.status_paused",
-  completed: "execution.status_completed",
-  failed: "execution.status_failed",
+  paused: "team.agent_paused",
+  completed: "team.node_job_completed",
+  failed: "message.failed",
   cancelled: "execution.status_cancelled",
   superseded: "execution.status_superseded",
 };
@@ -72,13 +72,13 @@ export const WORK_ITEM_STATUS_LABEL_KEY: Record<
   waiting: "execution.work_status_waiting",
   ready: "execution.work_status_ready",
   assigned: "execution.work_status_assigned",
-  running: "execution.work_status_running",
+  running: "home.launch.status_working",
   blocked: "execution.work_status_blocked",
   submitted: "execution.work_status_submitted",
   changes_requested: "execution.work_status_changes_requested",
   accepted: "execution.work_status_accepted",
-  failed: "execution.work_status_failed",
-  cancelled: "execution.work_status_cancelled",
+  failed: "message.failed",
+  cancelled: "execution.status_cancelled",
 };
 
 const WORK_ITEM_FOCUS_PRIORITY: ExecutionWorkItemStatus[] = [

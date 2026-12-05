@@ -102,7 +102,7 @@ function resolveTabTitle(
     case "browser":
       return tab.title || tab.url || t("workbench.tab_browser");
     case "workgraph":
-      return t("workbench.tab_workgraph");
+      return t("room.workgraph");
     case "subagents":
       return t("workbench.tab_subagents");
     case "tasks":

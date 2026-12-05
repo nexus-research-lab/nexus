@@ -257,11 +257,11 @@ export function ScheduledTaskCard({
                 ref={menuAnchorRef}
                 aria-expanded={isMenuOpen}
                 aria-haspopup="menu"
-                aria-label={t("capability.scheduled_card_more")}
+                aria-label={t("common.more_actions")}
                 className="-mr-1 -mt-1 shrink-0"
                 onClick={() => setIsMenuOpen((current) => !current)}
                 size="sm"
-                title={t("capability.scheduled_card_more")}
+                title={t("common.more_actions")}
                 variant="ghost"
               >
                 <MoreHorizontal className="h-4 w-4" />
@@ -361,7 +361,7 @@ export function ScheduledTaskCard({
                   weight: "medium",
                 }),
               )}>
-                {t("capability.scheduled_card_details")}
+                {t("message.details")}
                 <ChevronRight className="h-3 w-3" />
               </span>
             </UiButton>
@@ -383,11 +383,11 @@ export function ScheduledTaskCard({
 
         <div className="mt-2 flex items-center justify-end gap-1 border-t border-(--divider-subtle-color) pt-2">
           <UiIconButton
-            aria-label={t("capability.scheduled_review_history_action")}
+            aria-label={t("execution.run_history")}
             disabled={presentation.historyDisabled}
             onClick={() => onOpenHistory(task)}
             size="sm"
-            title={t("capability.scheduled_review_history_action")}
+            title={t("execution.run_history")}
             variant="ghost"
           >
             <History className="h-3.5 w-3.5" />

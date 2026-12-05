@@ -279,3 +279,94 @@ func PublicAuthRoute(request *http.Request) bool {
 		return false
 	}
 }
+
+// ErrorRule 描述一条领域错误到旧版 WriteFailure 状态码与文案的映射规则。
+// Target 非空时按 errors.Is 匹配，否则按 Match 判定；Detail 为空时沿用 err.Error()。
+type ErrorRule struct {
+	Target error
+	Match  func(error) bool
+	Status int
+	Detail string
+}
+
+// WriteMappedFailure 按顺序匹配 rules 并写入 WriteFailure；未命中时使用兜底状态与文案。
+func (a *API) WriteMappedFailure(
+	writer http.ResponseWriter,
+	err error,
+	fallbackStatus int,
+	fallbackDetail string,
+	rules ...ErrorRule,
+) {
+	for _, rule := range rules {
+		matched := (rule.Target != nil && errors.Is(err, rule.Target)) || (rule.Match != nil && rule.Match(err))
+		if !matched {
+			continue
+		}
+		detail := rule.Detail
+		if detail == "" {
+			detail = err.Error()
+		}
+		a.WriteFailure(writer, rule.Status, detail)
+		return
+	}
+	if fallbackDetail == "" && err != nil {
+		fallbackDetail = err.Error()
+	}
+	a.WriteFailure(writer, fallbackStatus, fallbackDetail)
+}
+
+// FailureRule 描述一条领域错误到 FailureCore 响应的映射规则。
+type FailureRule struct {
+	Target   error
+	Match    func(error) bool
+	Status   int
+	Code     string
+	Category protocol.FailureCategory
+	Effect   protocol.FailureEffect
+	Detail   string
+}
+
+// WriteMappedError 按顺序匹配 rules 并写入 FailureCore；Detail 为空且 Target 非空时使用 Target.Error()。
+func (a *API) WriteMappedError(
+	writer http.ResponseWriter,
+	request *http.Request,
+	err error,
+	fallbackStatus int,
+	fallback FailureSpec,
+	rules ...FailureRule,
+) {
+	for _, rule := range rules {
+		matched := (rule.Target != nil && errors.Is(err, rule.Target)) || (rule.Match != nil && rule.Match(err))
+		if !matched {
+			continue
+		}
+		detail := rule.Detail
+		if detail == "" && rule.Target != nil {
+			detail = rule.Target.Error()
+		}
+		effect := rule.Effect
+		if effect == "" {
+			effect = protocol.FailureEffectNotApplied
+		}
+		a.WriteError(writer, request, rule.Status, FailureSpec{
+			Code:     rule.Code,
+			Category: rule.Category,
+			Effect:   effect,
+			Detail:   detail,
+			Cause:    err,
+		})
+		return
+	}
+	fallback.Cause = err
+	a.WriteError(writer, request, fallbackStatus, fallback)
+}
+
+// ParseBoolQuery 解析常见布尔查询参数（1/true/yes/y/on）。
+func ParseBoolQuery(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "y", "on":
+		return true
+	default:
+		return false
+	}
+}

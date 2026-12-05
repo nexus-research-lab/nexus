@@ -49,7 +49,7 @@ export function SettingsSandboxSection() {
     <div className={cn(WORKSPACE_CONTENT_PAGE_CLASS_NAME, "flex flex-col")}>
       <WorkspaceContentHeader
         className="max-sm:hidden"
-        title={t("settings.sandbox.section_title")}
+        title={t("settings.navigation.sandbox")}
       />
       <section className={cn(SETTINGS_CONTENT_BODY_CLASS_NAME, "space-y-2.5")}>
         <PreferencesReliabilityNotice

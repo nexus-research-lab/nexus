@@ -98,12 +98,7 @@ func (h *Handlers) HandleConnectorAuthURL(writer http.ResponseWriter, request *h
 		extras[key] = values[0]
 	}
 	item, err := h.connectors.GetAuthURL(request.Context(), currentOwnerUserID(request), connectorID, query.Get("redirect_uri"), extras)
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "未知连接器") {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	if h.writeConnectorError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -132,12 +127,7 @@ func (h *Handlers) HandleSaveConnectorOAuthClient(writer http.ResponseWriter, re
 		return
 	}
 	item, err := h.connectors.SaveOAuthClientConfig(request.Context(), currentOwnerUserID(request), chi.URLParam(request, "connector_id"), payload)
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "未知连接器") {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	if h.writeConnectorError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -145,12 +135,7 @@ func (h *Handlers) HandleSaveConnectorOAuthClient(writer http.ResponseWriter, re
 
 func (h *Handlers) HandleDeleteConnectorOAuthClient(writer http.ResponseWriter, request *http.Request) {
 	item, err := h.connectors.DeleteOAuthClientConfig(request.Context(), currentOwnerUserID(request), chi.URLParam(request, "connector_id"))
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "未知连接器") {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	if h.writeConnectorError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -163,12 +148,7 @@ func (h *Handlers) HandleConnectorDeviceAuthStart(writer http.ResponseWriter, re
 		chi.URLParam(request, "connector_id"),
 		connectorsvc.DeviceAuthStartMode(strings.TrimSpace(request.URL.Query().Get("mode"))),
 	)
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "未知连接器") {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	if h.writeConnectorError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -180,12 +160,7 @@ func (h *Handlers) HandleConnectorDeviceAuthPoll(writer http.ResponseWriter, req
 		return
 	}
 	item, err := h.connectors.PollDeviceAuth(request.Context(), currentOwnerUserID(request), chi.URLParam(request, "connector_id"), payload.DeviceCode)
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "未知连接器") {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	if h.writeConnectorError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -193,21 +168,8 @@ func (h *Handlers) HandleConnectorDeviceAuthPoll(writer http.ResponseWriter, req
 
 // HandleConnectorLocalPairingStart 启动固定本机 Connector 的外部应用批准流程。
 func (h *Handlers) HandleConnectorLocalPairingStart(writer http.ResponseWriter, request *http.Request) {
-	item, err := h.connectors.StartLocalPairing(
-		request.Context(),
-		currentOwnerUserID(request),
-		chi.URLParam(request, "connector_id"),
-	)
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "未知连接器") {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		status := http.StatusBadRequest
-		if errors.Is(err, connectorsvc.ErrLocalPairingUnavailable) {
-			status = http.StatusBadGateway
-		}
-		h.api.WriteFailure(writer, status, err.Error())
+	item, err := h.connectors.StartLocalPairing(request.Context(), currentOwnerUserID(request), chi.URLParam(request, "connector_id"))
+	if h.writeConnectorError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -219,25 +181,8 @@ func (h *Handlers) HandleConnectorLocalPairingPoll(writer http.ResponseWriter, r
 	if !h.api.BindJSON(writer, request, &payload) {
 		return
 	}
-	item, err := h.connectors.PollLocalPairing(
-		request.Context(),
-		currentOwnerUserID(request),
-		chi.URLParam(request, "connector_id"),
-		payload.AttemptToken,
-	)
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "未知连接器") {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		status := http.StatusBadRequest
-		switch {
-		case errors.Is(err, connectorsvc.ErrConfigurationConflict):
-			status = http.StatusConflict
-		case errors.Is(err, connectorsvc.ErrLocalPairingUnavailable):
-			status = http.StatusBadGateway
-		}
-		h.api.WriteFailure(writer, status, err.Error())
+	item, err := h.connectors.PollLocalPairing(request.Context(), currentOwnerUserID(request), chi.URLParam(request, "connector_id"), payload.AttemptToken)
+	if h.writeConnectorError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -253,12 +198,7 @@ func (h *Handlers) HandleConnectConnector(writer http.ResponseWriter, request *h
 		return
 	}
 	item, err := h.connectors.Connect(request.Context(), currentOwnerUserID(request), chi.URLParam(request, "connector_id"), payload)
-	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "未知连接器") {
-			h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	if h.writeConnectorError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -266,13 +206,25 @@ func (h *Handlers) HandleConnectConnector(writer http.ResponseWriter, request *h
 
 func (h *Handlers) HandleDisconnectConnector(writer http.ResponseWriter, request *http.Request) {
 	item, err := h.connectors.Disconnect(request.Context(), currentOwnerUserID(request), chi.URLParam(request, "connector_id"))
-	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "未知连接器") {
-			h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	if h.writeConnectorError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
+}
+
+func (h *Handlers) writeConnectorError(writer http.ResponseWriter, err error) bool {
+	if err == nil {
+		return false
+	}
+	switch {
+	case strings.Contains(strings.ToLower(err.Error()), "未知连接器"):
+		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+	case errors.Is(err, connectorsvc.ErrConfigurationConflict):
+		h.api.WriteFailure(writer, http.StatusConflict, err.Error())
+	case errors.Is(err, connectorsvc.ErrLocalPairingUnavailable):
+		h.api.WriteFailure(writer, http.StatusBadGateway, err.Error())
+	default:
+		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	}
+	return true
 }

@@ -4,7 +4,6 @@
 package project
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
@@ -195,48 +194,29 @@ func (h *Handlers) HandleCreateWorkDirCandidate(writer http.ResponseWriter, requ
 }
 
 // projectFailures 把领域错误映射为状态码与稳定 code；未列出的错误一律 500。
-var projectFailures = []struct {
-	err      error
-	status   int
-	code     string
-	category protocol.FailureCategory
-}{
-	{projectsvc.ErrNotFound, http.StatusNotFound, "project.not_found", protocol.FailureCategoryNotFound},
-	{projectsvc.ErrRevisionConflict, http.StatusConflict, "project.revision_conflict", protocol.FailureCategoryConflict},
-	{projectsvc.ErrWorkDirTaken, http.StatusConflict, "project.work_dir_taken", protocol.FailureCategoryConflict},
-	{projectsvc.ErrWorkDirExists, http.StatusConflict, "project.work_dir_exists", protocol.FailureCategoryConflict},
-	{projectsvc.ErrWorkDirRequired, http.StatusBadRequest, "project.work_dir_required", protocol.FailureCategoryValidation},
-	{projectsvc.ErrWorkDirNotFound, http.StatusBadRequest, "project.work_dir_not_found", protocol.FailureCategoryValidation},
-	{projectsvc.ErrWorkDirOutOfScope, http.StatusBadRequest, "project.work_dir_out_of_scope", protocol.FailureCategoryValidation},
-	{projectsvc.ErrContextItemTooLarge, http.StatusRequestEntityTooLarge, "project.context_item_too_large", protocol.FailureCategoryValidation},
-	{projectsvc.ErrInvalidInput, http.StatusBadRequest, "project.invalid_input", protocol.FailureCategoryValidation},
-	{projectsvc.ErrWorkDirMissing, http.StatusConflict, "project.work_dir_missing", protocol.FailureCategoryConflict},
+var projectFailures = []shared.FailureRule{
+	{Target: projectsvc.ErrNotFound, Status: http.StatusNotFound, Code: "project.not_found", Category: protocol.FailureCategoryNotFound},
+	{Target: projectsvc.ErrRevisionConflict, Status: http.StatusConflict, Code: "project.revision_conflict", Category: protocol.FailureCategoryConflict},
+	{Target: projectsvc.ErrWorkDirTaken, Status: http.StatusConflict, Code: "project.work_dir_taken", Category: protocol.FailureCategoryConflict},
+	{Target: projectsvc.ErrWorkDirExists, Status: http.StatusConflict, Code: "project.work_dir_exists", Category: protocol.FailureCategoryConflict},
+	{Target: projectsvc.ErrWorkDirRequired, Status: http.StatusBadRequest, Code: "project.work_dir_required", Category: protocol.FailureCategoryValidation},
+	{Target: projectsvc.ErrWorkDirNotFound, Status: http.StatusBadRequest, Code: "project.work_dir_not_found", Category: protocol.FailureCategoryValidation},
+	{Target: projectsvc.ErrWorkDirOutOfScope, Status: http.StatusBadRequest, Code: "project.work_dir_out_of_scope", Category: protocol.FailureCategoryValidation},
+	{Target: projectsvc.ErrContextItemTooLarge, Status: http.StatusRequestEntityTooLarge, Code: "project.context_item_too_large", Category: protocol.FailureCategoryValidation},
+	{Target: projectsvc.ErrInvalidInput, Status: http.StatusBadRequest, Code: "project.invalid_input", Category: protocol.FailureCategoryValidation},
+	{Target: projectsvc.ErrWorkDirMissing, Status: http.StatusConflict, Code: "project.work_dir_missing", Category: protocol.FailureCategoryConflict},
 	// 文件面沿用 workspace 的规则与 code，记忆编辑器按同一 code 识别冲突。
-	{workspacesvc.ErrFileNotFound, http.StatusNotFound, "workspace.file_not_found", protocol.FailureCategoryNotFound},
-	{workspacesvc.ErrFileRevisionConflict, http.StatusConflict, "workspace.file_revision_conflict", protocol.FailureCategoryConflict},
-	{workspacesvc.ErrFileTooLarge, http.StatusRequestEntityTooLarge, "workspace.file_too_large", protocol.FailureCategoryValidation},
-	{workspacesvc.ErrPathInvalid, http.StatusBadRequest, "workspace.path_invalid", protocol.FailureCategoryValidation},
-	{workspacesvc.ErrMutationInvalid, http.StatusBadRequest, "workspace.mutation_invalid", protocol.FailureCategoryValidation},
+	{Target: workspacesvc.ErrFileNotFound, Status: http.StatusNotFound, Code: "workspace.file_not_found", Category: protocol.FailureCategoryNotFound},
+	{Target: workspacesvc.ErrFileRevisionConflict, Status: http.StatusConflict, Code: "workspace.file_revision_conflict", Category: protocol.FailureCategoryConflict},
+	{Target: workspacesvc.ErrFileTooLarge, Status: http.StatusRequestEntityTooLarge, Code: "workspace.file_too_large", Category: protocol.FailureCategoryValidation},
+	{Target: workspacesvc.ErrPathInvalid, Status: http.StatusBadRequest, Code: "workspace.path_invalid", Category: protocol.FailureCategoryValidation},
+	{Target: workspacesvc.ErrMutationInvalid, Status: http.StatusBadRequest, Code: "workspace.mutation_invalid", Category: protocol.FailureCategoryValidation},
 }
 
 func (h *Handlers) writeError(writer http.ResponseWriter, request *http.Request, err error) {
-	for _, failure := range projectFailures {
-		if errors.Is(err, failure.err) {
-			h.api.WriteError(writer, request, failure.status, shared.FailureSpec{
-				Code:     failure.code,
-				Category: failure.category,
-				Effect:   protocol.FailureEffectNotApplied,
-				Detail:   failure.err.Error(),
-			})
-			return
-		}
-	}
-	h.api.WriteError(writer, request, http.StatusInternalServerError, shared.FailureSpec{
-		Code:     "project.request_failed",
-		Category: protocol.FailureCategoryInternal,
-		Effect:   protocol.FailureEffectUnknown,
-		Cause:    err,
-	})
+	h.api.WriteMappedError(writer, request, err, http.StatusInternalServerError, shared.FailureSpec{
+		Code: "project.request_failed", Category: protocol.FailureCategoryInternal, Effect: protocol.FailureEffectUnknown,
+	}, projectFailures...)
 }
 
 func trimmedPointer(value *string) *string {

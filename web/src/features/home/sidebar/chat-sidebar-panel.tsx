@@ -104,7 +104,7 @@ export const ChatSidebarPanelContent = memo(function ChatSidebarPanelContent() {
               ))
             ) : controller.list.hasError && !controller.list.hasLoaded ? (
               <SidebarEmptyGuide
-                actionLabel={t("sidebar.retry")}
+                actionLabel={t("state.retry")}
                 description={t("sidebar.directory_load_failed_description")}
                 impact={t("sidebar.directory_load_failed_impact")}
                 icon={CircleAlert}
@@ -115,7 +115,7 @@ export const ChatSidebarPanelContent = memo(function ChatSidebarPanelContent() {
               <SidebarEmptyGuide
                 actionLabel={controller.list.query
                   ? undefined
-                  : t("home.rooms_empty_action")}
+                  : t("room.create_action")}
                 description={controller.list.query
                   ? t("sidebar.no_matching_conversations_description")
                   : t("home.rooms_empty_description")}

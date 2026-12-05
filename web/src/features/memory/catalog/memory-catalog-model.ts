@@ -11,8 +11,8 @@ export interface MemoryFilterOption {
 }
 
 export const MEMORY_FILTER_OPTIONS: readonly MemoryFilterOption[] = [
-  { labelKey: "capability.memory_filter_all", value: "all" },
-  { labelKey: "capability.memory_type_user", value: "user" },
+  { labelKey: "capability.pairing_status_all", value: "all" },
+  { labelKey: "capability.pairing_chat_dm", value: "user" },
   { labelKey: "capability.memory_type_feedback", value: "feedback" },
   { labelKey: "capability.memory_type_project", value: "project" },
   { labelKey: "capability.memory_type_reference", value: "reference" },

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
-	"github.com/nexus-research-lab/nexus/internal/mcp/imagegen/contract"
 	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 	imagegensvc "github.com/nexus-research-lab/nexus/internal/service/imagegen"
 )
@@ -55,7 +54,7 @@ func TestEditImageUsesWorkspaceRelativePaths(t *testing.T) {
 		"image_path": "input/photo.png",
 		"mask_path":  "input/mask.png",
 		"file_name":  "edited",
-	}, contract.ServerContext{
+	}, ServerContext{
 		OwnerUserID:   "user-1",
 		WorkspacePath: "/workspace/agent",
 	})
@@ -74,10 +73,10 @@ func TestEditImageUsesWorkspaceRelativePaths(t *testing.T) {
 
 func callImagegenTool(
 	t *testing.T,
-	svc contract.Service,
+	svc Service,
 	name string,
 	args map[string]any,
-	sctx contract.ServerContext,
+	sctx ServerContext,
 ) (map[string]any, bool) {
 	t.Helper()
 	server := sdktool.NewSimpleSDKMCPServer("nexus", "1.0.0", BuildTools(svc, sctx))

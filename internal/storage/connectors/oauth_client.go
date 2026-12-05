@@ -7,11 +7,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/connectors/credentials"
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
 // OAuthClient 表示用户配置的 OAuth 应用凭据。
@@ -28,6 +28,8 @@ type OAuthClient struct {
 type OAuthClientStore struct {
 	db         *sql.DB
 	driver     string
+	isPostgres bool
+	dialect    storage.SQLDialect
 	keyring    *credentials.Keyring
 	keyringErr error
 }
@@ -39,25 +41,20 @@ func NewOAuthClientStoreWithKeyring(
 	keyring *credentials.Keyring,
 	keyringErr error,
 ) *OAuthClientStore {
-	return &OAuthClientStore{db: db, driver: driver, keyring: keyring, keyringErr: keyringErr}
+	return &OAuthClientStore{
+		db: db, driver: driver, isPostgres: driver == "pgx",
+		dialect: storage.NewSQLDialect(driver), keyring: keyring, keyringErr: keyringErr,
+	}
 }
 
 func (s *OAuthClientStore) Get(ctx context.Context, ownerUserID, connectorID string) (*OAuthClient, error) {
-	query := fmt.Sprintf(
-		"SELECT owner_user_id, connector_id, client_id, client_secret_encrypted, created_at, updated_at FROM connector_oauth_clients WHERE owner_user_id = %s AND connector_id = %s",
-		s.bind(1),
-		s.bind(2),
-	)
 	var record OAuthClient
 	var encryptedSecret string
-	err := s.db.QueryRowContext(ctx, query, strings.TrimSpace(ownerUserID), strings.TrimSpace(connectorID)).Scan(
-		&record.OwnerUserID,
-		&record.ConnectorID,
-		&record.ClientID,
-		&encryptedSecret,
-		&record.CreatedAt,
-		&record.UpdatedAt,
-	)
+	err := s.db.QueryRowContext(
+		ctx,
+		s.dialect.Rebind(`SELECT owner_user_id, connector_id, client_id, client_secret_encrypted, created_at, updated_at FROM connector_oauth_clients WHERE owner_user_id = ? AND connector_id = ?`),
+		strings.TrimSpace(ownerUserID), strings.TrimSpace(connectorID),
+	).Scan(&record.OwnerUserID, &record.ConnectorID, &record.ClientID, &encryptedSecret, &record.CreatedAt, &record.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -84,15 +81,7 @@ func (s *OAuthClientStore) UpsertTx(ctx context.Context, tx *sql.Tx, record OAut
 	return s.upsert(ctx, tx, record)
 }
 
-type oauthClientExecer interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}
-
-func (s *OAuthClientStore) upsert(
-	ctx context.Context,
-	executor oauthClientExecer,
-	record OAuthClient,
-) error {
+func (s *OAuthClientStore) upsert(ctx context.Context, executor storage.Executor, record OAuthClient) error {
 	if s.keyringErr != nil || s.keyring == nil {
 		return errors.New("CONNECTOR_CREDENTIALS_KEY 未配置，无法保存 OAuth 应用凭据")
 	}
@@ -100,42 +89,19 @@ func (s *OAuthClientStore) upsert(
 	if err != nil {
 		return err
 	}
-	if s.driver == "pgx" {
-		query := `
-INSERT INTO connector_oauth_clients (
-    owner_user_id, connector_id, client_id, client_secret_encrypted
-) VALUES ($1, $2, $3, $4)
-ON CONFLICT (owner_user_id, connector_id) DO UPDATE SET
-    client_id = EXCLUDED.client_id,
-    client_secret_encrypted = EXCLUDED.client_secret_encrypted,
-    updated_at = CURRENT_TIMESTAMP`
-		_, err = executor.ExecContext(
-			ctx,
-			query,
-			strings.TrimSpace(record.OwnerUserID),
-			strings.TrimSpace(record.ConnectorID),
-			strings.TrimSpace(record.ClientID),
-			encryptedSecret,
-		)
-		return err
-	}
-	query := `
+	return storage.ExecOnly(ctx, executor, s.dialect, `
 INSERT INTO connector_oauth_clients (
     owner_user_id, connector_id, client_id, client_secret_encrypted
 ) VALUES (?, ?, ?, ?)
-ON CONFLICT(owner_user_id, connector_id) DO UPDATE SET
+ON CONFLICT (owner_user_id, connector_id) DO UPDATE SET
     client_id = excluded.client_id,
     client_secret_encrypted = excluded.client_secret_encrypted,
-    updated_at = CURRENT_TIMESTAMP`
-	_, err = executor.ExecContext(
-		ctx,
-		query,
+    updated_at = CURRENT_TIMESTAMP`,
 		strings.TrimSpace(record.OwnerUserID),
 		strings.TrimSpace(record.ConnectorID),
 		strings.TrimSpace(record.ClientID),
 		encryptedSecret,
 	)
-	return err
 }
 
 func (s *OAuthClientStore) Delete(ctx context.Context, ownerUserID, connectorID string) error {
@@ -143,38 +109,18 @@ func (s *OAuthClientStore) Delete(ctx context.Context, ownerUserID, connectorID 
 }
 
 // DeleteTx 在调用方事务中删除 OAuth Client。
-func (s *OAuthClientStore) DeleteTx(
-	ctx context.Context,
-	tx *sql.Tx,
-	ownerUserID string,
-	connectorID string,
-) error {
+func (s *OAuthClientStore) DeleteTx(ctx context.Context, tx *sql.Tx, ownerUserID, connectorID string) error {
 	if tx == nil {
 		return errors.New("OAuth Client transaction 不能为空")
 	}
 	return s.delete(ctx, tx, ownerUserID, connectorID)
 }
 
-func (s *OAuthClientStore) delete(
-	ctx context.Context,
-	executor oauthClientExecer,
-	ownerUserID string,
-	connectorID string,
-) error {
-	query := fmt.Sprintf(
-		"DELETE FROM connector_oauth_clients WHERE owner_user_id = %s AND connector_id = %s",
-		s.bind(1),
-		s.bind(2),
+func (s *OAuthClientStore) delete(ctx context.Context, executor storage.Executor, ownerUserID, connectorID string) error {
+	return storage.ExecOnly(ctx, executor, s.dialect,
+		`DELETE FROM connector_oauth_clients WHERE owner_user_id = ? AND connector_id = ?`,
+		strings.TrimSpace(ownerUserID), strings.TrimSpace(connectorID),
 	)
-	_, err := executor.ExecContext(ctx, query, strings.TrimSpace(ownerUserID), strings.TrimSpace(connectorID))
-	return err
-}
-
-func (s *OAuthClientStore) bind(index int) string {
-	if s.driver == "pgx" {
-		return fmt.Sprintf("$%d", index)
-	}
-	return "?"
 }
 
 func (s *OAuthClientStore) decryptSecret(encryptedSecret string) ([]byte, error) {

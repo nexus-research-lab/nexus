@@ -2,10 +2,11 @@ package storage
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
 )
 
 // MigrationDirName 返回数据库驱动对应的 migration 目录名。
@@ -55,6 +56,117 @@ type SQLDialect struct {
 
 func NewSQLDialect(driver string) SQLDialect {
 	return SQLDialect{postgres: NormalizeSQLDriver(driver) == "pgx"}
+}
+
+// IsPostgres 返回当前方言是否为 PostgreSQL。
+func (d SQLDialect) IsPostgres() bool {
+	return d.postgres
+}
+
+// Rebind 把以 `?` 编写的 SQL 占位符按方言重绑为 PostgreSQL 的 `$1, $2, ...`；
+// 忽略单引号字符串字面量、双引号标识符以及 SQL 注释中的 `?`。SQLite 直接原样返回。
+func (d SQLDialect) Rebind(query string) string {
+	if !d.postgres || !strings.ContainsRune(query, '?') {
+		return query
+	}
+	var b strings.Builder
+	b.Grow(len(query) + 16)
+	argIndex := 1
+	for i := 0; i < len(query); {
+		ch := query[i]
+		switch {
+		case ch == '\'':
+			start := i
+			i++
+			for i < len(query) {
+				if query[i] == '\'' {
+					i++
+					if i < len(query) && query[i] == '\'' {
+						i++
+						continue
+					}
+					break
+				}
+				i++
+			}
+			b.WriteString(query[start:i])
+		case ch == '"':
+			start := i
+			i++
+			for i < len(query) {
+				if query[i] == '"' {
+					i++
+					if i < len(query) && query[i] == '"' {
+						i++
+						continue
+					}
+					break
+				}
+				i++
+			}
+			b.WriteString(query[start:i])
+		case ch == '-' && i+1 < len(query) && query[i+1] == '-':
+			start := i
+			i += 2
+			for i < len(query) && query[i] != '\n' {
+				i++
+			}
+			b.WriteString(query[start:i])
+		case ch == '/' && i+1 < len(query) && query[i+1] == '*':
+			start := i
+			i += 2
+			for i+1 < len(query) && !(query[i] == '*' && query[i+1] == '/') {
+				i++
+			}
+			if i+1 < len(query) {
+				i += 2
+			} else {
+				i = len(query)
+			}
+			b.WriteString(query[start:i])
+		case ch == '?':
+			b.WriteByte('$')
+			b.WriteString(strconv.Itoa(argIndex))
+			argIndex++
+			i++
+		default:
+			b.WriteByte(ch)
+			i++
+		}
+	}
+	return b.String()
+}
+
+// Placeholders 返回 count 个以逗号分隔的 `?` 占位符，供配合 Rebind 使用。
+func Placeholders(count int) string {
+	if count <= 0 {
+		return ""
+	}
+	return strings.Repeat("?,", count-1) + "?"
+}
+
+// JSONPlaceholder 返回用于配合 Rebind 的单值 JSON 占位符表达式。
+func (d SQLDialect) JSONPlaceholder() string {
+	if d.postgres {
+		return "?::json"
+	}
+	return "json(?)"
+}
+
+// JSONTextSetExpr 返回用于配合 Rebind 的 JSON 字符串数组展开子查询。
+func (d SQLDialect) JSONTextSetExpr() string {
+	if d.postgres {
+		return "SELECT jsonb_array_elements_text(?::jsonb)"
+	}
+	return "SELECT value FROM json_each(?)"
+}
+
+// JSONArrayRowsExpr 返回用于配合 Rebind 的 JSON 数组展开 FROM 项。
+func (d SQLDialect) JSONArrayRowsExpr(alias string) string {
+	if d.postgres {
+		return "jsonb_array_elements(?::jsonb) AS " + alias + "(value)"
+	}
+	return "json_each(?) AS " + alias
 }
 
 func (d SQLDialect) Bind(index int) string {
@@ -152,7 +264,7 @@ func (d SQLDialect) InsertIgnoreSuffix() string {
 func NormalizeDatabaseURL(raw string) string {
 	normalized := strings.TrimSpace(raw)
 	normalized = trimSQLiteScheme(normalized)
-	return expandHomePath(normalized)
+	return appfs.ExpandHomePath(normalized)
 }
 
 func trimSQLiteScheme(value string) string {
@@ -165,22 +277,4 @@ func trimSQLiteScheme(value string) string {
 	default:
 		return value
 	}
-}
-
-func expandHomePath(value string) string {
-	switch {
-	case value == "~":
-		home, err := os.UserHomeDir()
-		if err == nil {
-			return home
-		}
-	case strings.HasPrefix(value, "~/"), strings.HasPrefix(value, `~\`):
-		home, err := os.UserHomeDir()
-		if err == nil {
-			relative := strings.TrimLeft(value[2:], `/\`)
-			relative = strings.ReplaceAll(relative, `\`, "/")
-			return filepath.Join(home, filepath.FromSlash(relative))
-		}
-	}
-	return value
 }

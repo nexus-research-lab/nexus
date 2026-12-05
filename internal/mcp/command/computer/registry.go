@@ -4,18 +4,18 @@
 package computer
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"maps"
 	"strings"
 	"unicode/utf8"
 
 	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	nexuscua "github.com/nexus-research-lab/nexus-cua/sdk/go"
 	"github.com/nexus-research-lab/nexus/internal/mcp/command"
+	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 	"github.com/nexus-research-lab/nexus/internal/service/computeruse"
 )
 
@@ -237,7 +237,10 @@ func (r registry) observe() command.Operation {
 			if err != nil {
 				return rejected(err), nil
 			}
-			data := cloneMap(value.Data)
+			data := maps.Clone(value.Data)
+			if data == nil {
+				data = map[string]any{}
+			}
 			if value.ImageData != "" {
 				data["image_data"] = value.ImageData
 				data["image_mime"] = value.ImageMIME
@@ -279,7 +282,10 @@ func (r registry) performAction() command.Operation {
 			if err != nil {
 				return rejected(err), nil
 			}
-			data := cloneMap(value.Data)
+			data := maps.Clone(value.Data)
+			if data == nil {
+				data = map[string]any{}
+			}
 			if value.ImageData != "" {
 				data["image_data"], data["image_mime"] = value.ImageData, value.ImageMIME
 			}
@@ -547,21 +553,15 @@ func int32Value(value *int32) int32 {
 }
 
 func objectSchema(properties map[string]any, required ...string) map[string]any {
-	if properties == nil {
-		properties = map[string]any{}
-	}
-	return map[string]any{
-		"type": "object", "properties": properties,
-		"additionalProperties": false, "required": append([]string{}, required...),
-	}
+	return sdktool.ObjectSchema(properties, required...)
 }
 
 func stringProperty(description string, min, max int) map[string]any {
-	return map[string]any{"type": "string", "description": description, "minLength": min, "maxLength": max}
+	return sdktool.BoundedStringProp(description, min, max)
 }
 
 func enumProperty(description string, values ...string) map[string]any {
-	return map[string]any{"type": "string", "description": description, "enum": values}
+	return sdktool.EnumProp(description, values...)
 }
 
 func observeSchema() map[string]any {
@@ -632,23 +632,17 @@ func predicateSchema() map[string]any {
 }
 
 func decodeInput(input map[string]any, target any) error {
-	payload, err := json.Marshal(input)
-	if err != nil {
-		return fmt.Errorf("Computer Use input 编码失败: %w", err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
+	if err := sdktool.DecodeInput(input, target); err != nil {
 		return fmt.Errorf("Computer Use input 无效: %w", err)
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return errors.New("Computer Use input 必须是单个 JSON 对象")
 	}
 	return nil
 }
 
 func structured(data map[string]any) command.Result {
-	data = cloneMap(data)
+	data = maps.Clone(data)
+	if data == nil {
+		data = map[string]any{}
+	}
 	imageData, _ := data["image_data"].(string)
 	imageMIME, _ := data["image_mime"].(string)
 	delete(data, "image_data")
@@ -667,7 +661,10 @@ func structured(data map[string]any) command.Result {
 }
 
 func applied(data map[string]any) command.Result {
-	data = cloneMap(data)
+	data = maps.Clone(data)
+	if data == nil {
+		data = map[string]any{}
+	}
 	data["outcome"] = "applied"
 	return structured(data)
 }
@@ -705,13 +702,5 @@ func rejected(err error) command.Result {
 	// evidence must be present there as well as in the host's structured receipt.
 	result := structured(data)
 	result.IsError = true
-	return result
-}
-
-func cloneMap(input map[string]any) map[string]any {
-	result := make(map[string]any, len(input)+1)
-	for key, value := range input {
-		result[key] = value
-	}
 	return result
 }

@@ -27,8 +27,8 @@ export function RoomIdentityFields({ avatar, name, disabled, fallbackTitle, onAv
   return <div className="flex items-start gap-3">
     <RoomAvatarPicker avatar={avatar} disabled={disabled} fallbackTitle={fallbackTitle} name={name} onChange={onAvatarChange} />
     <label className="min-w-0 flex-1 space-y-1.5">
-      <span className="dialog-label">{t("room.name")}</span>
-      <UiInput aria-label={t("room.name")} className="min-w-0" data-autofocus="true" disabled={disabled} maxLength={64}
+      <span className="dialog-label">{t("capability.custom_mcp_name")}</span>
+      <UiInput aria-label={t("capability.custom_mcp_name")} className="min-w-0" data-autofocus="true" disabled={disabled} maxLength={64}
         onChange={(event) => onNameChange(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Enter" && !isImeKeyboardEvent(event.nativeEvent)) onSubmit?.(); }}
         placeholder={t("room.name_required_placeholder")} required value={name} />

@@ -52,7 +52,7 @@ function useSkillsHeaderMenuItems({
         : <Download className="h-4 w-4 text-(--icon-muted)" />,
       label: importing
         ? t("capability.skills_importing")
-        : t("capability.import_skill"),
+        : t("settings.providers.ccswitch_import_action"),
       tone: "primary" as const,
       value: "import",
     }] : []),
@@ -158,7 +158,7 @@ function SkillsHeaderDesktopActions(props: SkillsHeaderActionsProps) {
           <Download className="h-3.5 w-3.5" />
           {importing
             ? t("capability.skills_importing")
-            : t("capability.import_skill")}
+            : t("settings.providers.ccswitch_import_action")}
         </UiButton>
       </div>
       <SkillsHeaderMoreMenu

@@ -839,7 +839,7 @@ export function ExecutionWorkGraphCanvas({
                     fill="none" stroke={kind === "flow" ? "var(--icon-muted)" : CONTROL_EDGE_COLOR}
                     strokeDasharray={kind === "retry" ? "4 3" : undefined} strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.25" />
                 </svg>
-                {t(kind === "flow" ? "execution.edge_flow" : kind === "retry" ? "execution.edge_retry_short" : "execution.edge_loop_back_short")}
+                {t(kind === "flow" ? "execution.edge_flow" : kind === "retry" ? "state.retry" : "execution.edge_loop_back_short")}
               </span>
             ))}
           </div>

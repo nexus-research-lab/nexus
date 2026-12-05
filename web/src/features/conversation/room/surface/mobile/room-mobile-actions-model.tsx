@@ -53,7 +53,7 @@ export function buildRoomMobileActionItems({
     },
     {
       icon: <FolderTree className="h-4 w-4 text-(--icon-muted)" />,
-      label: t("room.workspace"),
+      label: t("login.intro_workspace_title"),
       value: "workspace",
     },
   ];

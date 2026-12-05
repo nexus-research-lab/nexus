@@ -228,9 +228,9 @@ function buildFeedbackItem(
   if (!feedback) return null;
   const titles = {
     error: t("capability.skills_feedback_error"),
-    success: t("capability.skills_feedback_success"),
+    success: t("thread.status_done"),
     warning: feedback.pending
-      ? t("capability.skills_feedback_processing")
+      ? t("room.agent_handoff_active")
       : t("capability.skills_feedback_partial"),
   } as const;
   const recovery = feedback.pending

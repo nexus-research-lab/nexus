@@ -134,7 +134,7 @@ function InfoSection({ settings }: { settings: ComputerUseSettings }) {
     ? "settings.computer_use.state_not_installed"
     : status.enabled ? "settings.computer_use.state_enabled" : "settings.computer_use.state_disabled";
   const rows: [TranslationKey, string | undefined][] = [
-    ["settings.computer_use.info_status", status ? t(stateKey) : undefined],
+    ["settings.browser.info_status", status ? t(stateKey) : undefined],
     ["settings.computer_use.info_version", status?.version],
     ["settings.computer_use.info_required_version", status?.update_required ? status.required_version : undefined],
     ["settings.computer_use.info_platform", platform === "macos" ? "macOS" : platform === "windows" ? "Windows" : undefined],
@@ -143,7 +143,7 @@ function InfoSection({ settings }: { settings: ComputerUseSettings }) {
   return (
     <SettingsDetailInfo
       rows={rows.flatMap(([label, value]) => value ? [[t(label), value] as [string, string]] : [])}
-      title={t("settings.computer_use.info_title")}
+      title={t("settings.browser.info_title")}
     />
   );
 }
@@ -182,7 +182,7 @@ export function ComputerUseSettingsSection() {
 
   return (
     <div className={`${WORKSPACE_CONTENT_PAGE_CLASS_NAME} flex flex-col`}>
-      <WorkspaceContentHeader className="max-sm:hidden" title={t("settings.computer_use.section_title")} />
+      <WorkspaceContentHeader className="max-sm:hidden" title={t("settings.navigation.computer_use")} />
       <section className={SETTINGS_CONTENT_BODY_CLASS_NAME}>
         <div className={SETTINGS_DETAIL_BODY_CLASS_NAME}>
           <SettingsDetailHeader
@@ -199,13 +199,13 @@ export function ComputerUseSettingsSection() {
             icon={<MousePointer2 fill="currentColor" strokeWidth={1.5} />}
             subtitle={subtitle}
             subtitleId={subtitleId}
-            title={t("settings.computer_use.section_title")}
+            title={t("settings.navigation.computer_use")}
           />
           <SettingsDetailExamples
             icon={<MousePointer2 fill="currentColor" strokeWidth={1.5} />}
             items={EXAMPLE_KEYS.map((key) => t(key))}
-            label={t("settings.computer_use.examples_label")}
-            name={t("settings.computer_use.section_title")}
+            label={t("settings.browser.examples_label")}
+            name={t("settings.navigation.computer_use")}
           />
           <SettingsDetailOverview>{t("settings.computer_use.overview")}</SettingsDetailOverview>
           {status?.update_required && (

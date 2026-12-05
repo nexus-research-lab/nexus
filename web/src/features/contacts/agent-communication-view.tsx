@@ -542,7 +542,7 @@ function buildCommunicationMutationFeedback(
   const effectCopy = effectCopies[failure.effect];
   return {
     action: {
-      label: t("agent_options.contact.check_latest_state"),
+      label: t("common.refresh"),
       onClick: onRefresh,
     },
     impact: t(effectCopy.impact),

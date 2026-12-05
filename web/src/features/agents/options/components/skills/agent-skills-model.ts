@@ -34,7 +34,7 @@ export function buildAgentSkillsReadFailure(
 ): AgentSkillsReadFailure {
   return {
     impact: t("agent_options.skills.load_failed_impact"),
-    title: t("agent_options.skills.load_failed"),
+    title: t("composer.skills_load_failed"),
   };
 }
 

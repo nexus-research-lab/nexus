@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
 var (
@@ -40,251 +41,110 @@ func (r *Repository) ApplyUsageSourceSnapshot(
 	if err := validateGoalUsageSourceSnapshot(snapshot); err != nil {
 		return protocol.GoalUsageSourceResult{}, err
 	}
-	for attempt := 0; attempt < 3; attempt++ {
-		result, err := r.applyUsageSourceSnapshotOnce(ctx, snapshot)
-		if !errors.Is(err, errGoalUsageScopeRetry) {
-			return result, err
-		}
-	}
-	return protocol.GoalUsageSourceResult{}, fmt.Errorf("%w after retries", errGoalUsageScopeRetry)
+	return withGoalUsageScopeRetry(func() (protocol.GoalUsageSourceResult, error) {
+		return r.applyUsageSourceSnapshotOnce(ctx, snapshot)
+	})
 }
 
 func (r *Repository) applyUsageSourceSnapshotOnce(
 	ctx context.Context,
 	snapshot protocol.GoalUsageSourceSnapshot,
 ) (protocol.GoalUsageSourceResult, error) {
-	explicitGoalBinding := snapshot.GoalID != ""
-	resolution, err := r.peekGoalUsageScope(ctx, goalUsageScopeKeyFromSnapshot(snapshot))
+	key := goalUsageScopeKeyFromSnapshot(snapshot)
+	peeked, err := r.peekGoalUsageScope(ctx, key)
 	if err != nil {
 		return protocol.GoalUsageSourceResult{}, err
 	}
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	defer func() { _ = tx.Rollback() }()
+	return storage.WithTxValue(ctx, r.db, func(tx *sql.Tx) (protocol.GoalUsageSourceResult, error) {
+		scoped, err := r.resolveLockedGoalUsageScope(ctx, tx, key, peeked, snapshot.GoalID, snapshot.ObservedAt, snapshot.EventID, true, false)
+		if err != nil {
+			return protocol.GoalUsageSourceResult{}, err
+		}
+		resolution := scoped.resolution
+		item := scoped.goal
+		if resolution.closed {
+			snapshot.GoalID = ""
+		} else if item != nil {
+			snapshot.GoalID = item.ID
+		}
 
-	var item *protocol.Goal
-	var binding *protocol.GoalUsageScopeBinding
-	newlyBound := false
-	if resolution.closed {
-		lockedResolution, resolveErr := r.lockGoalUsageScope(
-			ctx,
-			tx,
-			goalUsageScopeKeyFromSnapshot(snapshot),
-		)
-		if resolveErr != nil {
-			return protocol.GoalUsageSourceResult{}, resolveErr
-		}
-		if !lockedResolution.closed {
-			return protocol.GoalUsageSourceResult{}, errGoalUsageScopeRetry
-		}
-		resolution = lockedResolution
-		snapshot.GoalID = ""
-	} else if snapshot.GoalID != "" {
-		item, err = r.lockUsageSourceGoal(ctx, tx, snapshot.GoalID)
-		if errors.Is(err, sql.ErrNoRows) && resolution.goalID == snapshot.GoalID {
-			return protocol.GoalUsageSourceResult{}, errGoalUsageScopeRetry
-		}
-		if err != nil {
-			return protocol.GoalUsageSourceResult{}, err
-		}
-		if err := validateUsageSourceGoal(*item, snapshot.GoalSessionKey); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
-		}
-		if snapshot.EventID == "" {
-			return protocol.GoalUsageSourceResult{}, fmt.Errorf("goal usage source event id is required")
-		}
-		if err := r.validateGoalUsageScopeOwner(ctx, tx, item.ID, snapshot.OwnerUserID); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
-		}
-		currentBinding := protocol.GoalUsageScopeBinding{
-			OwnerUserID:    snapshot.OwnerUserID,
-			GoalSessionKey: snapshot.GoalSessionKey,
-			SourceKind:     snapshot.SourceKind,
-			ScopeRoundID:   snapshot.ScopeRoundID,
-			GoalID:         item.ID,
-			BoundAt:        snapshot.ObservedAt,
-			UsageEventID:   snapshot.EventID,
-		}
-		newlyBound, err = r.establishGoalUsageScopeBindingWithStatus(ctx, tx, currentBinding)
-		if err != nil {
-			return protocol.GoalUsageSourceResult{}, err
-		}
-		binding = &currentBinding
-	} else if resolution.goalID != "" {
-		item, err = r.lockUsageSourceGoal(ctx, tx, resolution.goalID)
-		if errors.Is(err, sql.ErrNoRows) {
-			return protocol.GoalUsageSourceResult{}, errGoalUsageScopeRetry
-		}
-		if err != nil {
-			return protocol.GoalUsageSourceResult{}, err
-		}
-		if err := validateUsageSourceGoal(*item, snapshot.GoalSessionKey); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
-		}
-		if snapshot.EventID == "" {
-			return protocol.GoalUsageSourceResult{}, fmt.Errorf("goal usage source event id is required")
-		}
-		locked, resolveErr := r.lockExistingGoalUsageScope(
-			ctx,
-			tx,
-			goalUsageScopeKeyFromSnapshot(snapshot),
-			resolution.goalID,
-		)
-		if resolveErr != nil {
-			return protocol.GoalUsageSourceResult{}, resolveErr
-		}
-		if !locked {
-			return protocol.GoalUsageSourceResult{}, errGoalUsageScopeRetry
-		}
-		snapshot.GoalID = item.ID
-		currentBinding := protocol.GoalUsageScopeBinding{
-			OwnerUserID:    snapshot.OwnerUserID,
-			GoalSessionKey: snapshot.GoalSessionKey,
-			SourceKind:     snapshot.SourceKind,
-			ScopeRoundID:   snapshot.ScopeRoundID,
-			GoalID:         item.ID,
-			BoundAt:        snapshot.ObservedAt,
-			UsageEventID:   snapshot.EventID,
-		}
-		binding = &currentBinding
-	} else {
-		lockedResolution, resolveErr := r.lockGoalUsageScope(
-			ctx,
-			tx,
-			goalUsageScopeKeyFromSnapshot(snapshot),
-		)
-		if resolveErr != nil {
-			return protocol.GoalUsageSourceResult{}, resolveErr
-		}
-		if lockedResolution.goalID != "" {
-			return protocol.GoalUsageSourceResult{}, errGoalUsageScopeRetry
-		}
-		resolution = lockedResolution
-	}
-
-	if item != nil && binding != nil && explicitGoalBinding && newlyBound {
-		// 普通 snapshot 携带/解析到 Goal 时，只从当前 checkpoint delta
-		// 开始归属。round-start backlog 仅由 atomic Create/Claim 显式认领；
-		// external activation 前或异常遗留的 pending 必须清理但不能计入。
-		// 只在首次绑定执行，幂等重试不能误丢绑定后新证据。
-		if _, err := r.discardGoalUsageSourcePending(ctx, tx, *binding); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
-		}
-		if _, err := r.discardTerminalGoalUsageSourceEvidence(ctx, tx, *binding); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
-		}
-		if _, err := r.discardGoalUsageParentPending(ctx, tx, *binding); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
-		}
-	}
-	preBindingFromNow := resolution.excludesFromNowSnapshot(snapshot.ObservedAt)
-	baselineUnavailable := false
-	if !resolution.closed && snapshot.EvidenceRequired {
-		if err := r.upsertGoalUsageSourceEvidence(ctx, tx, snapshot); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
-		}
-		if preBindingFromNow {
-			if snapshot.Terminal {
-				if err := r.discardGoalUsageSourceSnapshotEvidence(ctx, tx, snapshot); err != nil {
+		preBindingFromNow := resolution.excludesFromNowSnapshot(snapshot.ObservedAt)
+		baselineUnavailable := false
+		if !resolution.closed && snapshot.EvidenceRequired {
+			if err := r.upsertGoalUsageSourceEvidence(ctx, tx, snapshot); err != nil {
+				return protocol.GoalUsageSourceResult{}, err
+			}
+			if preBindingFromNow {
+				if snapshot.Terminal {
+					if err := r.discardGoalUsageSourceSnapshotEvidence(ctx, tx, snapshot); err != nil {
+						return protocol.GoalUsageSourceResult{}, err
+					}
+				} else if err := r.markGoalUsageSourceSnapshotBaselineUnavailable(ctx, tx, snapshot); err != nil {
 					return protocol.GoalUsageSourceResult{}, err
 				}
-			} else if err := r.markGoalUsageSourceSnapshotBaselineUnavailable(
-				ctx,
-				tx,
-				snapshot,
-			); err != nil {
+			}
+			baselineUnavailable, err = r.goalUsageSourceBaselineUnavailable(ctx, tx, snapshot)
+			if err != nil {
 				return protocol.GoalUsageSourceResult{}, err
 			}
 		}
-		baselineUnavailable, err = r.goalUsageSourceBaselineUnavailable(ctx, tx, snapshot)
+		if err := r.ensureGoalUsageSourceCheckpoint(ctx, tx, snapshot); err != nil {
+			return protocol.GoalUsageSourceResult{}, err
+		}
+		previous, err := r.lockGoalUsageSourceCheckpoint(ctx, tx, snapshot)
 		if err != nil {
 			return protocol.GoalUsageSourceResult{}, err
 		}
-	}
-	if err := r.ensureGoalUsageSourceCheckpoint(ctx, tx, snapshot); err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	previous, err := r.lockGoalUsageSourceCheckpoint(ctx, tx, snapshot)
-	if err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	delta := int64(0)
-	if snapshot.CumulativeActualTokens > previous.cumulativeActualTokens {
-		delta = snapshot.CumulativeActualTokens - previous.cumulativeActualTokens
-		if err := r.advanceGoalUsageSourceCheckpoint(ctx, tx, snapshot); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
+		delta := int64(0)
+		if snapshot.CumulativeActualTokens > previous.cumulativeActualTokens {
+			delta = snapshot.CumulativeActualTokens - previous.cumulativeActualTokens
+			if err := r.advanceGoalUsageSourceCheckpoint(ctx, tx, snapshot); err != nil {
+				return protocol.GoalUsageSourceResult{}, err
+			}
 		}
-	}
-	tokenUsageUnavailable := snapshot.Terminal &&
-		(!snapshot.TokenUsageObserved || baselineUnavailable)
-	if delta == 0 {
-		if err := tx.Commit(); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
+		tokenUsageUnavailable := snapshot.Terminal && (!snapshot.TokenUsageObserved || baselineUnavailable)
+		if delta == 0 {
+			return protocol.GoalUsageSourceResult{TokenUsageUnavailable: tokenUsageUnavailable}, nil
 		}
-		return protocol.GoalUsageSourceResult{
-			TokenUsageUnavailable: tokenUsageUnavailable,
-		}, nil
-	}
 
-	result := protocol.GoalUsageSourceResult{
-		ObservedDelta:         delta,
-		TokenUsageUnavailable: tokenUsageUnavailable,
-	}
-	if preBindingFromNow || baselineUnavailable {
-		if err := tx.Commit(); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
+		result := protocol.GoalUsageSourceResult{
+			ObservedDelta:         delta,
+			TokenUsageUnavailable: tokenUsageUnavailable,
 		}
-		return result, nil
-	}
-	if resolution.closed {
-		if err := tx.Commit(); err != nil {
-			return protocol.GoalUsageSourceResult{}, err
+		if preBindingFromNow || baselineUnavailable || resolution.closed {
+			return result, nil
 		}
-		return result, nil
-	}
-	if item == nil {
-		if delta > 0 {
+		if item == nil {
 			if err := r.addGoalUsageSourcePending(ctx, tx, snapshot, delta); err != nil {
 				return protocol.GoalUsageSourceResult{}, err
 			}
+			return result, nil
 		}
-		if err := tx.Commit(); err != nil {
+
+		if err := r.addUsageSourceGoalActualTokens(ctx, tx, item.ID, delta, snapshot.ObservedAt); err != nil {
 			return protocol.GoalUsageSourceResult{}, err
 		}
-		return result, nil
-	}
-
-	attributedDelta := delta
-	if err := r.addUsageSourceGoalActualTokens(ctx, tx, item.ID, attributedDelta, snapshot.ObservedAt); err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	if delta > 0 {
 		if err := r.markGoalUsageSourceAttributed(ctx, tx, snapshot); err != nil {
 			return protocol.GoalUsageSourceResult{}, err
 		}
-	}
-	event := usageSourceGoalEvent(snapshot, *item, attributedDelta)
-	if err := r.insertGoalEvent(ctx, tx, event); err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	updated, err := r.getUsageSourceGoal(ctx, tx, item.ID)
-	if err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	result.AttributedDelta = attributedDelta
-	result.AttributedUsage = (protocol.GoalUsage{
-		ActualTotalTokens: attributedDelta,
-		ActualTotalKnown:  true,
-		BudgetTotalKnown:  true,
-	}).NormalizeTotals()
-	result.Goal = updated
-	result.Event = &event
-	return result, nil
+		event := usageSourceGoalEvent(snapshot, *item, delta)
+		if err := r.insertGoalEvent(ctx, tx, event); err != nil {
+			return protocol.GoalUsageSourceResult{}, err
+		}
+		updated, err := r.getUsageSourceGoal(ctx, tx, item.ID)
+		if err != nil {
+			return protocol.GoalUsageSourceResult{}, err
+		}
+		result.AttributedDelta = delta
+		result.AttributedUsage = (protocol.GoalUsage{
+			ActualTotalTokens: delta,
+			ActualTotalKnown:  true,
+			BudgetTotalKnown:  true,
+		}).NormalizeTotals()
+		result.Goal = updated
+		result.Event = &event
+		return result, nil
+	})
 }
 
 // ClaimUsageSourceRound 建立 scope 到 Goal 的 durable 绑定，并跨所有 runtime
@@ -297,105 +157,84 @@ func (r *Repository) ClaimUsageSourceRound(
 	if err := validateGoalUsageSourceRoundClaim(claim); err != nil {
 		return protocol.GoalUsageSourceResult{}, err
 	}
-
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	binding := protocol.GoalUsageScopeBinding{
-		OwnerUserID:    claim.OwnerUserID,
-		GoalSessionKey: claim.GoalSessionKey,
-		SourceKind:     claim.SourceKind,
-		ScopeRoundID:   claim.ScopeRoundID,
-		GoalID:         claim.GoalID,
-		BoundAt:        claim.ClaimedAt,
-		UsageEventID:   claim.EventID,
-	}
-	item, err := r.lockUsageSourceGoal(ctx, tx, claim.GoalID)
-	if err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	if err := validateUsageSourceGoal(*item, claim.GoalSessionKey); err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	if err := r.validateGoalUsageScopeOwner(ctx, tx, item.ID, claim.OwnerUserID); err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	if err := r.establishGoalUsageScopeBinding(ctx, tx, binding); err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-
-	pendingCount, pendingTokens, err := r.lockGoalUsageScopePending(ctx, tx, binding)
-	if err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	parentCount, parentUnavailable, parentUsage, err := r.lockGoalUsageParentPending(ctx, tx, binding)
-	if err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	childUsage := (protocol.GoalUsage{
-		ActualTotalTokens: pendingTokens,
-		ActualTotalKnown:  true,
-		BudgetTotalKnown:  true,
-	}).NormalizeTotals()
-	attributedUsage := parentUsage.Add(childUsage)
-	if pendingCount == 0 && parentCount == 0 {
-		if err := tx.Commit(); err != nil {
+	return storage.WithTxValue(ctx, r.db, func(tx *sql.Tx) (protocol.GoalUsageSourceResult, error) {
+		binding := protocol.GoalUsageScopeBinding{
+			OwnerUserID:    claim.OwnerUserID,
+			GoalSessionKey: claim.GoalSessionKey,
+			SourceKind:     claim.SourceKind,
+			ScopeRoundID:   claim.ScopeRoundID,
+			GoalID:         claim.GoalID,
+			BoundAt:        claim.ClaimedAt,
+			UsageEventID:   claim.EventID,
+		}
+		item, err := r.lockUsageSourceGoal(ctx, tx, claim.GoalID)
+		if err != nil {
 			return protocol.GoalUsageSourceResult{}, err
 		}
-		return protocol.GoalUsageSourceResult{}, nil
-	}
-	if !isStoredGoalUsageZero(attributedUsage) && claim.EventID == "" {
-		return protocol.GoalUsageSourceResult{}, fmt.Errorf("goal usage source claim event id is required")
-	}
-	if !isStoredGoalUsageZero(attributedUsage) {
-		if err := r.addUsageSourceGoalUsage(ctx, tx, item, attributedUsage, claim.ClaimedAt); err != nil {
+		if err := validateUsageSourceGoal(*item, claim.GoalSessionKey); err != nil {
 			return protocol.GoalUsageSourceResult{}, err
 		}
-	}
-	if pendingCount > 0 {
-		if err := r.deleteGoalUsageScopePending(ctx, tx, binding, pendingCount); err != nil {
+		if err := r.validateGoalUsageScopeOwner(ctx, tx, item.ID, claim.OwnerUserID); err != nil {
 			return protocol.GoalUsageSourceResult{}, err
 		}
-	}
-	if parentCount > 0 {
-		if err := r.markGoalUsageParentScopeAttributed(ctx, tx, binding, parentCount); err != nil {
+		if err := r.establishGoalUsageScopeBinding(ctx, tx, binding); err != nil {
 			return protocol.GoalUsageSourceResult{}, err
 		}
-	}
-	var event *protocol.GoalEvent
-	if !isStoredGoalUsageZero(attributedUsage) {
-		current := usageSourceScopeClaimEvent(
-			binding,
-			*item,
-			claim.RoundID,
-			attributedUsage,
-			pendingCount,
-			parentCount,
-			parentUnavailable,
-			"scope_claim_backfill",
-		)
-		if err := r.insertGoalEvent(ctx, tx, current); err != nil {
+		pendingCount, pendingTokens, err := r.lockGoalUsageScopePending(ctx, tx, binding)
+		if err != nil {
 			return protocol.GoalUsageSourceResult{}, err
 		}
-		event = &current
-	}
-	updated, err := r.getUsageSourceGoal(ctx, tx, item.ID)
-	if err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return protocol.GoalUsageSourceResult{}, err
-	}
-	return protocol.GoalUsageSourceResult{
-		AttributedDelta:       pendingTokens,
-		AttributedUsage:       attributedUsage,
-		TokenUsageUnavailable: parentUnavailable > 0,
-		Goal:                  updated,
-		Event:                 event,
-	}, nil
+		parentCount, parentUnavailable, parentUsage, err := r.lockGoalUsageParentPending(ctx, tx, binding)
+		if err != nil {
+			return protocol.GoalUsageSourceResult{}, err
+		}
+		childUsage := (protocol.GoalUsage{
+			ActualTotalTokens: pendingTokens,
+			ActualTotalKnown:  true,
+			BudgetTotalKnown:  true,
+		}).NormalizeTotals()
+		attributedUsage := parentUsage.Add(childUsage)
+		if pendingCount == 0 && parentCount == 0 {
+			return protocol.GoalUsageSourceResult{}, nil
+		}
+		if !isStoredGoalUsageZero(attributedUsage) {
+			if claim.EventID == "" {
+				return protocol.GoalUsageSourceResult{}, fmt.Errorf("goal usage source claim event id is required")
+			}
+			if err := r.addUsageSourceGoalUsage(ctx, tx, item, attributedUsage, claim.ClaimedAt); err != nil {
+				return protocol.GoalUsageSourceResult{}, err
+			}
+		}
+		if pendingCount > 0 {
+			if err := r.deleteGoalUsageScopePending(ctx, tx, binding, pendingCount); err != nil {
+				return protocol.GoalUsageSourceResult{}, err
+			}
+		}
+		if parentCount > 0 {
+			if err := r.markGoalUsageParentScopeAttributed(ctx, tx, binding, parentCount); err != nil {
+				return protocol.GoalUsageSourceResult{}, err
+			}
+		}
+		var event *protocol.GoalEvent
+		if !isStoredGoalUsageZero(attributedUsage) {
+			current := usageSourceScopeClaimEvent(binding, *item, claim.RoundID, attributedUsage, pendingCount, parentCount, parentUnavailable, "scope_claim_backfill")
+			if err := r.insertGoalEvent(ctx, tx, current); err != nil {
+				return protocol.GoalUsageSourceResult{}, err
+			}
+			event = &current
+		}
+		updated, err := r.getUsageSourceGoal(ctx, tx, item.ID)
+		if err != nil {
+			return protocol.GoalUsageSourceResult{}, err
+		}
+		return protocol.GoalUsageSourceResult{
+			AttributedDelta:       pendingTokens,
+			AttributedUsage:       attributedUsage,
+			TokenUsageUnavailable: parentUnavailable > 0,
+			Goal:                  updated,
+			Event:                 event,
+		}, nil
+	})
 }
 
 func normalizeGoalUsageSourceSnapshot(snapshot protocol.GoalUsageSourceSnapshot) protocol.GoalUsageSourceSnapshot {
@@ -415,19 +254,13 @@ func normalizeGoalUsageSourceSnapshot(snapshot protocol.GoalUsageSourceSnapshot)
 	}
 	snapshot.EventID = strings.TrimSpace(snapshot.EventID)
 	snapshot.ObservedAt = snapshot.ObservedAt.UTC()
-	snapshot.EvidenceRequired = snapshot.EvidenceRequired ||
-		snapshot.Terminal ||
-		snapshot.TokenUsageObserved
+	snapshot.EvidenceRequired = snapshot.EvidenceRequired || snapshot.Terminal || snapshot.TokenUsageObserved
 	return snapshot
 }
 
 func validateGoalUsageSourceSnapshot(snapshot protocol.GoalUsageSourceSnapshot) error {
-	if snapshot.OwnerUserID == "" ||
-		snapshot.RuntimeSessionKey == "" ||
-		snapshot.SourceID == "" ||
-		snapshot.GoalSessionKey == "" ||
-		snapshot.ScopeRoundID == "" ||
-		snapshot.RoundID == "" {
+	if snapshot.OwnerUserID == "" || snapshot.RuntimeSessionKey == "" || snapshot.SourceID == "" ||
+		snapshot.GoalSessionKey == "" || snapshot.ScopeRoundID == "" || snapshot.RoundID == "" {
 		return fmt.Errorf("goal usage source snapshot identity is incomplete")
 	}
 	if snapshot.SourceKind != protocol.GoalUsageSourceKindNXSTask {
@@ -436,8 +269,7 @@ func validateGoalUsageSourceSnapshot(snapshot protocol.GoalUsageSourceSnapshot) 
 	if snapshot.CumulativeActualTokens < 0 {
 		return fmt.Errorf("goal usage source cumulative tokens must be non-negative")
 	}
-	if snapshot.TokenUsageObserved &&
-		(!snapshot.Terminal || snapshot.CumulativeActualTokens <= 0) {
+	if snapshot.TokenUsageObserved && (!snapshot.Terminal || snapshot.CumulativeActualTokens <= 0) {
 		return fmt.Errorf("goal usage source token evidence requires a positive terminal snapshot")
 	}
 	return nil
@@ -463,10 +295,7 @@ func normalizeGoalUsageSourceRoundClaim(claim protocol.GoalUsageSourceRoundClaim
 }
 
 func validateGoalUsageSourceRoundClaim(claim protocol.GoalUsageSourceRoundClaim) error {
-	if claim.OwnerUserID == "" ||
-		claim.GoalSessionKey == "" ||
-		claim.ScopeRoundID == "" ||
-		claim.GoalID == "" {
+	if claim.OwnerUserID == "" || claim.GoalSessionKey == "" || claim.ScopeRoundID == "" || claim.GoalID == "" {
 		return fmt.Errorf("goal usage source claim identity is incomplete")
 	}
 	if claim.SourceKind != protocol.GoalUsageSourceKindNXSTask {
@@ -475,99 +304,36 @@ func validateGoalUsageSourceRoundClaim(claim protocol.GoalUsageSourceRoundClaim)
 	return nil
 }
 
-func (r *Repository) ensureGoalUsageSourceCheckpoint(
-	ctx context.Context,
-	tx *sql.Tx,
-	snapshot protocol.GoalUsageSourceSnapshot,
-) error {
-	prefix := "INSERT OR IGNORE INTO"
-	suffix := ""
-	if r.isPostgres {
-		prefix = "INSERT INTO"
-		suffix = "\nON CONFLICT (owner_user_id, runtime_session_key, source_kind, source_id) DO NOTHING"
-	}
-	query := fmt.Sprintf(`%s goal_usage_source_checkpoints (
-    owner_user_id,
-    runtime_session_key,
-    source_kind,
-    source_id,
-    cumulative_actual_tokens,
-    last_observed_at
-) VALUES (%s)%s`, prefix, r.bindList(6), suffix)
-	_, err := tx.ExecContext(
-		ctx,
-		query,
-		snapshot.OwnerUserID,
-		snapshot.RuntimeSessionKey,
-		snapshot.SourceKind,
-		snapshot.SourceID,
-		int64(0),
-		snapshot.ObservedAt,
+func (r *Repository) ensureGoalUsageSourceCheckpoint(ctx context.Context, tx *sql.Tx, snapshot protocol.GoalUsageSourceSnapshot) error {
+	_, err := r.exec(ctx, tx, r.dialect.InsertIgnoreInto("goal_usage_source_checkpoints")+
+		` (owner_user_id, runtime_session_key, source_kind, source_id, cumulative_actual_tokens, last_observed_at) VALUES (`+storage.Placeholders(6)+`)`+
+		r.dialect.InsertIgnoreSuffix(),
+		snapshot.OwnerUserID, snapshot.RuntimeSessionKey, snapshot.SourceKind, snapshot.SourceID, int64(0), snapshot.ObservedAt,
 	)
 	return err
 }
 
-func (r *Repository) lockGoalUsageSourceCheckpoint(
-	ctx context.Context,
-	tx *sql.Tx,
-	snapshot protocol.GoalUsageSourceSnapshot,
-) (goalUsageSourceCheckpoint, error) {
-	query := `SELECT cumulative_actual_tokens
-FROM goal_usage_source_checkpoints
-WHERE owner_user_id = ` + r.bind(1) + `
-  AND runtime_session_key = ` + r.bind(2) + `
-  AND source_kind = ` + r.bind(3) + `
-  AND source_id = ` + r.bind(4)
-	if r.isPostgres {
-		query += "\nFOR UPDATE"
-	}
+func (r *Repository) lockGoalUsageSourceCheckpoint(ctx context.Context, tx *sql.Tx, snapshot protocol.GoalUsageSourceSnapshot) (goalUsageSourceCheckpoint, error) {
 	var checkpoint goalUsageSourceCheckpoint
-	err := tx.QueryRowContext(
-		ctx,
-		query,
-		snapshot.OwnerUserID,
-		snapshot.RuntimeSessionKey,
-		snapshot.SourceKind,
-		snapshot.SourceID,
+	err := r.queryRow(ctx, tx, `SELECT cumulative_actual_tokens FROM goal_usage_source_checkpoints
+WHERE owner_user_id = ? AND runtime_session_key = ? AND source_kind = ? AND source_id = ?`+r.forUpdate(""),
+		snapshot.OwnerUserID, snapshot.RuntimeSessionKey, snapshot.SourceKind, snapshot.SourceID,
 	).Scan(&checkpoint.cumulativeActualTokens)
 	return checkpoint, err
 }
 
-func (r *Repository) advanceGoalUsageSourceCheckpoint(
-	ctx context.Context,
-	tx *sql.Tx,
-	snapshot protocol.GoalUsageSourceSnapshot,
-) error {
-	query := `UPDATE goal_usage_source_checkpoints
-SET cumulative_actual_tokens = ` + r.bind(1) + `,
-    last_observed_at = ` + r.bind(2) + `
-WHERE owner_user_id = ` + r.bind(3) + `
-  AND runtime_session_key = ` + r.bind(4) + `
-  AND source_kind = ` + r.bind(5) + `
-  AND source_id = ` + r.bind(6)
-	_, err := tx.ExecContext(
-		ctx,
-		query,
-		snapshot.CumulativeActualTokens,
-		snapshot.ObservedAt,
-		snapshot.OwnerUserID,
-		snapshot.RuntimeSessionKey,
-		snapshot.SourceKind,
-		snapshot.SourceID,
+func (r *Repository) advanceGoalUsageSourceCheckpoint(ctx context.Context, tx *sql.Tx, snapshot protocol.GoalUsageSourceSnapshot) error {
+	_, err := r.exec(ctx, tx, `UPDATE goal_usage_source_checkpoints
+SET cumulative_actual_tokens = ?, last_observed_at = ?
+WHERE owner_user_id = ? AND runtime_session_key = ? AND source_kind = ? AND source_id = ?`,
+		snapshot.CumulativeActualTokens, snapshot.ObservedAt,
+		snapshot.OwnerUserID, snapshot.RuntimeSessionKey, snapshot.SourceKind, snapshot.SourceID,
 	)
 	return err
 }
 
-func (r *Repository) lockUsageSourceGoal(
-	ctx context.Context,
-	tx *sql.Tx,
-	goalID string,
-) (*protocol.Goal, error) {
-	where := "goal_id = " + r.bind(1)
-	if r.isPostgres {
-		where += " FOR UPDATE"
-	}
-	item, err := scanGoal(tx.QueryRowContext(ctx, goalSelectQuery(where), goalID))
+func (r *Repository) lockUsageSourceGoal(ctx context.Context, tx *sql.Tx, goalID string) (*protocol.Goal, error) {
+	item, err := scanGoal(r.queryRow(ctx, tx, goalSelectQuery("goal_id = ?"+r.forUpdate("")), goalID))
 	if err != nil {
 		return nil, err
 	}
@@ -576,12 +342,7 @@ func (r *Repository) lockUsageSourceGoal(
 
 func validateUsageSourceGoal(item protocol.Goal, goalSessionKey string) error {
 	if strings.TrimSpace(item.SessionKey) != strings.TrimSpace(goalSessionKey) {
-		return fmt.Errorf(
-			"goal usage source session mismatch: goal %q belongs to %q, usage scope uses %q",
-			item.ID,
-			item.SessionKey,
-			goalSessionKey,
-		)
+		return fmt.Errorf("goal usage source session mismatch: goal %q belongs to %q, usage scope uses %q", item.ID, item.SessionKey, goalSessionKey)
 	}
 	if item.UsageFinalized {
 		return fmt.Errorf("%w: goal %q", errGoalUsageSourceFinalized, item.ID)
@@ -589,65 +350,28 @@ func validateUsageSourceGoal(item protocol.Goal, goalSessionKey string) error {
 	return nil
 }
 
-func (r *Repository) addUsageSourceGoalActualTokens(
-	ctx context.Context,
-	tx *sql.Tx,
-	goalID string,
-	delta int64,
-	observedAt time.Time,
-) error {
-	query := `UPDATE session_goals
-SET token_used_actual_total = token_used_actual_total + ` + r.bind(1) + `,
-    version = version + 1,
-    updated_at = ` + r.bind(2) + `
-WHERE goal_id = ` + r.bind(3) + `
-  AND usage_finalized = ` + r.bind(4)
-	result, err := tx.ExecContext(ctx, query, delta, observedAt, goalID, false)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
+func (r *Repository) addUsageSourceGoalActualTokens(ctx context.Context, tx *sql.Tx, goalID string, delta int64, observedAt time.Time) error {
+	affected, err := r.execAffected(ctx, tx, `UPDATE session_goals
+SET token_used_actual_total = token_used_actual_total + ?, version = version + 1, updated_at = ?
+WHERE goal_id = ? AND usage_finalized = ?`, delta, observedAt, goalID, false)
 	if err == nil && affected == 0 {
 		return fmt.Errorf("%w: goal %q", errGoalUsageSourceFinalized, goalID)
 	}
 	return err
 }
 
-func (r *Repository) markGoalUsageSourceAttributed(
-	ctx context.Context,
-	tx *sql.Tx,
-	snapshot protocol.GoalUsageSourceSnapshot,
-) error {
-	query := `UPDATE goal_usage_source_checkpoints
-SET last_attributed_goal_id = ` + r.bind(1) + `,
-    last_attributed_round_id = ` + r.bind(2) + `
-WHERE owner_user_id = ` + r.bind(3) + `
-  AND runtime_session_key = ` + r.bind(4) + `
-  AND source_kind = ` + r.bind(5) + `
-  AND source_id = ` + r.bind(6)
-	_, err := tx.ExecContext(
-		ctx,
-		query,
-		snapshot.GoalID,
-		snapshot.ScopeRoundID,
-		snapshot.OwnerUserID,
-		snapshot.RuntimeSessionKey,
-		snapshot.SourceKind,
-		snapshot.SourceID,
+func (r *Repository) markGoalUsageSourceAttributed(ctx context.Context, tx *sql.Tx, snapshot protocol.GoalUsageSourceSnapshot) error {
+	_, err := r.exec(ctx, tx, `UPDATE goal_usage_source_checkpoints
+SET last_attributed_goal_id = ?, last_attributed_round_id = ?
+WHERE owner_user_id = ? AND runtime_session_key = ? AND source_kind = ? AND source_id = ?`,
+		snapshot.GoalID, snapshot.ScopeRoundID,
+		snapshot.OwnerUserID, snapshot.RuntimeSessionKey, snapshot.SourceKind, snapshot.SourceID,
 	)
 	return err
 }
 
-func usageSourceGoalEvent(
-	snapshot protocol.GoalUsageSourceSnapshot,
-	item protocol.Goal,
-	delta int64,
-) protocol.GoalEvent {
-	usage := (protocol.GoalUsage{
-		ActualTotalTokens: delta,
-		ActualTotalKnown:  true,
-		BudgetTotalKnown:  true,
-	}).NormalizeTotals()
+func usageSourceGoalEvent(snapshot protocol.GoalUsageSourceSnapshot, item protocol.Goal, delta int64) protocol.GoalEvent {
+	usage := (protocol.GoalUsage{ActualTotalTokens: delta, ActualTotalKnown: true, BudgetTotalKnown: true}).NormalizeTotals()
 	return protocol.GoalEvent{
 		ID:         snapshot.EventID,
 		GoalID:     item.ID,
@@ -673,9 +397,7 @@ func usageSourceScopeClaimEvent(
 	item protocol.Goal,
 	sourceRoundID string,
 	usage protocol.GoalUsage,
-	childPendingCount int64,
-	parentPendingCount int64,
-	parentUnavailableCount int64,
+	childPendingCount, parentPendingCount, parentUnavailableCount int64,
 	attribution string,
 ) protocol.GoalEvent {
 	return protocol.GoalEvent{
@@ -701,12 +423,8 @@ func usageSourceScopeClaimEvent(
 	}
 }
 
-func (r *Repository) getUsageSourceGoal(
-	ctx context.Context,
-	tx *sql.Tx,
-	goalID string,
-) (*protocol.Goal, error) {
-	item, err := scanGoal(tx.QueryRowContext(ctx, goalSelectQuery("goal_id = "+r.bind(1)), goalID))
+func (r *Repository) getUsageSourceGoal(ctx context.Context, tx *sql.Tx, goalID string) (*protocol.Goal, error) {
+	item, err := scanGoal(r.queryRow(ctx, tx, goalSelectQuery("goal_id = ?"), goalID))
 	if err != nil {
 		return nil, err
 	}

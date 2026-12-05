@@ -219,7 +219,7 @@ export function useGoalController({
     executionBinding,
     goal,
     isLoading,
-    loadingLabel: projection.loadingLabel ?? (isLoading ? t("state.reload_check") : null),
+    loadingLabel: projection.loadingLabel ?? (isLoading ? t("common.refresh") : null),
     mutationBlockReason,
     mutationsBlocked,
     pendingAction: phase === "clearing" ? "clear" as const

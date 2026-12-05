@@ -16,7 +16,7 @@ export function getAgentDisplayName(
   t: I18nContextValue["t"],
   kind: "agent" | "subagent" = "agent",
 ): string {
-  return name?.trim() || t(kind === "subagent" ? "agent.subagent_name_fallback" : "agent.name_fallback");
+  return name?.trim() || t(kind === "subagent" ? "execution.attempt_subagent" : "agent.name_fallback");
 }
 
 const AGENT_RUNTIME_STATUSES = new Set<AgentRuntimeStatus["status"]>([

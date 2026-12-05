@@ -88,17 +88,10 @@ func validateRoomsChange(request ChangeRequest) error {
 		}
 		return nil
 	case "create_conversation":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		var input protocol.CreateConversationRequest
-		return request.decodeInput(&input)
+		return request.requireTargetAndDecode(&protocol.CreateConversationRequest{})
 	case "update_conversation":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
 		var input roomConversationTarget
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.requireTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if input.Normalized().ConversationID == "" {
@@ -109,11 +102,8 @@ func validateRoomsChange(request ChangeRequest) error {
 		}
 		return nil
 	case "delete_conversation":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
 		var input roomConversationTarget
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.requireTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if input.Normalized().ConversationID == "" {
@@ -124,10 +114,7 @@ func validateRoomsChange(request ChangeRequest) error {
 		}
 		return nil
 	case "delete":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&struct{}{})
+		return request.requireTargetAndDecode(&struct{}{})
 	default:
 		return unsupportedChange(request)
 	}
@@ -136,124 +123,69 @@ func validateRoomsChange(request ChangeRequest) error {
 func (s *Service) executeRoomsChange(ctx context.Context, actor *resolvedActor, request ChangeRequest, stateVersion int64) (any, error) {
 	switch request.Operation {
 	case "create":
-		var input protocol.CreateRoomRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeApplied[protocol.CreateRoomRequest](request)
+		if err != nil {
 			return nil, err
 		}
-		value, err := s.rooms.CreateRoom(ctx, input)
-		if err == nil {
-			s.notifyRoomChanged(ctx, value, "room_created")
-		}
-		return value, err
+		return s.runRoomMutationAndNotify(ctx, "room_created", func() (*protocol.ConversationContextAggregate, error) {
+			return s.rooms.CreateRoom(ctx, input)
+		})
 	case "create_conversation":
-		var input protocol.CreateConversationRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[protocol.CreateConversationRequest](request, stateVersion, "Conversation 创建", "Room configuration_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Conversation 创建缺少 Room configuration_version；请重新 plan")
-		}
-		value, err := s.rooms.CreateConversationAtVersion(ctx, request.Target, input, stateVersion)
-		if err == nil {
-			s.notifyRoomChanged(ctx, value, "room_conversation_created")
-		}
-		return value, err
+		return s.runRoomMutationAndNotify(ctx, "room_conversation_created", func() (*protocol.ConversationContextAggregate, error) {
+			return s.rooms.CreateConversationAtVersion(ctx, request.Target, input, stateVersion)
+		})
 	case "update_conversation":
-		var input roomConversationTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[roomConversationTarget](request, stateVersion, "Conversation 更新", "Room configuration_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Conversation 更新缺少 Room configuration_version；请重新 plan")
-		}
-		value, err := s.rooms.UpdateConversationAtVersion(
-			ctx,
-			request.Target,
-			input.ConversationID,
-			protocol.UpdateConversationRequest{Title: input.Title},
-			stateVersion,
-		)
-		if err == nil {
-			s.notifyRoomChanged(ctx, value, "room_conversation_updated")
-		}
-		return value, err
+		return s.runRoomMutationAndNotify(ctx, "room_conversation_updated", func() (*protocol.ConversationContextAggregate, error) {
+			return s.rooms.UpdateConversationAtVersion(ctx, request.Target, input.ConversationID, protocol.UpdateConversationRequest{Title: input.Title}, stateVersion)
+		})
 	case "delete_conversation":
-		var input roomConversationTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[roomConversationTarget](request, stateVersion, "Conversation 删除", "Room configuration_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Conversation 删除缺少 Room configuration_version；请重新 plan")
-		}
-		value, err := s.rooms.DeleteConversationAtVersion(
-			ctx,
-			request.Target,
-			input.ConversationID,
-			stateVersion,
-		)
+		value, err := s.rooms.DeleteConversationAtVersion(ctx, request.Target, input.ConversationID, stateVersion)
 		if err == nil || roomsvc.ConversationDeletionCommitted(err) {
-			s.notifyConversationChanged(
-				ctx,
-				request.Target,
-				input.ConversationID,
-				"room_conversation_deleted",
-			)
+			s.notifyConversationChanged(ctx, request.Target, input.ConversationID, "room_conversation_deleted")
 		}
 		return value, err
 	case "update_profile":
-		var input roomProfilePatch
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[roomProfilePatch](request, stateVersion, "Room profile 更新", "configuration_version")
+		if err != nil {
 			return nil, err
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Room profile 更新缺少 configuration_version；请重新 plan")
 		}
 		update := roomProfileUpdateRequest(input)
-		update.ExpectedConfigurationVersion = &stateVersion
-		value, err := s.rooms.UpdateRoom(ctx, request.Target, update)
-		if err == nil {
-			s.notifyRoomChanged(ctx, value, "room_configuration_profile_updated")
-		}
-		return value, err
+		return s.updateRoomAtVersionAndNotify(ctx, request.Target, update, stateVersion, "room_configuration_profile_updated")
 	case "set_collaboration_policy":
-		var input roomCollaborationPolicyPatch
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[roomCollaborationPolicyPatch](request, stateVersion, "Room 协作策略更新", "configuration_version")
+		if err != nil {
 			return nil, err
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Room 协作策略更新缺少 configuration_version；请重新 plan")
 		}
 		update := roomPolicyUpdateRequest(input)
-		update.ExpectedConfigurationVersion = &stateVersion
-		value, err := s.rooms.UpdateRoom(ctx, request.Target, update)
-		if err == nil {
-			s.notifyRoomChanged(ctx, value, "room_collaboration_policy_updated")
-		}
-		return value, err
+		return s.updateRoomAtVersionAndNotify(ctx, request.Target, update, stateVersion, "room_collaboration_policy_updated")
 	case "add_member":
-		var input roomAgentTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[roomAgentTarget](request, stateVersion, "Room 添加成员", "configuration_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Room 添加成员缺少 configuration_version；请重新 plan")
-		}
-		value, err := s.rooms.AddRoomMemberAtVersion(
-			ctx, request.Target, protocol.AddRoomMemberRequest{AgentID: input.AgentID}, stateVersion,
-		)
+		value, err := s.rooms.AddRoomMemberAtVersion(ctx, request.Target, protocol.AddRoomMemberRequest{AgentID: input.AgentID}, stateVersion)
 		if err == nil {
 			s.notifyRoomMemberChanged(ctx, request.Target, input.AgentID, true)
 		}
 		return value, err
 	case "remove_member":
-		var input roomAgentTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[roomAgentTarget](request, stateVersion, "Room 移除成员", "configuration_version")
+		if err != nil {
 			return nil, err
 		}
 		input = input.Normalized()
-		if stateVersion <= 0 {
-			return nil, errors.New("Room 移除成员缺少 configuration_version；请重新 plan")
-		}
 		current, err := s.rooms.GetRoom(ctx, request.Target)
 		if err != nil {
 			return nil, err
@@ -265,75 +197,71 @@ func (s *Service) executeRoomsChange(ctx context.Context, actor *resolvedActor, 
 		if value != nil {
 			s.notifyRoomMemberChanged(ctx, request.Target, input.AgentID, false)
 			if s.roomRuntime != nil {
-				interruptErr := s.roomRuntime.InterruptAgentTasks(
-					ctx,
-					request.Target,
-					input.AgentID,
-					"成员配置权限已撤销",
-				)
-				err = errors.Join(err, interruptErr)
+				err = errors.Join(err, s.roomRuntime.InterruptAgentTasks(ctx, request.Target, input.AgentID, "成员配置权限已撤销"))
 			}
 		}
 		return value, err
 	case "set_member_participation":
-		var input roomMemberParticipationInput
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[roomMemberParticipationInput](request, stateVersion, "Room 成员参与状态更新", "configuration_version")
+		if err != nil {
 			return nil, err
 		}
 		input = input.Normalized()
 		if input.Paused == nil {
 			return nil, errors.New("Room 成员参与状态缺少 paused")
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Room 成员参与状态更新缺少 configuration_version；请重新 plan")
-		}
 		controller, ok := s.roomRuntime.(roomParticipationController)
 		if !ok {
 			return nil, errors.New("Room 成员参与状态实时控制未装配")
 		}
-		value, err := controller.SetRoomMemberParticipationAtVersion(
-			ctx,
-			request.Target,
-			input.AgentID,
-			*input.Paused,
-			stateVersion,
-		)
-		if err == nil {
-			s.notifyRoomChanged(ctx, value, "room_member_participation_updated")
-		}
-		return value, err
+		return s.runRoomMutationAndNotify(ctx, "room_member_participation_updated", func() (*protocol.ConversationContextAggregate, error) {
+			return controller.SetRoomMemberParticipationAtVersion(ctx, request.Target, input.AgentID, *input.Paused, stateVersion)
+		})
 	case "transfer_host":
-		var input roomAgentTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[roomAgentTarget](request, stateVersion, "Room 群主转让", "configuration_version")
+		if err != nil {
 			return nil, err
 		}
 		input = input.Normalized()
-		if stateVersion <= 0 {
-			return nil, errors.New("Room 群主转让缺少 configuration_version；请重新 plan")
-		}
-		update := protocol.UpdateRoomRequest{HostAgentID: &input.AgentID}
-		update.ExpectedConfigurationVersion = &stateVersion
-		value, err := s.rooms.UpdateRoom(ctx, request.Target, update)
-		if err == nil {
-			s.notifyRoomChanged(ctx, value, "room_host_transferred")
-		}
-		return value, err
+		return s.updateRoomAtVersionAndNotify(ctx, request.Target, protocol.UpdateRoomRequest{HostAgentID: &input.AgentID}, stateVersion, "room_host_transferred")
 	case "delete":
-		if stateVersion <= 0 {
-			return nil, errors.New("Room 删除缺少 configuration_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Room 删除", "configuration_version"); err != nil {
+			return nil, err
 		}
 		err := s.rooms.DeleteRoomAtVersion(ctx, request.Target, stateVersion)
 		committed := err == nil || roomsvc.RoomDeletionCommitted(err)
 		if committed {
 			s.notifyRoomDeleted(ctx, request.Target)
 		}
-		return map[string]any{
-			"room_id": request.Target,
-			"deleted": committed,
-		}, err
+		return map[string]any{"room_id": request.Target, "deleted": committed}, err
 	default:
 		return nil, unsupportedChange(request)
 	}
+}
+
+func (s *Service) runRoomMutationAndNotify(
+	ctx context.Context,
+	reason string,
+	mutate func() (*protocol.ConversationContextAggregate, error),
+) (*protocol.ConversationContextAggregate, error) {
+	value, err := mutate()
+	if err == nil {
+		s.notifyRoomChanged(ctx, value, reason)
+	}
+	return value, err
+}
+
+func (s *Service) updateRoomAtVersionAndNotify(
+	ctx context.Context,
+	roomID string,
+	update protocol.UpdateRoomRequest,
+	stateVersion int64,
+	reason string,
+) (*protocol.ConversationContextAggregate, error) {
+	update.ExpectedConfigurationVersion = &stateVersion
+	return s.runRoomMutationAndNotify(ctx, reason, func() (*protocol.ConversationContextAggregate, error) {
+		return s.rooms.UpdateRoom(ctx, roomID, update)
+	})
 }
 
 func (s *Service) notifyRoomChanged(

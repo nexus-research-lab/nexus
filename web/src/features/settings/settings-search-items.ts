@@ -74,7 +74,7 @@ export const SETTINGS_SEARCH_ITEMS: Record<SettingsSectionKey, readonly (readonl
     ["settings.computer_use.check_permissions"],
   ],
   personal: [
-    ["settings.personal.role"],
+    ["members.column_role"],
     ["settings.personal.auth_method"],
     ["settings.personal.quota_limit"],
     ["settings.personal.avatar_alt"],

@@ -4,7 +4,6 @@
 package realtime
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,7 +18,6 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
 	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
-	"github.com/nexus-research-lab/nexus/internal/mcp/command"
 	messageutil "github.com/nexus-research-lab/nexus/internal/message"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
@@ -30,17 +28,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 )
 
-const (
-	roomGoalUsageRetryMaxDelay = 5 * time.Second
-)
-
-type roomGoalUsageSourceRecorder interface {
-	RecordUsageSourceSnapshot(context.Context, protocol.GoalUsageSourceSnapshot) (protocol.GoalUsageSourceResult, error)
-}
-
-type roomGoalUsageParentRecorder interface {
-	RecordUsageParentSnapshot(context.Context, protocol.GoalUsageParentSnapshot) (protocol.GoalUsageParentResult, error)
-}
+const roomGoalUsageRetryMaxDelay = 5 * time.Second
 
 // QueueRoomContextualGuidanceInput 把共享 Goal steering 分发到每个活跃 slot，并排除产生 retarget 的 caller。
 func (s *Service) QueueRoomContextualGuidanceInput(
@@ -190,103 +178,34 @@ func (s *Service) recordGoalContinuationProgressForSlot(
 		return
 	}
 	currentAuthority, ok := slot.boundGoalAuthority()
-	if !ok || currentAuthority.GoalID != authority.GoalID ||
-		currentAuthority.ObjectiveRevision < authority.ObjectiveRevision {
+	if !ok || currentAuthority.GoalID != authority.GoalID || currentAuthority.ObjectiveRevision < authority.ObjectiveRevision {
 		return
 	}
-	goalID := authority.GoalID
-	objectiveRevision := currentAuthority.ObjectiveRevision
 	s.recordRoomGoalCollaborationEvidenceForSlot(ctx, slot, finalAssistant)
-	purpose := ""
-	receiptRoundID := ""
+	purpose, receiptRoundID := "", ""
 	if roundValue != nil {
 		purpose = strings.TrimSpace(roundValue.InputOptions.Purpose)
 		receiptRoundID = roomRootRoundID(roundValue)
 	}
-	settleContinuationReceipt := func() error {
-		return runtimehost.SettleGoalContinuationAfterRuntime(
-			ctx,
-			s.goals,
-			goalID,
-			receiptRoundID,
-			objectiveRevision,
-		)
-	}
-	runtimeIdentity := goalsvc.ContinuationRuntimeIdentity{
-		ReceiptRoundID: receiptRoundID,
-		AuditRoundID:   slot.AgentRoundID,
-	}
-	// A provider that honours the stop still returns a normal terminal result;
-	// the host interrupt request, not the result shape, identifies a user stop.
-	// A host control stop only settles the continuation receipt.
-	if roomSlotUserStopped(slot) {
-		s.recordSlotGoalUserStop(ctx, slot, goalID, runtimeIdentity, objectiveRevision)
-		return
-	}
-	if roomSlotExplicitlyStopped(slot) {
-		if purpose == "goal_continuation" {
-			s.recordSlotGoalMutation(ctx, slot, "结算宿主控制停止的 Room Goal 续跑回执失败", settleContinuationReceipt)
-		}
-		return
-	}
-	if purpose == "goal_continuation" && result.TerminalStatus == "error" {
-		reason := cmp.Or(
-			strings.TrimSpace(result.ErrorMessage),
-			messageutil.ExtractAssistantDisplayText(finalAssistant),
-			"Goal continuation runtime failed",
-		)
-		s.recordSlotGoalMutation(ctx, slot, "记录 Room Goal 续跑失败原因失败", func() error {
-			_, err := s.goals.RecordContinuationRuntimeFailure(
-				ctx, goalID, runtimeIdentity, reason, objectiveRevision,
-			)
-			return err
-		})
-		return
-	}
-	if purpose != "goal_continuation" {
-		s.recordSlotGoalMutation(ctx, slot, "记录 Room Goal 显式活动失败", func() error {
-			_, err := s.goals.RecordGoalActivity(ctx, goalID, slot.AgentRoundID, objectiveRevision)
-			return err
-		})
-		return
-	}
-	if messageutil.AssistantMissedGoalCompletionCommand(
-		finalAssistant, slot.mutable.goal.HasGoalCompletionCandidate(),
-	) {
-		reason := "assistant claimed goal completion without an applied nexus.command update_goal receipt"
-		s.recordSlotGoalMutation(ctx, slot, "记录 Room Goal 完成命令漏调用失败", func() error {
-			_, err := s.goals.RecordContinuationRuntimeCompletionCommandMiss(
-				ctx, goalID, runtimeIdentity, reason, objectiveRevision,
-			)
-			return err
-		})
-		return
-	}
-	hasProgress := slotHasGoalToolProgress(slot)
-	if !hasProgress && (slot.mutable.goal.HasRunningSubagentTask() ||
-		slotHasPendingGoalCollaboration(slot, finalAssistant)) {
-		s.recordSlotGoalMutation(ctx, slot, "结算已启动 Room Goal 续跑回执失败", func() error {
-			return settleContinuationReceipt()
-		})
-		return
-	}
-	s.recordSlotGoalMutation(ctx, slot, "记录 Room Goal 续跑进展失败", func() error {
-		_, err := s.goals.RecordContinuationRuntimeProgress(
-			ctx, goalID, runtimeIdentity, hasProgress, objectiveRevision,
-		)
-		return err
-	}, "progressed", hasProgress)
+	runtimehost.SettleGoalContinuationOutcome(ctx, s.goals, s.LoggerFor(ctx), runtimehost.GoalContinuationSettlementOutcome{
+		SessionKey:             goalSessionKeyForSlot(slot),
+		GoalID:                 authority.GoalID,
+		Identity:               goalsvc.ContinuationRuntimeIdentity{ReceiptRoundID: receiptRoundID, AuditRoundID: slot.AgentRoundID},
+		ObjectiveRevision:      currentAuthority.ObjectiveRevision,
+		Purpose:                purpose,
+		UserStopped:            roomSlotUserStopped(slot),
+		ExplicitlyStopped:      roomSlotExplicitlyStopped(slot),
+		Result:                 result,
+		FinalAssistant:         finalAssistant,
+		HasCompletionCandidate: slot.mutable.goal.HasGoalCompletionCandidate(),
+		HasToolProgress:        slotHasGoalToolProgress(slot),
+		HasPendingWork:         slot.mutable.goal.HasRunningSubagentTask() || slotHasPendingGoalCollaboration(slot, finalAssistant),
+		LogPrefix:              "Room ",
+	})
 }
 
 // recordGoalSlotInterrupted closes the Goal side of a host-cancelled slot.
-// A user stop suspends automatic continuation; any other cancellation of a
-// continuation round only settles the root launch receipt so lease recovery
-// cannot replay a round the host already terminated.
-func (s *Service) recordGoalSlotInterrupted(
-	ctx context.Context,
-	slot *activeRoomSlot,
-	roundValue *activeRoomRound,
-) {
+func (s *Service) recordGoalSlotInterrupted(ctx context.Context, slot *activeRoomSlot, roundValue *activeRoomRound) {
 	if s.goals == nil || slot == nil {
 		return
 	}
@@ -295,36 +214,20 @@ func (s *Service) recordGoalSlotInterrupted(
 		return
 	}
 	currentAuthority, ok := slot.boundGoalAuthority()
-	if !ok || currentAuthority.GoalID != authority.GoalID ||
-		currentAuthority.ObjectiveRevision < authority.ObjectiveRevision {
+	if !ok || currentAuthority.GoalID != authority.GoalID || currentAuthority.ObjectiveRevision < authority.ObjectiveRevision {
 		return
 	}
-	receiptRoundID := ""
-	purpose := ""
+	receiptRoundID, purpose := "", ""
 	if roundValue != nil {
 		receiptRoundID = roomRootRoundID(roundValue)
 		purpose = strings.TrimSpace(roundValue.InputOptions.Purpose)
 	}
-	runtimeIdentity := goalsvc.ContinuationRuntimeIdentity{
-		ReceiptRoundID: receiptRoundID,
-		AuditRoundID:   slot.AgentRoundID,
-	}
-	if roomSlotUserStopped(slot) {
-		s.recordSlotGoalUserStop(ctx, slot, authority.GoalID, runtimeIdentity, currentAuthority.ObjectiveRevision)
-		return
-	}
-	if purpose != "goal_continuation" {
-		return
-	}
-	s.recordSlotGoalMutation(ctx, slot, "结算已中断 Room Goal 续跑回执失败", func() error {
-		return runtimehost.SettleGoalContinuationAfterRuntime(
-			ctx,
-			s.goals,
-			authority.GoalID,
-			receiptRoundID,
-			currentAuthority.ObjectiveRevision,
-		)
-	})
+	runtimehost.SettleGoalInterruptedOutcome(
+		ctx, s.goals, s.LoggerFor(ctx),
+		goalSessionKeyForSlot(slot), authority.GoalID,
+		goalsvc.ContinuationRuntimeIdentity{ReceiptRoundID: receiptRoundID, AuditRoundID: slot.AgentRoundID},
+		currentAuthority.ObjectiveRevision, purpose, roomSlotUserStopped(slot), "Room ",
+	)
 }
 
 // roomSlotExplicitlyStopped covers user stops and host control stops; both end
@@ -335,19 +238,6 @@ func roomSlotExplicitlyStopped(slot *activeRoomSlot) bool {
 
 func roomSlotUserStopped(slot *activeRoomSlot) bool {
 	return roomSlotInterruptReason(slot) == messageutil.InterruptWithoutMessage
-}
-
-func (s *Service) recordSlotGoalUserStop(
-	ctx context.Context,
-	slot *activeRoomSlot,
-	goalID string,
-	identity goalsvc.ContinuationRuntimeIdentity,
-	objectiveRevision int64,
-) {
-	s.recordSlotGoalMutation(ctx, slot, "记录用户停止 Room Goal 续跑失败", func() error {
-		_, err := s.goals.RecordContinuationUserStop(ctx, goalID, identity, objectiveRevision)
-		return err
-	})
 }
 
 func slotHasPendingGoalCollaboration(
@@ -472,41 +362,19 @@ func (s *Service) registerSlotGoalRuntime(slot *activeRoomSlot) func() {
 	if slot == nil || slot.goalRuntimeIgnored() {
 		return func() {}
 	}
-	sessionKey := goalSessionKeyForSlot(slot)
-	roundID := strings.TrimSpace(slot.AgentRoundID)
-	if sessionKey == "" || roundID == "" {
-		return func() {}
-	}
-	s.Runtime.RegisterGoalAccountingFlush(sessionKey, roundID, func(ctx context.Context) error {
-		return s.flushGoalUsageForSlot(ctx, slot)
+	return s.RegisterGoalAccounting(goalSessionKeyForSlot(slot), strings.TrimSpace(slot.AgentRoundID), goalUsageScopeRoundIDForRoomSlot(slot), runtimehost.GoalAccountingCallbacks{
+		Identity: slot.mutable.goal.UsageGoalID,
+		Flush:    func(ctx context.Context) error { return s.flushGoalUsageForSlot(ctx, slot) },
+		Clear:    func() { clearGoalUsageForSlot(slot) },
+		Finalize: func() bool {
+			if _, ok := s.goals.(runtimehost.GoalUsageFinalizationProvider); !ok {
+				return false
+			}
+			return slot.beginGoalUsageFinalizing()
+		},
+		Activate:    func(ctx context.Context, goalID string) error { return s.activateGoalUsageForSlot(ctx, slot, goalID) },
+		CreateGuard: slot.mutable.goal.GoalUsageScopeConsumed,
 	})
-	s.Runtime.RegisterGoalAccountingIdentity(sessionKey, roundID, slot.mutable.goal.UsageGoalID)
-	s.Runtime.RegisterGoalAccountingClear(sessionKey, roundID, func() {
-		clearGoalUsageForSlot(slot)
-	})
-	s.Runtime.RegisterGoalAccountingFinalize(sessionKey, roundID, func() bool {
-		if _, ok := s.goals.(roomGoalUsageFinalizationProvider); !ok {
-			return false
-		}
-		return slot.beginGoalUsageFinalizing()
-	})
-	s.Runtime.RegisterGoalAccountingActivate(sessionKey, roundID, func(ctx context.Context, goalID string) error {
-		return s.activateGoalUsageForSlot(ctx, slot, goalID)
-	})
-	s.Runtime.RegisterGoalAccountingCreateGuard(
-		sessionKey,
-		roundID,
-		goalUsageScopeRoundIDForRoomSlot(slot),
-		slot.mutable.goal.GoalUsageScopeConsumed,
-	)
-	return func() {
-		s.Runtime.RegisterGoalAccountingFlush(sessionKey, roundID, nil)
-		s.Runtime.RegisterGoalAccountingIdentity(sessionKey, roundID, nil)
-		s.Runtime.RegisterGoalAccountingClear(sessionKey, roundID, nil)
-		s.Runtime.RegisterGoalAccountingFinalize(sessionKey, roundID, nil)
-		s.Runtime.RegisterGoalAccountingActivate(sessionKey, roundID, nil)
-		s.Runtime.RegisterGoalAccountingCreateGuard(sessionKey, roundID, "", nil)
-	}
 }
 
 func (s *Service) finalizeGoalUsageForSlot(
@@ -543,18 +411,9 @@ func (s *Service) recordGoalUsageLimitForSlot(
 
 func (s *Service) flushGoalUsageForSlot(ctx context.Context, slot *activeRoomSlot) error {
 	snapshot, ok := slotFinalGoalUsageSnapshot(slot, exec.RoundExecutionResult{}, slot.mutable.goal.LastGoalAssistantMessage())
-	settlementBoundary := goalsvc.RuntimeUsageSettlementBoundary(ctx)
-	if !ok && !settlementBoundary {
-		return nil
-	}
-	// Goal mutation flush 是 round 中途的检查点，不是 provider terminal；estimated actual
-	// 必须等真正终态，否则 exact total 无法向下校准。结算边界即使没有新用量也要落一次。
-	snapshot.Terminal = false
-	snapshot.SettlementBoundary = settlementBoundary
-	if s.tryRecordGoalUsageSnapshotForSlot(ctx, slot, snapshot) {
-		return nil
-	}
-	return errors.New("persist Room Goal usage checkpoint")
+	return runtimehost.FlushGoalUsageCheckpoint(ctx, snapshot, ok, func(ctx context.Context, snap goalsvc.RuntimeUsageSnapshot) bool {
+		return s.tryRecordGoalUsageSnapshotForSlot(ctx, slot, snap)
+	}, "persist Room Goal usage checkpoint")
 }
 
 func (s *Service) recordGoalUsageFromSlotAssistantMessageWithActor(
@@ -563,27 +422,17 @@ func (s *Service) recordGoalUsageFromSlotAssistantMessageWithActor(
 	actor *orchestrationsvc.ActorContext,
 	message protocol.Message,
 ) {
-	if s.goals == nil || slot == nil || slot.goalRuntimeIgnored() {
-		return
-	}
-	if protocol.MessageRole(message) != "assistant" {
+	if s.goals == nil || slot == nil || slot.goalRuntimeIgnored() || protocol.MessageRole(message) != "assistant" {
 		return
 	}
 	receipts := slot.consumeRuntimeCommandReceipts()
-	if actor != nil && nexusmcp.HasDomain(receipts, command.DomainExecution) {
-		s.ExecutionObserver().ObserveCommandReceipts(*actor, receipts)
-	}
-	if s.goals == nil || slot.goalRuntimeIgnored() {
+	hasSuccessfulCreate, hasSuccessfulUpdate, trackGoal := s.ObserveAssistantGoalReceipts(
+		receipts, actor, s.goals != nil, slot.goalRuntimeIgnored(), &slot.mutable.goal.GoalRoundState,
+	)
+	if !trackGoal {
 		return
 	}
-	slot.mutable.goal.RememberGoalToolProgress(nexusmcp.HasGoalProgress(receipts))
 	snapshot := slotAssistantGoalUsageSnapshot(slot, message)
-	hasSuccessfulCreate := nexusmcp.HasAppliedOperation(
-		receipts, command.DomainGoal, command.GoalOperationCreate,
-	)
-	hasSuccessfulUpdate := nexusmcp.HasAppliedOperation(
-		receipts, command.DomainGoal, command.GoalOperationUpdate,
-	)
 	if hasSuccessfulCreate {
 		s.startRoomGoalUsageFromRoundStartForScope(ctx, slot, goalSessionKeyForSlot(slot))
 		goalID, goalSessionKey := s.ensureModelCreatedRoomGoalBinding(ctx, slot)
@@ -648,29 +497,15 @@ func (s *Service) tryRecordGoalUsageSnapshotForSlotInScope(
 	if goalSessionKey == "" {
 		goalSessionKey = strings.TrimSpace(slot.RuntimeSessionKey)
 	}
-	if slot.mutable.goal.Usage != nil {
-		usage, ok := slot.mutable.goal.Usage.PrepareDelta(snapshot)
-		if ok {
-			updated, persisted := s.persistGoalUsageDeltaForSlotTarget(ctx, slot, usage, goalID, goalSessionKey)
-			if persisted {
-				slot.mutable.goal.Usage.CommitDelta(usage)
-			}
-			slot.mutable.goal.Mu.Unlock()
-			if updated != nil && goalID == "" {
-				s.bindRecordedRoomGoalUsage(scopeOrigin, updated)
-			}
-			return persisted
-		}
-		slot.mutable.goal.Mu.Unlock()
-		return true
-	}
-	usage := snapshot.Usage
-	usage.RuntimeSeconds = snapshot.ElapsedSeconds
-	if usage.IsZero() {
+	usage, ok := runtimehost.PrepareGoalUsageDelta(slot.mutable.goal.Usage, snapshot)
+	if !ok {
 		slot.mutable.goal.Mu.Unlock()
 		return true
 	}
 	updated, persisted := s.persistGoalUsageDeltaForSlotTarget(ctx, slot, usage, goalID, goalSessionKey)
+	if persisted && slot.mutable.goal.Usage != nil {
+		slot.mutable.goal.Usage.CommitDelta(usage)
+	}
 	slot.mutable.goal.Mu.Unlock()
 	if updated != nil && goalID == "" {
 		s.bindRecordedRoomGoalUsage(scopeOrigin, updated)
@@ -736,7 +571,7 @@ func (s *Service) settleTerminalGoalUsageSnapshotForSlot(
 		hasDelta = !usage.IsZero()
 	}
 
-	recorder, durable := s.goals.(roomGoalUsageParentRecorder)
+	recorder, durable := s.goals.(runtimehost.GoalUsageParentRecorder)
 	if durable && (goalID != "" || unboundTerminalEligible) {
 		result, err := recorder.RecordUsageParentSnapshot(ctx, protocol.GoalUsageParentSnapshot{
 			OwnerUserID:        goalUsageOwnerUserIDForRoomSlot(ctx, slot),
@@ -787,11 +622,6 @@ func (s *Service) settleTerminalGoalUsageSnapshotForSlot(
 	}
 	slot.mutable.goal.Mu.Unlock()
 	return true
-}
-
-type roomGoalUsageFinalizationProvider interface {
-	UsageByGoalID(context.Context, string) (*protocol.GoalUsageReport, error)
-	FinalizeUsageForGoal(context.Context, string, protocol.GoalUsage, string) (*protocol.Goal, error)
 }
 
 // finalizeCompletedRoomGoalUsage 只在同一共享 session 的全部 parent slot
@@ -876,7 +706,7 @@ func (s *Service) finalizeCompletedRoomGoalUsage(
 			}
 		}
 	}
-	finalizer, ok := s.goals.(roomGoalUsageFinalizationProvider)
+	finalizer, ok := s.goals.(runtimehost.GoalUsageFinalizationProvider)
 	if !ok {
 		return true
 	}
@@ -890,7 +720,7 @@ func (s *Service) finalizeCompletedRoomGoalUsage(
 
 func (s *Service) finalizeCompletedRoomGoalWithRetry(
 	ctx context.Context,
-	finalizer roomGoalUsageFinalizationProvider,
+	finalizer runtimehost.GoalUsageFinalizationProvider,
 	goalID string,
 	roundID string,
 ) bool {
@@ -1095,19 +925,8 @@ func (s *Service) ensureModelCreatedRoomGoalBinding(
 	if goalID != "" {
 		return goalID, goalSessionKey
 	}
-	_, goal, err := s.goals.RuntimeContext(ctx, goalSessionKey)
-	if err != nil {
-		if !goalsvc.IsAbsent(err) {
-			s.LoggerFor(ctx).Warn(
-				"读取 Room model 创建后的 Goal 绑定失败",
-				"session_key", goalSessionKey,
-				"round_id", slot.AgentRoundID,
-				"err", err,
-			)
-		}
-		return "", goalSessionKey
-	}
-	if goal == nil || strings.TrimSpace(goal.ID) == "" {
+	goal := runtimehost.LookupModelCreatedGoal(ctx, s.goals, s.LoggerFor(ctx), goalSessionKey, slot.AgentRoundID, "读取 Room model 创建后的 Goal 绑定失败")
+	if goal == nil {
 		return "", goalSessionKey
 	}
 	goalID = strings.TrimSpace(goal.ID)
@@ -1242,7 +1061,7 @@ func (s *Service) recordSubagentGoalUsageForSlot(
 		return nil
 	}
 	settled := make([]runtimehost.SubagentUsageSettlement, 0, len(observations))
-	_, persistent := s.goals.(roomGoalUsageSourceRecorder)
+	_, persistent := s.goals.(runtimehost.GoalUsageSourceRecorder)
 	if persistent {
 		unlockScope := s.lockRoomGoalUsageScope(ctx, slot)
 		defer unlockScope()
@@ -1291,25 +1110,10 @@ func (s *Service) recordSubagentGoalUsageForSlot(
 	for _, child := range observations {
 		slot.mutable.goal.MarkSubagentUsagePending(child.TaskID, child.Observation)
 	}
-	goalID := slot.childGoalIDForUsage()
-	attributed := goalID != "" && !slot.goalRuntimeIgnored()
-	for _, child := range observations {
-		delta := s.Runtime.ObserveSubagentUsage(
-			slot.RuntimeSessionKey,
-			child.TaskID,
-			child.Observation.CumulativeTotal,
-		)
-		if delta > 0 && attributed && s.goals != nil {
-			// 兼容测试/非 SQL provider：每个 slot 按 runtime session 去重，
-			// 再把 child provider actual 汇总到共享 Goal。
-			s.recordGoalUsageDeltaForSlot(ctx, slot, protocol.GoalUsage{ActualTotalTokens: delta})
-		}
-		settled = append(settled, runtimehost.SubagentUsageSettlement{
-			TaskID:      child.TaskID,
-			Observation: child.Observation,
-		})
-	}
-	return settled
+	attributed := slot.childGoalIDForUsage() != "" && !slot.goalRuntimeIgnored() && s.goals != nil
+	return runtimehost.RecordSubagentGoalUsageFallback(ctx, s.Runtime, slot.RuntimeSessionKey, observations, attributed, func(ctx context.Context, usage protocol.GoalUsage) {
+		s.recordGoalUsageDeltaForSlot(ctx, slot, usage)
+	})
 }
 
 func (s *Service) persistSubagentGoalUsageObservationForSlot(
@@ -1320,25 +1124,20 @@ func (s *Service) persistSubagentGoalUsageObservationForSlot(
 	goalID string,
 	goalSessionKey string,
 ) (protocol.GoalUsageSourceResult, error) {
-	recorder, ok := s.goals.(roomGoalUsageSourceRecorder)
+	recorder, ok := s.goals.(runtimehost.GoalUsageSourceRecorder)
 	if !ok || slot == nil {
 		return protocol.GoalUsageSourceResult{}, nil
 	}
-	result, err := recorder.RecordUsageSourceSnapshot(ctx, protocol.GoalUsageSourceSnapshot{
-		OwnerUserID:            goalUsageOwnerUserIDForRoomSlot(ctx, slot),
-		RuntimeSessionKey:      slot.RuntimeSessionKey,
-		SourceKind:             protocol.GoalUsageSourceKindNXSTask,
-		SourceID:               strings.TrimSpace(taskID),
-		CumulativeActualTokens: observation.CumulativeTotal,
-		EvidenceRequired:       true,
-		Terminal:               observation.Terminal,
-		TokenUsageObserved:     observation.TerminalTokenUsageObserved,
-		GoalID:                 strings.TrimSpace(goalID),
-		GoalSessionKey:         goalUsageSessionKeyForRoomSlot(slot, goalSessionKey),
-		RoundID:                slot.AgentRoundID,
-		ScopeRoundID:           goalUsageScopeRoundIDForRoomSlot(slot),
-		ObservedAt:             observation.ObservedAt,
-	})
+	result, err := recorder.RecordUsageSourceSnapshot(ctx, runtimehost.BuildSubagentUsageSourceSnapshot(
+		goalUsageOwnerUserIDForRoomSlot(ctx, slot),
+		slot.RuntimeSessionKey,
+		taskID,
+		goalID,
+		goalUsageSessionKeyForRoomSlot(slot, goalSessionKey),
+		slot.AgentRoundID,
+		goalUsageScopeRoundIDForRoomSlot(slot),
+		observation,
+	))
 	if err == nil && result.Goal != nil {
 		s.bindRoomGoalUsageForScope(slot, result.Goal.SessionKey, result.Goal.ID)
 	}

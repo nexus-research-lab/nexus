@@ -1,13 +1,10 @@
 // INPUT: Exact owner generation, Agent/path and explicit chunk navigation.
 // OUTPUT: One bounded chunk and its pagination/loading facts; obsolete requests cannot commit.
 // POS: Read-only large-text controller; never joins chunks, edits files or replays writes.
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef} from "react";
 import { getWorkspaceFileTextChunkApi } from "@/lib/api/agent/agent-api";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { WorkspaceFileTextChunk } from "@/types/agent/agent";
 
@@ -23,11 +20,7 @@ const INITIAL_STATE: ChunkPreviewState = {
 };
 
 export function useLargeTextFilePreview(agentId: string, path: string) {
-  const ownerGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const ownerGeneration = useAuthOwnerScopeGeneration();
   const scopeKey = JSON.stringify([ownerGeneration, agentId, path]);
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;

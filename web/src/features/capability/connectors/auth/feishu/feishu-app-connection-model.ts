@@ -30,7 +30,7 @@ const FEISHU_DEVICE_AUTH_PRESENTATION: Record<
     actionLabel: "capability.connector_flow_continue_auth",
     initialMessage: "capability.connector_flow_waiting",
     showQRCode: false,
-    title: "capability.connector_flow_feishu_title",
+    title: "capability.feishu_connect_title",
   },
 };
 

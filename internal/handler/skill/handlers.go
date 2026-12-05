@@ -41,12 +41,7 @@ func (h *Handlers) HandleListSkills(writer http.ResponseWriter, request *http.Re
 		Scope:       request.URL.Query().Get("scope"),
 		Q:           request.URL.Query().Get("q"),
 	})
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeAgentSkillError(writer, err, false, nil) {
 		return
 	}
 	h.api.WriteSuccess(writer, items)
@@ -55,12 +50,7 @@ func (h *Handlers) HandleListSkills(writer http.ResponseWriter, request *http.Re
 // HandleGetSkillDetail 返回单个技能详情。
 func (h *Handlers) HandleGetSkillDetail(writer http.ResponseWriter, request *http.Request) {
 	item, err := h.skills.GetSkillDetail(request.Context(), chi.URLParam(request, "skill_name"), request.URL.Query().Get("agent_id"))
-	if errors.Is(err, agentpkg.ErrAgentNotFound) || (err != nil && strings.Contains(strings.ToLower(err.Error()), "not found")) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeAgentSkillError(writer, err, true, nil) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -68,17 +58,8 @@ func (h *Handlers) HandleGetSkillDetail(writer http.ResponseWriter, request *htt
 
 // HandleListSkillAgents 返回 Skill 在各 Agent 上的启用状态。
 func (h *Handlers) HandleListSkillAgents(writer http.ResponseWriter, request *http.Request) {
-	items, err := h.skills.ListSkillAgents(
-		request.Context(),
-		chi.URLParam(request, "skill_name"),
-	)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) ||
-		(err != nil && strings.Contains(strings.ToLower(err.Error()), "not found")) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	items, err := h.skills.ListSkillAgents(request.Context(), chi.URLParam(request, "skill_name"))
+	if h.writeAgentSkillError(writer, err, true, nil) {
 		return
 	}
 	h.api.WriteSuccess(writer, items)
@@ -87,12 +68,7 @@ func (h *Handlers) HandleListSkillAgents(writer http.ResponseWriter, request *ht
 // HandleAgentSkills 返回 Agent 可见 Skill 及其启用状态。
 func (h *Handlers) HandleAgentSkills(writer http.ResponseWriter, request *http.Request) {
 	items, err := h.skills.GetAgentSkills(request.Context(), chi.URLParam(request, "agent_id"))
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeAgentSkillError(writer, err, false, nil) {
 		return
 	}
 	h.api.WriteSuccess(writer, items)
@@ -107,16 +83,7 @@ func (h *Handlers) HandleInstallAgentSkill(writer http.ResponseWriter, request *
 		return
 	}
 	item, err := h.skills.InstallSkill(request.Context(), chi.URLParam(request, "agent_id"), payload.SkillName)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if strings.Contains(err.Error(), "不能") || strings.Contains(err.Error(), "仅允许") || strings.Contains(strings.ToLower(err.Error()), "not found") {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeAgentSkillError(writer, err, false, []string{"不能", "仅允许", "not found"}) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -147,22 +114,11 @@ func (h *Handlers) HandleSetAgentSkillEnabled(writer http.ResponseWriter, reques
 		*payload.Enabled,
 		targetScope,
 	)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
+	if err != nil && strings.Contains(strings.ToLower(err.Error()), "skill not found") {
 		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
 		return
 	}
-	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "skill not found") {
-			h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-			return
-		}
-		if strings.Contains(err.Error(), "不能") ||
-			strings.Contains(err.Error(), "仅允许") ||
-			strings.Contains(err.Error(), "target_scope") {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeAgentSkillError(writer, err, false, []string{"不能", "仅允许", "target_scope"}) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -171,19 +127,29 @@ func (h *Handlers) HandleSetAgentSkillEnabled(writer http.ResponseWriter, reques
 // HandleUninstallAgentSkill 保留旧停用入口。
 func (h *Handlers) HandleUninstallAgentSkill(writer http.ResponseWriter, request *http.Request) {
 	err := h.skills.UninstallSkill(request.Context(), chi.URLParam(request, "agent_id"), chi.URLParam(request, "skill_name"))
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if strings.Contains(err.Error(), "不能") || strings.Contains(strings.ToLower(err.Error()), "not found") {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeAgentSkillError(writer, err, false, []string{"不能", "not found"}) {
 		return
 	}
 	h.api.WriteSuccess(writer, map[string]any{"success": true})
+}
+
+func (h *Handlers) writeAgentSkillError(writer http.ResponseWriter, err error, notFoundByText bool, badRequestKeywords []string) bool {
+	if err == nil {
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	if errors.Is(err, agentpkg.ErrAgentNotFound) || (notFoundByText && strings.Contains(lower, "not found")) {
+		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+		return true
+	}
+	for _, keyword := range badRequestKeywords {
+		if strings.Contains(err.Error(), keyword) || strings.Contains(lower, keyword) {
+			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+			return true
+		}
+	}
+	h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	return true
 }
 
 // HandleImportLocalSkill 导入本地技能。
@@ -390,12 +356,7 @@ func (h *Handlers) HandleUpdateExternalSkillSource(writer http.ResponseWriter, r
 		return
 	}
 	item, err := h.skills.UpdateExternalSkillSource(request.Context(), chi.URLParam(request, "source_id"), payload)
-	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "not found") {
-			h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	if h.writeExternalSourceMutationError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -403,16 +364,22 @@ func (h *Handlers) HandleUpdateExternalSkillSource(writer http.ResponseWriter, r
 
 // HandleDeleteExternalSkillSource 删除一个用户私有 skill 来源。
 func (h *Handlers) HandleDeleteExternalSkillSource(writer http.ResponseWriter, request *http.Request) {
-	err := h.skills.DeleteExternalSkillSource(request.Context(), chi.URLParam(request, "source_id"))
-	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "not found") {
-			h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	if h.writeExternalSourceMutationError(writer, h.skills.DeleteExternalSkillSource(request.Context(), chi.URLParam(request, "source_id"))) {
 		return
 	}
 	h.api.WriteSuccess(writer, map[string]any{"success": true})
+}
+
+func (h *Handlers) writeExternalSourceMutationError(writer http.ResponseWriter, err error) bool {
+	if err == nil {
+		return false
+	}
+	if strings.Contains(strings.ToLower(err.Error()), "not found") {
+		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+		return true
+	}
+	h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	return true
 }
 
 // HandleCheckSkillUpdates 检查外部导入技能是否有更新。

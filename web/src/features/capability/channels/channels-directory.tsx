@@ -72,7 +72,7 @@ export function ChannelsDirectory() {
             <UiResourceState
               impact={t("capability.channel_catalog_load_failed_impact")}
               primaryAction={{
-                label: t("capability.channel_reconcile_action"),
+                label: t("common.refresh"),
                 onClick: () => void controller.refresh(),
               }}
               size="md"

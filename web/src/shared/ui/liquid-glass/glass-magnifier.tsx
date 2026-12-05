@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 
 import { useGlassMagnifierAnimation } from "./use-glass-magnifier-animation";
-import { GlassMagnifierFilter } from "./glass-magnifier-filter";
+import { LiquidGlassFilter } from "./liquid-glass-filter";
 import { useLiquidGlassFilterId, useSupportsTrueLiquidGlass } from "./use-liquid-glass-support";
 
 export function GlassMagnifier({ children, underlay }: { children: ReactNode; underlay?: ReactNode }) {
@@ -23,7 +23,20 @@ export function GlassMagnifier({ children, underlay }: { children: ReactNode; un
       style={{ transform: animation.rootTransform }}
     >
       {underlay ? <span aria-hidden="true" key={`underlay-${layerKey}`} className="pointer-events-none absolute inset-0 overflow-hidden rounded-(--radius-surface-lg) opacity-0 transition-opacity duration-(--motion-duration-fast) group-hover/glass:opacity-100">{underlay}</span> : null}
-      {supported ? <GlassMagnifierFilter filterId={filterId} /> : null}
+      {supported ? (
+        <LiquidGlassFilter
+          blur={0}
+          className="hidden"
+          displacementMapUrl="/liquid-glass/magnifier-displacement-map.png"
+          displacementScale={98.24713343067756}
+          filterId={filterId}
+          magnifyingMapUrl="/liquid-glass/magnifier-magnifying-map.png"
+          magnifyingScale={24}
+          preserveAspectRatio="none"
+          saturation={9}
+          specularMapUrl="/liquid-glass/magnifier-specular-map.png"
+        />
+      ) : null}
       <span
         aria-hidden="true"
         key={`backdrop-${layerKey}`}

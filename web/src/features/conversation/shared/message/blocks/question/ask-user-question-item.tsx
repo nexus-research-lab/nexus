@@ -99,7 +99,7 @@ export function AskUserQuestionItem({
                         getUiTypographyClassName({ role: "metadata", weight: "medium" }),
                       )}
                     >
-                      {t("composer.question_recommended")}
+                      {t("settings.providers.model_recommended")}
                     </span>
                   ) : null}
                 </span>

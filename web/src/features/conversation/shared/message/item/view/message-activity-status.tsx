@@ -47,7 +47,7 @@ const ACTIVITY_PRESENTATION: Record<
   compacting: {
     icon: RefreshCw,
     indicator: "active",
-    labelKey: "message.activity_compacting",
+    labelKey: "composer.compacting_context",
     timed: true,
     toneClassName: "text-(--text-muted)",
     voice: "literal",
@@ -103,7 +103,7 @@ const ACTIVITY_PRESENTATION: Record<
   waiting_input: {
     icon: MessageCircleMore,
     indicator: "active",
-    labelKey: "message.activity_waiting_input",
+    labelKey: "execution.work_status_blocked",
     timed: false,
     toneClassName: "text-[color:color-mix(in_srgb,var(--primary)_72%,var(--text-strong)_28%)]",
     voice: "literal",

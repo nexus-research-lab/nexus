@@ -9,7 +9,6 @@ import {
   useCallback,
   useEffect,
   useState,
-  useSyncExternalStore,
 } from "react";
 
 import {
@@ -17,11 +16,8 @@ import {
   USER_PREFERENCES_CHANGED_EVENT,
 } from "@/config/runtime-options";
 import { listProviderOptionsApi } from "@/lib/api/settings/provider-api";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { captureAuthOwnerScopeGeneration, isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 
 import {
   ProviderAvailabilityResource,
@@ -68,11 +64,7 @@ export function invalidateProviderAvailability(): void {
  * 多个调用者共享同一份请求结果，避免重复打 API。
  */
 export function useProviderAvailability(): ProviderAvailabilityState {
-  const ownerGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const ownerGeneration = useAuthOwnerScopeGeneration();
   const initialRuntimeKind = getDefaultAgentRuntimeKind();
   const cachedHasProvider = providerAvailabilityResource.read(
     ownerGeneration,

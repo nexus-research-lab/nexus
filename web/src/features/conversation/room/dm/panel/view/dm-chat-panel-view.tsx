@@ -1,50 +1,28 @@
 /**
  * INPUT: DM 会话 Frame、Feed、嵌入编辑器接待话术、Goal 与 Composer 视图模型；计划清单在 Feed 里原位显示。
- * OUTPUT: 共享 viewport、仅 UI 接待说明及从 Composer 向上堆叠的对话布局；任务展开态沿精确会话隔离。
+ * OUTPUT: 复用 ConversationChatPanelShell 的 DM 对话布局。
  * POS: DM 面板的纯视图层。
  */
 
-import { ComposerInteractionSurface } from "@/features/conversation/shared/composer/components/interaction/composer-interaction-surface";
-import { ComposerPanel } from "@/features/conversation/shared/composer/composer-panel";
-import {
-  ConversationPanelBottomArea,
-  ConversationPanelLayout,
-  ConversationPanelViewport,
-  ConversationPanelViewportArea,
-} from "@/features/conversation/shared/conversation-panel-layout";
+import { isMainAgent } from "@/config/runtime-options";
+import { ConversationChatPanelShell } from "@/features/conversation/shared/conversation-chat-panel-shell";
 import { ConversationEmptyIntroduction } from "@/features/conversation/shared/conversation-empty-introduction";
 import { ConversationHistoryLoadingState } from "@/features/conversation/shared/conversation-history-loading-state";
-import { ConversationFeed } from "@/features/conversation/shared/feed/conversation-feed";
+import { ConversationPanelLayout } from "@/features/conversation/shared/conversation-panel-layout";
 import { ExecutionProcessPanel } from "@/features/conversation/shared/execution/execution-process-panel";
+import { ConversationFeed } from "@/features/conversation/shared/feed/conversation-feed";
 import { GoalPanel } from "@/features/conversation/shared/goal/goal-panel";
-import { ConversationSessionNavigator } from "@/features/conversation/shared/session-navigator/conversation-session-navigator";
 import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
-import { isMainAgent } from "@/config/runtime-options";
 import { UiAgentAvatar } from "@/shared/ui/display/avatar";
 
-import {
-  projectDmConversationContent,
-  type DmChatPanelViewModel,
-} from "./dm-chat-panel-view-model";
+import { projectDmConversationContent, type DmChatPanelViewModel } from "./dm-chat-panel-view-model";
 
-export function DmChatPanelView({
-  model,
-}: {
-  model: DmChatPanelViewModel;
-}) {
-  const { isMobileLayout, viewport } = model;
-  const currentInteraction = model.composerInteraction.permissions[0] ?? null;
-  const interactionSurface = currentInteraction ? (
-    <ComposerInteractionSurface {...model.composerInteraction} />
-  ) : undefined;
+export function DmChatPanelView({ model }: { model: DmChatPanelViewModel }) {
   const { showIntroduction, timelineEmpty } = projectDmConversationContent(model);
-  const leadingState = !model.embedded
-    && model.sessionKey
-    && model.isSessionLoading
-    && timelineEmpty
+  const leadingState = !model.embedded && model.sessionKey && model.isSessionLoading && timelineEmpty
     ? <ConversationHistoryLoadingState />
     : showIntroduction
-    ? (
+      ? (
         <ConversationEmptyIntroduction
           agentAvatar={model.feed.renderer.currentAgentAvatar}
           agentName={model.feed.renderer.currentAgentName}
@@ -52,83 +30,43 @@ export function DmChatPanelView({
           conversationId={model.conversationId}
           isMain={isMainAgent(model.feed.renderer.workspaceAgentId)}
           kind="dm"
-          onSelect={(prompt) => {
-            return model.composer.onSendMessage(
-              prompt,
-              model.composer.defaultDeliveryPolicy,
-            );
-          }}
+          onSelect={(prompt) => model.composer.onSendMessage(prompt, model.composer.defaultDeliveryPolicy)}
         />
       )
-    : undefined;
+      : undefined;
+
   return (
     <ConversationPanelLayout>
-      <ConversationPanelViewportArea
-        navigator={!model.embedded && !isMobileLayout && model.sessionKey ? (
-          <ConversationSessionNavigator
-            {...model.navigator}
-            className="absolute inset-y-0 left-3 z-20"
-          />
-        ) : undefined}
-      >
-        <ConversationPanelViewport
-          floatingDockOccupied={!model.embedded && model.executionPanel !== null}
-          isMobileLayout={isMobileLayout}
-          tourAnchor={CONVERSATION_TOUR_ANCHORS.feed}
-          viewport={viewport}
-        >
+      <ConversationChatPanelShell
+        activity={!model.embedded && model.executionPanel ? <ExecutionProcessPanel {...model.executionPanel} /> : undefined}
+        composer={model.composer}
+        composerInteraction={model.composerInteraction}
+        feed={(
           <ConversationFeed
             {...model.feed}
             leadingContent={model.embeddedIntroduction
               ? <EmbeddedEditorIntroduction {...model.embeddedIntroduction} />
               : leadingState}
           />
-        </ConversationPanelViewport>
-      </ConversationPanelViewportArea>
-      <ConversationPanelBottomArea
-        activity={!model.embedded && model.executionPanel
-          ? <ExecutionProcessPanel {...model.executionPanel} />
-          : undefined}
-        goal={!model.embedded ? <GoalPanel {...model.goalPanel} compact={isMobileLayout} /> : undefined}
-        isMobileLayout={isMobileLayout}
-        isReconciling={model.isSessionLoading}
-        onReconcile={model.reconcileConversation}
-        providerWarningVisible={model.providerWarningVisible}
-        reliability={model.reliability}
-        roundIndexResource={model.roundIndexResource}
-        scrollToLatest={model.scrollToLatest}
-      >
-        <ComposerPanel
-          {...model.composer}
-          compact={isMobileLayout}
-          interactionIdentity={currentInteraction?.request_id ?? null}
-          interactionSurface={interactionSurface}
-        />
-      </ConversationPanelBottomArea>
+        )}
+        floatingDockOccupied={!model.embedded && model.executionPanel !== null}
+        frame={model}
+        goal={!model.embedded ? <GoalPanel {...model.goalPanel} compact={model.isMobileLayout} /> : undefined}
+        hideNavigator={model.embedded}
+        tourAnchor={CONVERSATION_TOUR_ANCHORS.feed}
+      />
     </ConversationPanelLayout>
   );
 }
 
 function EmbeddedEditorIntroduction({
-  agentAvatar,
-  agentName,
-  description,
-  examples,
-  examplesLabel,
-  footer,
-  title,
+  agentAvatar, agentName, description, examples, examplesLabel, footer, title,
 }: NonNullable<DmChatPanelViewModel["embeddedIntroduction"]>) {
   return (
-    <section
-      aria-label={title}
-      className="pb-2 pt-1"
-      data-embedded-editor-introduction
-    >
+    <section aria-label={title} className="pb-2 pt-1" data-embedded-editor-introduction>
       <div className="flex min-w-0 items-center gap-2">
         <UiAgentAvatar avatar={agentAvatar} name={agentName} size="sm" />
-        <span className="truncate text-sm font-medium text-(--text-strong)">
-          {agentName}
-        </span>
+        <span className="truncate text-sm font-medium text-(--text-strong)">{agentName}</span>
       </div>
       <div className="ml-9 mt-2.5 min-w-0 text-sm leading-5.5 text-(--text-muted)">
         <p className="font-medium text-(--text-strong)">{title}</p>

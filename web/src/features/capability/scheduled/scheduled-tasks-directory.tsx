@@ -447,7 +447,7 @@ export function ScheduledTasksDirectory() {
                 variant="text"
               >
                 <Plus className="h-3.5 w-3.5" />
-                {t("capability.create_task")}
+                {t("capability.scheduled_dialog_new_title")}
               </UiButton>
             </div>
           )}
@@ -520,7 +520,7 @@ export function ScheduledTasksDirectory() {
         isOpen={nextEditor !== null && !editorBusy && !scopeUnavailable && !accessBlocked}
         title={t("capability.scheduled_discard_title")}
         message={t("capability.scheduled_discard_message")}
-        confirmText={t("capability.scheduled_continue")}
+        confirmText={t("composer.continue")}
         onCancel={() => setNextEditor(null)}
         onConfirm={() => {
           if (nextEditor && !editorBusy) setDialog(nextEditor);
@@ -563,7 +563,7 @@ export function ScheduledTasksDirectory() {
         variant="danger"
       />
       <ConfirmDialog
-        confirmText={t("capability.scheduled_board_delete")}
+        confirmText={t("common.delete")}
         isOpen={!scopeUnavailable
           && !accessBlocked
           && !deleteTargetUnavailable

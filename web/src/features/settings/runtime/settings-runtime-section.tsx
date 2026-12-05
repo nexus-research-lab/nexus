@@ -5,9 +5,6 @@
  */
 "use client";
 
-import { SETTINGS_DIVIDER_CLASS_NAME } from "@/features/settings/shared/settings-panel-ui";
-import { SETTINGS_CONTENT_BODY_CLASS_NAME } from "@/features/settings/shared/settings-panel-ui";
-import { useEffect, useId, useState, type ReactNode } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -16,149 +13,152 @@ import {
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
-import { cn } from "@/shared/ui/class-name";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import type { TranslationKey } from "@/shared/i18n/messages";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
+import { cn } from "@/shared/ui/class-name";
 import { UiCheckboxRow } from "@/shared/ui/form/checkbox-row";
 import { UiField, UiInput, UiTextarea } from "@/shared/ui/form/form-control";
 import { UiSegmentedControl } from "@/shared/ui/form/segmented-control";
-import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-
-import { PreferencesReliabilityNotice } from "../general/components/preferences-reliability-notice";
-import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
 import { WORKSPACE_CONTENT_PAGE_CLASS_NAME } from "@/shared/ui/layout/layout-constants";
+import { WorkspaceContentHeader } from "@/shared/ui/layout/workspace-content-header";
 import { UiSelectMenu } from "@/shared/ui/menu/select-menu";
+import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import {
   DEFAULT_WEB_SEARCH_PROVIDER,
   type AnySearchSettings,
   type WebSearchProvider,
   type WebSearchSettings,
 } from "@/types/settings/preferences";
-import type { TranslationKey } from "@/shared/i18n/messages";
 
-import { AGENT_RUNTIME_KIND_OPTIONS } from "./model/settings-runtime-options";
+import { PreferencesReliabilityNotice } from "../general/components/preferences-reliability-notice";
 import {
   SETTINGS_CARD_CLASS_NAME,
-  SettingsToggleRow,
+  SETTINGS_CONTENT_BODY_CLASS_NAME,
+  SETTINGS_DIVIDER_CLASS_NAME,
   SETTINGS_ITEM_DESCRIPTION_CLASS_NAME,
   SETTINGS_ITEM_TITLE_CLASS_NAME,
   SETTINGS_ROW_CLASS_NAME,
   SETTINGS_TEXT_ROW_CLASS_NAME,
+  SettingsToggleRow,
 } from "../shared/settings-panel-ui";
+import { AGENT_RUNTIME_KIND_OPTIONS } from "./model/settings-runtime-options";
 import { useRuntimeSettingsController } from "./use-runtime-settings-controller";
 
-type WebSearchProviderOption = {
+type CapabilityFlag =
+  | "country" | "customBaseURL" | "extractDepth" | "freshness"
+  | "language" | "privateNetwork" | "providerExtract" | "searchDepth" | "searchLanguage";
+
+interface WebSearchProviderOption {
   apiKeyURL?: string;
+  capabilities: readonly CapabilityFlag[];
   labelKey: TranslationKey;
   requiredField?: "api_key" | "base_url";
   value: WebSearchProvider;
-};
+}
 
 const WEB_SEARCH_PROVIDERS: ReadonlyArray<WebSearchProviderOption> = [
   {
     apiKeyURL: "https://brave.com/search/api/",
+    capabilities: ["country", "customBaseURL", "freshness", "privateNetwork", "searchLanguage"],
     labelKey: "settings.runtime.web_search_provider_brave",
     requiredField: "api_key",
     value: "brave",
   },
   {
     apiKeyURL: "https://app.tavily.com/",
+    capabilities: ["customBaseURL", "extractDepth", "freshness", "privateNetwork", "providerExtract", "searchDepth"],
     labelKey: "settings.runtime.web_search_provider_tavily",
     requiredField: "api_key",
     value: "tavily",
   },
   {
     apiKeyURL: "https://dashboard.exa.ai/api-keys",
+    capabilities: ["customBaseURL", "privateNetwork", "providerExtract"],
     labelKey: "settings.runtime.web_search_provider_exa",
     requiredField: "api_key",
     value: "exa",
   },
   {
     apiKeyURL: "https://www.firecrawl.dev/app",
+    capabilities: ["customBaseURL", "privateNetwork", "providerExtract"],
     labelKey: "settings.runtime.web_search_provider_firecrawl",
     requiredField: "api_key",
     value: "firecrawl",
   },
   {
+    capabilities: ["language", "privateNetwork"],
     labelKey: "settings.runtime.web_search_provider_searxng",
     requiredField: "base_url",
     value: "searxng",
   },
   {
     apiKeyURL: "https://www.anysearch.com/docs#quick-start",
+    capabilities: ["country", "language"],
     labelKey: "settings.runtime.web_search_provider_anysearch",
     value: "anysearch",
   },
 ];
 
-interface WebSearchProviderCapabilities {
-  country: boolean;
-  customBaseURL: boolean;
-  extractDepth: boolean;
-  freshness: boolean;
-  language: boolean;
-  privateNetwork: boolean;
-  searchDepth: boolean;
-  searchLanguage: boolean;
-}
+const COMMON_NUMBER_FIELDS = [
+  { fallback: 5, idSuffix: "count", key: "default_count", labelKey: "settings.runtime.web_search_result_count", max: 20, min: 1 },
+  { fallback: 20, idSuffix: "timeout", key: "timeout_seconds", labelKey: "settings.runtime.web_search_timeout", max: 120, min: 1 },
+  { fallback: 900, idSuffix: "cache", key: "cache_ttl_seconds", labelKey: "settings.runtime.web_search_cache", max: 86400, min: 0 },
+] as const;
+
+const PROVIDER_TEXT_FIELDS = [
+  { cap: "country", idSuffix: "country", key: "country", labelKey: "settings.runtime.web_search_country", placeholderKey: "settings.runtime.web_search_country_placeholder" },
+  { cap: "language", idSuffix: "language", key: "language", labelKey: "settings.runtime.web_search_language", placeholderKey: "settings.runtime.web_search_language_placeholder" },
+  { cap: "searchLanguage", idSuffix: "search-language", key: "search_language", labelKey: "settings.runtime.web_search_search_language", placeholderKey: "settings.runtime.web_search_search_language_placeholder" },
+  { cap: "freshness", idSuffix: "freshness", key: "freshness", labelKey: "settings.runtime.web_search_freshness", placeholderKey: "settings.runtime.web_search_freshness_placeholder" },
+] as const;
+
+const DEPTH_FIELDS = [
+  { cap: "searchDepth", key: "search_depth", titleKey: "settings.runtime.web_search_depth" },
+  { cap: "extractDepth", key: "extract_depth", titleKey: "settings.runtime.web_search_extract_depth" },
+] as const;
 
 export function SettingsRuntimeSection() {
   const { t } = useI18n();
   const settings = useRuntimeSettingsController();
 
   return (
-    <div
-      className={cn(
-        WORKSPACE_CONTENT_PAGE_CLASS_NAME,
-        "flex flex-col",
-      )}
-    >
-      <WorkspaceContentHeader
-        className="max-sm:hidden"
-        title={t("settings.runtime.section_title")}
-      />
+    <div className={cn(WORKSPACE_CONTENT_PAGE_CLASS_NAME, "flex flex-col")}>
+      <WorkspaceContentHeader className="max-sm:hidden" title={t("settings.runtime.section_title")} />
       <section className={cn(SETTINGS_CONTENT_BODY_CLASS_NAME, "space-y-2.5")}>
         <PreferencesReliabilityNotice
           feedback={settings.preferencesFeedback ?? settings.runtimeFeedback}
-          recovery={settings.preferencesFeedback
-            ? settings.preferencesRecovery
-            : undefined}
+          recovery={settings.preferencesFeedback ? settings.preferencesRecovery : undefined}
         />
         <div className={SETTINGS_CARD_CLASS_NAME}>
           <div className={SETTINGS_ROW_CLASS_NAME}>
             <div className={SETTINGS_TEXT_ROW_CLASS_NAME}>
               <div className="min-w-0">
-                <h3 className={SETTINGS_ITEM_TITLE_CLASS_NAME}>
-                  {t("settings.runtime.kernel_title")}
-                </h3>
+                <h3 className={SETTINGS_ITEM_TITLE_CLASS_NAME}>{t("settings.runtime.kernel_title")}</h3>
               </div>
             </div>
             <UiSegmentedControl
               density="compact"
-              disabled={
-                settings.loading ||
-                settings.preferencesBusy ||
-                settings.nxsRuntimeChecking
-              }
+              disabled={settings.loading || settings.preferencesBusy || settings.nxsRuntimeChecking}
               onChange={settings.onRuntimeKindChange}
-              options={AGENT_RUNTIME_KIND_OPTIONS.map((option) => ({
-                value: option.value,
-                label: t(option.labelKey),
-              }))}
+              options={AGENT_RUNTIME_KIND_OPTIONS.map((option) => ({ label: t(option.labelKey), value: option.value }))}
               stretch
               title={t("settings.runtime.kernel_label")}
               value={settings.runtimeKind}
             />
           </div>
 
+          <div className={SETTINGS_DIVIDER_CLASS_NAME} />
           {settings.runtimeKind === "nxs" ? (
             <>
-              <div className={SETTINGS_DIVIDER_CLASS_NAME} />
-              <ToolSearchRow
+              <SettingsToggleRow
                 checked={settings.toolSearchEnabled}
+                description={t("settings.runtime.tool_search_description")}
                 disabled={settings.loading || settings.preferencesBusy}
                 onChange={settings.onToolSearchChange}
+                title={t("settings.runtime.tool_search_title")}
               />
               <div className={SETTINGS_DIVIDER_CLASS_NAME} />
               <WebSearchRow
@@ -167,17 +167,15 @@ export function SettingsRuntimeSection() {
                 onAPIKeyChange={settings.onWebSearchAPIKeyChange}
                 onPatch={settings.onWebSearchPatch}
                 onProviderChange={settings.onWebSearchProviderChange}
-                settings={settings.webSearch ?? {
-                  enabled: true,
-                  provider: DEFAULT_WEB_SEARCH_PROVIDER,
-                }}
+                settings={settings.webSearch ?? { enabled: true, provider: DEFAULT_WEB_SEARCH_PROVIDER }}
               />
             </>
           ) : (
-            <>
-              <div className={SETTINGS_DIVIDER_CLASS_NAME} />
-              <RuntimeWithoutSettings />
-            </>
+            <div className={SETTINGS_ROW_CLASS_NAME}>
+              <div className={SETTINGS_TEXT_ROW_CLASS_NAME}>
+                <p className={SETTINGS_ITEM_DESCRIPTION_CLASS_NAME}>{t("settings.runtime.no_settings")}</p>
+              </div>
+            </div>
           )}
         </div>
       </section>
@@ -211,28 +209,25 @@ function WebSearchRow({
   useEffect(() => {
     setDraft(settings);
     setAnySearchContentTypesText((settings.anysearch?.content_types ?? []).join(", "));
-    setAnySearchParamsText(formatAnySearchParams(settings.anysearch?.params));
+    setAnySearchParamsText(JSON.stringify(settings.anysearch?.params ?? {}, null, 2));
     setAnySearchParamsError(false);
   }, [settings]);
+
   const provider = WEB_SEARCH_PROVIDERS.find((item) => item.value === draft.provider)
     ?? WEB_SEARCH_PROVIDERS.find((item) => item.value === DEFAULT_WEB_SEARCH_PROVIDER)
     ?? WEB_SEARCH_PROVIDERS[0];
+  const hasCap = (flag: CapabilityFlag) => provider.capabilities.includes(flag);
   const apiKeyRequired = provider.requiredField === "api_key";
   const apiKeySupported = apiKeyRequired || provider.value === "anysearch";
   const baseURLRequired = provider.requiredField === "base_url";
-  const capabilities = getWebSearchProviderCapabilities(provider.value);
-  const showCustomBaseURL = capabilities.customBaseURL
-    || (provider.value === "anysearch" && draft.base_url !== "");
-  const patchDraft = (patch: Partial<WebSearchSettings>) => {
-    setDraft((current) => ({ ...current, ...patch }));
-  };
+  const showCustomBaseURL = hasCap("customBaseURL") || (provider.value === "anysearch" && draft.base_url !== "");
+
+  const patchDraft = (patch: Partial<WebSearchSettings>) => setDraft((current) => ({ ...current, ...patch }));
   const commitPatch = (patch: Partial<WebSearchSettings>) => {
     patchDraft(patch);
     onPatch(patch);
   };
-  const commitText = (
-    key: "base_url" | "country" | "freshness" | "language" | "search_language",
-  ) => {
+  const commitText = (key: "base_url" | "country" | "freshness" | "language" | "search_language") => {
     commitPatch({ [key]: draft[key]?.trim() ?? "" });
   };
   const commitNumber = (
@@ -241,26 +236,22 @@ function WebSearchRow({
     min: number,
     max: number,
   ) => {
-    const value = normalizeNumber(draft[key], fallback, min, max);
+    const raw = draft[key];
+    const value = raw === undefined || !Number.isFinite(raw) ? fallback : Math.min(max, Math.max(min, Math.round(raw)));
     commitPatch({ [key]: value });
   };
-  const patchAnySearch = (patch: Partial<AnySearchSettings>) => {
-    commitPatch({
-      anysearch: {
-        ...draft.anysearch,
-        ...patch,
-      },
-    });
-  };
+  const patchAnySearch = (patch: Partial<AnySearchSettings>) => commitPatch({ anysearch: { ...draft.anysearch, ...patch } });
+  const depthOptions = [
+    { label: t("settings.runtime.web_search_basic"), value: "basic" },
+    { label: t("settings.runtime.web_search_advanced"), value: "advanced" },
+  ];
 
   return (
     <>
       <div className={SETTINGS_ROW_CLASS_NAME}>
         <div className={SETTINGS_TEXT_ROW_CLASS_NAME}>
           <div className="min-w-0">
-            <h3 className={SETTINGS_ITEM_TITLE_CLASS_NAME}>
-              {t("settings.runtime.web_search_title")}
-            </h3>
+            <h3 className={SETTINGS_ITEM_TITLE_CLASS_NAME}>{t("settings.runtime.web_search_title")}</h3>
           </div>
         </div>
         <UiSelectMenu
@@ -269,17 +260,10 @@ function WebSearchRow({
           id={`${webSearchId}-provider`}
           onChange={(value) => {
             const nextProvider = value as WebSearchProvider;
-            setDraft((current) => ({
-              ...current,
-              enabled: nextProvider === DEFAULT_WEB_SEARCH_PROVIDER,
-              provider: nextProvider,
-            }));
+            setDraft((current) => ({ ...current, enabled: nextProvider === DEFAULT_WEB_SEARCH_PROVIDER, provider: nextProvider }));
             onProviderChange(nextProvider);
           }}
-          options={WEB_SEARCH_PROVIDERS.map((providerOption) => ({
-            value: providerOption.value,
-            label: t(providerOption.labelKey),
-          }))}
+          options={WEB_SEARCH_PROVIDERS.map((item) => ({ label: t(item.labelKey), value: item.value }))}
           placement="bottom"
           size="sm"
           value={draft.provider ?? DEFAULT_WEB_SEARCH_PROVIDER}
@@ -291,11 +275,11 @@ function WebSearchRow({
           <div className="md:col-span-2">
             {apiKeySupported ? (
               <WebSearchAPIKeyField
-                key={provider.value}
                 apiKey={apiKey}
                 apiKeyConfigured={settings.api_key_configured === true}
                 apiKeyMasked={settings.api_key_masked ?? ""}
                 disabled={disabled}
+                key={provider.value}
                 onChange={onAPIKeyChange}
                 provider={provider}
                 required={apiKeyRequired}
@@ -315,15 +299,13 @@ function WebSearchRow({
                 />
               </UiField>
             ) : (
-              <div className={cn(
-                "flex min-h-9 items-center",
-                getUiTypographyClassName({ role: "caption", tone: "soft" }),
-              )}>
+              <div className={cn("flex min-h-9 items-center", getUiTypographyClassName({ role: "caption", tone: "soft" }))}>
                 {t("settings.runtime.web_search_no_extra_config")}
               </div>
             )}
           </div>
         </div>
+
         <div className="mt-2 flex justify-end border-t border-(--divider-subtle-color) pt-1.5">
           <UiButton
             aria-controls={`${webSearchId}-more`}
@@ -338,11 +320,9 @@ function WebSearchRow({
             {moreOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           </UiButton>
         </div>
+
         {moreOpen ? (
-          <div
-            className="grid gap-2 border-t border-(--divider-subtle-color) pt-2 md:grid-cols-2"
-            id={`${webSearchId}-more`}
-          >
+          <div className="grid gap-2 border-t border-(--divider-subtle-color) pt-2 md:grid-cols-2" id={`${webSearchId}-more`}>
             {showCustomBaseURL ? (
               <UiField
                 className="md:col-span-2"
@@ -361,157 +341,58 @@ function WebSearchRow({
                 />
               </UiField>
             ) : null}
-            <SettingsSubsectionTitle>
-              {t("settings.runtime.web_search_common_settings")}
-            </SettingsSubsectionTitle>
-            <UiField
-              htmlFor={`${webSearchId}-count`}
-              label={t("settings.runtime.web_search_result_count")}
-            >
-              <UiInput
-                controlSize="sm"
-                disabled={disabled}
-                id={`${webSearchId}-count`}
-                max={20}
-                min={1}
-                onBlur={() => commitNumber("default_count", 5, 1, 20)}
-                onChange={(event) => patchDraft({ default_count: Number(event.target.value) })}
-                type="number"
-                value={draft.default_count ?? 5}
-                variant="surface"
-              />
-            </UiField>
-            <UiField
-              htmlFor={`${webSearchId}-timeout`}
-              label={t("settings.runtime.web_search_timeout")}
-            >
-              <UiInput
-                controlSize="sm"
-                disabled={disabled}
-                id={`${webSearchId}-timeout`}
-                max={120}
-                min={1}
-                onBlur={() => commitNumber("timeout_seconds", 20, 1, 120)}
-                onChange={(event) => patchDraft({ timeout_seconds: Number(event.target.value) })}
-                type="number"
-                value={draft.timeout_seconds ?? 20}
-                variant="surface"
-              />
-            </UiField>
-            <UiField
-              htmlFor={`${webSearchId}-cache`}
-              label={t("settings.runtime.web_search_cache")}
-            >
-              <UiInput
-                controlSize="sm"
-                disabled={disabled}
-                id={`${webSearchId}-cache`}
-                max={86400}
-                min={0}
-                onBlur={() => commitNumber("cache_ttl_seconds", 900, 0, 86400)}
-                onChange={(event) => patchDraft({ cache_ttl_seconds: Number(event.target.value) })}
-                type="number"
-                value={draft.cache_ttl_seconds ?? 900}
-                variant="surface"
-              />
-            </UiField>
+
+            <SettingsSubsectionTitle>{t("settings.runtime.web_search_common_settings")}</SettingsSubsectionTitle>
+            {COMMON_NUMBER_FIELDS.map((field) => (
+              <UiField htmlFor={`${webSearchId}-${field.idSuffix}`} key={field.key} label={t(field.labelKey)}>
+                <UiInput
+                  controlSize="sm"
+                  disabled={disabled}
+                  id={`${webSearchId}-${field.idSuffix}`}
+                  max={field.max}
+                  min={field.min}
+                  onBlur={() => commitNumber(field.key, field.fallback, field.min, field.max)}
+                  onChange={(event) => patchDraft({ [field.key]: Number(event.target.value) })}
+                  type="number"
+                  value={draft[field.key] ?? field.fallback}
+                  variant="surface"
+                />
+              </UiField>
+            ))}
+
             <SettingsSubsectionTitle>
               {t("settings.runtime.web_search_provider_settings")} · {t(provider.labelKey)}
             </SettingsSubsectionTitle>
-            {capabilities.country ? (
-              <UiField
-                htmlFor={`${webSearchId}-country`}
-                label={t("settings.runtime.web_search_country")}
-              >
+            {PROVIDER_TEXT_FIELDS.filter((field) => hasCap(field.cap)).map((field) => (
+              <UiField htmlFor={`${webSearchId}-${field.idSuffix}`} key={field.key} label={t(field.labelKey)}>
                 <UiInput
                   controlSize="sm"
                   disabled={disabled}
-                  id={`${webSearchId}-country`}
-                  onBlur={() => commitText("country")}
-                  onChange={(event) => patchDraft({ country: event.target.value })}
-                  placeholder={t("settings.runtime.web_search_country_placeholder")}
-                  value={draft.country ?? ""}
+                  id={`${webSearchId}-${field.idSuffix}`}
+                  onBlur={() => commitText(field.key)}
+                  onChange={(event) => patchDraft({ [field.key]: event.target.value })}
+                  placeholder={t(field.placeholderKey)}
+                  value={draft[field.key] ?? ""}
                   variant="surface"
                 />
               </UiField>
-            ) : null}
-            {capabilities.language ? (
-              <UiField htmlFor={`${webSearchId}-language`} label={t("settings.runtime.web_search_language")}>
-                <UiInput
-                  controlSize="sm"
-                  disabled={disabled}
-                  id={`${webSearchId}-language`}
-                  onBlur={() => commitText("language")}
-                  onChange={(event) => patchDraft({ language: event.target.value })}
-                  placeholder={t("settings.runtime.web_search_language_placeholder")}
-                  value={draft.language ?? ""}
-                  variant="surface"
-                />
-              </UiField>
-            ) : null}
-            {capabilities.searchLanguage ? (
-              <UiField htmlFor={`${webSearchId}-search-language`} label={t("settings.runtime.web_search_search_language")}>
-                <UiInput
-                  controlSize="sm"
-                  disabled={disabled}
-                  id={`${webSearchId}-search-language`}
-                  onBlur={() => commitText("search_language")}
-                  onChange={(event) => patchDraft({ search_language: event.target.value })}
-                  placeholder={t("settings.runtime.web_search_search_language_placeholder")}
-                  value={draft.search_language ?? ""}
-                  variant="surface"
-                />
-              </UiField>
-            ) : null}
-            {capabilities.freshness ? (
-              <UiField htmlFor={`${webSearchId}-freshness`} label={t("settings.runtime.web_search_freshness")}>
-                <UiInput
-                  controlSize="sm"
-                  disabled={disabled}
-                  id={`${webSearchId}-freshness`}
-                  onBlur={() => commitText("freshness")}
-                  onChange={(event) => patchDraft({ freshness: event.target.value })}
-                  placeholder={t("settings.runtime.web_search_freshness_placeholder")}
-                  value={draft.freshness ?? ""}
-                  variant="surface"
-                />
-              </UiField>
-            ) : null}
-            {capabilities.searchDepth || capabilities.extractDepth ? (
-              <>
-                {capabilities.searchDepth ? (
-                  <UiSegmentedControl
-                    density="compact"
-                    disabled={disabled}
-                    onChange={(value) => commitPatch({ search_depth: value as "basic" | "advanced" })}
-                    options={[
-                      { label: t("settings.runtime.web_search_basic"), value: "basic" },
-                      { label: t("settings.runtime.web_search_advanced"), value: "advanced" },
-                    ]}
-                    showLabel
-                    stretch
-                    title={t("settings.runtime.web_search_depth")}
-                    value={draft.search_depth ?? "basic"}
-                  />
-                ) : null}
-                {capabilities.extractDepth ? (
-                  <UiSegmentedControl
-                    density="compact"
-                    disabled={disabled}
-                    onChange={(value) => commitPatch({ extract_depth: value as "basic" | "advanced" })}
-                    options={[
-                      { label: t("settings.runtime.web_search_basic"), value: "basic" },
-                      { label: t("settings.runtime.web_search_advanced"), value: "advanced" },
-                    ]}
-                    showLabel
-                    stretch
-                    title={t("settings.runtime.web_search_extract_depth")}
-                    value={draft.extract_depth ?? "basic"}
-                  />
-                ) : null}
-              </>
-            ) : null}
-            {capabilities.privateNetwork ? (
+            ))}
+
+            {DEPTH_FIELDS.filter((field) => hasCap(field.cap)).map((field) => (
+              <UiSegmentedControl
+                density="compact"
+                disabled={disabled}
+                key={field.key}
+                onChange={(value) => commitPatch({ [field.key]: value as "basic" | "advanced" })}
+                options={depthOptions}
+                showLabel
+                stretch
+                title={t(field.titleKey)}
+                value={draft[field.key] ?? "basic"}
+              />
+            ))}
+
+            {hasCap("privateNetwork") ? (
               <UiCheckboxRow
                 checked={draft.allow_private_network === true}
                 density="compact"
@@ -521,7 +402,7 @@ function WebSearchRow({
                 onChange={(checked) => commitPatch({ allow_private_network: checked })}
               />
             ) : null}
-            {supportsProviderExtract(provider.value) ? (
+            {hasCap("providerExtract") ? (
               <UiCheckboxRow
                 checked={draft.use_provider_extract === true}
                 density="compact"
@@ -530,38 +411,35 @@ function WebSearchRow({
                 onChange={(checked) => commitPatch({ use_provider_extract: checked })}
               />
             ) : null}
+
             {provider.value === "anysearch" ? (
               <>
-                <UiField htmlFor={`${webSearchId}-domain`} label={t("settings.runtime.web_search_anysearch_domain")}>
-                  <UiInput
-                    controlSize="sm"
-                    disabled={disabled}
-                    id={`${webSearchId}-domain`}
-                    onBlur={() => patchAnySearch({ domain: draft.anysearch?.domain?.trim() ?? "" })}
-                    onChange={(event) => patchDraft({ anysearch: { ...draft.anysearch, domain: event.target.value } })}
-                    placeholder={t("settings.runtime.web_search_anysearch_domain_placeholder")}
-                    value={draft.anysearch?.domain ?? ""}
-                    variant="surface"
-                  />
-                </UiField>
-                <UiField htmlFor={`${webSearchId}-tag`} label={t("settings.runtime.web_search_anysearch_tag")}>
-                  <UiInput
-                    controlSize="sm"
-                    disabled={disabled}
-                    id={`${webSearchId}-tag`}
-                    onBlur={() => patchAnySearch({ tag: draft.anysearch?.tag?.trim() ?? "" })}
-                    onChange={(event) => patchDraft({ anysearch: { ...draft.anysearch, tag: event.target.value } })}
-                    placeholder={t("settings.runtime.web_search_anysearch_tag_placeholder")}
-                    value={draft.anysearch?.tag ?? ""}
-                    variant="surface"
-                  />
-                </UiField>
+                {(["domain", "tag"] as const).map((field) => (
+                  <UiField
+                    htmlFor={`${webSearchId}-${field}`}
+                    key={field}
+                    label={t(`settings.runtime.web_search_anysearch_${field}` as TranslationKey)}
+                  >
+                    <UiInput
+                      controlSize="sm"
+                      disabled={disabled}
+                      id={`${webSearchId}-${field}`}
+                      onBlur={() => patchAnySearch({ [field]: draft.anysearch?.[field]?.trim() ?? "" })}
+                      onChange={(event) => patchDraft({ anysearch: { ...draft.anysearch, [field]: event.target.value } })}
+                      placeholder={t(`settings.runtime.web_search_anysearch_${field}_placeholder` as TranslationKey)}
+                      value={draft.anysearch?.[field] ?? ""}
+                      variant="surface"
+                    />
+                  </UiField>
+                ))}
                 <UiField htmlFor={`${webSearchId}-content-types`} label={t("settings.runtime.web_search_anysearch_content_types")}>
                   <UiInput
                     controlSize="sm"
                     disabled={disabled}
                     id={`${webSearchId}-content-types`}
-                    onBlur={() => patchAnySearch({ content_types: splitSearchValues(anySearchContentTypesText) })}
+                    onBlur={() => patchAnySearch({
+                      content_types: anySearchContentTypesText.split(",").map((item) => item.trim()).filter(Boolean),
+                    })}
                     onChange={(event) => setAnySearchContentTypesText(event.target.value)}
                     placeholder={t("settings.runtime.web_search_anysearch_content_types_placeholder")}
                     value={anySearchContentTypesText}
@@ -636,14 +514,10 @@ function WebSearchAPIKeyField({
   const { t } = useI18n();
   const fieldId = useId();
   const [draftAPIKey, setDraftAPIKey] = useState(apiKey);
-
   useEffect(() => setDraftAPIKey(apiKey), [apiKey, apiKeyConfigured]);
 
   return (
-    <UiField
-      htmlFor={fieldId}
-      label={t("settings.runtime.web_search_api_key")}
-    >
+    <UiField htmlFor={fieldId} label={t("settings.runtime.web_search_api_key")}>
       <div className="flex gap-2">
         <UiInput
           className="min-w-0 flex-1"
@@ -713,118 +587,4 @@ function SettingsSubsectionTitle({ children }: { children: ReactNode }) {
       {children}
     </h4>
   );
-}
-
-function ToolSearchRow({
-  checked,
-  disabled,
-  onChange,
-}: {
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <SettingsToggleRow
-      checked={checked}
-      description={t("settings.runtime.tool_search_description")}
-      disabled={disabled}
-      onChange={onChange}
-      title={t("settings.runtime.tool_search_title")}
-    />
-  );
-}
-
-function RuntimeWithoutSettings() {
-  const { t } = useI18n();
-  return (
-    <div className={SETTINGS_ROW_CLASS_NAME}>
-      <div className={SETTINGS_TEXT_ROW_CLASS_NAME}>
-        <p className={SETTINGS_ITEM_DESCRIPTION_CLASS_NAME}>
-          {t("settings.runtime.no_settings")}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function normalizeNumber(value: number | undefined, fallback: number, min: number, max: number): number {
-  if (value === undefined || !Number.isFinite(value)) {
-    return fallback;
-  }
-  return Math.min(max, Math.max(min, Math.round(value)));
-}
-
-function supportsProviderExtract(provider: WebSearchProvider): boolean {
-  return provider === "tavily" || provider === "exa" || provider === "firecrawl";
-}
-
-function getWebSearchProviderCapabilities(provider: WebSearchProvider): WebSearchProviderCapabilities {
-  switch (provider) {
-    case "anysearch":
-      return {
-        country: true,
-        customBaseURL: false,
-        extractDepth: false,
-        freshness: false,
-        language: true,
-        privateNetwork: false,
-        searchDepth: false,
-        searchLanguage: false,
-      };
-    case "brave":
-      return {
-        country: true,
-        customBaseURL: true,
-        extractDepth: false,
-        freshness: true,
-        language: false,
-        privateNetwork: true,
-        searchDepth: false,
-        searchLanguage: true,
-      };
-    case "tavily":
-      return {
-        country: false,
-        customBaseURL: true,
-        extractDepth: true,
-        freshness: true,
-        language: false,
-        privateNetwork: true,
-        searchDepth: true,
-        searchLanguage: false,
-      };
-    case "exa":
-    case "firecrawl":
-      return {
-        country: false,
-        customBaseURL: true,
-        extractDepth: false,
-        freshness: false,
-        language: false,
-        privateNetwork: true,
-        searchDepth: false,
-        searchLanguage: false,
-      };
-    case "searxng":
-      return {
-        country: false,
-        customBaseURL: false,
-        extractDepth: false,
-        freshness: false,
-        language: true,
-        privateNetwork: true,
-        searchDepth: false,
-        searchLanguage: false,
-      };
-  }
-}
-
-function splitSearchValues(value: string): string[] {
-  return value.split(",").map((item) => item.trim()).filter(Boolean);
-}
-
-function formatAnySearchParams(params: Record<string, unknown> | undefined): string {
-  return JSON.stringify(params ?? {}, null, 2);
 }

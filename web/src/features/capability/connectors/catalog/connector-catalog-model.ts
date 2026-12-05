@@ -40,7 +40,7 @@ export function buildConnectorSections(
   if (rawQuery.trim()) {
     return [{
       key: "filtered",
-      title: t("capability.connector_section_search_results"),
+      title: t("capability.search_results"),
       connectors,
     }];
   }

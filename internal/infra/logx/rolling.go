@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
@@ -203,12 +204,5 @@ func expandHomePath(raw string) string {
 	if raw == "" || raw == "~" {
 		return raw
 	}
-	if !strings.HasPrefix(raw, "~/") {
-		return raw
-	}
-	homeDir, err := os.UserHomeDir()
-	if err != nil || strings.TrimSpace(homeDir) == "" {
-		return raw
-	}
-	return filepath.Join(homeDir, strings.TrimPrefix(raw, "~/"))
+	return appfs.ExpandHomePath(raw)
 }

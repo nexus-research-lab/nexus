@@ -16,7 +16,7 @@ describe("Execution display identities", () => {
     expect(resolveExecutionAgent({}, "owner-id", t)).toEqual({ id: "owner-id", avatar: null, name: MESSAGES[locale]["agent.name_fallback"], nameIsFallback: true });
     const child = resolveExecutionGraphNodeAgent({}, node, null, t)!;
     expect(child.id).toBe("subagent:child-identity");
-    expect(child.name).toBe(MESSAGES[locale]["agent.subagent_name_fallback"]);
+    expect(child.name).toBe(MESSAGES[locale]["execution.attempt_subagent"]);
     expect(child.name).not.toContain("runtime-agent");
     const renamed = resolveExecutionGraphNodeAgent({}, { ...node, name: " Research " }, null, t)!;
     expect(renamed.name).toBe("Research");

@@ -31,7 +31,7 @@ export function MemoryFileCatalog({ onSelectDocument, sections, truncated }: Mem
           ))}
         </FileGroup>
       ) : null}
-      <FileGroup label={t("capability.memory_files_title")}>
+      <FileGroup label={t("composer.context_category_memory_files")}>
         {documents.map(({ document }) => (
           <FileRow document={document} key={document.path} onSelect={onSelectDocument} />
         ))}

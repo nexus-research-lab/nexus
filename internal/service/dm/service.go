@@ -6,7 +6,6 @@ package dm
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -373,104 +372,25 @@ func (s *Service) SetReplyPreviewRepository(repository *roomrepo.SQLRepository) 
 
 // RequireWiring 校验生产装配必须注入的依赖；缺失属于装配错误，应在启动时失败。
 func (s *Service) RequireWiring() error {
-	required := []struct {
-		name  string
-		wired bool
-	}{
-		{"agents", s.Agents != nil},
-		{"runtime", s.Runtime != nil},
-		{"permission", s.Permission != nil},
-		{"providers", s.Providers != nil},
-		{"admission", s.Admission != nil},
-		{"preferences", s.Preferences != nil},
-		{"room session store", s.roomStore != nil},
-		{"room activity store", s.roomActivity != nil},
-		{"queue admission store", s.QueueTrust != nil},
-		{"main window inbox store", s.inbox != nil},
-		{"usage recorder", s.Usage != nil},
-		{"quota checker", s.Quota != nil},
-		{"goal context provider", s.goals != nil},
-		{"execution context provider", s.ExecutionContext != nil},
-		{"subagent admission provider", s.SubagentAdmission != nil},
-		{"MCP server builder", s.MCPServers != nil},
-		{"configuration runtime environment builder", s.ConfigurationRuntimeEnv != nil},
-		{"Nexus MCP server builder", s.NexusMCP != nil},
-		{"runtime slash expander", s.RuntimeSlashExpander != nil},
-		{"scoped session policy provider", s.scopedSessionPolicy != nil},
-		{"title generator", s.titles != nil},
-		{"external reply dispatcher", s.replies != nil},
-		{"connector runtime state loader", s.connectorRuntimeStates != nil},
-		{"IM delivery store", s.imReplies != nil && s.imReplyValidate != nil},
-		{"IM automation policy", s.imAutomationPolicy != nil},
-	}
-	var missing []string
-	for _, dependency := range required {
-		if !dependency.wired {
-			missing = append(missing, dependency.name)
-		}
-	}
-	if len(missing) > 0 {
-		return fmt.Errorf("DM service missing dependencies: %s", strings.Join(missing, ", "))
-	}
-	return nil
+	return s.Host.RequireWiring("DM service",
+		runtimehost.WiringCheck{Name: "room session store", Wired: s.roomStore != nil},
+		runtimehost.WiringCheck{Name: "room activity store", Wired: s.roomActivity != nil},
+		runtimehost.WiringCheck{Name: "main window inbox store", Wired: s.inbox != nil},
+		runtimehost.WiringCheck{Name: "goal context provider", Wired: s.goals != nil},
+		runtimehost.WiringCheck{Name: "scoped session policy provider", Wired: s.scopedSessionPolicy != nil},
+		runtimehost.WiringCheck{Name: "title generator", Wired: s.titles != nil},
+		runtimehost.WiringCheck{Name: "external reply dispatcher", Wired: s.replies != nil},
+		runtimehost.WiringCheck{Name: "connector runtime state loader", Wired: s.connectorRuntimeStates != nil},
+		runtimehost.WiringCheck{Name: "IM delivery store", Wired: s.imReplies != nil && s.imReplyValidate != nil},
+		runtimehost.WiringCheck{Name: "IM automation policy", Wired: s.imAutomationPolicy != nil},
+	)
 }
 
 // dispatchLocks 串行化同一会话的「检查是否在跑 → 起轮或投递」边界。
-// 锁内常含 runtime 准备（拉起子进程、装配 MCP），若全局共用一把，一个会话起轮就会挡住所有会话的派发与引导 hook。
 type dispatchLocks struct {
-	mu      sync.Mutex
-	entries map[string]*dispatchLockEntry
+	runtimehost.KeyedLock
 }
 
-// dispatchLockEntry 的 token 容量为 1，有值即空闲；refs 计入持有者与等待者，归零即回收。
-type dispatchLockEntry struct {
-	token chan struct{}
-	refs  int
-}
-
-// lock 取得会话的派发锁，返回幂等的释放函数；ctx 取消时放弃等待。
 func (l *dispatchLocks) lock(ctx context.Context, sessionKey string) (func(), error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	key := strings.TrimSpace(sessionKey)
-	entry := l.join(key)
-	select {
-	case <-ctx.Done():
-		l.leave(key)
-		return nil, ctx.Err()
-	case <-entry.token:
-	}
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			entry.token <- struct{}{}
-			l.leave(key)
-		})
-	}, nil
-}
-
-func (l *dispatchLocks) join(key string) *dispatchLockEntry {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.entries == nil {
-		l.entries = make(map[string]*dispatchLockEntry)
-	}
-	entry := l.entries[key]
-	if entry == nil {
-		entry = &dispatchLockEntry{token: make(chan struct{}, 1)}
-		entry.token <- struct{}{}
-		l.entries[key] = entry
-	}
-	entry.refs++
-	return entry
-}
-
-func (l *dispatchLocks) leave(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	entry := l.entries[key]
-	if entry.refs--; entry.refs == 0 {
-		delete(l.entries, key)
-	}
+	return l.LockContext(ctx, strings.TrimSpace(sessionKey))
 }

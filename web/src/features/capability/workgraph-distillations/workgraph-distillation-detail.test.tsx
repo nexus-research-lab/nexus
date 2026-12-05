@@ -55,7 +55,7 @@ describe("WorkGraphDistillationDetail", () => {
 
     expect(screen.queryByText(WORKFLOW.objective)).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "capability.workgraph_distillations" }));
+    await user.click(screen.getByRole("button", { name: "composer.workgraph_picker_title" }));
     await user.click(screen.getByRole("button", { name: "capability.workgraph_edit" }));
     await user.click(screen.getByRole("button", { name: "capability.workgraph_copy" }));
 

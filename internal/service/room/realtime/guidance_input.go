@@ -237,41 +237,27 @@ func (s *Service) acknowledgeRoomSlotGuidanceLocked(
 		return nil
 	}
 	if roundValue != nil && roundValue.Context != nil {
+		restoreOnErr := func(cause error) error {
+			restored, restoreErr := s.RestoreInputQueueItems(pending.location, claimed)
+			if restoreErr == nil {
+				pending.items = restored
+				s.rounds.putGuidance(slot, pending)
+			}
+			return errors.Join(cause, restoreErr)
+		}
 		rootRoundID := roomRootRoundID(roundValue)
 		for _, item := range claimed {
-			logicalRootRoundID := s.logicalPublicHandoffRootRoundID(
-				roundValue.ConversationID,
-				item,
-				rootRoundID,
-			)
+			logicalRootRoundID := s.logicalPublicHandoffRootRoundID(roundValue.ConversationID, item, rootRoundID)
 			if err = s.syncQueuedPublicUserMessage(ctx, roundValue.SessionKey, roundValue.Context, item, logicalRootRoundID, true); err != nil {
-				restored, restoreErr := s.RestoreInputQueueItems(pending.location, claimed)
-				if restoreErr == nil {
-					pending.items = restored
-					s.rounds.putGuidance(slot, pending)
-				}
-				return errors.Join(err, restoreErr)
+				return restoreOnErr(err)
 			}
 		}
 		for _, item := range claimed {
 			if protocol.NormalizeGoalCollaborationBinding(item.GoalCollaborationBinding) != nil {
-				restored, restoreErr := s.RestoreInputQueueItems(pending.location, claimed)
-				if restoreErr == nil {
-					pending.items = restored
-					s.rounds.putGuidance(slot, pending)
-				}
-				return errors.Join(
-					errors.New("Goal collaboration handoff cannot be acknowledged as ordinary Room guidance"),
-					restoreErr,
-				)
+				return restoreOnErr(errors.New("Goal collaboration handoff cannot be acknowledged as ordinary Room guidance"))
 			}
 			if err = s.markRoomQueueHandoffTerminal(roundValue.ConversationID, item); err != nil {
-				restored, restoreErr := s.RestoreInputQueueItems(pending.location, claimed)
-				if restoreErr == nil {
-					pending.items = restored
-					s.rounds.putGuidance(slot, pending)
-				}
-				return errors.Join(err, restoreErr)
+				return restoreOnErr(err)
 			}
 		}
 	}

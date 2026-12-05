@@ -71,7 +71,7 @@ export function PersonalAvatarPicker({
                 {t("settings.personal.avatar_locked")}
               </>
             ) : (
-              t("settings.personal.change_avatar")
+              t("room.change_avatar")
             )}
           </IconPickerTriggerLabel>
         </>

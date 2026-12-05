@@ -57,9 +57,9 @@ const SUPPORT_NOTICE_LABEL: Record<
   generic: "subagents.unsupported_description",
 };
 const TASK_EXCEPTION_LABELS = {
-  pending: { key: "subagents.status_pending", tone: "idle" },
+  pending: { key: "thread.status_queued", tone: "idle" },
   failed: { key: "subagents.status_failed", tone: "danger" },
-  stopped: { key: "subagents.status_stopped", tone: "default" },
+  stopped: { key: "message.stopped", tone: "default" },
 } as const;
 
 interface SubagentTaskListProps {
@@ -110,7 +110,7 @@ export function SubagentTaskList({
       {error || requestedTaskUnavailable ? (
         <UiInlineNotice
           action={{
-            label: t("subagents.retry"),
+            label: t("state.retry"),
             onClick: onRefresh,
             pending: isLoading,
           }}
@@ -179,7 +179,7 @@ export function SubagentTaskList({
         ),
       } : undefined}
       maxWidthClassName="max-w-none"
-      title={t("subagents.panel_title")}
+      title={t("subagents.label")}
     >
       {isDesktopPanel ? (
         <>
@@ -197,7 +197,7 @@ export function SubagentTaskList({
                   weight: "medium",
                 }),
               )}>
-                {t("subagents.panel_title")}
+                {t("subagents.label")}
               </span>
             )}
           </div>

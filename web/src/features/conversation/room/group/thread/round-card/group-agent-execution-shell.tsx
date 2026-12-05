@@ -170,8 +170,8 @@ function GroupAgentExecutionShellInner({
     () => projectRoomAgentExecutionMessages({
       agentId,
       labels: {
-        failed: t("room.agent_status_failed"),
-        stopped: t("room.agent_status_stopped"),
+        failed: t("message.failed"),
+        stopped: t("message.stopped"),
       },
       messages,
       resultSummary,
@@ -199,9 +199,9 @@ function GroupAgentExecutionShellInner({
     || pendingPermissions.length > 0
     || hasRoomAgentExecutionDetails(messages);
   const terminalLabel = status === "cancelled"
-    ? t("room.agent_status_stopped")
+    ? t("message.stopped")
     : status === "error"
-      ? t("room.agent_status_failed")
+      ? t("message.failed")
       : null;
 
   return (
@@ -272,7 +272,7 @@ export function RoomAgentStopButton({isStopping = false, onClick}: {isStopping?:
   return <UiButton aria-busy={isStopping || undefined} aria-label={label}
     data-room-agent-action="stop" disabled={isStopping} onClick={onClick} size="xs" tone="danger" variant="text">
     <Square aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
-    <span className="hidden sm:inline">{t(isStopping ? "room.agent_stopping" : "room.agent_stop")}</span>
+    <span className="hidden sm:inline">{t(isStopping ? "room.agent_stopping" : "thread.stop")}</span>
   </UiButton>;
 }
 

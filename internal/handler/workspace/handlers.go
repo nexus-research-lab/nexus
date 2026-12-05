@@ -51,12 +51,7 @@ func New(api *handlershared.API, workspace *workspacepkg.Service) *Handlers {
 // HandleWorkspaceFiles 返回工作区文件列表。
 func (h *Handlers) HandleWorkspaceFiles(writer http.ResponseWriter, request *http.Request) {
 	items, err := h.workspace.ListFiles(request.Context(), chi.URLParam(request, "agent_id"))
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeWorkspaceError(writer, err, false, false, nil) {
 		return
 	}
 	h.api.WriteSuccess(writer, items)
@@ -64,24 +59,8 @@ func (h *Handlers) HandleWorkspaceFiles(writer http.ResponseWriter, request *htt
 
 // HandleWorkspaceTree 按目录懒加载工作区单层子项，不递归全仓。
 func (h *Handlers) HandleWorkspaceTree(writer http.ResponseWriter, request *http.Request) {
-	item, err := h.workspace.ListDirectory(
-		request.Context(),
-		chi.URLParam(request, "agent_id"),
-		request.URL.Query().Get("dir"),
-	)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) || errors.Is(err, workspacepkg.ErrFileNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if errors.Is(err, workspacepkg.ErrPathInvalid) ||
-			handlershared.IsClientMessageError(err) ||
-			strings.Contains(err.Error(), "文件路径") ||
-			strings.Contains(err.Error(), "内部运行时目录") {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	item, err := h.workspace.ListDirectory(request.Context(), chi.URLParam(request, "agent_id"), request.URL.Query().Get("dir"))
+	if h.writeWorkspaceError(writer, err, true, true, []string{"文件路径", "内部运行时目录"}) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -95,18 +74,8 @@ func (h *Handlers) HandleWorkspaceSearch(writer http.ResponseWriter, request *ht
 			limit = parsed
 		}
 	}
-	item, err := h.workspace.SearchFiles(
-		request.Context(),
-		chi.URLParam(request, "agent_id"),
-		request.URL.Query().Get("q"),
-		limit,
-	)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	item, err := h.workspace.SearchFiles(request.Context(), chi.URLParam(request, "agent_id"), request.URL.Query().Get("q"), limit)
+	if h.writeWorkspaceError(writer, err, false, false, nil) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -120,21 +89,8 @@ func (h *Handlers) HandleWorkspaceStat(writer http.ResponseWriter, request *http
 	if !h.api.BindJSON(writer, request, &payload) {
 		return
 	}
-	items, err := h.workspace.StatPaths(
-		request.Context(),
-		chi.URLParam(request, "agent_id"),
-		payload.Paths,
-	)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) || strings.Contains(err.Error(), "上限") {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	items, err := h.workspace.StatPaths(request.Context(), chi.URLParam(request, "agent_id"), payload.Paths)
+	if h.writeWorkspaceError(writer, err, false, true, []string{"上限"}) {
 		return
 	}
 	h.api.WriteSuccess(writer, items)
@@ -143,12 +99,7 @@ func (h *Handlers) HandleWorkspaceStat(writer http.ResponseWriter, request *http
 // HandleWorkspaceMemory 返回 SDK 文件式记忆的工作区投影。
 func (h *Handlers) HandleWorkspaceMemory(writer http.ResponseWriter, request *http.Request) {
 	item, err := h.workspace.GetMemorySnapshot(request.Context(), chi.URLParam(request, "agent_id"))
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeWorkspaceError(writer, err, false, false, nil) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -156,23 +107,8 @@ func (h *Handlers) HandleWorkspaceMemory(writer http.ResponseWriter, request *ht
 
 // HandleDeleteWorkspaceMemory 删除正文记忆并同步清理 MEMORY.md 索引。
 func (h *Handlers) HandleDeleteWorkspaceMemory(writer http.ResponseWriter, request *http.Request) {
-	item, err := h.workspace.DeleteMemoryDocument(
-		request.Context(),
-		chi.URLParam(request, "agent_id"),
-		request.URL.Query().Get("path"),
-	)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) || errors.Is(err, workspacepkg.ErrFileNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) ||
-			strings.Contains(err.Error(), "路径") ||
-			strings.Contains(err.Error(), "记忆文件") {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	item, err := h.workspace.DeleteMemoryDocument(request.Context(), chi.URLParam(request, "agent_id"), request.URL.Query().Get("path"))
+	if h.writeWorkspaceError(writer, err, true, true, []string{"路径", "记忆文件"}) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -181,23 +117,11 @@ func (h *Handlers) HandleDeleteWorkspaceMemory(writer http.ResponseWriter, reque
 // HandleWorkspaceFile 返回单个工作区文件。
 func (h *Handlers) HandleWorkspaceFile(writer http.ResponseWriter, request *http.Request) {
 	item, err := h.workspace.GetFile(request.Context(), chi.URLParam(request, "agent_id"), request.URL.Query().Get("path"))
-	if errors.Is(err, agentpkg.ErrAgentNotFound) || errors.Is(err, workspacepkg.ErrFileNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
 	if errors.Is(err, workspacepkg.ErrFileTooLarge) {
 		h.api.WriteError(writer, request, http.StatusRequestEntityTooLarge, workspaceFileTooLargeFailure(protocol.FailureEffectNotApplicable))
 		return
 	}
-	if err != nil {
-		if errors.Is(err, workspacepkg.ErrPathInvalid) ||
-			handlershared.IsClientMessageError(err) ||
-			strings.Contains(err.Error(), "文件路径") ||
-			strings.Contains(err.Error(), "目录") {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeWorkspaceError(writer, err, true, true, []string{"文件路径", "目录"}) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -213,17 +137,7 @@ func (h *Handlers) HandleUpdateWorkspaceFile(writer http.ResponseWriter, request
 	if !h.api.BindJSON(writer, request, &payload) {
 		return
 	}
-	item, err := h.workspace.UpdateFileIfRevision(
-		request.Context(),
-		chi.URLParam(request, "agent_id"),
-		payload.Path,
-		payload.Content,
-		payload.ExpectedRevision,
-	)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
+	item, err := h.workspace.UpdateFileIfRevision(request.Context(), chi.URLParam(request, "agent_id"), payload.Path, payload.Content, payload.ExpectedRevision)
 	if errors.Is(err, workspacepkg.ErrFileRevisionConflict) {
 		h.api.WriteError(writer, request, http.StatusConflict, workspaceFileRevisionConflict())
 		return
@@ -232,18 +146,36 @@ func (h *Handlers) HandleUpdateWorkspaceFile(writer http.ResponseWriter, request
 		h.api.WriteError(writer, request, http.StatusRequestEntityTooLarge, workspaceFileTooLargeFailure(protocol.FailureEffectNotApplied))
 		return
 	}
-	if err != nil {
-		if errors.Is(err, workspacepkg.ErrPathInvalid) ||
-			errors.Is(err, workspacepkg.ErrMutationInvalid) ||
-			strings.Contains(err.Error(), "文件路径") ||
-			strings.Contains(err.Error(), "目录") {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if errors.Is(err, workspacepkg.ErrMutationInvalid) {
+		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	if h.writeWorkspaceError(writer, err, false, false, []string{"文件路径", "目录"}) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
+}
+
+func (h *Handlers) writeWorkspaceError(writer http.ResponseWriter, err error, fileNotFound bool, clientMessage bool, badRequestKeywords []string) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, agentpkg.ErrAgentNotFound) || (fileNotFound && errors.Is(err, workspacepkg.ErrFileNotFound)) {
+		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+		return true
+	}
+	if errors.Is(err, workspacepkg.ErrPathInvalid) || (clientMessage && handlershared.IsClientMessageError(err)) {
+		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+		return true
+	}
+	for _, keyword := range badRequestKeywords {
+		if strings.Contains(err.Error(), keyword) {
+			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+			return true
+		}
+	}
+	h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	return true
 }
 
 func workspaceFileRevisionConflict() handlershared.FailureSpec {
@@ -394,53 +326,31 @@ func workspaceMutationFailure(
 	}
 }
 
+var workspaceMutationDetails = map[workspaceMutationOperation][2]string{
+	workspaceMutationCreate: {"文件名称或位置不符合要求", "创建失败"},
+	workspaceMutationRename: {"新的文件名称或位置不符合要求", "重命名失败"},
+	workspaceMutationDelete: {"要删除的文件位置不符合要求", "删除失败"},
+	workspaceMutationUpload: {"上传位置不符合要求", "上传失败"},
+}
+
 func workspaceMutationInvalidDetail(operation workspaceMutationOperation) string {
-	switch operation {
-	case workspaceMutationCreate:
-		return "文件名称或位置不符合要求"
-	case workspaceMutationRename:
-		return "新的文件名称或位置不符合要求"
-	case workspaceMutationDelete:
-		return "要删除的文件位置不符合要求"
-	case workspaceMutationUpload:
-		return "上传位置不符合要求"
-	default:
-		return "请求内容不符合要求"
+	if pair, ok := workspaceMutationDetails[operation]; ok {
+		return pair[0]
 	}
+	return "请求内容不符合要求"
 }
 
 func workspaceMutationFailureDetail(operation workspaceMutationOperation) string {
-	switch operation {
-	case workspaceMutationCreate:
-		return "创建失败"
-	case workspaceMutationRename:
-		return "重命名失败"
-	case workspaceMutationDelete:
-		return "删除失败"
-	case workspaceMutationUpload:
-		return "上传失败"
-	default:
-		return "文件操作失败"
+	if pair, ok := workspaceMutationDetails[operation]; ok {
+		return pair[1]
 	}
+	return "文件操作失败"
 }
 
 // HandleDownloadWorkspaceFile 下载工作区文件。
 func (h *Handlers) HandleDownloadWorkspaceFile(writer http.ResponseWriter, request *http.Request) {
-	file, fileName, err := h.workspace.OpenFileForDownload(
-		request.Context(),
-		chi.URLParam(request, "agent_id"),
-		request.URL.Query().Get("path"),
-	)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) || errors.Is(err, workspacepkg.ErrFileNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if errors.Is(err, workspacepkg.ErrPathInvalid) || strings.Contains(err.Error(), "路径") || strings.Contains(err.Error(), "目录") {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	file, fileName, err := h.workspace.OpenFileForDownload(request.Context(), chi.URLParam(request, "agent_id"), request.URL.Query().Get("path"))
+	if h.writeWorkspaceError(writer, err, true, false, []string{"路径", "目录"}) {
 		return
 	}
 	defer file.Close()
@@ -454,17 +364,12 @@ func (h *Handlers) HandleDownloadWorkspaceFile(writer http.ResponseWriter, reque
 		!strings.EqualFold(filepath.Ext(fileName), ".pdf") &&
 		info.Size() > workspaceInlinePreviewMaxBytes {
 		h.api.WriteError(writer, request, http.StatusRequestEntityTooLarge, handlershared.FailureSpec{
-			Code:     "workspace.inline_preview_too_large",
-			Category: protocol.FailureCategoryValidation,
-			Effect:   protocol.FailureEffectNotApplicable,
-			Detail:   "文件过大，无法内置预览，请下载后查看",
+			Code: "workspace.inline_preview_too_large", Category: protocol.FailureCategoryValidation,
+			Effect: protocol.FailureEffectNotApplicable, Detail: "文件过大，无法内置预览，请下载后查看",
 		})
 		return
 	}
-	writer.Header().Set(
-		"Content-Disposition",
-		buildWorkspaceFileDispositionHeader(fileName, requestedDisposition),
-	)
+	writer.Header().Set("Content-Disposition", buildWorkspaceFileDispositionHeader(fileName, requestedDisposition))
 	http.ServeContent(writer, request, fileName, info.ModTime(), file)
 }
 
@@ -477,20 +382,11 @@ func (h *Handlers) HandleRevealWorkspaceFile(writer http.ResponseWriter, request
 		return
 	}
 	filePath, err := h.workspace.RevealFileInFolder(request.Context(), chi.URLParam(request, "agent_id"), payload.Path)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) || errors.Is(err, workspacepkg.ErrFileNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
 	if errors.Is(err, workspacepkg.ErrLocalFileRevealUnavailable) {
 		h.api.WriteFailure(writer, http.StatusBadRequest, "仅桌面端支持在文件夹中显示")
 		return
 	}
-	if err != nil {
-		if errors.Is(err, workspacepkg.ErrPathInvalid) || strings.Contains(err.Error(), "路径") || strings.Contains(err.Error(), "目录") {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeWorkspaceError(writer, err, true, false, []string{"路径", "目录"}) {
 		return
 	}
 	h.api.WriteSuccess(writer, map[string]string{"path": filePath})

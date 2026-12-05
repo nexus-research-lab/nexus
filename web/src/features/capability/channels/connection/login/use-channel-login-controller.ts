@@ -269,8 +269,8 @@ export function useChannelLoginController({
           label: startCanRetry
             ? t("capability.channel_login_resume_action")
             : unproven
-              ? t("capability.channel_start_new_intent_action")
-              : t("capability.channel_reconcile_action"),
+              ? t("capability.connector_new_intent_action")
+              : t("common.refresh"),
           onClick: () => {
             if (startCanRetry) {
               void startLogin();
@@ -292,7 +292,7 @@ export function useChannelLoginController({
     if (readIssue === "completion_refresh") {
       return {
         action: {
-          label: t("capability.channel_reconcile_action"),
+          label: t("common.refresh"),
           onClick: () => void refreshCompletedChannel(),
         },
         impact: t("capability.channel_login_refresh_failed_impact"),
@@ -303,7 +303,7 @@ export function useChannelLoginController({
     if (readIssue === "poll") {
       return {
         action: {
-          label: t("capability.channel_reconcile_action"),
+          label: t("common.refresh"),
           onClick: () => {
             setReadIssue(null);
             setPollGeneration((current) => current + 1);

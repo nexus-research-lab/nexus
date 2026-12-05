@@ -47,25 +47,11 @@ func (h *conversationHistoryStore) beginConversationHistoryRead(
 }
 
 func readConversationHistoryRounds(ctx context.Context, q conversationHistoryQuerier, scope string) ([]conversationHistoryRoundMeta, error) {
-	rows, err := q.QueryContext(
-		ctx,
-		`SELECT round_key, cursor_round_id, first_timestamp FROM conversation_history_rounds
-		 WHERE scope = ? ORDER BY first_timestamp, first_seq`,
-		scope,
-	)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]conversationHistoryRoundMeta, 0)
-	for rows.Next() {
+	return queryHistoryList(ctx, q, func(rows *sql.Rows) (conversationHistoryRoundMeta, error) {
 		var item conversationHistoryRoundMeta
-		if err = rows.Scan(&item.key, &item.cursor, &item.first); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		result = append(result, item)
-	}
-	return result, errors.Join(rows.Err(), rows.Close())
+		return item, rows.Scan(&item.key, &item.cursor, &item.first)
+	}, `SELECT round_key, cursor_round_id, first_timestamp FROM conversation_history_rounds
+		 WHERE scope = ? ORDER BY first_timestamp, first_seq`, scope)
 }
 
 // loadConversationHistoryRoundRows 取出若干轮次的全部行（含投递回执），并去掉已被 durable 引导用户行
@@ -81,25 +67,12 @@ func loadConversationHistoryRoundRows(
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.QueryContext(
-		ctx,
+	payloads, err := queryHistoryList(ctx, q, scanHistoryBytes,
 		`SELECT payload FROM conversation_history_rows
 		 WHERE scope = ? AND round_key IN (SELECT value FROM json_each(?)) ORDER BY seq`,
 		scope, string(encodedKeys),
 	)
 	if err != nil {
-		return nil, err
-	}
-	payloads := make([][]byte, 0)
-	for rows.Next() {
-		var payload []byte
-		if err = rows.Scan(&payload); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		payloads = append(payloads, payload)
-	}
-	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	result := make([]protocol.Message, 0, len(payloads))
@@ -213,24 +186,11 @@ func (h *conversationHistoryStore) readRoundIndex(
 		return protocol.SessionRoundIndex{}, false, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(
-		ctx,
+	payloads, err := queryHistoryList(ctx, tx, scanHistoryBytes,
 		`SELECT index_item FROM conversation_history_rounds WHERE scope = ? AND length(index_item) > 0`,
 		scope.key,
 	)
 	if err != nil {
-		return protocol.SessionRoundIndex{}, false, err
-	}
-	payloads := make([][]byte, 0)
-	for rows.Next() {
-		var payload []byte
-		if err = rows.Scan(&payload); err != nil {
-			_ = rows.Close()
-			return protocol.SessionRoundIndex{}, false, err
-		}
-		payloads = append(payloads, payload)
-	}
-	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		return protocol.SessionRoundIndex{}, false, err
 	}
 	if err = tx.Commit(); err != nil {

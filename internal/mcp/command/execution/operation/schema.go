@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	"github.com/nexus-research-lab/nexus/internal/service/orchestration"
 )
@@ -136,31 +137,16 @@ func (input auditExecutionAlignmentInput) report() protocol.ObjectiveAlignmentRe
 }
 
 func objectSchema(properties map[string]any, required ...string) map[string]any {
-	if properties == nil {
-		properties = map[string]any{}
-	}
-	return map[string]any{
-		"type":                 "object",
-		"properties":           properties,
-		"additionalProperties": false,
-		"required":             append([]string{}, required...),
-	}
+	return sdktool.ObjectSchema(properties, required...)
 }
 
-func stringProperty(description string) map[string]any {
-	return map[string]any{"type": "string", "description": description}
-}
-
-func booleanProperty(description string) map[string]any {
-	return map[string]any{"type": "boolean", "description": description}
-}
-
+func stringProperty(description string) map[string]any  { return sdktool.StringProp(description) }
+func booleanProperty(description string) map[string]any { return sdktool.BoolProp(description) }
 func enumProperty(description string, values ...string) map[string]any {
-	return map[string]any{
-		"type":        "string",
-		"description": description,
-		"enum":        values,
-	}
+	return sdktool.EnumProp(description, values...)
+}
+func nonEmptyStringProperty(description string) map[string]any {
+	return sdktool.NonEmptyStringProp(description)
 }
 
 func stringArrayProperty(description string) map[string]any {
@@ -169,14 +155,6 @@ func stringArrayProperty(description string) map[string]any {
 		"description": description,
 		"maxItems":    protocol.ExecutionProjectionCollectionLimit,
 		"items":       map[string]any{"type": "string"},
-	}
-}
-
-func nonEmptyStringProperty(description string) map[string]any {
-	return map[string]any{
-		"type":        "string",
-		"description": description,
-		"pattern":     `\S`,
 	}
 }
 

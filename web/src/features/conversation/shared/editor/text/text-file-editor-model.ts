@@ -1,10 +1,14 @@
 // INPUT: 文本文件可用性、编辑/保存/实时写入状态与本地化函数。
 // OUTPUT: 编辑、保存、预览和同步状态的纯展示模型。
 // POS: 文本编辑器控制可用性投影；未成功读取时禁用修改入口。
+import type { ComponentProps } from "react";
+
 import type { WorkspaceLiveFileState } from "@/types/app/workspace-live";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
 
 import type { WorkspaceFilePreviewKind } from "../workspace-file-preview-kind";
+import type { TextFileEditorReliability } from "./text-file-editor-reliability";
+import type { useTextFileEditor } from "./use-text-file-editor";
 
 export type TextEditorBodyMode = "editing" | "html" | "preview" | "streaming";
 export type TextEditorEditAction = "edit" | "preview";
@@ -155,4 +159,46 @@ export function buildTextFileEditorPresentation({
       translate,
     ),
   };
+}
+
+export function projectTextFileEditorSurface(
+  editor: ReturnType<typeof useTextFileEditor>,
+  fileType: WorkspaceFilePreviewKind,
+  translate: I18nContextValue["t"],
+) {
+  const revisionReady = Boolean(editor.revision);
+  const saveBlocked = Boolean(
+    editor.saveIssue
+    && editor.saveIssue.kind !== "not_applied"
+    && editor.saveIssue.kind !== "retry_ready",
+  );
+  const presentation = buildTextFileEditorPresentation({
+    commandBusy: editor.isSaving || editor.isReconciling,
+    fileType,
+    isAvailable: editor.hasLoadedContent,
+    isDirty: editor.isDirty,
+    isEditing: editor.isEditing,
+    isExternalWriting: editor.isExternalWriting,
+    isLoading: editor.isLoading,
+    isSaving: editor.isSaving,
+    liveState: editor.liveState,
+    revisionReady,
+    saveBlocked,
+    translate,
+  });
+  const reliabilityProps: ComponentProps<typeof TextFileEditorReliability> = {
+    hasLoadedContent: editor.hasLoadedContent,
+    isLoading: editor.isLoading,
+    isReconciling: editor.isReconciling,
+    isSaving: editor.isSaving,
+    onAdoptLatest: editor.adoptLatest,
+    onLoadLatest: () => { void editor.loadContent(); },
+    onOverwrite: () => { void editor.overwriteConflict(); },
+    onReconcile: () => { void editor.reconcileSave(); },
+    onRetrySave: () => { void editor.save(); },
+    resourceFailure: editor.resourceFailure,
+    revisionReady,
+    saveIssue: editor.saveIssue,
+  };
+  return { presentation, reliabilityProps, revisionReady, saveBlocked };
 }

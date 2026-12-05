@@ -65,24 +65,24 @@ describe("WorkGraph save form metadata", () => {
     await waitFor(() => expect(name.disabled).toBe(false));
     await user.clear(name);
     await user.type(name, "chain");
-    await user.click(screen.getByRole("button", { name: "execution.workflow_save_sketch" }));
-    await screen.findByText("execution.workflow_saved_title");
+    await user.click(screen.getByRole("button", { name: "common.save" }));
+    await screen.findByText("agent_options.save_success");
     expect(name.disabled).toBe(false);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "execution.workflow_edit_with_chat" }).disabled).toBe(false);
     await user.clear(name);
     await user.type(name, "research-rich");
-    expect(screen.queryByText("execution.workflow_saved_title")).toBeNull();
+    expect(screen.queryByText("agent_options.save_success")).toBeNull();
     const title = screen.getByLabelText("execution.workflow_title");
     await user.clear(title);
     await user.type(title, "新标题");
     const description = screen.getByLabelText("execution.workflow_description");
     await user.clear(description);
     await user.type(description, "新描述");
-    await user.click(screen.getByRole("button", { name: "execution.workflow_save_sketch" }));
+    await user.click(screen.getByRole("button", { name: "common.save" }));
     expect(mocks.save).toHaveBeenNthCalledWith(2, "session-a", "preview-a", {
       head_revision: 2, selected_revision: 2, slash_name: "research-rich", title: "新标题", description: "新描述",
     });
-    await screen.findByText("execution.workflow_saved_title");
+    await screen.findByText("agent_options.save_success");
     expect(name.disabled).toBe(false);
     expect(onSaved).toHaveBeenCalledTimes(2);
     expect(onSaved.mock.calls.map(([workflow]) => workflow.id)).toEqual(["workflow-a", "workflow-a"]);
@@ -93,8 +93,8 @@ describe("WorkGraph save form metadata", () => {
     const dispatch = vi.spyOn(window, "dispatchEvent");
     const user = userEvent.setup();
     render(<WorkGraphDistillationDialog agents={[]} onClose={vi.fn()} preview={PREVIEW} sessionKey="session-a" />);
-    await user.click(screen.getByRole("button", { name: "execution.workflow_save_sketch" }));
-    expect(screen.queryByText("execution.workflow_saved_title")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "common.save" }));
+    expect(screen.queryByText("agent_options.save_success")).toBeNull();
     expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: WORKGRAPH_WORKFLOWS_CHANGED_EVENT }));
   });
 
@@ -123,24 +123,24 @@ describe("WorkGraph save form metadata", () => {
     const onSaved = vi.fn();
     const user = userEvent.setup();
     render(<WorkGraphDistillationDialog agents={[]} onClose={vi.fn()} onSaved={onSaved} preview={PREVIEW} sessionKey="session-a" />);
-    await user.click(screen.getByRole("button", { name: "execution.workflow_save_sketch" }));
+    await user.click(screen.getByRole("button", { name: "common.save" }));
     const check = screen.getByRole("button", { name: "execution.workflow_check_save" });
     // The same name alone cannot prove this exact graph was saved.
     mocks.state.mockResolvedValueOnce({ preview: PREVIEW, workflow: { ...PREVIEW, objective: "a different graph" }, status: "saved" });
     await user.click(check);
-    expect(screen.queryByText("execution.workflow_saved_title")).toBeNull();
+    expect(screen.queryByText("agent_options.save_success")).toBeNull();
     expect(onSaved).not.toHaveBeenCalled();
     const persisted = { ...PREVIEW, id: "workflow-a", version: 2 };
     mocks.state.mockResolvedValueOnce({ preview: { ...PREVIEW, head_revision: 3, selected_revision: 2 }, workflow: persisted, status: "saved" });
     await user.click(check);
-    expect(screen.getByText("execution.workflow_saved_title")).toBeTruthy();
+    expect(screen.getByText("agent_options.save_success")).toBeTruthy();
     expect(onSaved).toHaveBeenCalledExactlyOnceWith(persisted);
     expect(mocks.save).toHaveBeenCalledTimes(1);
     const name = screen.getByLabelText<HTMLInputElement>("execution.workflow_slash_name");
     expect(name.disabled).toBe(false);
     await user.clear(name);
     await user.type(name, "after-check");
-    await user.click(screen.getByRole("button", { name: "execution.workflow_save_sketch" }));
+    await user.click(screen.getByRole("button", { name: "common.save" }));
     expect(mocks.save).toHaveBeenNthCalledWith(2, "session-a", "preview-a", {
       head_revision: 3, selected_revision: 2, slash_name: "after-check", title: "报告", description: "生成报告",
     });
@@ -151,7 +151,7 @@ describe("WorkGraph save form metadata", () => {
     const user = userEvent.setup();
     render(<WorkGraphDistillationDialog agents={[]} onClose={vi.fn()} preview={PREVIEW} sessionKey="session-a" />);
     await screen.findByText("execution.workflow_state_failed");
-    const save = screen.getByRole<HTMLButtonElement>("button", { name: "execution.workflow_save_sketch" });
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "common.save" });
     expect(save.disabled).toBe(true);
     expect(mocks.save).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "execution.workflow_reload_draft" }));
@@ -161,7 +161,7 @@ describe("WorkGraph save form metadata", () => {
     let reject!: (reason: Error) => void;
     mocks.save.mockReturnValue(new Promise((_resolve, fail) => { reject = fail; }));
     render(<WorkGraphDistillationDialog agents={[]} onClose={vi.fn()} preview={PREVIEW} sessionKey="session-a" />);
-    const button = screen.getByRole<HTMLButtonElement>("button", { name: "execution.workflow_save_sketch" });
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "common.save" });
     await waitFor(() => expect(button.disabled).toBe(false));
     act(() => { fireEvent.click(button); fireEvent.click(button); });
     expect(mocks.save).toHaveBeenCalledOnce();

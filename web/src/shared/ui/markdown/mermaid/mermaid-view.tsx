@@ -101,7 +101,7 @@ export function MermaidView({
               density="compact"
               onChange={setViewMode}
               options={[
-                { icon: Eye, label: t("markdown.mermaid.preview"), value: "preview" },
+                { icon: Eye, label: t("workspace_file.preview"), value: "preview" },
                 { icon: Code2, label: t("markdown.mermaid.source"), value: "source" },
               ]}
               title={t("markdown.mermaid.display_mode")}

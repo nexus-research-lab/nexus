@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	roomdomain "github.com/nexus-research-lab/nexus/internal/chat/room"
-	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
@@ -127,9 +126,7 @@ func (s *Service) dispatchNextInputQueueItemLocked(ctx context.Context, sessionK
 			s.LoggerFor(ctx).Error("Queue acceptance receipt failed; retain claim for reconciliation", "item_id", entry.Item.ID, "err", commitErr)
 			return
 		}
-		s.StartSessionBackgroundTask(sessionKey, contextValue.Room.OwnerUserID, func(taskCtx context.Context) {
-			s.dispatchNextInputQueueItem(taskCtx, sessionKey, roomID, conversationID)
-		})
+		s.scheduleRoomInputQueueDispatch(sessionKey, contextValue.Room.OwnerUserID, roomID, conversationID)
 		return
 	}
 	dispatchedItem := entry.Item
@@ -150,13 +147,7 @@ func (s *Service) dispatchNextInputQueueItemLocked(ctx context.Context, sessionK
 			s.LoggerFor(ctx).Warn("广播 Room 待发送队列快照失败", "session_key", sessionKey, "err", snapshotErr)
 		}
 		if s.canDispatchMoreInputQueueItems(ctx, sessionKey, conversationID) {
-			s.StartSessionBackgroundTask(
-				sessionKey,
-				contextValue.Room.OwnerUserID,
-				func(taskCtx context.Context) {
-					s.dispatchNextInputQueueItem(taskCtx, sessionKey, roomID, conversationID)
-				},
-			)
+			s.scheduleRoomInputQueueDispatch(sessionKey, contextValue.Room.OwnerUserID, roomID, conversationID)
 		}
 		return
 	}
@@ -191,13 +182,7 @@ func (s *Service) dispatchNextInputQueueItemLocked(ctx context.Context, sessionK
 	}
 	s.broadcastSharedEvent(ctx, sessionKey, roomID, roomdomain.NewErrorEvent(sessionKey, roomID, conversationID, "input_queue_error", message, dispatchedItem.ID))
 	if invalidCapabilityEnvelope && s.canDispatchMoreInputQueueItems(ctx, sessionKey, conversationID) {
-		s.StartSessionBackgroundTask(
-			sessionKey,
-			contextValue.Room.OwnerUserID,
-			func(taskCtx context.Context) {
-				s.dispatchNextInputQueueItem(taskCtx, sessionKey, roomID, conversationID)
-			},
-		)
+		s.scheduleRoomInputQueueDispatch(sessionKey, contextValue.Room.OwnerUserID, roomID, conversationID)
 	}
 }
 
@@ -319,14 +304,7 @@ func (s *Service) dispatchInputQueueItemLocked(
 		return err
 	}
 	if trustedQueue {
-		dispatchCtx = authctx.WithQueuedHumanPrincipalBinding(
-			dispatchCtx,
-			authctx.QueuedHumanPrincipalBinding{
-				UserID:     claim.Principal.UserID,
-				AuthMethod: claim.Principal.AuthMethod,
-				SessionID:  claim.Principal.SessionID,
-			},
-		)
+		dispatchCtx = runtimehost.ContextWithQueuedPrincipalBinding(dispatchCtx, claim)
 	}
 	err = s.dispatchClaimedInputQueueItemLocked(
 		dispatchCtx,
@@ -336,28 +314,8 @@ func (s *Service) dispatchInputQueueItemLocked(
 		item,
 		trustedQueue,
 	)
-	if err != nil {
-		if trustedQueue {
-			if releaseErr := s.QueueTrust.Release(dispatchCtx, claim); releaseErr != nil {
-				s.LoggerFor(ctx).Error("释放 Room queue configuration admission 失败",
-					"session_key", sessionKey,
-					"item_id", item.ID,
-					"err", releaseErr,
-				)
-			}
-		}
-		return err
-	}
-	if trustedQueue {
-		if consumeErr := s.QueueTrust.Consume(dispatchCtx, claim); consumeErr != nil {
-			s.LoggerFor(ctx).Error("收口 Room queue configuration admission 失败",
-				"session_key", sessionKey,
-				"item_id", item.ID,
-				"err", consumeErr,
-			)
-		}
-	}
-	return nil
+	s.SettleQueueTrustAdmission(dispatchCtx, "Room", sessionKey, item.ID, claim, trustedQueue, err == nil)
+	return err
 }
 
 func (s *Service) dispatchClaimedInputQueueItemLocked(
@@ -652,7 +610,7 @@ func (s *Service) inputQueueGuidanceTargetSlot(
 	if len(slotsByAgentID) == 0 {
 		return nil
 	}
-	if slot := slotsByAgentID[inputQueueLocationAgentID(entry.Location)]; slot != nil {
+	if slot := slotsByAgentID[runtimehost.InputQueueLocationAgentID(entry.Location)]; slot != nil {
 		return slot
 	}
 	for _, slot := range slotsByAgentID {

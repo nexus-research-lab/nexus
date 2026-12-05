@@ -163,7 +163,7 @@ export function ConnectorCredentialDialog({
             type="submit"
             variant="solid"
           >
-            {t("capability.credential_connect")}
+            {t("capability.channel_connect")}
           </UiButton>
         </UiDialogFooter>
       </UiDialogFormShell>

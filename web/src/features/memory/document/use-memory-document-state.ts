@@ -1,40 +1,16 @@
-// INPUT: exact 记忆来源（MemorySource）+ Memory 路径、正文 revision、草稿与恢复状态。
-// OUTPUT: scope 隔离的文档基线、草稿、保存问题与纯合并规则。
-// POS: Memory 文档状态真相；revision 只做条件写入前提。
-import type { MemoryDocument } from "@/types/memory/memory";
+// INPUT: Memory 文档保存基线与未知结果对账响应。
+// OUTPUT: Memory 文档状态类型与纯合并/对账辅助函数（委托 entities/document）。
+// POS: Memory 文档状态模型与单测边界；底层状态机已统一到 use-revision-document-editor。
+import {
+  classifyRevisionSaveReconciliation,
+  type RevisionDocumentSaveIssue,
+  type UnknownRevisionSaveIssue,
+} from "@/entities/document/revision-document-model";
 import type { ResourceFailure } from "@/lib/error-message";
 import type { WorkspaceFileContent } from "@/types/agent/agent";
 
-import type { MemorySource } from "../memory-source";
-
-import {
-  type ScopedMemoryCommit,
-  type ScopedMemoryScope,
-  type ScopedMemoryScopeRef,
-  useScopedMemoryState,
-} from "../use-scoped-memory-state";
-
-export type MemoryDocumentSaveIssue =
-  | {
-      kind: "conflict";
-      phase: "reload_required" | "review";
-    }
-  | {
-      attemptedDraft: string;
-      expectedRevision: string;
-      kind: "outcome_unknown";
-      reconciliationFailed: boolean;
-    }
-  | {
-      detail: string;
-      kind: "not_applied";
-    };
-
-export type UnknownMemorySaveIssue = Extract<
-  MemoryDocumentSaveIssue,
-  { kind: "outcome_unknown" }
->;
-
+export type MemoryDocumentSaveIssue = Exclude<RevisionDocumentSaveIssue, { kind: "retry_ready" }>;
+export type UnknownMemorySaveIssue = UnknownRevisionSaveIssue;
 export type MemorySaveReconciliation = "conflict" | "not_applied" | "saved";
 
 export interface MemoryDocumentState {
@@ -49,15 +25,6 @@ export interface MemoryDocumentState {
   saveIssue: MemoryDocumentSaveIssue | null;
   scopeKey: string;
 }
-
-export interface MemoryDocumentScope extends ScopedMemoryScope {
-  document: MemoryDocument | null;
-  source: MemorySource;
-}
-
-export type MemoryDocumentScopeRef = ScopedMemoryScopeRef<MemoryDocumentScope>;
-
-export type MemoryDocumentCommit = ScopedMemoryCommit<MemoryDocumentState>;
 
 export function mergeSavedMemoryDocument(
   current: MemoryDocumentState,
@@ -81,38 +48,6 @@ export function classifyMemorySaveReconciliation(
   issue: UnknownMemorySaveIssue,
   response: WorkspaceFileContent,
 ): MemorySaveReconciliation {
-  if (response.content === issue.attemptedDraft) {
-    return "saved";
-  }
-  if (response.revision === issue.expectedRevision) {
-    return "not_applied";
-  }
-  return "conflict";
-}
-
-export function useMemoryDocumentState(
-  source: MemorySource,
-  document: MemoryDocument | null,
-) {
-  const scopeKey = document ? `${source.key}:${document.path}` : "";
-  const { commit, scopeRef, state } = useScopedMemoryState(
-    { document, key: scopeKey, source },
-    createMemoryDocumentState,
-  );
-  return { commit, scopeKey, scopeRef, state };
-}
-
-function createMemoryDocumentState(scopeKey: string): MemoryDocumentState {
-  return {
-    command: null,
-    commandError: null,
-    content: "",
-    draft: "",
-    editing: false,
-    isLoading: Boolean(scopeKey),
-    resourceError: null,
-    revision: null,
-    saveIssue: null,
-    scopeKey,
-  };
+  const result = classifyRevisionSaveReconciliation(issue, response);
+  return result === "intent_present" ? "saved" : result === "retry_ready" ? "not_applied" : "conflict";
 }

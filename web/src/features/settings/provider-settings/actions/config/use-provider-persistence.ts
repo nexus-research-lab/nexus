@@ -1,42 +1,30 @@
 // INPUT: Provider 草稿、持久配置及串行命令入口。
 // OUTPUT: 保存、独立启停和显式清除凭证命令，保留未知写入结果的反馈。
 // POS: Provider 配置事务编排；启停不改凭证，清除凭证同时停用服务。
-import { useCallback, useMemo } from "react";
-import type { Dispatch, SetStateAction } from "react";
+import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
-import type {
-  ProviderConfigRecord,
-  ProviderPreset,
-} from "@/types/capability/provider";
+import type { ProviderConfigRecord, ProviderPreset } from "@/types/capability/provider";
 
-import type { ProviderSettingsApi } from "../../provider-settings-api";
 import {
   buildProviderCreatePayload,
   buildProviderEnabledPayload,
   buildProviderUpdatePayload,
   getProviderDraftError,
+  providerDraftHasChanges,
 } from "../../model/provider-config-model";
 import {
   buildProviderCommittedRefreshFeedback,
   buildProviderErrorFeedback,
   buildProviderValidationFeedback,
 } from "../../model/provider-feedback-model";
-import type {
-  FeedbackState,
-  ProviderDraft,
-} from "../../model/provider-settings-types";
+import type { FeedbackState, ProviderDraft } from "../../model/provider-settings-types";
+import type { ProviderSettingsApi } from "../../provider-settings-api";
 import type { RunProviderCommand } from "../provider-pending-action";
-import {
-  type ProviderPersistResult,
-  type ProviderPersistenceSnapshot,
-  type ProviderPersistenceStop,
-  resolveProviderPersistenceStop,
-} from "./provider-persistence-plan";
 
-interface ProviderPersistenceApi {
-  createConfig: ProviderSettingsApi["createConfig"];
-  updateConfig: ProviderSettingsApi["updateConfig"];
+export interface ProviderPersistResult {
+  changed: boolean;
+  record: ProviderConfigRecord;
 }
 
 export type PersistProvider = (options?: {
@@ -50,7 +38,7 @@ interface UseProviderPersistenceOptions {
   isCreating: boolean;
   isEditing: boolean;
   isEmptyMode: boolean;
-  providerApi: ProviderPersistenceApi;
+  providerApi: Pick<ProviderSettingsApi, "createConfig" | "updateConfig">;
   refreshAll: (preferredProvider?: string | null) => Promise<boolean>;
   runCommand: RunProviderCommand;
   selectedCanManage: boolean;
@@ -78,138 +66,109 @@ export function useProviderPersistence({
   visibilityScope,
 }: UseProviderPersistenceOptions) {
   const canSave = useMemo(() => (
-    !isEmptyMode
-    && selectedCanManage
-    && getProviderDraftError(draft, currentPreset, isCreating, t) === null
+    !isEmptyMode && selectedCanManage && getProviderDraftError(draft, currentPreset, isCreating, t) === null
   ), [currentPreset, draft, isCreating, isEmptyMode, selectedCanManage, t]);
 
-  const persistProvider = useCallback<PersistProvider>(async (options) => {
-    const snapshot: ProviderPersistenceSnapshot = {
-      currentPreset,
-      draft: options?.enabled === undefined
-        ? draft
-        : { ...draft, enabled: options.enabled },
-      isCreating,
-      isEditing,
-      isEmptyMode,
-      selectedRecord,
-    };
-    const showError = options?.showError ?? true;
-    const stop = resolveProviderPersistenceStop(snapshot, t);
-    if (stop) {
-      return resolvePersistenceStop(stop, showError, setFeedback, t);
-    }
+  const reportSaveError = useCallback((error: unknown) => {
+    const failure = buildProviderErrorFeedback(
+      error,
+      t("settings.providers.save_failed_title"),
+      t("settings.providers.check_config_retry"),
+      t,
+    );
+    setFeedback(failure);
+    return failure;
+  }, [setFeedback, t]);
 
-    try {
-      return await executeProviderPersistence(
-        snapshot,
-        providerApi,
-        visibilityScope,
-      );
-    } catch (error) {
-      reportPersistenceFailure(error, setFeedback, t);
+  const refreshOrReportCommittedFailure = useCallback(async (provider: string) => {
+    if (await refreshAll(provider)) return true;
+    setFeedback(buildProviderCommittedRefreshFeedback(
+      t("settings.providers.refresh_after_change_failed_message"),
+      t,
+    ));
+    return false;
+  }, [refreshAll, setFeedback, t]);
+
+  const persistProvider = useCallback<PersistProvider>(async (options) => {
+    const nextDraft = options?.enabled === undefined ? draft : { ...draft, enabled: options.enabled };
+    if (isEmptyMode) return null;
+    if (isEditing && selectedRecord?.can_manage === false) {
+      return { changed: false, record: selectedRecord };
+    }
+    const validationError = getProviderDraftError(nextDraft, currentPreset, isCreating, t);
+    if (validationError) {
+      if (options?.showError ?? true) {
+        setFeedback(buildProviderValidationFeedback(
+          t("settings.providers.config_incomplete_title"),
+          validationError,
+        ));
+      }
       return null;
     }
-  }, [
-    currentPreset,
-    draft,
-    isCreating,
-    isEditing,
-    isEmptyMode,
-    providerApi,
-    selectedRecord,
-    setFeedback,
-    t,
-    visibilityScope,
-  ]);
+    if (isEditing && !providerDraftHasChanges(nextDraft, selectedRecord, currentPreset)) {
+      return selectedRecord ? { changed: false, record: selectedRecord } : null;
+    }
+    try {
+      const record = isEditing && selectedRecord
+        ? await providerApi.updateConfig(selectedRecord.provider, buildProviderUpdatePayload(nextDraft, currentPreset))
+        : await providerApi.createConfig(buildProviderCreatePayload(nextDraft, currentPreset, visibilityScope));
+      return { changed: true, record };
+    } catch (error) {
+      reportSaveError(error);
+      return null;
+    }
+  }, [currentPreset, draft, isCreating, isEditing, isEmptyMode, providerApi, reportSaveError, selectedRecord, setFeedback, t, visibilityScope]);
+
+  const reportAvailabilityChange = useCallback((previous: ProviderConfigRecord | null, next: ProviderConfigRecord) => {
+    if (!previous || previous.usage_count <= 0 || previous.enabled === next.enabled) return;
+    setFeedback(next.enabled
+      ? {
+          message: t("settings.providers.restored_model_message"),
+          title: t("settings.providers.restored_title"),
+          tone: "success",
+        }
+      : {
+          message: t("settings.providers.disabled_follow_default_message", { count: previous.usage_count }),
+          title: t("settings.providers.disabled_title"),
+          tone: "success",
+        });
+  }, [setFeedback, t]);
 
   const handleProviderFieldBlur = useCallback(() => {
-    if (!canSave) {
-      return;
-    }
+    if (!canSave) return;
     void runCommand({ kind: "save-provider" }, async () => {
       const result = await persistProvider({ showError: false });
-      if (result?.changed) {
-        if (!await refreshAll(result.record.provider)) {
-          setFeedback(buildProviderCommittedRefreshFeedback(
-            t("settings.providers.refresh_after_change_failed_message"),
-            t,
-          ));
-          return;
-        }
-        reportProviderAvailabilityChange(selectedRecord, result.record, setFeedback, t);
+      if (result?.changed && await refreshOrReportCommittedFailure(result.record.provider)) {
+        reportAvailabilityChange(selectedRecord, result.record);
       }
     });
-  }, [
-    canSave,
-    persistProvider,
-    refreshAll,
-    runCommand,
-    selectedRecord,
-    setFeedback,
-    t,
-  ]);
+  }, [canSave, persistProvider, refreshOrReportCommittedFailure, reportAvailabilityChange, runCommand, selectedRecord]);
 
   const handleEnabledChange = useCallback((checked: boolean) => {
-    if (!selectedCanManage) {
-      return;
-    }
+    if (!selectedCanManage) return;
     void runCommand({ kind: "toggle-provider" }, async () => {
       if (!selectedRecord) {
-        const result = await persistProvider({
-          enabled: checked,
-          showError: true,
-        });
-        if (result) {
-          if (!await refreshAll(result.record.provider)) {
-            setFeedback(buildProviderCommittedRefreshFeedback(
-              t("settings.providers.refresh_after_change_failed_message"),
-              t,
-            ));
-          }
-        }
+        const result = await persistProvider({ enabled: checked, showError: true });
+        if (result) await refreshOrReportCommittedFailure(result.record.provider);
         return;
       }
       updateDraft({ enabled: checked });
       try {
         const result = await providerApi.updateConfig(
           selectedRecord.provider,
-          buildProviderEnabledPayload(
-            selectedRecord,
-            checked,
-          ),
+          buildProviderEnabledPayload(selectedRecord, checked),
         );
-        if (!await refreshAll(result.provider)) {
-          setFeedback(buildProviderCommittedRefreshFeedback(
-            t("settings.providers.refresh_after_change_failed_message"),
-            t,
-          ));
-          return;
+        if (await refreshOrReportCommittedFailure(result.provider)) {
+          reportAvailabilityChange(selectedRecord, result);
         }
-        reportProviderAvailabilityChange(selectedRecord, result, setFeedback, t);
       } catch (error) {
-        const failure = buildProviderErrorFeedback(
-          error,
-          t("settings.providers.save_failed_title"),
-          t("settings.providers.check_config_retry"),
-          t,
-        );
-        if (failure.mutationEffect === "not_applied") {
-          updateDraft({ enabled: !checked });
-        }
-        setFeedback(failure);
+        const failure = reportSaveError(error);
+        if (failure.mutationEffect === "not_applied") updateDraft({ enabled: !checked });
       }
     });
   }, [
-    persistProvider,
-    providerApi,
-    refreshAll,
-    runCommand,
-    selectedCanManage,
-    selectedRecord,
-    setFeedback,
-    t,
-    updateDraft,
+    persistProvider, providerApi, refreshOrReportCommittedFailure, reportAvailabilityChange,
+    reportSaveError, runCommand, selectedCanManage, selectedRecord, updateDraft,
   ]);
 
   const handleClearAuthToken = useCallback(() => {
@@ -221,99 +180,18 @@ export function useProviderPersistence({
           auth_token: "",
         });
         updateDraft({ auth_token: "", enabled: false });
-        if (!await refreshAll(result.provider)) {
-          setFeedback(buildProviderCommittedRefreshFeedback(
-            t("settings.providers.refresh_after_change_failed_message"), t,
-          ));
-          return;
+        if (await refreshOrReportCommittedFailure(result.provider)) {
+          setFeedback({
+            message: t("settings.providers.key_cleared_message"),
+            title: t("settings.providers.key_cleared_title"),
+            tone: "success",
+          });
         }
-        setFeedback({ tone: "success", title: t("settings.providers.key_cleared_title"),
-          message: t("settings.providers.key_cleared_message") });
       } catch (error) {
-        reportPersistenceFailure(error, setFeedback, t);
+        reportSaveError(error);
       }
     });
-  }, [providerApi, refreshAll, runCommand, selectedCanManage, selectedRecord, setFeedback, t, updateDraft]);
+  }, [providerApi, refreshOrReportCommittedFailure, reportSaveError, runCommand, selectedCanManage, selectedRecord, setFeedback, t, updateDraft]);
 
-  return {
-    handleClearAuthToken,
-    handleEnabledChange,
-    handleProviderFieldBlur,
-    persistProvider,
-  };
-}
-
-function reportProviderAvailabilityChange(
-  previous: ProviderConfigRecord | null,
-  next: ProviderConfigRecord,
-  setFeedback: Dispatch<SetStateAction<FeedbackState | null>>,
-  t: I18nContextValue["t"],
-): void {
-  if (!previous || previous.usage_count <= 0 || previous.enabled === next.enabled) {
-    return;
-  }
-  if (!next.enabled) {
-    setFeedback({
-      tone: "success",
-      title: t("settings.providers.disabled_title"),
-      message: t("settings.providers.disabled_follow_default_message", {
-        count: previous.usage_count,
-      }),
-    });
-    return;
-  }
-  setFeedback({
-    tone: "success",
-    title: t("settings.providers.restored_title"),
-    message: t("settings.providers.restored_model_message"),
-  });
-}
-
-function resolvePersistenceStop(
-  stop: ProviderPersistenceStop,
-  showError: boolean,
-  setFeedback: Dispatch<SetStateAction<FeedbackState | null>>,
-  translate: I18nContextValue["t"],
-): ProviderPersistResult | null {
-  if (stop.kind === "return") {
-    return stop.result;
-  }
-  if (showError) {
-    setFeedback(buildProviderValidationFeedback(
-      translate("settings.providers.config_incomplete_title"),
-      stop.message,
-    ));
-  }
-  return null;
-}
-
-async function executeProviderPersistence(
-  snapshot: ProviderPersistenceSnapshot,
-  providerApi: ProviderPersistenceApi,
-  visibility: ProviderConfigRecord["visibility"],
-): Promise<ProviderPersistResult> {
-  const record = snapshot.isEditing && snapshot.selectedRecord
-    ? await providerApi.updateConfig(
-      snapshot.selectedRecord.provider,
-      buildProviderUpdatePayload(snapshot.draft, snapshot.currentPreset),
-    )
-    : await providerApi.createConfig(buildProviderCreatePayload(
-      snapshot.draft,
-      snapshot.currentPreset,
-      visibility,
-    ));
-  return { changed: true, record };
-}
-
-function reportPersistenceFailure(
-  error: unknown,
-  setFeedback: Dispatch<SetStateAction<FeedbackState | null>>,
-  translate: I18nContextValue["t"],
-): void {
-  setFeedback(buildProviderErrorFeedback(
-    error,
-    translate("settings.providers.save_failed_title"),
-    translate("settings.providers.check_config_retry"),
-    translate,
-  ));
+  return { handleClearAuthToken, handleEnabledChange, handleProviderFieldBlur, persistProvider };
 }

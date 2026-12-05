@@ -202,7 +202,7 @@ export function ContactRow({
 }) {
   const { t } = useI18n();
   const description = agent.description?.trim();
-  const subtitle = description || t("sidebar.contact_no_description");
+  const subtitle = description || t("contacts.no_description");
 
   return (
     <UiListRow

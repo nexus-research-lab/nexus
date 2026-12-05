@@ -35,7 +35,7 @@ export function projectUserMessagePresentation(
 }
 
 export type RuntimeWakeLabelKey =
-  | "message.scheduled_task.triggered"
+  | "message.scheduled_task"
   | "message.follow_up.triggered"
   | "message.coordinator_message.triggered"
   | "message.thread_update.triggered"
@@ -48,13 +48,13 @@ export type RuntimeWakeLabelKey =
 export type HostRunOutcomeLabelKey =
   | "message.host_run.quiet"
   | "message.host_run.failed"
-  | "message.host_run.stopped";
+  | "message.stopped";
 
 // 宿主 run 没有回复时的结局（system 行 metadata.outcome）到分隔条后缀的完整映射；有回复时回复本身就是记录。
 const HOST_RUN_OUTCOME_LABELS: Record<string, HostRunOutcomeLabelKey | undefined> = {
   failed: "message.host_run.failed",
   quiet: "message.host_run.quiet",
-  stopped: "message.host_run.stopped",
+  stopped: "message.stopped",
 };
 
 /** 从一轮消息里读出宿主 run 的结局；它只并进触发分隔条，不作为系统事件单独渲染。 */
@@ -100,7 +100,7 @@ const HOST_EVENT_TRIGGERS: Record<string, {
     summaryKey: "coordinator_note",
   },
   follow_up: { labelKey: "message.follow_up.triggered", source: "follow_up", summaryKey: "follow_up_note" },
-  scheduled_task: { labelKey: "message.scheduled_task.triggered", source: "scheduled_task", summaryKey: "task_name" },
+  scheduled_task: { labelKey: "message.scheduled_task", source: "scheduled_task", summaryKey: "task_name" },
   thread_update: {
     labelKey: (metadata) => (metadata.thread_message === "true" ? "message.thread_message.triggered" : "message.thread_update.triggered"),
     source: "thread_update",

@@ -37,11 +37,7 @@ func (s *Service) FindWorkRecovery(ctx context.Context, e protocol.Execution, ke
 	if err != nil {
 		return nil, err
 	}
-	item, found, err := s.InputQueue.FindAcceptedEnqueue(location, key)
-	if err != nil || !found {
-		return nil, err
-	}
-	return item.RecoveryTarget, nil
+	return s.FindAcceptedWorkRecovery(location, key)
 }
 
 func (s *Service) queueExecutionRecovery(ctx context.Context, e protocol.Execution, key string, target *protocol.ExecutionRecoveryTarget) error {
@@ -58,10 +54,7 @@ func (s *Service) queueExecutionRecovery(ctx context.Context, e protocol.Executi
 	if err != nil {
 		return err
 	}
-	content := runtimehost.ExecutionRecoveryInstruction(e)
-	if target != nil {
-		content = runtimehost.WorkRecoveryInstruction(e, *target)
-	}
+	content := runtimehost.RecoveryInstruction(e, target)
 	if mainWindow {
 		_, err = s.enqueueMainInboxRecovery(ctx, inbox, key, content, inboxstore.RecoverySource{ExecutionID: e.ID, Target: target})
 		return err
@@ -114,7 +107,7 @@ func (s *Service) RecoverInputQueues(ctx context.Context) error {
 			return
 		}
 		s.StartSessionBackgroundTask(location.SessionKey, location.OwnerUserID, func(ctx context.Context) {
-			s.dispatchNextInputQueueItemAtLocation(ctx, location.SessionKey, inputQueueLocationAgentID(location), location)
+			s.dispatchNextInputQueueItemAtLocation(ctx, location.SessionKey, runtimehost.InputQueueLocationAgentID(location), location)
 		})
 	})
 }

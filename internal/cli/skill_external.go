@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/nexus-research-lab/nexus/internal/app"
 	skillsvc "github.com/nexus-research-lab/nexus/internal/service/skills"
 )
 
@@ -25,48 +26,28 @@ func addSkillSourceCommands(parent *cobra.Command, services *cliServiceProvider)
 
 func newSkillImportLocalCommand(services *cliServiceProvider) *cobra.Command {
 	var path string
-	command := &cobra.Command{
-		Use:   "import-local",
-		Short: "从本地目录导入技能",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			service, err := skillService(services)
-			if err != nil {
-				return err
-			}
-			item, err := service.ImportLocalPath(cmd.Context(), path)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "skill", "action": "import_local", "item": item})
+	command := itemCmd(services, "skill", "import_local", "import-local", "从本地目录导入技能", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Skills.ImportLocalPath(cmd.Context(), path)
 		},
-	}
+	)
 	command.Flags().StringVar(&path, "path", "", "skill local path")
-	_ = command.MarkFlagRequired("path")
+	markFlagsRequired(command, "path")
 	return command
 }
 
 func newSkillSearchExternalCommand(services *cliServiceProvider) *cobra.Command {
 	var query string
 	var includeReadme bool
-	command := &cobra.Command{
-		Use:   "search-external [query]",
-		Short: "搜索外部技能来源",
-		RunE: func(cmd *cobra.Command, args []string) error {
+	command := itemCmd(services, "skill", "search_external", "search-external [query]", "搜索外部技能来源", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
 			resolvedQuery, err := resolveSkillSearchQuery(query, args)
 			if err != nil {
-				return err
+				return nil, err
 			}
-			service, err := skillService(services)
-			if err != nil {
-				return err
-			}
-			item, err := service.SearchExternalSkills(cmd.Context(), resolvedQuery, includeReadme)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "skill", "action": "search_external", "item": item})
+			return apps.Skills.SearchExternalSkills(cmd.Context(), resolvedQuery, includeReadme)
 		},
-	}
+	)
 	command.Flags().StringVar(&query, "query", "", "search query")
 	command.Flags().BoolVar(&includeReadme, "include-readme", false, "include readme preview")
 	return command
@@ -83,28 +64,16 @@ func resolveSkillSearchQuery(flagValue string, args []string) (string, error) {
 }
 
 func newSkillImportGitCommand(services *cliServiceProvider) *cobra.Command {
-	var repositoryURL string
-	var branch string
-	var skillPath string
-	command := &cobra.Command{
-		Use:   "import-git",
-		Short: "从 Git 仓库导入技能",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			service, err := skillService(services)
-			if err != nil {
-				return err
-			}
-			item, err := service.ImportGitPath(cmd.Context(), repositoryURL, branch, skillPath)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "skill", "action": "import_git", "item": item})
+	var repositoryURL, branch, skillPath string
+	command := itemCmd(services, "skill", "import_git", "import-git", "从 Git 仓库导入技能", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Skills.ImportGitPath(cmd.Context(), repositoryURL, branch, skillPath)
 		},
-	}
+	)
 	command.Flags().StringVar(&repositoryURL, "url", "", "https git repository url")
 	command.Flags().StringVar(&branch, "branch", "", "git branch")
 	command.Flags().StringVar(&skillPath, "path", "", "skill sub path")
-	_ = command.MarkFlagRequired("url")
+	markFlagsRequired(command, "url")
 	return command
 }
 
@@ -118,15 +87,15 @@ func newSkillUpdateCommand(services *cliServiceProvider) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			service, err := skillService(services)
+			apps, err := services.AppServices()
 			if err != nil {
 				return err
 			}
 			if all {
-				item, updateErr := service.UpdateImportedSkills(cmd.Context())
+				item, updateErr := apps.Skills.UpdateImportedSkills(cmd.Context())
 				return emitSkillUpdate(item, "update_all", updateErr)
 			}
-			item, updateErr := service.UpdateSingleSkill(cmd.Context(), name)
+			item, updateErr := apps.Skills.UpdateSingleSkill(cmd.Context(), name)
 			return emitSkillUpdate(item, "update", updateErr)
 		},
 	}
@@ -181,40 +150,26 @@ func newExternalSkillImportCommand(services *cliServiceProvider, install bool) *
 		short = "按外部搜索结果导入并安装到 Agent"
 		action = "install_external"
 	}
-	externalCommand := &cobra.Command{
-		Use:   use,
-		Short: short,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
+	externalCommand := itemCmd(services, "skill", action, use, short, nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
 			item, err := flags.item()
 			if err != nil {
-				return err
+				return nil, err
 			}
-			detail, err := appServices.Skills.ImportExternalSkill(cmd.Context(), item)
+			detail, err := apps.Skills.ImportExternalSkill(cmd.Context(), item)
 			if err != nil {
-				return err
+				return nil, err
 			}
-			var result any = detail
-			if install {
-				targetAgentID, resolveErr := resolveSkillInstallAgentID(cmd, appServices, flags.agentID)
-				if resolveErr != nil {
-					return resolveErr
-				}
-				result, err = appServices.Skills.InstallSkill(cmd.Context(), targetAgentID, detail.Name)
-				if err != nil {
-					return err
-				}
+			if !install {
+				return detail, nil
 			}
-			return emitJSON(map[string]any{
-				"domain": "skill",
-				"action": action,
-				"item":   result,
-			})
+			targetAgentID, err := resolveSkillInstallAgentID(cmd, apps, flags.agentID)
+			if err != nil {
+				return nil, err
+			}
+			return apps.Skills.InstallSkill(cmd.Context(), targetAgentID, detail.Name)
 		},
-	}
+	)
 	flags.bind(externalCommand, install)
 	return externalCommand
 }

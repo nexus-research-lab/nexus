@@ -124,7 +124,7 @@ export function AgentOptionsIdentityTab({
           avatar={avatar}
           avatarAlt={t("agent_options.identity.avatar_alt")}
           isValidatingName={isValidatingName}
-          nameLabel={t("agent_options.identity.name")}
+          nameLabel={t("capability.custom_mcp_name")}
           namePlaceholder={t("agent_options.identity.name_placeholder")}
           nameValidation={nameValidation}
           onAvatarChange={onAvatarChange}
@@ -163,7 +163,7 @@ export function AgentOptionsIdentityTab({
         />
       ) : null}
       {shouldShowDescriptionField ? (
-        <UiField htmlFor={descriptionId} label={t("agent_options.identity.description")}>
+        <UiField htmlFor={descriptionId} label={t("execution.workflow_description")}>
           <UiTextarea
             id={descriptionId}
             onChange={(event) => onDescriptionChange(event.target.value)}

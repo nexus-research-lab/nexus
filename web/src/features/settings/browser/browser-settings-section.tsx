@@ -137,7 +137,7 @@ export function BrowserSettingsSection() {
   const browserName = status?.browser_name ?? setup?.browser_name ?? t("settings.browser.chromium_title");
   const profiles = status?.profiles ?? [];
   const statusLabel = status === null && !statusError
-    ? t("settings.browser.status_checking")
+    ? t("settings.general.echo_checking")
     : connected
       ? t("settings.browser.status_connected")
       : incompatible
@@ -153,7 +153,7 @@ export function BrowserSettingsSection() {
     <div className={`${WORKSPACE_CONTENT_PAGE_CLASS_NAME} flex flex-col`}>
       <WorkspaceContentHeader
         className="max-sm:hidden"
-        title={t("settings.browser.section_title")}
+        title={t("workbench.tab_browser")}
       />
 
       <section className={SETTINGS_CONTENT_BODY_CLASS_NAME}>
@@ -189,13 +189,13 @@ export function BrowserSettingsSection() {
                 <UiBadge showDot size="sm" tone={statusTone}>{statusLabel}</UiBadge>
               </span>
             )}
-            title={t("settings.browser.section_title")}
+            title={t("workbench.tab_browser")}
           />
           <SettingsDetailExamples
             icon={<AppWindow />}
             items={EXAMPLE_KEYS.map((key) => t(key))}
             label={t("settings.browser.examples_label")}
-            name={t("settings.browser.section_title")}
+            name={t("workbench.tab_browser")}
           />
           <SettingsDetailOverview>{t("settings.browser.section_description")}</SettingsDetailOverview>
 
@@ -349,7 +349,7 @@ export function BrowserSettingsSection() {
           <SettingsDetailInfo
             rows={[
               [t("settings.browser.info_status"), statusLabel],
-              [t("settings.browser.info_browser"), browserName],
+              [t("workbench.tab_browser"), browserName],
               ...(status?.extension_version ? [[t("settings.browser.info_version"), status.extension_version] as [string, string]] : []),
             ]}
             title={t("settings.browser.info_title")}

@@ -36,14 +36,14 @@ export function buildSidebarNavigationTour(
       },
       {
         id: "chat",
-        title: t("sidebar.tour_chat_title"),
+        title: t("capability.pairing_target_chats"),
         description: t("sidebar.tour_chat_description"),
         target: SIDEBAR_TOUR_ANCHORS.chat_tab,
         placement: "right",
       },
       {
         id: "contacts",
-        title: t("sidebar.tour_contacts_title"),
+        title: t("sidebar.contacts"),
         description: t("sidebar.tour_contacts_description"),
         target: SIDEBAR_TOUR_ANCHORS.contacts_tab,
         placement: "right",

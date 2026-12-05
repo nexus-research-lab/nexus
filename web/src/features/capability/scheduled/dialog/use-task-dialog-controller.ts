@@ -4,14 +4,7 @@
 
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   createScheduledTaskApi,
@@ -20,38 +13,26 @@ import {
 } from "@/lib/api/capability/scheduled-task-api";
 import { isExternalSessionChannel } from "@/lib/conversation/external-session";
 import { parseSessionKey } from "@/lib/conversation/session-key";
-import {
-  getErrorMessage,
-  getResourceFailure,
-  type ResourceFailure,
-} from "@/lib/error-message";
-import {
-  type I18nContextValue,
-  useI18n,
-} from "@/shared/i18n/i18n-context";
+import { getErrorMessage, getResourceFailure, type ResourceFailure } from "@/lib/error-message";
+import { type I18nContextValue, useI18n } from "@/shared/i18n/i18n-context";
+import { generateUuid } from "@/shared/lib/uuid";
 import type {
-  ScheduledTaskItem,
   ScheduledTaskCreateRequestStatus,
+  ScheduledTaskItem,
   UpdateScheduledTaskParams,
 } from "@/types/capability/scheduled-task/task";
-import { generateUuid } from "@/shared/lib/uuid";
 
-import {
-  projectScheduledTaskMutationFailure,
-  type ScheduledTaskMutationFailureProjection,
-} from "../controller/scheduled-task-mutation-outcome";
-import {
-  scheduledTaskConfigurationCommandTarget,
-} from "../controller/scheduled-task-directory-model";
 import {
   clearScheduledTaskCreateRequestId,
   loadScheduledTaskCreateRequestId,
   saveScheduledTaskCreateRequestId,
 } from "../controller/scheduled-task-create-intent";
+import { scheduledTaskConfigurationCommandTarget } from "../controller/scheduled-task-directory-model";
 import {
-  buildDefaultTaskDialogInitialState,
-  buildTaskDialogInitialState,
-} from "./form/task-form-initializer";
+  projectScheduledTaskMutationFailure,
+  type ScheduledTaskMutationFailureProjection,
+} from "../controller/scheduled-task-mutation-outcome";
+import { buildDefaultTaskDialogInitialState, buildTaskDialogInitialState } from "./form/task-form-initializer";
 import {
   buildScheduledTaskPayload,
   getTaskDialogValidationError,
@@ -60,50 +41,60 @@ import {
 import { useTaskForm } from "./form/use-task-form";
 import { useTaskDialogData } from "./resources/use-task-dialog-data";
 import { useTaskSchedule } from "./schedule/use-task-schedule";
-import type {
-  TaskDialogCreatePreset,
-  TaskDialogRefs,
-} from "./scheduled-task-dialog-types";
+import type { TaskDialogCreatePreset, TaskDialogRefs, TaskDialogSessionOption } from "./scheduled-task-dialog-types";
 
 interface TaskDialogControllerOptions {
   agentId: string;
   createPreset?: TaskDialogCreatePreset | null;
   initialTask?: ScheduledTaskItem | null;
   isOpen: boolean;
-  onClose: () => void;
   onAccessFailure?: (failure: ResourceFailure) => void;
+  onClose: () => void;
+  onConfirmMutationReviewed?: (command: "update", targetId: string) => void;
   onCreated?: (task: ScheduledTaskItem) => void | Promise<void>;
   onCreateIntentResolved?: (status?: ScheduledTaskCreateRequestStatus) => void;
-  onConfirmMutationReviewed?: (command: "update", targetId: string) => void;
   onIsMutationBlocked?: (jobId: string) => boolean;
   onReconcile?: () => Promise<void>;
   onSaved?: (task: ScheduledTaskItem) => void | Promise<void>;
   scopeKey: string | null;
 }
 
-interface SubmitTaskDialogOptions {
-  context: TaskDialogSubmitContext;
-  createRequestId: string;
-  initialTask: ScheduledTaskItem | null;
-  onCreated?: (task: ScheduledTaskItem) => void | Promise<void>;
-  onSaved?: (task: ScheduledTaskItem) => void | Promise<void>;
-  t: I18nContextValue["t"];
+function createTaskRequestId(): string {
+  return `web-create:${generateUuid()}`;
 }
 
 function needsLegacyDeliveryRebind(task: ScheduledTaskItem | null): boolean {
-  if (!task) {
-    return false;
-  }
-  if (task.execution_kind === "script" || task.delivery.mode === "none") {
-    return false;
-  }
-  const sessionKey = task.delivery.session_key?.trim()
-    || task.delivery.to?.trim()
-    || "";
-  const parsed = parseSessionKey(sessionKey);
-  return !parsed.is_structured || (parsed.kind === "agent"
-    && parsed.channel === "internal"
-    && parsed.ref === "automation-inbox");
+  if (!task || task.execution_kind === "script" || task.delivery.mode === "none") return false;
+  const parsed = parseSessionKey(task.delivery.session_key?.trim() || task.delivery.to?.trim() || "");
+  return !parsed.is_structured || (parsed.kind === "agent" && parsed.channel === "internal" && parsed.ref === "automation-inbox");
+}
+
+function isUnavailableExternalSession(
+  resource: { error: unknown; loading: boolean },
+  options: readonly TaskDialogSessionOption[],
+  selectedKey: string,
+): boolean {
+  return !resource.loading
+    && !resource.error
+    && Boolean(selectedKey)
+    && isExternalSessionChannel(null, selectedKey)
+    && !options.some((option) => option.value === selectedKey);
+}
+
+function localMutationFailure(
+  effect: "not_applied" | "unknown",
+  message: string,
+  category: ScheduledTaskMutationFailureProjection["category"] = null,
+): ScheduledTaskMutationFailureProjection {
+  return {
+    access: null,
+    blocksRepeat: effect !== "not_applied",
+    category,
+    code: null,
+    effect,
+    message,
+    transportRequestId: null,
+  };
 }
 
 function buildUpdatePayload(
@@ -112,70 +103,33 @@ function buildUpdatePayload(
   expiresAtDraft: string,
   permissionModeDraft: TaskDialogSubmitContext["form"]["permissionMode"],
 ): UpdateScheduledTaskParams {
-  // source 是任务创建来源，不是可编辑配置。更新时保持原始 provenance，避免
-  // 历史 IM 会话已解绑后，修改名称或计划被误判成一次新的会话授权。
+  // source 是任务创建来源，不是可编辑配置；更新时保持原始 provenance。
   const { source: _source, ...configurationPayload } = payload;
-  const withPermissionRefresh = permissionModeDraft === "copy"
+  const next: UpdateScheduledTaskParams = permissionModeDraft === "copy"
     ? { ...configurationPayload, permission_mode: "" as const }
     : configurationPayload;
-  if (expiresAtDraft.trim() || initialTask.expires_at === null) {
-    return withPermissionRefresh;
-  }
-  return { ...withPermissionRefresh, clear_expires_at: true };
+  return expiresAtDraft.trim() || initialTask.expires_at === null
+    ? next
+    : { ...next, clear_expires_at: true };
 }
 
-async function submitTaskDialog({
-  context,
-  createRequestId,
-  initialTask,
-  onCreated,
-  onSaved,
-  t,
-}: SubmitTaskDialogOptions): Promise<void> {
-  const payload = buildScheduledTaskPayload(context, t);
-  if (initialTask) {
-    const updatePayload = buildUpdatePayload(
-      payload,
-      initialTask,
-      context.form.expiresAt,
-      context.form.permissionMode,
-    );
-    updatePayload.expected_configuration_version = initialTask.configuration_version;
-    const updated = await updateScheduledTaskApi(initialTask.job_id, updatePayload);
-    await onSaved?.(updated);
-    return;
-  }
-
-  const created = await createScheduledTaskApi({
-    ...payload,
-    request_id: createRequestId,
-  });
-  await onCreated?.(created);
-}
-
-function getSubmitErrorMessage(
-  error: unknown,
+async function submitTaskDialog(
+  context: TaskDialogSubmitContext,
+  createRequestId: string,
   initialTask: ScheduledTaskItem | null,
   t: I18nContextValue["t"],
-): string {
-  return getErrorMessage(error, initialTask
-    ? t("capability.scheduled_dialog_save_failed")
-    : t("capability.scheduled_dialog_create_failed"));
-}
-
-function notAppliedMutationFailure(
-  message: string,
-  code: string | null = null,
-): ScheduledTaskMutationFailureProjection {
-  return {
-    access: null,
-    blocksRepeat: false,
-    category: null,
-    code,
-    effect: "not_applied",
-    message,
-    transportRequestId: null,
-  };
+  callbacks: Pick<TaskDialogControllerOptions, "onCreated" | "onSaved">,
+): Promise<void> {
+  const payload = buildScheduledTaskPayload(context, t);
+  if (initialTask) {
+    const updatePayload = buildUpdatePayload(payload, initialTask, context.form.expiresAt, context.form.permissionMode);
+    updatePayload.expected_configuration_version = initialTask.configuration_version;
+    const updated = await updateScheduledTaskApi(initialTask.job_id, updatePayload);
+    await callbacks.onSaved?.(updated);
+    return;
+  }
+  const created = await createScheduledTaskApi({ ...payload, request_id: createRequestId });
+  await callbacks.onCreated?.(created);
 }
 
 export function useTaskDialogController({
@@ -183,11 +137,11 @@ export function useTaskDialogController({
   createPreset = null,
   initialTask = null,
   isOpen,
-  onClose,
   onAccessFailure,
+  onClose,
+  onConfirmMutationReviewed,
   onCreated,
   onCreateIntentResolved,
-  onConfirmMutationReviewed,
   onIsMutationBlocked,
   onReconcile,
   onSaved,
@@ -195,9 +149,7 @@ export function useTaskDialogController({
 }: TaskDialogControllerOptions) {
   const { t } = useI18n();
   const initialState = useMemo(
-    () => initialTask
-      ? buildTaskDialogInitialState(initialTask)
-      : buildDefaultTaskDialogInitialState(agentId, createPreset),
+    () => (initialTask ? buildTaskDialogInitialState(initialTask) : buildDefaultTaskDialogInitialState(agentId, createPreset)),
     [agentId, createPreset, initialTask],
   );
   const [formError, setFormError] = useState<string | null>(null);
@@ -206,9 +158,8 @@ export function useTaskDialogController({
   const [isReconciling, setIsReconciling] = useState(false);
   const [isMutationReviewed, setIsMutationReviewed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [mutationFailure, setMutationFailure] = useState<
-    ScheduledTaskMutationFailureProjection | null
-  >(null);
+  const [mutationFailure, setMutationFailure] = useState<ScheduledTaskMutationFailureProjection | null>(null);
+
   const mutationFailureRef = useRef<ScheduledTaskMutationFailureProjection | null>(null);
   const activeCreateRequestCheckRef = useRef<string | null>(null);
   const activeScopeKeyRef = useRef(scopeKey);
@@ -219,51 +170,37 @@ export function useTaskDialogController({
     singlePickerAnchorRef: useRef<HTMLButtonElement>(null),
   };
 
-  useLayoutEffect(() => {
-    activeScopeKeyRef.current = scopeKey;
-  }, [scopeKey]);
+  useLayoutEffect(() => { activeScopeKeyRef.current = scopeKey; }, [scopeKey]);
 
-  const updateMutationFailure = useCallback((
-    failure: ScheduledTaskMutationFailureProjection | null,
-  ): void => {
+  const updateMutationFailure = useCallback((failure: ScheduledTaskMutationFailureProjection | null) => {
     mutationFailureRef.current = failure;
     setMutationFailure(failure);
   }, []);
-  const restoreCreateIntent = useCallback((requestId: string): void => {
-    const restoredFailure: ScheduledTaskMutationFailureProjection = {
-      access: null,
-      blocksRepeat: true,
-      category: null,
-      code: null,
-      effect: "unknown",
-      message: t("capability.scheduled_dialog_create_restored_message"),
-      transportRequestId: null,
-    };
+
+  const restoreCreateIntent = useCallback((requestId: string) => {
     setCreateRequestId(requestId);
     setIsRestoredCreateIntent(true);
-    updateMutationFailure(restoredFailure);
+    updateMutationFailure(localMutationFailure("unknown", t("capability.scheduled_dialog_create_restored_message")));
   }, [t, updateMutationFailure]);
-  const startFreshCreateIntent = useCallback((): void => {
+
+  const startFreshCreateIntent = useCallback(() => {
     setCreateRequestId(createTaskRequestId());
     setIsRestoredCreateIntent(false);
     updateMutationFailure(null);
     setFormError(null);
   }, [updateMutationFailure]);
+
   const clearError = useCallback(() => {
-    if (!mutationFailureRef.current?.blocksRepeat) {
-      setFormError(null);
-    }
+    if (!mutationFailureRef.current?.blocksRepeat) setFormError(null);
   }, []);
+
   const form = useTaskForm(initialState.form, clearError);
   const schedule = useTaskSchedule(initialState.schedule, clearError);
-  const hydrateForm = form.hydrate;
-  const hydrateSchedule = schedule.hydrate;
-  const data = useTaskDialogData({
-    form: form.draft,
-    isOpen,
-  });
-  const resolveSelectedRoomIds = form.actions.resolveSelectedRoomIds;
-  const resolveDefaultSessions = form.resolveDefaultSessions;
+  const { hydrate: hydrateForm, resolveDefaultSessions } = form;
+  const { resolveSelectedRoomIds } = form.actions;
+  const { hydrate: hydrateSchedule } = schedule;
+  const data = useTaskDialogData({ form: form.draft, isOpen });
+
   useEffect(() => {
     if (!initialTask && isOpen && !isSubmitting && !isRestoredCreateIntent && !mutationFailure) {
       resolveDefaultSessions(
@@ -271,39 +208,22 @@ export function useTaskDialogController({
         data.deliverySessions.loading || data.deliverySessions.error ? [] : data.deliverySessionOptions,
       );
     }
-  }, [initialTask, isOpen, isSubmitting, isRestoredCreateIntent, mutationFailure, data.sessionOptions, data.deliverySessionOptions, data.sessions.loading, data.sessions.error, data.deliverySessions.loading, data.deliverySessions.error, resolveDefaultSessions]);
+  }, [
+    data.deliverySessionOptions, data.deliverySessions.error, data.deliverySessions.loading,
+    data.sessionOptions, data.sessions.error, data.sessions.loading,
+    initialTask, isOpen, isRestoredCreateIntent, isSubmitting, mutationFailure, resolveDefaultSessions,
+  ]);
 
-  const selectedSession = data.sessionOptions.find(
-    (option) => option.value === form.draft.selectedSessionKey,
-  ) ?? null;
+  const selectedSession = data.sessionOptions.find((option) => option.value === form.draft.selectedSessionKey) ?? null;
   const selectedReplySession = data.deliverySessionOptions.find(
     (option) => option.value === form.draft.selectedReplySessionKey,
   ) ?? null;
-  const hasUnavailableExternalSession = (
-    !data.sessions.loading
-    && !data.sessions.error
-    && Boolean(form.draft.selectedSessionKey)
-    && isExternalSessionChannel(null, form.draft.selectedSessionKey)
-    && !data.sessionOptions.some(
-      (option) => option.value === form.draft.selectedSessionKey,
-    )
-  ) || (
-    !data.deliverySessions.loading
-    && !data.deliverySessions.error
-    && Boolean(form.draft.selectedReplySessionKey)
-    && isExternalSessionChannel(null, form.draft.selectedReplySessionKey)
-    && !data.deliverySessionOptions.some(
-      (option) => option.value === form.draft.selectedReplySessionKey,
-    )
-  );
   const needsSessionRebind = initialTask?.session_binding_state === "rebind_required"
-    || hasUnavailableExternalSession
+    || isUnavailableExternalSession(data.sessions, data.sessionOptions, form.draft.selectedSessionKey)
+    || isUnavailableExternalSession(data.deliverySessions, data.deliverySessionOptions, form.draft.selectedReplySessionKey)
     || needsLegacyDeliveryRebind(initialTask ?? null);
   const updateTargetId = initialTask
-    ? scheduledTaskConfigurationCommandTarget(
-        initialTask.job_id,
-        initialTask.configuration_version,
-      )
+    ? scheduledTaskConfigurationCommandTarget(initialTask.job_id, initialTask.configuration_version)
     : null;
 
   const submitContext = useMemo<TaskDialogSubmitContext>(() => ({
@@ -314,12 +234,8 @@ export function useTaskDialogController({
     selectedReplySession,
     selectedSession,
   }), [
-    data.defaultDeliveryRoomAgentId,
-    data.defaultExecutionRoomAgentId,
-    form.draft,
-    schedule.draft,
-    selectedReplySession,
-    selectedSession,
+    data.defaultDeliveryRoomAgentId, data.defaultExecutionRoomAgentId,
+    form.draft, schedule.draft, selectedReplySession, selectedSession,
   ]);
 
   const hydrate = useCallback(() => {
@@ -334,27 +250,13 @@ export function useTaskDialogController({
     submitInFlightRef.current = false;
     if (!initialTask) {
       const restoredRequestId = loadScheduledTaskCreateRequestId(scopeKey);
-      if (restoredRequestId) {
-        restoreCreateIntent(restoredRequestId);
-      } else {
-        startFreshCreateIntent();
-      }
+      if (restoredRequestId) restoreCreateIntent(restoredRequestId);
+      else startFreshCreateIntent();
     }
-  }, [
-    hydrateForm,
-    hydrateSchedule,
-    initialState,
-    initialTask,
-    restoreCreateIntent,
-    scopeKey,
-    startFreshCreateIntent,
-    updateMutationFailure,
-  ]);
+  }, [hydrateForm, hydrateSchedule, initialState, initialTask, restoreCreateIntent, scopeKey, startFreshCreateIntent, updateMutationFailure]);
 
   const handleSubmit = useCallback(async () => {
-    if (submitInFlightRef.current || mutationFailureRef.current?.blocksRepeat) {
-      return;
-    }
+    if (submitInFlightRef.current || mutationFailureRef.current?.blocksRepeat) return;
     const validationError = getTaskDialogValidationError(submitContext, t);
     if (validationError) {
       setFormError(validationError);
@@ -367,68 +269,36 @@ export function useTaskDialogController({
     setFormError(null);
     updateMutationFailure(null);
     setIsMutationReviewed(false);
-    const submit = async (): Promise<void> => {
-    if (!initialTask) {
-      // 创建回执依赖 exact request ID；浏览器持久化只是重载恢复增强，
-      // 不能成为提交动作的额外可用性门槛。
-      saveScheduledTaskCreateRequestId(scopeKey, createRequestId);
-    }
+    if (!initialTask) saveScheduledTaskCreateRequestId(scopeKey, createRequestId);
     try {
-      await submitTaskDialog({
-        context: submitContext,
-        createRequestId,
-        initialTask,
-        onCreated,
-        onSaved,
-        t,
-      });
-      if (!initialTask) {
-        clearScheduledTaskCreateRequestId(submissionScopeKey, createRequestId);
-      }
-      if (activeScopeKeyRef.current !== submissionScopeKey) {
-        return;
-      }
+      await submitTaskDialog(submitContext, createRequestId, initialTask, t, { onCreated, onSaved });
+      if (!initialTask) clearScheduledTaskCreateRequestId(submissionScopeKey, createRequestId);
+      if (activeScopeKeyRef.current !== submissionScopeKey) return;
       if (!initialTask) {
         onCreateIntentResolved?.("committed");
         setCreateRequestId(createTaskRequestId());
       }
       onClose();
     } catch (error) {
-      const projection = projectScheduledTaskMutationFailure(
-        error,
-        getSubmitErrorMessage(error, initialTask, t),
-      );
+      const fallback = initialTask ? t("capability.scheduled_dialog_save_failed") : t("capability.scheduled_dialog_create_failed");
+      const projection = projectScheduledTaskMutationFailure(error, getErrorMessage(error, fallback));
       if (projection.access) {
-        if (!initialTask) {
-          if (!projection.blocksRepeat) {
-            clearScheduledTaskCreateRequestId(submissionScopeKey, createRequestId);
-            onCreateIntentResolved?.();
-          }
+        if (!initialTask && !projection.blocksRepeat) {
+          clearScheduledTaskCreateRequestId(submissionScopeKey, createRequestId);
+          onCreateIntentResolved?.();
         }
         if (activeScopeKeyRef.current === submissionScopeKey) {
-          onAccessFailure?.({
-            access: projection.access,
-            message: projection.message,
-          });
+          onAccessFailure?.({ access: projection.access, message: projection.message });
         }
         return;
       }
-      if (projection.blocksRepeat) {
-        setIsMutationReviewed(false);
-      } else if (!initialTask) {
-        // 服务端已明确证明旧创建没有提交；立刻清除旧 request_id，避免
-        // 用户直接关闭后，下一次打开又把它误恢复成“结果未知”。
-        clearScheduledTaskCreateRequestId(submissionScopeKey, createRequestId);
-      }
-      if (activeScopeKeyRef.current !== submissionScopeKey) {
-        return;
-      }
+      if (projection.blocksRepeat) setIsMutationReviewed(false);
+      else if (!initialTask) clearScheduledTaskCreateRequestId(submissionScopeKey, createRequestId);
+      if (activeScopeKeyRef.current !== submissionScopeKey) return;
       if (!projection.blocksRepeat && !initialTask) {
         const nextRequestId = loadScheduledTaskCreateRequestId(submissionScopeKey);
         onCreateIntentResolved?.();
         if (nextRequestId) {
-          // 多页面可能各自留下独立创建意图；证明当前请求未提交后，必须先
-          // 接管下一条未确认 identity，不能直接开放一个新的创建提交。
           restoreCreateIntent(nextRequestId);
           return;
         }
@@ -444,37 +314,19 @@ export function useTaskDialogController({
         setIsSubmitting(false);
       }
     }
-    };
-    await submit();
   }, [
-    createRequestId,
-    initialTask,
-    onClose,
-    onCreated,
-    onCreateIntentResolved,
-    onAccessFailure,
-    onSaved,
-    restoreCreateIntent,
-    scopeKey,
-    submitContext,
-    t,
-    updateMutationFailure,
+    createRequestId, initialTask, onAccessFailure, onClose, onCreated,
+    onCreateIntentResolved, onSaved, restoreCreateIntent, scopeKey, submitContext, t, updateMutationFailure,
   ]);
 
-  const reconcileCreateRequest = useCallback(async (
-    requestId: string,
-  ): Promise<void> => {
+  const reconcileCreateRequest = useCallback(async (requestId: string): Promise<void> => {
     const requestScopeKey = scopeKey;
     const checkKey = `${requestScopeKey ?? "no-scope"}:${requestId}`;
-    if (activeCreateRequestCheckRef.current === checkKey) {
-      return;
-    }
+    if (activeCreateRequestCheckRef.current === checkKey) return;
     activeCreateRequestCheckRef.current = checkKey;
     try {
       const result = await getScheduledTaskCreateRequestApi(requestId);
-      if (activeScopeKeyRef.current !== requestScopeKey) {
-        return;
-      }
+      if (activeScopeKeyRef.current !== requestScopeKey) return;
       if (
         result.request_id !== requestId
         || !["committed", "gone", "not_found"].includes(result.status)
@@ -489,9 +341,7 @@ export function useTaskDialogController({
         updateMutationFailure(null);
         onCreateIntentResolved?.(result.status);
         await onCreated?.(result.task);
-        if (activeScopeKeyRef.current === requestScopeKey) {
-          onClose();
-        }
+        if (activeScopeKeyRef.current === requestScopeKey) onClose();
         return;
       }
       if (result.status === "gone") {
@@ -499,113 +349,49 @@ export function useTaskDialogController({
         const nextRequestId = loadScheduledTaskCreateRequestId(requestScopeKey);
         if (nextRequestId) {
           restoreCreateIntent(nextRequestId);
-          onCreateIntentResolved?.(result.status);
-          return;
+        } else {
+          setCreateRequestId(createTaskRequestId());
+          setIsRestoredCreateIntent(false);
+          updateMutationFailure(localMutationFailure("not_applied", t("capability.scheduled_dialog_create_gone")));
         }
-        setCreateRequestId(createTaskRequestId());
-        setIsRestoredCreateIntent(false);
-        const goneFailure = notAppliedMutationFailure(
-          t("capability.scheduled_dialog_create_gone"),
-        );
-        updateMutationFailure(goneFailure);
         onCreateIntentResolved?.(result.status);
         return;
       }
-
-      // not_found 只是查询时没有 durable ledger，不能线性化地
-      // 排除另一个已受理请求正在提交。保留 exact request_id 和锁，
-      // 只允许用户在看过重复风险后显式开始新意图。
-      const unresolvedFailure: ScheduledTaskMutationFailureProjection = {
-        access: null,
-        blocksRepeat: true,
-        category: "not_found",
-        code: null,
-        effect: "unknown",
-        message: t("capability.scheduled_dialog_create_not_found"),
-        transportRequestId: null,
-      };
+      // not_found 无法排除已受理请求正在提交；保留锁，只允许用户显式开启新意图。
       setIsRestoredCreateIntent(true);
-      updateMutationFailure(unresolvedFailure);
+      updateMutationFailure(localMutationFailure("unknown", t("capability.scheduled_dialog_create_not_found"), "not_found"));
     } catch (error) {
-      if (activeScopeKeyRef.current !== requestScopeKey) {
-        return;
-      }
-      const failure = getResourceFailure(
-        error,
-        t("capability.scheduled_dialog_create_status_failed"),
-      );
-      if (failure.access) {
-        onAccessFailure?.(failure);
-      }
+      if (activeScopeKeyRef.current !== requestScopeKey) return;
+      const failure = getResourceFailure(error, t("capability.scheduled_dialog_create_status_failed"));
+      if (failure.access) onAccessFailure?.(failure);
       throw error;
     } finally {
-      if (activeCreateRequestCheckRef.current === checkKey) {
-        activeCreateRequestCheckRef.current = null;
-      }
+      if (activeCreateRequestCheckRef.current === checkKey) activeCreateRequestCheckRef.current = null;
     }
-  }, [
-    onAccessFailure,
-    onClose,
-    onCreated,
-    onCreateIntentResolved,
-    restoreCreateIntent,
-    scopeKey,
-    t,
-    updateMutationFailure,
-  ]);
+  }, [onAccessFailure, onClose, onCreated, onCreateIntentResolved, restoreCreateIntent, scopeKey, t, updateMutationFailure]);
 
-  const startNewCreateIntent = useCallback((): void => {
-    if (initialTask || isReconciling || isSubmitting) {
-      return;
-    }
+  const startNewCreateIntent = useCallback(() => {
+    if (initialTask || isReconciling || isSubmitting) return;
     clearScheduledTaskCreateRequestId(scopeKey, createRequestId);
     onCreateIntentResolved?.();
     const nextRequestId = loadScheduledTaskCreateRequestId(scopeKey);
-    if (nextRequestId) {
-      restoreCreateIntent(nextRequestId);
-      return;
-    }
-    startFreshCreateIntent();
-  }, [
-    initialTask,
-    createRequestId,
-    isReconciling,
-    isSubmitting,
-    onCreateIntentResolved,
-    restoreCreateIntent,
-    scopeKey,
-    startFreshCreateIntent,
-  ]);
+    if (nextRequestId) restoreCreateIntent(nextRequestId);
+    else startFreshCreateIntent();
+  }, [createRequestId, initialTask, isReconciling, isSubmitting, onCreateIntentResolved, restoreCreateIntent, scopeKey, startFreshCreateIntent]);
 
-  const confirmReviewedMutation = useCallback((): void => {
-    if (!initialTask || !isMutationReviewed || isReconciling || isSubmitting) {
-      return;
-    }
+  const confirmReviewedMutation = useCallback(() => {
+    if (!initialTask || !isMutationReviewed || isReconciling || isSubmitting) return;
     const reviewedScopeKey = scopeKey;
-    const targetId = updateTargetId ?? initialTask.job_id;
-    onConfirmMutationReviewed?.("update", targetId);
-    if (activeScopeKeyRef.current !== reviewedScopeKey) {
-      return;
-    }
+    onConfirmMutationReviewed?.("update", updateTargetId ?? initialTask.job_id);
+    if (activeScopeKeyRef.current !== reviewedScopeKey) return;
     updateMutationFailure(null);
     setFormError(null);
     setIsMutationReviewed(false);
-    // 当前表单仍基于旧 configuration_version，解除保护后必须重新打开，
-    // 避免用户在旧版本草稿上继续提交。
+    // 当前表单仍基于旧 configuration_version，解除保护后必须重新打开。
     onClose();
-  }, [
-    initialTask,
-    isMutationReviewed,
-    isReconciling,
-    isSubmitting,
-    onClose,
-    onConfirmMutationReviewed,
-    scopeKey,
-    updateTargetId,
-    updateMutationFailure,
-  ]);
+  }, [initialTask, isMutationReviewed, isReconciling, isSubmitting, onClose, onConfirmMutationReviewed, scopeKey, updateMutationFailure, updateTargetId]);
 
-  const reconcileMutation = useCallback(async (): Promise<void> => {
+  const reconcileMutation = useCallback(async () => {
     if (
       !mutationFailureRef.current?.blocksRepeat
       || (initialTask && (!onReconcile || !onIsMutationBlocked))
@@ -621,67 +407,40 @@ export function useTaskDialogController({
         return;
       }
       await onReconcile?.();
-      if (activeScopeKeyRef.current !== reconcileScopeKey) {
-        return;
-      }
-      // 同一版本的权威读取仍不能排除旧请求稍后提交。刷新只完成核对，
-      // 当前页面继续保护，直到用户明确接受重复修改风险。
-      setIsMutationReviewed(true);
-    } catch (error) {
-      if (activeScopeKeyRef.current !== reconcileScopeKey) {
-        return;
-      }
+      if (activeScopeKeyRef.current === reconcileScopeKey) setIsMutationReviewed(true);
+    } catch {
+      // 保留当前锁等待用户重试对账。
     } finally {
-      if (activeScopeKeyRef.current === reconcileScopeKey) {
-        setIsReconciling(false);
-      }
+      if (activeScopeKeyRef.current === reconcileScopeKey) setIsReconciling(false);
     }
-  }, [
-    createRequestId,
-    initialTask,
-    isReconciling,
-    onIsMutationBlocked,
-    onReconcile,
-    reconcileCreateRequest,
-    scopeKey,
-  ]);
+  }, [createRequestId, initialTask, isReconciling, onIsMutationBlocked, onReconcile, reconcileCreateRequest, scopeKey]);
 
   useEffect(() => {
     resolveSelectedRoomIds({
       deliveryRoomId: data.resolvedDeliveryRoomId,
       executionRoomId: data.resolvedExecutionRoomId,
     });
-  }, [
-    data.resolvedDeliveryRoomId,
-    data.resolvedExecutionRoomId,
-    resolveSelectedRoomIds,
-  ]);
+  }, [data.resolvedDeliveryRoomId, data.resolvedExecutionRoomId, resolveSelectedRoomIds]);
 
   useEffect(() => {
     const restoredRequestId = loadScheduledTaskCreateRequestId(scopeKey);
-    if (!restoredRequestId) {
-      return;
-    }
-    void reconcileCreateRequest(restoredRequestId).catch(() => undefined);
+    if (restoredRequestId) void reconcileCreateRequest(restoredRequestId).catch(() => undefined);
   }, [reconcileCreateRequest, scopeKey]);
 
   useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    hydrate();
+    if (isOpen) hydrate();
   }, [hydrate, isOpen]);
 
   return {
     clearError,
     confirmReviewedMutation,
     data,
-    formError,
     form,
+    formError,
     handleSubmit,
     isCloseBlocked: isSubmitting || isReconciling || Boolean(mutationFailure?.blocksRepeat),
-    isReconciling,
     isMutationReviewed,
+    isReconciling,
     isRestoredCreateIntent,
     isSubmitting,
     mutationFailure,
@@ -691,8 +450,4 @@ export function useTaskDialogController({
     schedule,
     startNewCreateIntent,
   };
-}
-
-function createTaskRequestId(): string {
-  return `web-create:${generateUuid()}`;
 }

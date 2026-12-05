@@ -5,7 +5,6 @@ package orchestration
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -14,8 +13,6 @@ import (
 )
 
 const proposalCollectionLimit = 32
-
-var proposalLogicalKeyPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
 
 func normalizeAndValidatePlanProposal(
 	input protocol.ExecutionPlanProposal,
@@ -298,7 +295,7 @@ func normalizeProposalItem(
 	if err := validatePlanProposalStringWidth("existing Work Item id", item.ExistingWorkItemID, 64); err != nil {
 		return protocol.ExecutionPlanProposalItem{}, err
 	}
-	if !proposalLogicalKeyPattern.MatchString(item.LogicalKey) {
+	if !protocol.IsValidWorkLogicalKey(item.LogicalKey) {
 		return protocol.ExecutionPlanProposalItem{}, fmt.Errorf(
 			"%w: invalid proposal logical_key %q",
 			ErrInvariant,
@@ -430,114 +427,40 @@ func validateProposalReferences(
 			dependencyGraph[item.LogicalKey] = append(dependencyGraph[item.LogicalKey], dependency.LogicalKey)
 		}
 	}
-	if cycle := firstProposalCycle(parentGraph, keys); len(cycle) > 0 {
+	if cycle := protocol.FirstWorkGraphCycle(parentGraph); len(cycle) > 0 {
 		return fmt.Errorf("%w: proposal parent graph contains cycle %s", ErrInvariant, strings.Join(cycle, " -> "))
 	}
-	if cycle := firstProposalCycle(dependencyGraph, keys); len(cycle) > 0 {
+	if cycle := protocol.FirstWorkGraphCycle(dependencyGraph); len(cycle) > 0 {
 		return fmt.Errorf("%w: proposal dependency graph contains cycle %s", ErrInvariant, strings.Join(cycle, " -> "))
 	}
 	return nil
 }
 
-func firstProposalCycle(graph map[string][]string, keys map[string]struct{}) []string {
-	const (
-		proposalUnseen = iota
-		proposalVisiting
-		proposalVisited
-	)
-	state := make(map[string]int, len(keys))
-	stack := make([]string, 0, len(keys))
-	var visit func(string) []string
-	visit = func(node string) []string {
-		switch state[node] {
-		case proposalVisited:
-			return nil
-		case proposalVisiting:
-			start := 0
-			for index, value := range stack {
-				if value == node {
-					start = index
-					break
-				}
-			}
-			return append(append([]string(nil), stack[start:]...), node)
-		}
-		state[node] = proposalVisiting
-		stack = append(stack, node)
-		for _, dependency := range graph[node] {
-			if cycle := visit(dependency); len(cycle) > 0 {
-				return cycle
+func validateProposalOutputScopes(items []protocol.ExecutionPlanProposalItem) error {
+	scopeItems := make([]protocol.WorkGraphScopeItem, 0, len(items))
+	for _, item := range items {
+		hardDeps := make([]string, 0, len(item.DependsOn))
+		for _, dep := range item.DependsOn {
+			if dep.Kind == protocol.WorkDependencyHard {
+				hardDeps = append(hardDeps, dep.LogicalKey)
 			}
 		}
-		stack = stack[:len(stack)-1]
-		state[node] = proposalVisited
+		scopeItems = append(scopeItems, protocol.WorkGraphScopeItem{
+			LogicalKey: item.LogicalKey, HardDependencies: hardDeps, OutputScopes: item.OutputScopes,
+		})
+	}
+	v := protocol.ValidateWorkGraphOutputScopes(scopeItems)
+	if v == nil {
 		return nil
 	}
-	nodes := make([]string, 0, len(keys))
-	for key := range keys {
-		nodes = append(nodes, key)
+	switch v.Kind {
+	case protocol.WorkGraphScopeViolationDuplicate:
+		return fmt.Errorf("%w: duplicate output scope %q for %q", ErrInvariant, v.Scope, v.LogicalKey)
+	case protocol.WorkGraphScopeViolationConflict:
+		return fmt.Errorf("%w: output scopes conflict between %q and %q", ErrInvariant, v.LogicalKey, v.OtherLogicalKey)
+	default:
+		return proposalItemError(v.LogicalKey, v.Err)
 	}
-	sort.Strings(nodes)
-	for _, node := range nodes {
-		if cycle := visit(node); len(cycle) > 0 {
-			return cycle
-		}
-	}
-	return nil
-}
-
-func validateProposalOutputScopes(items []protocol.ExecutionPlanProposalItem) error {
-	type claim struct {
-		logicalKey string
-		scope      protocol.WorkOutputScope
-	}
-	hardDependencies := make(map[string][]string, len(items))
-	for _, item := range items {
-		for _, dependency := range item.DependsOn {
-			if dependency.Kind == protocol.WorkDependencyHard {
-				hardDependencies[item.LogicalKey] = append(
-					hardDependencies[item.LogicalKey],
-					dependency.LogicalKey,
-				)
-			}
-		}
-	}
-	claims := make([]claim, 0)
-	for _, item := range items {
-		seen := make(map[string]struct{}, len(item.OutputScopes))
-		for _, scope := range item.OutputScopes {
-			key, err := protocol.WorkOutputScopeComparisonKey(scope)
-			if err != nil {
-				return proposalItemError(item.LogicalKey, err)
-			}
-			if _, duplicate := seen[key]; duplicate {
-				return fmt.Errorf("%w: duplicate output scope %q for %q", ErrInvariant, scope.Scope, item.LogicalKey)
-			}
-			seen[key] = struct{}{}
-			for _, existing := range claims {
-				conflict, conflictErr := protocol.WorkOutputClaimsConflict(
-					item.LogicalKey,
-					scope,
-					existing.logicalKey,
-					existing.scope,
-					hardDependencies,
-				)
-				if conflictErr != nil {
-					return proposalItemError(item.LogicalKey, conflictErr)
-				}
-				if conflict {
-					return fmt.Errorf(
-						"%w: output scopes conflict between %q and %q",
-						ErrInvariant,
-						item.LogicalKey,
-						existing.logicalKey,
-					)
-				}
-			}
-			claims = append(claims, claim{logicalKey: item.LogicalKey, scope: scope})
-		}
-	}
-	return nil
 }
 
 func proposalItemError(logicalKey string, err error) error {

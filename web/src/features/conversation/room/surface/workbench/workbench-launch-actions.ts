@@ -66,7 +66,7 @@ export function buildWorkbenchLaunchActions(
     );
   }
   if (options.hasWorkGraph) {
-    actions.push({ icon: Workflow, id: "workgraph", label: t("workbench.tab_workgraph") });
+    actions.push({ icon: Workflow, id: "workgraph", label: t("room.workgraph") });
   }
   if (options.hasSubagentTasks) {
     actions.push({ icon: Bot, id: "subagents", label: t("workbench.tab_subagents") });

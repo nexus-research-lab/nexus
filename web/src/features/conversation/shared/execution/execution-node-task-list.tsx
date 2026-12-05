@@ -135,10 +135,10 @@ function taskStatusLabel(
   t: ReturnType<typeof useI18n>["t"],
 ): string {
   if (todo.status === "completed") {
-    return t("tasks.status_completed");
+    return t("team.node_job_completed");
   }
   if (todo.status === "in_progress") {
     return t("tasks.status_in_progress");
   }
-  return t("tasks.status_pending");
+  return t("capability.pairing_status_pending");
 }

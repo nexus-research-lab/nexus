@@ -4,7 +4,6 @@
 package operation
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,22 +15,12 @@ import (
 
 	"github.com/nexus-research-lab/nexus/internal/mcp/command"
 	"github.com/nexus-research-lab/nexus/internal/mcp/command/execution/contract"
+	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	"github.com/nexus-research-lab/nexus/internal/service/orchestration"
 )
 
-func decodeInput(input map[string]any, target any) error {
-	payload, err := json.Marshal(input)
-	if err != nil {
-		return fmt.Errorf("marshal input: %w", err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		return fmt.Errorf("decode input: %w", err)
-	}
-	return nil
-}
+func decodeInput(input map[string]any, target any) error { return sdktool.DecodeInput(input, target) }
 
 func loadSnapshot(
 	ctx context.Context,

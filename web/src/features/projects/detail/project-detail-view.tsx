@@ -91,7 +91,7 @@ function ProjectDetailLayout({
   const notice = workDirMissing
     ? { message: t("project.work_dir_missing_impact"), title: t("project.state_work_dir_missing"), tone: "danger" as const }
     : project.status === "paused"
-      ? { message: t("project.paused_notice"), title: t("project.state_paused"), tone: "warning" as const }
+      ? { message: t("project.paused_notice"), title: t("team.agent_paused"), tone: "warning" as const }
       : project.status === "archived"
         ? { message: t("project.archived_notice"), title: t("project.state_archived"), tone: "neutral" as const }
         : null;

@@ -35,7 +35,7 @@ const t = ((key: string) => ({
   "capability.connector_category_business": "地图与出行工具",
   "capability.connector_category_development": "开发协作工具",
   "capability.connector_category_productivity": "文档与效率工具",
-  "capability.connector_section_search_results": "搜索结果",
+  "capability.search_results": "搜索结果",
 }[key] ?? key)) as I18nContextValue["t"];
 
 describe("Connector catalog model", () => {

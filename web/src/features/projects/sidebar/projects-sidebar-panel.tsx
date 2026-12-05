@@ -68,7 +68,7 @@ export const ProjectsSidebarPanelContent = memo(function ProjectsSidebarPanelCon
           </div>
         ) : directory.error && !directory.loaded ? (
           <SidebarEmptyGuide
-            actionLabel={t("sidebar.retry")}
+            actionLabel={t("state.retry")}
             icon={CircleAlert}
             impact={t("project.directory_failed_impact")}
             onAction={() => void refreshProjectDirectory()}

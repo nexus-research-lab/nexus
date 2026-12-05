@@ -148,7 +148,7 @@ function CreateRoomDialogContent({
                     onChange={form.setLocation}
                     options={[
                       { icon: HardDrive, label: t("room.location_local"), value: "local" },
-                      { icon: Cloud, label: t("room.location_online"), value: "online" },
+                      { icon: Cloud, label: t("team.online"), value: "online" },
                     ]}
                     showLabel
                     title={t("room.location")}

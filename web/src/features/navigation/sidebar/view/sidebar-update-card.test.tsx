@@ -24,7 +24,7 @@ it("starts the native update from the whole card and switches copy once download
   const view = render(<SidebarUpdateCard skyVariant="day" update={{ starting: false, start, state: { version: "0.3.1", ready: false } }} />);
   const card = screen.getByRole("button", { name: /sidebar.update_card_available:0.3.1/ });
   expect(card.getAttribute("data-sky-variant")).toBe("day");
-  expect(screen.getByText("sidebar.update_card_update")).toBeTruthy();
+  expect(screen.getByText("capability.skills_update")).toBeTruthy();
   await user.click(card);
   expect(start).toHaveBeenCalledOnce();
 

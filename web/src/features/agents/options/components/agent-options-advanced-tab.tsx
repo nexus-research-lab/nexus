@@ -77,7 +77,7 @@ export function AgentOptionsAdvancedTab({
           <UiResourceState
             className="min-h-0 py-3"
             impact={t(connectors.length > 0
-              ? "agent_options.advanced.connector_load_failed_stale_impact"
+              ? "capability.connector_catalog_stale_impact"
               : "agent_options.advanced.connector_load_failed_empty_impact")}
             primaryAction={{
               busy: connectorsLoading,
@@ -112,7 +112,7 @@ export function AgentOptionsAdvancedTab({
 
       <UiDisclosure
         contentClassName="space-y-3"
-        label={t("agent_options.advanced.permission_settings")}
+        label={t("capability.scheduled_dialog_advanced")}
         variant="panel"
       >
         <SectionHeader

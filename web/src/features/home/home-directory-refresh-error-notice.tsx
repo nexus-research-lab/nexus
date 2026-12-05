@@ -23,7 +23,7 @@ export function HomeDirectoryRefreshErrorNotice({
   return (
     <UiInlineNotice
       action={{
-        label: t("sidebar.retry"),
+        label: t("state.retry"),
         onClick: onRetry,
       }}
       className={cn("shrink-0", className)}

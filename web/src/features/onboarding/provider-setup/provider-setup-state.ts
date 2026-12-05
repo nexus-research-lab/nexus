@@ -372,7 +372,7 @@ export interface ProviderSetupSelection {
   persistenceLocked: boolean;
   selected: ProviderSetupPreset | null;
   submitLabelKey:
-    | "onboarding.provider_setup_provider_continue"
+    | "composer.continue"
     | "onboarding.provider_setup_reconcile_action"
     | "onboarding.provider_setup_retry_default"
     | "onboarding.provider_setup_retry_test";
@@ -409,7 +409,7 @@ export function selectProviderSetup(state: ProviderSetupState): ProviderSetupSel
         ? "onboarding.provider_setup_retry_test"
         : persistenceLocked
           ? "onboarding.provider_setup_reconcile_action"
-          : "onboarding.provider_setup_provider_continue",
+          : "composer.continue",
     usesBuiltinEndpoint: selected?.preset.endpoint_mode === "fixed",
   };
 }

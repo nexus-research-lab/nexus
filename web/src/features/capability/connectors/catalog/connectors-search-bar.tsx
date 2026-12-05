@@ -36,11 +36,11 @@ export function ConnectorsSearchBar({
         onChange={onModeChange}
         options={[
           {
-            label: t("capability.connectors_tab_catalog"),
+            label: t("capability.connectors"),
             value: "catalog",
           },
           {
-            label: t("capability.connectors_tab_custom_mcp"),
+            label: t("capability.connector_auth_custom_mcp"),
             value: "custom_mcp",
           },
         ]}

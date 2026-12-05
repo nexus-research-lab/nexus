@@ -4,28 +4,21 @@
 package orchestration
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
 	"time"
+
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
-func nullString(value string) any {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return nil
-	}
-	return value
-}
-
-func nullTime(value *time.Time) any {
-	if value == nil {
-		return nil
-	}
-	return value.UTC()
-}
+var (
+	nullString      = storage.NullString
+	nullTime        = storage.NullTime
+	nullStringValue = storage.NullStringValue
+	nullTimePointer = storage.NullTimePointer
+)
 
 func timeOr(value time.Time, fallback time.Time) time.Time {
 	if value.IsZero() {
@@ -80,19 +73,4 @@ func parseSlice[T any](raw string) ([]T, error) {
 		return nil, fmt.Errorf("decode JSON array: %w", err)
 	}
 	return value, nil
-}
-
-func nullStringValue(value sql.NullString) string {
-	if !value.Valid {
-		return ""
-	}
-	return value.String
-}
-
-func nullTimePointer(value sql.NullTime) *time.Time {
-	if !value.Valid {
-		return nil
-	}
-	result := value.Time.UTC()
-	return &result
 }

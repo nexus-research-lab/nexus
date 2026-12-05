@@ -105,7 +105,7 @@ export function AgentCommunicationDirectory({
                 <UserRoundPlus />
               </SidebarSearchAction>
             )}
-            label={t("agent_options.contact.search_contacts")}
+            label={t("sidebar.search_contacts")}
             onChange={setQuery}
             value={query}
           />
@@ -135,7 +135,7 @@ export function AgentCommunicationDirectory({
                 <AgentCommunicationEmptyState
                   icon={hasQuery ? MessageCircle : UsersRound}
                   label={hasQuery
-                    ? t("agent_options.contact.no_search_results")
+                    ? t("sidebar.no_matching_contacts")
                     : t("agent_options.contact.empty_directory")}
                   action={hasQuery ? {
                     label: t("common.clear"), onClick: () => setQuery(""),
@@ -291,7 +291,7 @@ function AddContactDialog({
                   size="sm"
                   state="empty"
                   primaryAction={!search.empty ? { disabled: busy, label: t("common.clear"), onClick: () => setQuery("") } : undefined}
-                  title={t(search.empty ? "agent_options.contact.no_available_agents" : "agent_options.contact.no_matching_agents")}
+                  title={t(search.empty ? "agent_options.contact.no_available_agents" : "room.agents_empty")}
                   variant="plain"
                 />
               ) : candidates.map((candidate) => {

@@ -63,7 +63,7 @@ export function CustomMCPGrid({
   }
   if (loading && !hasServers) {
     return (
-      <UiResourceState size="sm" state="loading" title={t("capability.connectors_loading")} variant="plain" />
+      <UiResourceState size="sm" state="loading" title={t("workspace_file.loading")} variant="plain" />
     );
   }
   if (servers.length === 0) {

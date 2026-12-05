@@ -5,11 +5,13 @@ package command
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 
 	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
+	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
 
 var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{8,128}$`)
@@ -160,4 +162,33 @@ func BuildContract(domain, inspect, selected string, operations []Operation) (Co
 		return Contract{}, fmt.Errorf("unknown %s operation %q", contract.Domain, selected)
 	}
 	return contract, nil
+}
+
+// StructuredResult 把结构化负载序列化为标准 command.Result。
+func StructuredResult(data map[string]any) Result {
+	payload, _ := json.Marshal(data)
+	return Result{
+		Content:           []map[string]any{{"type": "text", "text": string(payload)}},
+		StructuredContent: data,
+	}
+}
+
+// AppliedResult 构造 outcome=applied 的结构化 command.Result。
+func AppliedResult(data map[string]any) Result {
+	if data == nil {
+		data = map[string]any{}
+	}
+	data["outcome"] = string(protocol.MutationResultApplied)
+	return StructuredResult(data)
+}
+
+// RejectedResult 构造 outcome=rejected 且 IsError=true 的结构化 command.Result。
+func RejectedResult(err error) Result {
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	result := StructuredResult(map[string]any{"outcome": string(protocol.MutationResultRejected), "message": msg})
+	result.IsError = true
+	return result
 }

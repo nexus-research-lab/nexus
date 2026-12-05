@@ -18,9 +18,9 @@ export type PermissionScopeHintTranslationKey =
 export type PermissionToolTitleTranslationKey =
   | "composer.permission_tool_edit"
   | "composer.permission_tool_read"
-  | "composer.permission_tool_terminal"
-  | "composer.permission_tool_web_fetch"
-  | "composer.permission_tool_web_search"
+  | "workbench.tab_terminal"
+  | "message.tool_web_fetch"
+  | "message.tool_web_search"
   | "composer.permission_tool_write";
 
 export function getPermissionScopeActionLabelKey(
@@ -72,16 +72,16 @@ export function getPermissionToolTitleKey(
 ): PermissionToolTitleTranslationKey | null {
   switch (toolName) {
     case "Bash":
-      return "composer.permission_tool_terminal";
+      return "workbench.tab_terminal";
     case "Edit":
     case "MultiEdit":
       return "composer.permission_tool_edit";
     case "Read":
       return "composer.permission_tool_read";
     case "WebFetch":
-      return "composer.permission_tool_web_fetch";
+      return "message.tool_web_fetch";
     case "WebSearch":
-      return "composer.permission_tool_web_search";
+      return "message.tool_web_search";
     case "Write":
       return "composer.permission_tool_write";
     default:

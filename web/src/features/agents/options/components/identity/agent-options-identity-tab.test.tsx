@@ -40,21 +40,21 @@ it("names the creation template, associates its hint and retains loading/retry b
   expect(onRetryProfileTemplate).toHaveBeenCalledOnce();
   await userEvent.type(template, "!");
   expect(onProfileTemplateChange).toHaveBeenCalledWith("# Role!");
-  expect(screen.queryByRole("textbox", { name: "agent_options.identity.description" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "execution.workflow_description" })).toBeNull();
 });
 
 it("keeps the main Agent on the default model and hides non-applicable profile fields", () => {
   render(view({ agentId: "main", isMain: true, sourceMode: "edit", variant: "inline" }));
-  const model = screen.getByRole("button", { name: "agent_options.identity.model" }) as HTMLButtonElement;
+  const model = screen.getByRole("button", { name: "composer.room_model" }) as HTMLButtonElement;
   expect(model.disabled).toBe(true);
   expect(document.getElementById(model.getAttribute("aria-describedby")!)?.textContent).toBe("agent_options.identity.main_model_hint");
   expect(screen.queryByRole("textbox", { name: "agent_options.identity.profile_template" })).toBeNull();
-  expect(screen.queryByRole("textbox", { name: "agent_options.identity.description" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "execution.workflow_description" })).toBeNull();
 });
 
 it("binds the retained edit-description field and forwards its draft", async () => {
   const onDescriptionChange = vi.fn();
   render(view({ sourceMode: "edit", onDescriptionChange }));
-  await userEvent.type(screen.getByRole("textbox", { name: "agent_options.identity.description" }), "!");
+  await userEvent.type(screen.getByRole("textbox", { name: "execution.workflow_description" }), "!");
   expect(onDescriptionChange).toHaveBeenCalledWith("Description!");
 });

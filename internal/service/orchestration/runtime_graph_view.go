@@ -235,37 +235,35 @@ func mergeExecutionRuntimeGraph(
 	for _, runtimeNode := range runtimeGraph.Nodes {
 		runtimeNodeByID[runtimeNode.ID] = runtimeNode
 	}
+	segmentOwner := func(node protocol.ExecutionRuntimeNodeRun) string {
+		segment := runtimeExecutionSegmentFromNode(node)
+		if !segment.valid() {
+			return ""
+		}
+		return textutil.FirstNonEmpty(agentNodeByAttempt[segment.AttemptID], agentNodeByWorkItem[segment.WorkItemID])
+	}
+	parentBySubject := func(roundID, parentSubjectID string) string {
+		return textutil.FirstNonEmpty(
+			parentNodeBySubject[runtimeGraphParentKey(roundID, parentSubjectID)],
+			parentNodeBySubject[strings.TrimSpace(parentSubjectID)],
+		)
+	}
 	incomingRuntimeNode := make(map[string]struct{})
 	for _, runtimeEdge := range runtimeGraph.Edges {
 		sourceID := textutil.FirstNonEmpty(runtimeNodeProjection[runtimeEdge.SourceNodeID], runtimeEdge.SourceNodeID)
 		targetID := textutil.FirstNonEmpty(runtimeNodeProjection[runtimeEdge.TargetNodeID], runtimeEdge.TargetNodeID)
 		if runtimeEdge.Kind == protocol.ExecutionRuntimeEdgeLoopBack {
-			sourceRuntimeNode := runtimeNodeByID[runtimeEdge.SourceNodeID]
-			segment := runtimeExecutionSegmentFromNode(sourceRuntimeNode)
-			if segmentOwnerID := textutil.FirstNonEmpty(
-				agentNodeByAttempt[segment.AttemptID],
-				agentNodeByWorkItem[segment.WorkItemID],
-			); segmentOwnerID != "" {
-				targetID = segmentOwnerID
+			if ownerID := segmentOwner(runtimeNodeByID[runtimeEdge.SourceNodeID]); ownerID != "" {
+				targetID = ownerID
 			}
-		}
-		if runtimeEdge.Kind != protocol.ExecutionRuntimeEdgeLoopBack &&
-			runtimeEdge.Kind != protocol.ExecutionRuntimeEdgeRetry {
+		} else if runtimeEdge.Kind != protocol.ExecutionRuntimeEdgeRetry {
 			targetRuntimeNode := runtimeNodeByID[runtimeEdge.TargetNodeID]
-			segmentOwnerID := ""
-			if segment := runtimeExecutionSegmentFromNode(targetRuntimeNode); segment.valid() {
-				if segmentOwnerID = textutil.FirstNonEmpty(
-					agentNodeByAttempt[segment.AttemptID],
-					agentNodeByWorkItem[segment.WorkItemID],
-				); segmentOwnerID != "" && segmentOwnerID != targetID {
-					sourceID = segmentOwnerID
-				}
+			segmentOwnerID := segmentOwner(targetRuntimeNode)
+			if segmentOwnerID != "" && segmentOwnerID != targetID {
+				sourceID = segmentOwnerID
 			}
-			if exactParentID := textutil.FirstNonEmpty(
-				parentNodeBySubject[runtimeGraphParentKey(targetRuntimeNode.AgentRoundID, targetRuntimeNode.ParentSubjectID)],
-				parentNodeBySubject[strings.TrimSpace(targetRuntimeNode.ParentSubjectID)],
-			); exactParentID != "" && exactParentID != targetID &&
-				(segmentOwnerID == "" || exactParentID != agentNodeByRound[targetRuntimeNode.AgentRoundID]) {
+			if exactParentID := parentBySubject(targetRuntimeNode.AgentRoundID, targetRuntimeNode.ParentSubjectID); exactParentID != "" &&
+				exactParentID != targetID && (segmentOwnerID == "" || exactParentID != agentNodeByRound[targetRuntimeNode.AgentRoundID]) {
 				sourceID = exactParentID
 			}
 		}
@@ -278,17 +276,7 @@ func mergeExecutionRuntimeGraph(
 		if _, targetExists := graphNodeByID[targetID]; !targetExists {
 			continue
 		}
-		kind := protocol.ExecutionGraphEdgeInvoke
-		switch runtimeEdge.Kind {
-		case protocol.ExecutionRuntimeEdgeSpawn:
-			kind = protocol.ExecutionGraphEdgeSpawn
-		case protocol.ExecutionRuntimeEdgeGuard:
-			kind = protocol.ExecutionGraphEdgeGuard
-		case protocol.ExecutionRuntimeEdgeLoopBack:
-			kind = protocol.ExecutionGraphEdgeLoopBack
-		case protocol.ExecutionRuntimeEdgeRetry:
-			kind = protocol.ExecutionGraphEdgeRetry
-		}
+		kind := runtimeEdgeToGraphEdgeKind(runtimeEdge.Kind)
 		if _, isSubagentLaunch := runtimeSubagentLaunchNodeIDs[runtimeEdge.TargetNodeID]; isSubagentLaunch {
 			kind = protocol.ExecutionGraphEdgeSpawn
 		}
@@ -329,18 +317,10 @@ func mergeExecutionRuntimeGraph(
 		if _, exists := incomingRuntimeNode[targetID]; exists {
 			continue
 		}
-		sourceID := textutil.FirstNonEmpty(
-			parentNodeBySubject[runtimeGraphParentKey(runtimeNode.AgentRoundID, runtimeNode.ParentSubjectID)],
-			parentNodeBySubject[strings.TrimSpace(runtimeNode.ParentSubjectID)],
-		)
-		if segment := runtimeExecutionSegmentFromNode(runtimeNode); segment.valid() {
-			segmentOwnerID := textutil.FirstNonEmpty(
-				agentNodeByAttempt[segment.AttemptID],
-				agentNodeByWorkItem[segment.WorkItemID],
-			)
-			if segmentOwnerID != "" && (sourceID == "" || sourceID == agentNodeByRound[runtimeNode.AgentRoundID]) {
-				sourceID = segmentOwnerID
-			}
+		sourceID := parentBySubject(runtimeNode.AgentRoundID, runtimeNode.ParentSubjectID)
+		if ownerID := segmentOwner(runtimeNode); ownerID != "" &&
+			(sourceID == "" || sourceID == agentNodeByRound[runtimeNode.AgentRoundID]) {
+			sourceID = ownerID
 		}
 		if sourceID == "" {
 			sourceID = agentNodeByRound[runtimeNode.AgentRoundID]
@@ -704,17 +684,8 @@ func selectExecutionRuntimeProjectionEdges(
 			}
 			return -1
 		}
-		if left.CreatedAt != nil && right.CreatedAt != nil && !left.CreatedAt.Equal(*right.CreatedAt) {
-			if left.CreatedAt.After(*right.CreatedAt) {
-				return -1
-			}
-			return 1
-		}
-		if left.CreatedAt != nil && right.CreatedAt == nil {
-			return -1
-		}
-		if left.CreatedAt == nil && right.CreatedAt != nil {
-			return 1
+		if order := compareOptionalTimeDesc(left.CreatedAt, right.CreatedAt); order != 0 {
+			return order
 		}
 		return strings.Compare(left.ID, right.ID)
 	})
@@ -728,21 +699,25 @@ func selectExecutionRuntimeProjectionEdges(
 	return keep
 }
 
-func compareExecutionGraphProjectionRecency(
-	left protocol.ExecutionGraphNodeView,
-	right protocol.ExecutionGraphNodeView,
-) int {
-	if left.StartedAt != nil && right.StartedAt != nil && !left.StartedAt.Equal(*right.StartedAt) {
-		if left.StartedAt.After(*right.StartedAt) {
+func compareOptionalTimeDesc(left, right *time.Time) int {
+	switch {
+	case left != nil && right != nil && !left.Equal(*right):
+		if left.After(*right) {
 			return -1
 		}
 		return 1
-	}
-	if left.StartedAt != nil && right.StartedAt == nil {
+	case left != nil && right == nil:
 		return -1
-	}
-	if left.StartedAt == nil && right.StartedAt != nil {
+	case left == nil && right != nil:
 		return 1
+	default:
+		return 0
+	}
+}
+
+func compareExecutionGraphProjectionRecency(left, right protocol.ExecutionGraphNodeView) int {
+	if order := compareOptionalTimeDesc(left.StartedAt, right.StartedAt); order != 0 {
+		return order
 	}
 	if left.Position != right.Position {
 		return right.Position - left.Position
@@ -872,9 +847,8 @@ func updateBoundExecutionGraphNode(
 	node.DurationMS = runtimeNodeDurationMS(runtimeNode)
 	startedAt := runtimeNode.StartedAt.UTC()
 	node.StartedAt = &startedAt
-	if runtimeNode.FinishedAt != nil {
-		finishedAt := runtimeNode.FinishedAt.UTC()
-		node.FinishedAt = &finishedAt
+	if finishedAt := utcTimePtr(runtimeNode.FinishedAt); finishedAt != nil {
+		node.FinishedAt = finishedAt
 	}
 	mergeExecutionGraphNodeRun(node, runtimeNode)
 }
@@ -957,34 +931,51 @@ func bindExecutionGraphNodeParent(
 	}
 }
 
-func executionGraphEdgeKindForRuntimeNode(
-	kind protocol.ExecutionRuntimeNodeKind,
-) (protocol.ExecutionGraphEdgeKind, bool) {
-	switch kind {
-	case protocol.ExecutionRuntimeNodeSubagent:
-		return protocol.ExecutionGraphEdgeSpawn, true
-	case protocol.ExecutionRuntimeNodeTool:
-		return protocol.ExecutionGraphEdgeInvoke, true
-	case protocol.ExecutionRuntimeNodeGate:
-		return protocol.ExecutionGraphEdgeGuard, true
-	default:
-		return "", false
+var runtimeEdgeKindMap = map[protocol.ExecutionRuntimeEdgeKind]protocol.ExecutionGraphEdgeKind{
+	protocol.ExecutionRuntimeEdgeSpawn:    protocol.ExecutionGraphEdgeSpawn,
+	protocol.ExecutionRuntimeEdgeGuard:    protocol.ExecutionGraphEdgeGuard,
+	protocol.ExecutionRuntimeEdgeLoopBack: protocol.ExecutionGraphEdgeLoopBack,
+	protocol.ExecutionRuntimeEdgeRetry:    protocol.ExecutionGraphEdgeRetry,
+}
+
+func runtimeEdgeToGraphEdgeKind(kind protocol.ExecutionRuntimeEdgeKind) protocol.ExecutionGraphEdgeKind {
+	if mapped, ok := runtimeEdgeKindMap[kind]; ok {
+		return mapped
 	}
+	return protocol.ExecutionGraphEdgeInvoke
+}
+
+var runtimeNodeEdgeKindMap = map[protocol.ExecutionRuntimeNodeKind]protocol.ExecutionGraphEdgeKind{
+	protocol.ExecutionRuntimeNodeSubagent: protocol.ExecutionGraphEdgeSpawn,
+	protocol.ExecutionRuntimeNodeTool:     protocol.ExecutionGraphEdgeInvoke,
+	protocol.ExecutionRuntimeNodeGate:     protocol.ExecutionGraphEdgeGuard,
+}
+
+func executionGraphEdgeKindForRuntimeNode(kind protocol.ExecutionRuntimeNodeKind) (protocol.ExecutionGraphEdgeKind, bool) {
+	mapped, ok := runtimeNodeEdgeKindMap[kind]
+	return mapped, ok
+}
+
+var runtimeNodeKindOrderMap = map[protocol.ExecutionRuntimeNodeKind]int{
+	protocol.ExecutionRuntimeNodeAgent:    0,
+	protocol.ExecutionRuntimeNodeSubagent: 1,
+	protocol.ExecutionRuntimeNodeTool:     2,
+	protocol.ExecutionRuntimeNodeGate:     3,
 }
 
 func runtimeGraphNodeKindOrder(kind protocol.ExecutionRuntimeNodeKind) int {
-	switch kind {
-	case protocol.ExecutionRuntimeNodeAgent:
-		return 0
-	case protocol.ExecutionRuntimeNodeSubagent:
-		return 1
-	case protocol.ExecutionRuntimeNodeTool:
-		return 2
-	case protocol.ExecutionRuntimeNodeGate:
-		return 3
-	default:
-		return 4
+	if order, ok := runtimeNodeKindOrderMap[kind]; ok {
+		return order
 	}
+	return 4
+}
+
+func utcTimePtr(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	utc := value.UTC()
+	return &utc
 }
 
 func projectRuntimeGraphNode(
@@ -1017,11 +1008,6 @@ func projectRuntimeGraphNode(
 		}
 	}
 	startedAt := item.StartedAt.UTC()
-	var finishedAt *time.Time
-	if item.FinishedAt != nil {
-		value := item.FinishedAt.UTC()
-		finishedAt = &value
-	}
 	return protocol.ExecutionGraphNodeView{
 		ID:               item.ID,
 		Kind:             kind,
@@ -1039,7 +1025,7 @@ func projectRuntimeGraphNode(
 		SummaryTruncated: item.SummaryTruncated,
 		DurationMS:       runtimeNodeDurationMS(item),
 		StartedAt:        &startedAt,
-		FinishedAt:       finishedAt,
+		FinishedAt:       utcTimePtr(item.FinishedAt),
 		Runs:             []protocol.ExecutionGraphNodeRunView{runtimeGraphNodeRunView(item)},
 		Position:         position,
 	}
@@ -1125,15 +1111,8 @@ func mergeExecutionGraphRun(
 	}
 }
 
-func runtimeGraphNodeRunView(
-	item protocol.ExecutionRuntimeNodeRun,
-) protocol.ExecutionGraphNodeRunView {
+func runtimeGraphNodeRunView(item protocol.ExecutionRuntimeNodeRun) protocol.ExecutionGraphNodeRunView {
 	startedAt := item.StartedAt.UTC()
-	var finishedAt *time.Time
-	if item.FinishedAt != nil {
-		value := item.FinishedAt.UTC()
-		finishedAt = &value
-	}
 	return protocol.ExecutionGraphNodeRunView{
 		ID:               item.ID,
 		RuntimeNodeID:    item.ID,
@@ -1146,7 +1125,7 @@ func runtimeGraphNodeRunView(
 		SummaryTruncated: item.SummaryTruncated,
 		DurationMS:       runtimeNodeDurationMS(item),
 		StartedAt:        &startedAt,
-		FinishedAt:       finishedAt,
+		FinishedAt:       utcTimePtr(item.FinishedAt),
 		Artifacts:        runtimeGraphNodeArtifacts(item),
 	}
 }

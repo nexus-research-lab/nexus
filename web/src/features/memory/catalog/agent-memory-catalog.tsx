@@ -91,7 +91,7 @@ export function AgentMemoryCatalog({
           <UiResourceState
             icon={<Search aria-hidden className="h-5 w-5 text-(--icon-default)" />}
             primaryAction={hasFilters ? {
-              label: t("capability.memory_clear_filters"),
+              label: t("state.clear_filters"),
               onClick: () => { onQueryChange(""); onFilterChange("all"); },
             } : undefined}
             size="sm" state="empty" variant="plain"

@@ -5,6 +5,7 @@ package permission
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/secretinput"
@@ -30,22 +31,33 @@ type HumanToolApprovalRecorder interface {
 }
 
 func isRecordedHumanApprovalTool(toolName string, toolInput map[string]any) bool {
-	if matchesToolLeaf(toolName, "apply_nexus_configuration_change") {
+	if MatchesToolLeaf(toolName, "apply_nexus_configuration_change") {
 		return true
 	}
-	return matchesToolLeaf(toolName, "connector_authorization") &&
+	return MatchesToolLeaf(toolName, "connector_authorization") &&
 		textutil.AnyString(toolInput["action"]) == "start"
 }
 
-func matchesToolLeaf(toolName string, leaf string) bool {
+// MatchesToolLeaf 判断工具名是否为指定 leaf 名或带命名空间分隔符的后缀匹配。
+func MatchesToolLeaf(toolName string, leaf string) bool {
+	toolName = strings.TrimSpace(toolName)
 	if toolName == leaf {
 		return true
 	}
 	for _, separator := range []string{"__", ".", "/"} {
-		if len(toolName) > len(leaf)+len(separator) &&
-			toolName[len(toolName)-len(leaf)-len(separator):] == separator+leaf {
+		if strings.HasSuffix(toolName, separator+leaf) {
 			return true
 		}
 	}
 	return false
+}
+
+// ClampApprovalExpiry 将人工批准有效期收敛到 (now, now+maxLifetime] 区间内。
+func ClampApprovalExpiry(now time.Time, requested time.Time, maxLifetime time.Duration) (time.Time, bool) {
+	expiresAt := requested.UTC()
+	maximumExpiry := now.Add(maxLifetime)
+	if expiresAt.IsZero() || expiresAt.After(maximumExpiry) {
+		expiresAt = maximumExpiry
+	}
+	return expiresAt, expiresAt.After(now)
 }

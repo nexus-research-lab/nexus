@@ -8,15 +8,11 @@ import {
   useEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
 } from "react";
 
 import { listProviderOptionsApi } from "@/lib/api/settings/provider-api";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type {
   AgentRuntimeKind,
@@ -67,11 +63,7 @@ export function useDefaultModelPreferences({
   preferencesSaving,
 }: UseDefaultModelPreferencesOptions) {
   const { t } = useI18n();
-  const ownerGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const ownerGeneration = useAuthOwnerScopeGeneration();
   const [catalog, setCatalog] = useState(EMPTY_CATALOG);
   const [catalogReloadKey, setCatalogReloadKey] = useState(0);
   const [savingRole, setSavingRole] =

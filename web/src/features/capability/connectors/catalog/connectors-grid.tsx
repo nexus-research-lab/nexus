@@ -48,7 +48,7 @@ export function ConnectorsGrid({
 
   if (loading && connectors.length === 0) {
     return (
-      <UiResourceState size="sm" state="loading" title={t("capability.connectors_loading")} variant="plain" />
+      <UiResourceState size="sm" state="loading" title={t("workspace_file.loading")} variant="plain" />
     );
   }
 
@@ -57,7 +57,7 @@ export function ConnectorsGrid({
       <UiResourceState
         impact={t("capability.connector_catalog_load_failed_impact")}
         primaryAction={{
-          label: t("capability.connector_catalog_refresh"),
+          label: t("common.refresh"),
           onClick: onRefresh,
         }}
         state="error"
@@ -84,7 +84,7 @@ export function ConnectorsGrid({
         <UiResourceState
           impact={t("capability.connector_catalog_stale_impact")}
           primaryAction={{
-            label: t("capability.connector_catalog_refresh"),
+            label: t("common.refresh"),
             onClick: onRefresh,
           }}
           size="sm"

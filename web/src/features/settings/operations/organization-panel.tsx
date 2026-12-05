@@ -158,7 +158,7 @@ export function OrganizationPanel() {
                   {!loading && loadFailed ? (
                     <UiResourceState
                       impact={t("organization.invitations_load_failed")}
-                      primaryAction={{ label: t("members.refresh"), onClick: () => void load() }}
+                      primaryAction={{ label: t("common.refresh"), onClick: () => void load() }}
                       size="sm"
                       state="error"
                       title={t("organization.invitations_load_failed_title")}
@@ -221,7 +221,7 @@ export function OrganizationPanel() {
                             {t("members.invite_copy")}
                           </span>
                           <span aria-hidden={!copied || undefined} className={!copied ? "invisible col-start-1 row-start-1" : "col-start-1 row-start-1"}>
-                            {t("organization.invite_copied")}
+                            {t("markdown.code.copied")}
                           </span>
                         </span>
                       </UiButton>
@@ -250,7 +250,7 @@ export function OrganizationPanel() {
                   <>
                     <UiButton disabled={pending} onClick={closeInviteDialog} type="button" variant="surface">{t("common.cancel")}</UiButton>
                     <UiButton disabled={pending} onClick={() => void create()} tone="primary" type="button" variant="solid">
-                      {pending ? t("members.invite_creating") : t("members.invite_create")}
+                      {pending ? t("room.creating_action") : t("members.invite_create")}
                     </UiButton>
                   </>
                 )}

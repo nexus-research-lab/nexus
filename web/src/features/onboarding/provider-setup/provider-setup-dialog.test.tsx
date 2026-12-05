@@ -36,7 +36,7 @@ function view(locale: "en" | "zh") {
 }
 async function enterCredentials() {
   await screen.findByText("Sample");
-  await userEvent.click(screen.getByRole("button", { name: MESSAGES.en["onboarding.provider_setup_provider_continue"] }));
+  await userEvent.click(screen.getByRole("button", { name: MESSAGES.en["composer.continue"] }));
   return screen.getByLabelText(/API Key/i);
 }
 it("changing language preserves the credentials scene and the typed secret", async () => {

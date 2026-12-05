@@ -1,40 +1,20 @@
 package goal
 
 import (
-	"encoding/json"
-	"strings"
-	"time"
+	"github.com/nexus-research-lab/nexus/internal/storage"
+	"github.com/nexus-research-lab/nexus/internal/storage/jsoncodec"
 )
 
-func nullString(value string) any {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return nil
-	}
-	return trimmed
-}
-
-func nullInt64Pointer(value *int64) any {
-	if value == nil {
-		return nil
-	}
-	return *value
-}
-
-func nullableTime(value *time.Time) any {
-	if value == nil {
-		return nil
-	}
-	return value.UTC()
-}
+var (
+	nullString       = storage.NullString
+	nullInt64Pointer = storage.NullInt64Pointer
+	nullableTime     = storage.NullTime
+)
 
 func marshalMap(value map[string]any) string {
-	if value == nil {
-		value = map[string]any{}
-	}
-	payload, err := json.Marshal(value)
+	payload, err := jsoncodec.MarshalMap(value)
 	if err != nil {
 		return "{}"
 	}
-	return string(payload)
+	return payload
 }

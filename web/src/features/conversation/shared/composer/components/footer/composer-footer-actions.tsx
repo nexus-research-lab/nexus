@@ -93,7 +93,7 @@ export function ComposerFooterActions({
       directory: t("composer.add_local_directory"),
       goal: t("composer.start_goal"),
       plan: t("composer.plan_mode"),
-      workgraph: t("composer.open_workgraph_distillations"),
+      workgraph: t("composer.workgraph_picker_title"),
     },
   });
   const commands = new Map<string, () => void>([

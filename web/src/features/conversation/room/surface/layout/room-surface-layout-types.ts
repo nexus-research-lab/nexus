@@ -1,22 +1,16 @@
-// INPUT: Room 桌面装配需要的数据、身份和已绑定命令。
-// OUTPUT: 窄 Surface 参数合同，包括交给原 owner 的鼠标/键盘尺寸请求与联系人跳转命令。
-// POS: Room 布局消费侧类型；不定义业务真相或新的宽度状态。
+// INPUT: Room 桌面/移动装配共用数据、身份与页面命令。
+// OUTPUT: 共享基础 Props（RoomSurfaceSharedProps）与桌面布局参数合同（RoomSurfaceLayoutProps）。
+// POS: Room Surface 消费侧类型边界；不定义业务真相或宽度状态。
 
 import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import type { RoomDialogSubmission } from "@/features/conversation/room/members/create-room-dialog";
-import type { Agent } from "@/types/agent/agent";
-import type {
-  AgentConversationIdentity,
-  RoomEventPayload,
-} from "@/types/agent/agent-conversation";
-import type {
-  ConversationSnapshotPayload,
-  RoomConversationView,
-} from "@/types/conversation/conversation";
 import type { FinalConversationReplacementHandler } from "@/features/navigation/conversation-tabs/final-conversation-replacement";
-import type { AgentRuntimeKind } from "@/types/settings/preferences";
 import type { ResourceFailure } from "@/lib/error-message";
+import type { Agent } from "@/types/agent/agent";
+import type { AgentConversationIdentity, RoomEventPayload } from "@/types/agent/agent-conversation";
+import type { ConversationSnapshotPayload, RoomConversationView } from "@/types/conversation/conversation";
+import type { AgentRuntimeKind } from "@/types/settings/preferences";
 
 export interface RoomExternalSessionsReliability {
   failure: ResourceFailure | null;
@@ -25,49 +19,44 @@ export interface RoomExternalSessionsReliability {
   refresh: () => void;
 }
 
-export interface RoomSurfaceLayoutProps {
-  currentAgent: Agent;
-  currentRoomType: string;
-  roomId: string | null;
-  roomAvatar?: string | null;
-  roomMembers: Agent[];
-  availableRoomAgents: Agent[];
-  currentRoomTitle: string;
-  runtimeKind: AgentRuntimeKind;
-  roomSkillNames: string[];
-  roomHostAgentId: string | null;
-  roomHostAutoReplyEnabled: boolean;
-  roomPrivateMessagesEnabled: boolean;
-  currentAgentSessionIdentity: AgentConversationIdentity | null;
-  conversationId: string | null;
-  currentRoomConversations: RoomConversationView[];
+export interface RoomSurfaceSharedProps {
   activeWorkspacePath: string | null;
-  initialDraft?: string | null;
-  onInitialDraftConsumed?: () => void;
+  availableRoomAgents: Agent[];
+  conversationId: string | null;
+  currentAgent: Agent;
+  currentAgentSessionIdentity: AgentConversationIdentity | null;
+  currentRoomConversations: RoomConversationView[];
+  currentRoomTitle: string;
+  currentRoomType: string;
   executionResource: ExecutionResource;
   executionTaskRuns: ConversationTaskRun[];
   externalSessionsReliability: RoomExternalSessionsReliability;
-  sidePanelWidthPercent: number;
-  onExecutionTaskRunsChange: (runs: ConversationTaskRun[]) => void;
+  initialDraft?: string | null;
+  onConversationSnapshotChange: (snapshot: ConversationSnapshotPayload) => void;
   onCreateConversation: (title?: string) => Promise<string | null>;
-  onReplaceFinalConversation: FinalConversationReplacementHandler;
-  onSelectConversation: (conversationId: string) => void;
-  onCloseConversation: (conversationId: string) => Promise<void>;
   onDeleteConversation: (conversationId: string) => Promise<string | null>;
+  onExecutionTaskRunsChange: (runs: ConversationTaskRun[]) => void;
+  onInitialDraftConsumed?: () => void;
   onManageRoom: (submission: RoomDialogSubmission) => Promise<void>;
   onOpenAgentContact?: (agentId: string) => void;
   onOpenMemberManager: () => Promise<void>;
-  onUpdateConversationTitle: (
-    conversationId: string,
-    title: string,
-  ) => Promise<void>;
-  onOpenWorkspaceFile: (
-    path: string | null,
-    workspaceAgentId?: string | null,
-  ) => void;
-  onSidePanelWidthChange: (percent: number) => void;
-  onConversationSnapshotChange: (
-    snapshot: ConversationSnapshotPayload,
-  ) => void;
+  onOpenWorkspaceFile: (path: string | null, workspaceAgentId?: string | null) => void;
   onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
+  onSelectConversation: (conversationId: string) => void;
+  onUpdateConversationTitle: (conversationId: string, title: string) => Promise<void>;
+  roomAvatar?: string | null;
+  roomHostAgentId: string | null;
+  roomHostAutoReplyEnabled: boolean;
+  roomId: string | null;
+  roomMembers: Agent[];
+  roomPrivateMessagesEnabled: boolean;
+  roomSkillNames: string[];
+  runtimeKind: AgentRuntimeKind;
+}
+
+export interface RoomSurfaceLayoutProps extends RoomSurfaceSharedProps {
+  onCloseConversation: (conversationId: string) => Promise<void>;
+  onReplaceFinalConversation: FinalConversationReplacementHandler;
+  onSidePanelWidthChange: (percent: number) => void;
+  sidePanelWidthPercent: number;
 }

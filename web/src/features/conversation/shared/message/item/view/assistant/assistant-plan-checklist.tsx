@@ -44,9 +44,9 @@ export function AssistantPlanChecklist({ todos }: { todos: readonly TodoItem[] }
 }
 
 const PLAN_STEP_STATUS_LABEL = {
-  completed: "tasks.status_completed",
+  completed: "team.node_job_completed",
   in_progress: "tasks.status_in_progress",
-  pending: "tasks.status_pending",
+  pending: "capability.pairing_status_pending",
 } as const satisfies Record<TodoItem["status"], string>;
 
 function PlanStepIcon({ status }: { status: TodoItem["status"] }) {

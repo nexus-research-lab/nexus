@@ -4,21 +4,24 @@
  * POS: Provider setup recovery boundary; it never stores credentials, request bodies, Base URLs or transport IDs.
  */
 
-import type {
-  ProviderApiFormat,
-  ProviderConfigRecord,
-} from "@/types/capability/provider";
+import {
+  isValidConfigurationVersion,
+  SUPPORTED_AGENT_API_FORMATS,
+} from "@/entities/provider/provider-core";
+import type { ProviderApiFormat, ProviderConfigRecord } from "@/types/capability/provider";
 import type { UserPreferences } from "@/types/settings/preferences";
 
 const PROVIDER_SETUP_JOURNAL_PREFIX = "nexus.provider_setup.journal.v1";
 const MAX_JOURNAL_STRING_LENGTH = 512;
+const VALID_STAGES = new Set(["complete", "default", "model", "persist", "test"]);
+const JOURNAL_FIELDS = new Set([
+  "apiFormat", "baselineConfigurationVersion", "configurationFingerprint", "configurationVersion",
+  "credentialMode", "model", "outcome", "ownerScope", "preferencesBaselineVersion",
+  "presetKey", "providerDisplayName", "providerKey", "providerWasExisting",
+  "stage", "testBaselineAt", "version",
+]);
 
-export type ProviderSetupJournalStage =
-  | "complete"
-  | "default"
-  | "model"
-  | "persist"
-  | "test";
+export type ProviderSetupJournalStage = "complete" | "default" | "model" | "persist" | "test";
 
 export interface ProviderSetupJournal {
   apiFormat: ProviderApiFormat;
@@ -62,95 +65,70 @@ export type ProviderTestReconciliation =
   | { kind: "passed"; record: ProviderConfigRecord }
   | { kind: "unproven"; record: ProviderConfigRecord | null };
 
-const JOURNAL_FIELDS = [
-  "apiFormat",
-  "baselineConfigurationVersion",
-  "configurationFingerprint",
-  "configurationVersion",
-  "credentialMode",
-  "model",
-  "outcome",
-  "ownerScope",
-  "preferencesBaselineVersion",
-  "presetKey",
-  "providerDisplayName",
-  "providerKey",
-  "providerWasExisting",
-  "stage",
-  "testBaselineAt",
-  "version",
-] as const;
-
-export function readProviderSetupJournal(
-  ownerScope: string,
-): ProviderSetupJournalRead {
-  const storage = getStorage();
-  const storageKey = journalStorageKey(ownerScope);
-  if (!storage || !storageKey) {
-    return { journal: null, status: "unavailable" };
+function getJournalSlot(ownerScope: string): { key: string; storage: Storage } | null {
+  const normalized = ownerScope.trim();
+  if (typeof window === "undefined" || !normalized || normalized.length > MAX_JOURNAL_STRING_LENGTH) {
+    return null;
   }
   try {
-    const raw = storage.getItem(storageKey);
-    if (!raw) {
-      return { journal: null, status: "available" };
-    }
-    const journal = parseJournal(JSON.parse(raw), ownerScope);
+    return {
+      key: `${PROVIDER_SETUP_JOURNAL_PREFIX}:${normalized.length}:${normalized}`,
+      storage: window.localStorage,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function readProviderSetupJournal(ownerScope: string): ProviderSetupJournalRead {
+  const slot = getJournalSlot(ownerScope);
+  if (!slot) return { journal: null, status: "unavailable" };
+  try {
+    const raw = slot.storage.getItem(slot.key);
+    if (!raw) return { journal: null, status: "available" };
+    const journal = sanitizeJournal(JSON.parse(raw), ownerScope);
     if (!journal || journal.stage === "complete") {
-      storage.removeItem(storageKey);
+      slot.storage.removeItem(slot.key);
       return { journal: null, status: "available" };
     }
     return { journal, status: "available" };
   } catch {
     try {
-      storage.removeItem(storageKey);
+      slot.storage.removeItem(slot.key);
+      return { journal: null, status: "available" };
     } catch {
       return { journal: null, status: "unavailable" };
     }
-    return { journal: null, status: "available" };
   }
 }
 
 /** The write is verified before any next-stage side effect is allowed. */
-export function writeProviderSetupJournal(
-  journal: ProviderSetupJournal,
-): boolean {
-  const storage = getStorage();
-  const storageKey = journalStorageKey(journal.ownerScope);
+export function writeProviderSetupJournal(journal: ProviderSetupJournal): boolean {
+  const slot = getJournalSlot(journal.ownerScope);
   const sanitized = sanitizeJournal(journal, journal.ownerScope);
-  if (!storage || !storageKey || !sanitized) {
-    return false;
-  }
+  if (!slot || !sanitized) return false;
   try {
     const serialized = JSON.stringify(sanitized);
-    storage.setItem(storageKey, serialized);
-    return storage.getItem(storageKey) === serialized;
+    slot.storage.setItem(slot.key, serialized);
+    return slot.storage.getItem(slot.key) === serialized;
   } catch {
     return false;
   }
 }
 
 export function removeProviderSetupJournal(ownerScope: string): boolean {
-  const storage = getStorage();
-  const storageKey = journalStorageKey(ownerScope);
-  if (!storage || !storageKey) {
-    return false;
-  }
+  const slot = getJournalSlot(ownerScope);
+  if (!slot) return false;
   try {
-    storage.removeItem(storageKey);
-    return storage.getItem(storageKey) === null;
+    slot.storage.removeItem(slot.key);
+    return slot.storage.getItem(slot.key) === null;
   } catch {
     return false;
   }
 }
 
-export async function fingerprintProviderSetup(
-  input: ProviderSetupFingerprintInput,
-): Promise<string> {
-  if (
-    typeof crypto === "undefined"
-    || !crypto.subtle
-    || typeof TextEncoder === "undefined"
-  ) {
+export async function fingerprintProviderSetup(input: ProviderSetupFingerprintInput): Promise<string> {
+  if (typeof crypto === "undefined" || !crypto.subtle || typeof TextEncoder === "undefined") {
     throw new Error("Provider setup fingerprint is unavailable");
   }
   const canonical = JSON.stringify({
@@ -162,13 +140,12 @@ export async function fingerprintProviderSetup(
     preset_key: input.presetKey.trim(),
     provider_kind: input.providerKind,
   });
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(canonical),
-  );
-  return Array.from(new Uint8Array(digest), (value) => (
-    value.toString(16).padStart(2, "0")
-  )).join("");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+function findExactProvider(providers: readonly ProviderConfigRecord[], providerKey: string): ProviderConfigRecord | null {
+  return providers.find((record) => record.can_manage && record.provider === providerKey) ?? null;
 }
 
 export async function reconcileProviderPersist(
@@ -177,12 +154,9 @@ export async function reconcileProviderPersist(
   commitConfirmed = false,
 ): Promise<ProviderPersistReconciliation> {
   const record = findExactProvider(providers, journal.providerKey);
-  if (!record) {
-    return { kind: "unproven", record: null };
-  }
-  const baseline = journal.baselineConfigurationVersion;
+  if (!record) return { kind: "unproven", record: null };
   const expectedVersion = journal.providerWasExisting
-    ? baseline === null ? null : baseline + 1
+    ? journal.baselineConfigurationVersion === null ? null : journal.baselineConfigurationVersion + 1
     : 1;
   if (expectedVersion === null || record.configuration_version !== expectedVersion) {
     return { kind: "unproven", record };
@@ -199,8 +173,7 @@ export async function reconcileProviderPersist(
   const credentialCanBeProven = !journal.providerWasExisting
     || journal.credentialMode === "preserve"
     || commitConfirmed;
-  return credentialCanBeProven
-    && fingerprint === journal.configurationFingerprint
+  return credentialCanBeProven && fingerprint === journal.configurationFingerprint
     ? { kind: "applied", record }
     : { kind: "unproven", record };
 }
@@ -211,11 +184,13 @@ export function reconcileProviderTest(
 ): ProviderTestReconciliation {
   const record = findExactProvider(providers, journal.providerKey);
   const testedVersion = journal.configurationVersion;
+  const currentTestAt = record?.last_test_at?.trim() ?? "";
   if (
     !record
     || testedVersion === null
     || record.configuration_version !== testedVersion + 1
-    || !testTimestampAdvanced(journal.testBaselineAt, record.last_test_at)
+    || !currentTestAt
+    || currentTestAt === (journal.testBaselineAt?.trim() ?? "")
   ) {
     return { kind: "unproven", record };
   }
@@ -224,9 +199,7 @@ export function reconcileProviderTest(
     const modelReady = model
       ? record.models.some((item) => item.model_id === model && item.enabled)
       : record.models.some((item) => item.enabled);
-    return modelReady
-      ? { kind: "passed", record }
-      : { kind: "unproven", record };
+    return modelReady ? { kind: "passed", record } : { kind: "unproven", record };
   }
   return record.last_test_status === "failed"
     ? { kind: "failed", record }
@@ -238,175 +211,56 @@ export function preferencesUseProviderSelection(
   provider: string,
   model: string,
 ): boolean {
-  const selectionMatches = (selection: { provider?: string; model?: string } | undefined) => (
-    selection?.provider?.trim() === provider.trim()
-    && selection?.model?.trim() === model.trim()
+  const matches = (selection: { provider?: string; model?: string } | undefined) => (
+    selection?.provider?.trim() === provider.trim() && selection?.model?.trim() === model.trim()
   );
-  return selectionMatches(preferences.default_agent_options)
-    && selectionMatches(preferences.default_background_model_selection);
-}
-
-function findExactProvider(
-  providers: readonly ProviderConfigRecord[],
-  providerKey: string,
-): ProviderConfigRecord | null {
-  return providers.find((record) => (
-    record.can_manage && record.provider === providerKey
-  )) ?? null;
-}
-
-function getStorage(): Storage | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-function journalStorageKey(ownerScope: string): string | null {
-  const normalized = ownerScope.trim();
-  if (!normalized || normalized.length > MAX_JOURNAL_STRING_LENGTH) {
-    return null;
-  }
-  return `${PROVIDER_SETUP_JOURNAL_PREFIX}:${normalized.length}:${normalized}`;
-}
-
-function parseJournal(value: unknown, ownerScope: string): ProviderSetupJournal | null {
-  return sanitizeJournal(value, ownerScope);
-}
-
-function sanitizeJournal(
-  value: unknown,
-  ownerScope: string,
-): ProviderSetupJournal | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-  const journal = value as Partial<ProviderSetupJournal>;
-  const valid = Object.keys(value).every((key) => (
-    JOURNAL_FIELDS.includes(key as (typeof JOURNAL_FIELDS)[number])
-  ))
-    && journal.version === 1
-    && journal.ownerScope === ownerScope
-    && validString(journal.ownerScope)
-    && validString(journal.providerKey)
-    && validString(journal.presetKey)
-    && validString(journal.providerDisplayName)
-    && validString(journal.model, true)
-    && validFingerprint(journal.configurationFingerprint)
-    && validAPIFormat(journal.apiFormat)
-    && typeof journal.providerWasExisting === "boolean"
-    && (journal.credentialMode === "preserve" || journal.credentialMode === "replace")
-    && (journal.outcome === "ready" || journal.outcome === "unknown")
-    && validStage(journal.stage)
-    && validOptionalTimestamp(journal.testBaselineAt)
-    && validVersion(journal.baselineConfigurationVersion)
-    && validVersion(journal.configurationVersion)
-    && validVersion(journal.preferencesBaselineVersion)
-    && validJournalStageState(journal);
-  if (!valid) {
-    return null;
-  }
-  return {
-    apiFormat: journal.apiFormat as ProviderApiFormat,
-    baselineConfigurationVersion: journal.baselineConfigurationVersion as number | null,
-    configurationFingerprint: journal.configurationFingerprint as string,
-    configurationVersion: journal.configurationVersion as number | null,
-    credentialMode: journal.credentialMode as "preserve" | "replace",
-    model: journal.model as string,
-    outcome: journal.outcome as "ready" | "unknown",
-    ownerScope: journal.ownerScope as string,
-    preferencesBaselineVersion: journal.preferencesBaselineVersion as number | null,
-    presetKey: journal.presetKey as string,
-    providerDisplayName: journal.providerDisplayName as string,
-    providerKey: journal.providerKey as string,
-    providerWasExisting: journal.providerWasExisting as boolean,
-    stage: journal.stage as ProviderSetupJournalStage,
-    testBaselineAt: journal.testBaselineAt as string | null,
-    version: 1,
-  };
-}
-
-function validJournalStageState(
-  journal: Partial<ProviderSetupJournal>,
-): boolean {
-  if (journal.providerWasExisting) {
-    if (!validVersion(journal.baselineConfigurationVersion)
-      || journal.baselineConfigurationVersion === null) {
-      return false;
-    }
-  } else if (
-    journal.baselineConfigurationVersion !== null
-    || journal.credentialMode !== "replace"
-  ) {
-    return false;
-  }
-  if (journal.stage === "persist") {
-    return journal.configurationVersion === null
-      && journal.preferencesBaselineVersion === null;
-  }
-  if (journal.configurationVersion === null) {
-    return false;
-  }
-  if (journal.stage === "test" && journal.preferencesBaselineVersion !== null) {
-    return false;
-  }
-  if (
-    journal.stage === "default"
-    && journal.outcome === "unknown"
-    && journal.preferencesBaselineVersion === null
-  ) {
-    return false;
-  }
-  return journal.stage === "model" || journal.stage === "test" || Boolean(journal.model?.trim());
+  return matches(preferences.default_agent_options) && matches(preferences.default_background_model_selection);
 }
 
 function validString(value: unknown, allowEmpty = false): value is string {
-  return typeof value === "string"
-    && value.length <= MAX_JOURNAL_STRING_LENGTH
-    && (allowEmpty || value.trim().length > 0);
+  return typeof value === "string" && value.length <= MAX_JOURNAL_STRING_LENGTH && (allowEmpty || value.trim().length > 0);
 }
 
-function validVersion(value: unknown): value is number | null {
-  return value === null
-    || typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+function validOptionalVersion(value: unknown): value is number | null {
+  return value === null || isValidConfigurationVersion(value);
 }
 
-function validFingerprint(value: unknown): value is string {
-  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+function sanitizeJournal(value: unknown, ownerScope: string): ProviderSetupJournal | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const j = value as Partial<ProviderSetupJournal>;
+  const valid = Object.keys(value).every((key) => JOURNAL_FIELDS.has(key))
+    && j.version === 1
+    && j.ownerScope === ownerScope
+    && validString(j.ownerScope)
+    && validString(j.providerKey)
+    && validString(j.presetKey)
+    && validString(j.providerDisplayName)
+    && validString(j.model, true)
+    && typeof j.configurationFingerprint === "string" && /^[a-f0-9]{64}$/.test(j.configurationFingerprint)
+    && typeof j.apiFormat === "string" && SUPPORTED_AGENT_API_FORMATS.has(j.apiFormat as ProviderApiFormat)
+    && typeof j.providerWasExisting === "boolean"
+    && (j.credentialMode === "preserve" || j.credentialMode === "replace")
+    && (j.outcome === "ready" || j.outcome === "unknown")
+    && typeof j.stage === "string" && VALID_STAGES.has(j.stage)
+    && (j.testBaselineAt === null || (typeof j.testBaselineAt === "string" && j.testBaselineAt.length > 0 && j.testBaselineAt.length <= MAX_JOURNAL_STRING_LENGTH))
+    && validOptionalVersion(j.baselineConfigurationVersion)
+    && validOptionalVersion(j.configurationVersion)
+    && validOptionalVersion(j.preferencesBaselineVersion)
+    && validJournalStageState(j);
+  return valid ? { ...(j as ProviderSetupJournal), version: 1 } : null;
 }
 
-function validOptionalTimestamp(value: unknown): value is string | null {
-  return value === null
-    || typeof value === "string"
-      && value.length > 0
-      && value.length <= MAX_JOURNAL_STRING_LENGTH;
-}
-
-function testTimestampAdvanced(
-  baseline: string | null,
-  current: string | null | undefined,
-): boolean {
-  const normalizedCurrent = current?.trim() ?? "";
-  if (!normalizedCurrent) {
+function validJournalStageState(j: Partial<ProviderSetupJournal>): boolean {
+  if (j.providerWasExisting) {
+    if (!isValidConfigurationVersion(j.baselineConfigurationVersion)) return false;
+  } else if (j.baselineConfigurationVersion !== null || j.credentialMode !== "replace") {
     return false;
   }
-  return normalizedCurrent !== (baseline?.trim() ?? "");
-}
-
-function validStage(value: unknown): value is ProviderSetupJournalStage {
-  return value === "model"
-    || value === "persist"
-    || value === "test"
-    || value === "default"
-    || value === "complete";
-}
-
-function validAPIFormat(value: unknown): value is ProviderApiFormat {
-  return value === "anthropic_messages"
-    || value === "chat_completions"
-    || value === "responses";
+  if (j.stage === "persist") {
+    return j.configurationVersion === null && j.preferencesBaselineVersion === null;
+  }
+  if (j.configurationVersion === null) return false;
+  if (j.stage === "test" && j.preferencesBaselineVersion !== null) return false;
+  if (j.stage === "default" && j.outcome === "unknown" && j.preferencesBaselineVersion === null) return false;
+  return j.stage === "model" || j.stage === "test" || Boolean(j.model?.trim());
 }

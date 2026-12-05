@@ -165,7 +165,7 @@ export function ExecutionWorkGraphSurface({
   if (currentExecution) {
     historyMenuItems.push({
       active: mode === "current",
-      description: t("execution.surface_current"),
+      description: t("settings.providers.ccswitch_current"),
       icon: <Workflow className="h-3.5 w-3.5" />,
       label: currentHeader?.summary || t("execution.label"),
       trailing: mode === "current" ? <Check className="h-3.5 w-3.5 text-(--success)" /> : null,
@@ -248,10 +248,10 @@ export function ExecutionWorkGraphSurface({
         ref={historyTriggerRef}
         aria-expanded={historyMenuOpen}
         aria-haspopup="menu"
-        aria-label={t("execution.surface_history")}
+        aria-label={t("room.history")}
         onClick={() => setHistoryMenuOpen((open) => !open)}
         size="sm"
-        title={t("execution.surface_history")}
+        title={t("room.history")}
         variant="ghost"
       >
         <ChevronDown className={cn(
@@ -261,7 +261,7 @@ export function ExecutionWorkGraphSurface({
       </UiIconButton>
       <UiActionMenu
         anchorRef={historyTriggerRef}
-        ariaLabel={t("execution.surface_history")}
+        ariaLabel={t("room.history")}
         density="compact"
         isOpen={historyMenuOpen}
         items={historyMenuItems}
@@ -370,7 +370,7 @@ export function ExecutionWorkGraphSurface({
           primaryAction={{
             busy: sketchLoading,
             busyLabel: t("execution.workflow_extracting_sketch"),
-            label: t("execution.workflow_preview_retry"),
+            label: t("state.retry"),
             onClick: handleOpenSketch,
           }}
           size="sm"

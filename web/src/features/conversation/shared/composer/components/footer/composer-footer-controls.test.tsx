@@ -95,7 +95,7 @@ describe("Composer Session settings recovery", () => {
     expect(screen.getByText("结果未知")).toBeTruthy();
     expect(screen.queryByText("读取失败")).toBeNull();
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "state.reload_check" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "common.refresh" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "common.close" }));
     expect(controller.dismissMutationFailure).toHaveBeenCalledOnce();
     expect(controller.retrySessionSettings).not.toHaveBeenCalled();

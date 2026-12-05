@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -141,19 +142,33 @@ func NewService(repository Repository) *Service {
 		now:                time.Now,
 		newID:              newOrchestrationID,
 	}
-	service.dispatchLoop = duework.New(duework.Options{
-		AuditInterval: 30 * time.Second,
-		Now:           func() time.Time { return service.currentTime() },
-	})
-	service.subagentLoop = duework.New(duework.Options{
-		AuditInterval: 30 * time.Second,
-		Now:           func() time.Time { return service.currentTime() },
-	})
-	service.recoveryLoop = duework.New(duework.Options{
-		AuditInterval: 30 * time.Second,
-		Now:           func() time.Time { return service.currentTime() },
-	})
+	newLoop := func() *duework.Loop {
+		return duework.New(duework.Options{
+			AuditInterval: 30 * time.Second,
+			Now:           func() time.Time { return service.currentTime() },
+		})
+	}
+	service.dispatchLoop = newLoop()
+	service.subagentLoop = newLoop()
+	service.recoveryLoop = newLoop()
 	return service
+}
+
+func (s *Service) requireActorRepo(actor ActorContext) error {
+	if err := validateActor(actor); err != nil {
+		return err
+	}
+	if s.repository == nil {
+		return fmt.Errorf("orchestration repository is nil")
+	}
+	return nil
+}
+
+func (s *Service) findCurrentExecution(ctx context.Context, actor ActorContext) (*protocol.Execution, error) {
+	if err := s.requireActorRepo(actor); err != nil {
+		return nil, err
+	}
+	return s.repository.FindCurrent(ctx, strings.TrimSpace(actor.OwnerUserID), strings.TrimSpace(actor.SessionKey))
 }
 
 // Ensure 返回当前未终结 Execution；不存在时由服务端创建。
@@ -385,21 +400,8 @@ func validateNewExecutionProposal(
 }
 
 // GetCurrent 返回 actor 当前 session 的未终结 Execution snapshot。
-func (s *Service) GetCurrent(
-	ctx context.Context,
-	actor ActorContext,
-) (*protocol.ExecutionSnapshot, error) {
-	if err := validateActor(actor); err != nil {
-		return nil, err
-	}
-	if s.repository == nil {
-		return nil, fmt.Errorf("orchestration repository is nil")
-	}
-	current, err := s.repository.FindCurrent(
-		ctx,
-		strings.TrimSpace(actor.OwnerUserID),
-		strings.TrimSpace(actor.SessionKey),
-	)
+func (s *Service) GetCurrent(ctx context.Context, actor ActorContext) (*protocol.ExecutionSnapshot, error) {
+	current, err := s.findCurrentExecution(ctx, actor)
 	if err != nil || current == nil {
 		return nil, err
 	}
@@ -409,21 +411,8 @@ func (s *Service) GetCurrent(
 // ReadCurrent 返回当前 actor 在同一 verified Room/DM scope 中可观察的
 // WorkGraph。它只服务显式只读投影，不建立 WorkBinding、ReviewBinding 或
 // coordination capability。
-func (s *Service) ReadCurrent(
-	ctx context.Context,
-	actor ActorContext,
-) (*protocol.ExecutionSnapshot, error) {
-	if err := validateActor(actor); err != nil {
-		return nil, err
-	}
-	if s.repository == nil {
-		return nil, fmt.Errorf("orchestration repository is nil")
-	}
-	current, err := s.repository.FindCurrent(
-		ctx,
-		strings.TrimSpace(actor.OwnerUserID),
-		strings.TrimSpace(actor.SessionKey),
-	)
+func (s *Service) ReadCurrent(ctx context.Context, actor ActorContext) (*protocol.ExecutionSnapshot, error) {
+	current, err := s.findCurrentExecution(ctx, actor)
 	if err != nil || current == nil {
 		return nil, err
 	}
@@ -433,16 +422,9 @@ func (s *Service) ReadCurrent(
 // ReadSnapshot 返回显式只读 WorkGraph 的权威数据源。Room 观察者必须携带
 // exact Room 与 conversation identity；该入口不复用 mutation binding fence，
 // 也不把完整 snapshot 直接投影给模型。
-func (s *Service) ReadSnapshot(
-	ctx context.Context,
-	actor ActorContext,
-	executionID string,
-) (*protocol.ExecutionSnapshot, error) {
-	if err := validateActor(actor); err != nil {
+func (s *Service) ReadSnapshot(ctx context.Context, actor ActorContext, executionID string) (*protocol.ExecutionSnapshot, error) {
+	if err := s.requireActorRepo(actor); err != nil {
 		return nil, err
-	}
-	if s.repository == nil {
-		return nil, fmt.Errorf("orchestration repository is nil")
 	}
 	snapshot, err := s.repository.GetSnapshot(ctx, strings.TrimSpace(executionID))
 	if err != nil || snapshot == nil {
@@ -459,25 +441,15 @@ func (s *Service) ReadSnapshot(
 		strings.TrimSpace(actor.RoomID) != strings.TrimSpace(snapshot.Execution.RoomID) ||
 		strings.TrimSpace(actor.ConversationID) == "" ||
 		strings.TrimSpace(actor.ConversationID) != strings.TrimSpace(snapshot.Execution.ConversationID) {
-		return nil, domainError(
-			ErrorCodeWrongOwner,
-			"execution is outside the current verified Room conversation",
-		)
+		return nil, domainError(ErrorCodeWrongOwner, "execution is outside the current verified Room conversation")
 	}
 	return snapshot, nil
 }
 
 // GetSnapshot 返回 actor 可访问的 Execution snapshot。
-func (s *Service) GetSnapshot(
-	ctx context.Context,
-	actor ActorContext,
-	executionID string,
-) (*protocol.ExecutionSnapshot, error) {
-	if err := validateActor(actor); err != nil {
+func (s *Service) GetSnapshot(ctx context.Context, actor ActorContext, executionID string) (*protocol.ExecutionSnapshot, error) {
+	if err := s.requireActorRepo(actor); err != nil {
 		return nil, err
-	}
-	if s.repository == nil {
-		return nil, fmt.Errorf("orchestration repository is nil")
 	}
 	snapshot, err := s.repository.GetSnapshot(ctx, strings.TrimSpace(executionID))
 	if err != nil || snapshot == nil {
@@ -496,23 +468,13 @@ func (s *Service) GetSnapshot(
 // runtimeContextSnapshot 允许 conversation-only Room round 看见“存在后台
 // Execution”这一最小事实，但不会把完整 WorkGraph capability 交给该 round。
 // 所有模型工具读取仍走 GetCurrent/GetSnapshot 的 binding fence。
-func (s *Service) runtimeContextSnapshot(
-	ctx context.Context,
-	actor ActorContext,
-) (*protocol.ExecutionSnapshot, error) {
-	if err := validateActor(actor); err != nil {
+func (s *Service) runtimeContextSnapshot(ctx context.Context, actor ActorContext) (*protocol.ExecutionSnapshot, error) {
+	if err := s.requireActorRepo(actor); err != nil {
 		return nil, err
-	}
-	if s.repository == nil {
-		return nil, fmt.Errorf("orchestration repository is nil")
 	}
 	executionID := strings.TrimSpace(actor.ExecutionID)
 	if executionID == "" {
-		current, err := s.repository.FindCurrent(
-			ctx,
-			strings.TrimSpace(actor.OwnerUserID),
-			strings.TrimSpace(actor.SessionKey),
-		)
+		current, err := s.repository.FindCurrent(ctx, strings.TrimSpace(actor.OwnerUserID), strings.TrimSpace(actor.SessionKey))
 		if err != nil || current == nil {
 			return nil, err
 		}
@@ -614,38 +576,11 @@ func (s *Service) RuntimeContext(ctx context.Context, actor ActorContext) (strin
 	if unboundRoomConversationActor(actor, snapshot) {
 		if s.runtimeCoordinationActive(actor, snapshot.Execution.ID) {
 			options.Role = ExecutionActorCoordinator
-			evidence := adaptiveEvidenceFromSnapshot(snapshot, actor)
-			if strings.TrimSpace(snapshot.Execution.GoalID) == "" {
-				reader, ok := s.goalPromotionGateway.(GoalPromotionAvailabilityReader)
-				if !ok {
-					evidence.PromotionPolicyUnavailable = true
-				} else {
-					availability, availabilityErr := reader.ReadGoalPromotionAvailability(
-						ctx,
-						GoalPromotionAvailabilityRequest{
-							Snapshot: snapshot,
-							Actor:    actor,
-						},
-					)
-					if availabilityErr != nil {
-						evidence.PromotionPolicyUnavailable = true
-					} else {
-						evidence.AutomaticGoalDisabled = availability.AutomaticGoalDisabled
-						evidence.ConflictingGoalID = availability.ConflictingGoalID
-					}
-				}
-			}
-			promotion := EvaluateAdaptiveGoalPromotion(evidence)
-			options.GoalPromotionReasons = activationReasonsForSignals(promotion.Signals)
-			options.GoalPromotionBlockers = append(
-				[]string(nil),
-				promotion.Blockers...,
-			)
+			s.populateGoalPromotionOptions(ctx, actor, snapshot, &options)
 			return renderManagedExecutionContext(), nil
 		}
 		options.Role = ExecutionActorMember
-		if strings.TrimSpace(actor.AgentID) ==
-			strings.TrimSpace(snapshot.Execution.CoordinatorAgentID) {
+		if strings.TrimSpace(actor.AgentID) == strings.TrimSpace(snapshot.Execution.CoordinatorAgentID) {
 			options.Role = ExecutionActorCoordinator
 		}
 		return RenderConversationExecutionContext(snapshot, options), nil
@@ -653,31 +588,34 @@ func (s *Service) RuntimeContext(ctx context.Context, actor ActorContext) (strin
 	// Managed Execution 的 coordinator 身份只取 snapshot；Room host/Goal lead
 	// 仅用于尚未创建 Execution 时的 fail-closed bootstrap。
 	options.Role = ""
+	s.populateGoalPromotionOptions(ctx, actor, snapshot, &options)
+	return renderManagedExecutionContext(), nil
+}
+
+func (s *Service) populateGoalPromotionOptions(
+	ctx context.Context,
+	actor ActorContext,
+	snapshot *protocol.ExecutionSnapshot,
+	options *ExecutionContextOptions,
+) {
 	evidence := adaptiveEvidenceFromSnapshot(snapshot, actor)
 	if strings.TrimSpace(snapshot.Execution.GoalID) == "" {
 		reader, ok := s.goalPromotionGateway.(GoalPromotionAvailabilityReader)
 		if !ok {
 			evidence.PromotionPolicyUnavailable = true
+		} else if availability, err := reader.ReadGoalPromotionAvailability(ctx, GoalPromotionAvailabilityRequest{
+			Snapshot: snapshot,
+			Actor:    actor,
+		}); err != nil {
+			evidence.PromotionPolicyUnavailable = true
 		} else {
-			availability, availabilityErr := reader.ReadGoalPromotionAvailability(
-				ctx,
-				GoalPromotionAvailabilityRequest{
-					Snapshot: snapshot,
-					Actor:    actor,
-				},
-			)
-			if availabilityErr != nil {
-				evidence.PromotionPolicyUnavailable = true
-			} else {
-				evidence.AutomaticGoalDisabled = availability.AutomaticGoalDisabled
-				evidence.ConflictingGoalID = availability.ConflictingGoalID
-			}
+			evidence.AutomaticGoalDisabled = availability.AutomaticGoalDisabled
+			evidence.ConflictingGoalID = availability.ConflictingGoalID
 		}
 	}
 	promotion := EvaluateAdaptiveGoalPromotion(evidence)
 	options.GoalPromotionReasons = activationReasonsForSignals(promotion.Signals)
 	options.GoalPromotionBlockers = append([]string(nil), promotion.Blockers...)
-	return renderManagedExecutionContext(), nil
 }
 
 // RuntimeGoalBinding 返回当前 actor 的 exact Work/Review Execution 所绑定的
@@ -706,25 +644,19 @@ func (s *Service) RuntimeGoalBinding(
 	}, nil
 }
 
+var goalPromotionSignalReasons = map[GoalPromotionSignal]protocol.GoalActivationReason{
+	GoalPromotionSignalObservedBoundary: protocol.GoalActivationReasonObservedBoundary,
+	GoalPromotionSignalRoomDependency:   protocol.GoalActivationReasonRoomDependencyChain,
+	GoalPromotionSignalExternalWait:     protocol.GoalActivationReasonExternalWait,
+	GoalPromotionSignalScheduledRetry:   protocol.GoalActivationReasonScheduledRetry,
+	GoalPromotionSignalRecovery:         protocol.GoalActivationReasonRecoveryRequired,
+	GoalPromotionSignalContextBoundary:  protocol.GoalActivationReasonContextBoundary,
+}
+
 func activationReasonsForSignals(signals []GoalPromotionSignal) []protocol.GoalActivationReason {
 	result := make([]protocol.GoalActivationReason, 0, len(signals))
 	for _, signal := range signals {
-		var reason protocol.GoalActivationReason
-		switch signal {
-		case GoalPromotionSignalObservedBoundary:
-			reason = protocol.GoalActivationReasonObservedBoundary
-		case GoalPromotionSignalRoomDependency:
-			reason = protocol.GoalActivationReasonRoomDependencyChain
-		case GoalPromotionSignalExternalWait:
-			reason = protocol.GoalActivationReasonExternalWait
-		case GoalPromotionSignalScheduledRetry:
-			reason = protocol.GoalActivationReasonScheduledRetry
-		case GoalPromotionSignalRecovery:
-			reason = protocol.GoalActivationReasonRecoveryRequired
-		case GoalPromotionSignalContextBoundary:
-			reason = protocol.GoalActivationReasonContextBoundary
-		}
-		if reason != "" && !slices.Contains(result, reason) {
+		if reason := goalPromotionSignalReasons[signal]; reason != "" && !slices.Contains(result, reason) {
 			result = append(result, reason)
 		}
 	}
@@ -872,9 +804,5 @@ func cloneMap(source map[string]any) map[string]any {
 	if len(source) == 0 {
 		return nil
 	}
-	result := make(map[string]any, len(source))
-	for key, value := range source {
-		result[key] = value
-	}
-	return result
+	return maps.Clone(source)
 }

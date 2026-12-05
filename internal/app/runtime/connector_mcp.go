@@ -13,7 +13,6 @@ import (
 	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	connectordomain "github.com/nexus-research-lab/nexus/internal/connectors"
 	feishudocxmcp "github.com/nexus-research-lab/nexus/internal/mcp/feishudocx"
-	feishudocxmcpcontract "github.com/nexus-research-lab/nexus/internal/mcp/feishudocx/contract"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
 	"github.com/nexus-research-lab/nexus/internal/runtime/clientopts"
@@ -59,9 +58,9 @@ func NewConnectorBuilder(
 		for _, connectorID := range enabledConnectorIDs {
 			switch connectorID {
 			case "feishu-docx":
-				sctx := feishudocxmcpcontract.ServerContext{OwnerUserID: agentValue.OwnerUserID}
-				servers[feishudocxmcpcontract.ServerName] = sdkmcp.SDKServerConfig{
-					Name:     feishudocxmcpcontract.ServerName,
+				sctx := feishudocxmcp.ServerContext{OwnerUserID: agentValue.OwnerUserID}
+				servers[feishudocxmcp.ServerName] = sdkmcp.SDKServerConfig{
+					Name:     feishudocxmcp.ServerName,
 					Instance: feishudocxmcp.NewServer(svc, sctx),
 				}
 			case "amap":

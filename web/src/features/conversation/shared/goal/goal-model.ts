@@ -102,7 +102,7 @@ const GOAL_STATUS_LABEL: Record<GoalStatus, TranslationKey> = {
   blocked: "goal.status_blocked",
   budget_limited: "goal.status_budget_limited",
   complete: "goal.status_complete",
-  paused: "goal.status_paused",
+  paused: "team.agent_paused",
   usage_limited: "goal.status_usage_limited",
 };
 
@@ -305,7 +305,7 @@ function resolveGoalAttentionMessage(
     goalContinuationSuppressed(input.goal) &&
     !input.isGenerating) {
     return input.t(goalStoppedByUser(input.goal)
-      ? "goal.continuation_user_stopped_detail"
+      ? "goal.continuation_user_stopped_title"
       : "goal.continuation_stopped_detail");
   }
   return null;

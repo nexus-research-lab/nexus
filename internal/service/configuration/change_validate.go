@@ -123,6 +123,52 @@ func (request ChangeRequest) requireTarget() error {
 	return nil
 }
 
+func (request ChangeRequest) rejectTarget() error {
+	if strings.TrimSpace(request.Target) != "" {
+		return fmt.Errorf("%s.%s 不接受 target", request.Domain, request.Operation)
+	}
+	return nil
+}
+
+func (request ChangeRequest) requireTargetAndDecode(destination any) error {
+	if err := request.requireTarget(); err != nil {
+		return err
+	}
+	return request.decodeInput(destination)
+}
+
+func (request ChangeRequest) rejectTargetAndDecode(destination any) error {
+	if err := request.rejectTarget(); err != nil {
+		return err
+	}
+	return request.decodeInput(destination)
+}
+
+func requireStateVersion(stateVersion int64, subject, field string) error {
+	if stateVersion <= 0 {
+		return fmt.Errorf("%s缺少 %s；请重新 plan", subject, field)
+	}
+	return nil
+}
+
+func decodeApplied[T any](request ChangeRequest) (T, error) {
+	var input T
+	err := request.decodeAppliedInput(&input)
+	return input, err
+}
+
+func decodeAppliedAtVersion[T any](request ChangeRequest, stateVersion int64, subject, field string) (T, error) {
+	var zero T
+	input, err := decodeApplied[T](request)
+	if err != nil {
+		return zero, err
+	}
+	if err = requireStateVersion(stateVersion, subject, field); err != nil {
+		return zero, err
+	}
+	return input, nil
+}
+
 func (request ChangeRequest) decodeInput(destination any) error {
 	if len(request.Input) == 0 {
 		return strictDecodeJSON([]byte(`{}`), destination)

@@ -7,7 +7,7 @@ import type { CSSProperties } from "react";
 
 import { cn } from "@/shared/ui/class-name";
 
-import { GlassSwitchFilter } from "./glass-switch-filter";
+import { LiquidGlassFilter } from "./liquid-glass-filter";
 import { useGlassSwitchInteraction } from "./use-glass-switch-interaction";
 import {
   useLiquidGlassFilterId,
@@ -154,9 +154,15 @@ export function GlassSwitch({
       style={presentation.trackStyle}
     >
       {presentation.showFilterResource ? (
-        <GlassSwitchFilter
+        <LiquidGlassFilter
+          blur={0.2}
+          className="pointer-events-none absolute h-0 w-0 overflow-hidden"
+          displacementMapUrl="/liquid-glass/displacement-map.png"
+          displacementScale={22.26064761799501}
           filterId={filterId}
           height={presentation.thumbHeight}
+          saturation={6}
+          specularMapUrl="/liquid-glass/specular-map.png"
           width={presentation.thumbWidth}
         />
       ) : null}

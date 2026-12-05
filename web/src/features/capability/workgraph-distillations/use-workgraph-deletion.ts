@@ -35,7 +35,7 @@ export function useWorkGraphDeletion({ onDeleted, onRefresh, reportFeedback }: {
       title: t("capability.workgraph_delete_unconfirmed"),
       impact: t("capability.workgraph_delete_unconfirmed_impact"),
       action: {
-        label: t(unknown ? "capability.workgraph_delete_new_action" : "state.reload_check"),
+        label: t(unknown ? "capability.connector_new_intent_action" : "common.refresh"),
         onClick: unknown ? () => {
           if (recoveryRef.current !== recovery) return;
           recoveryRef.current = null;
@@ -64,7 +64,7 @@ export function useWorkGraphDeletion({ onDeleted, onRefresh, reportFeedback }: {
       const nextFeedback: FeedbackBannerProps = {
         title: t(notApplied ? "capability.workgraph_delete_failed" : "capability.workgraph_delete_unconfirmed"),
         impact: t(notApplied ? "capability.workgraph_delete_failure_impact" : "capability.workgraph_delete_unconfirmed_impact"),
-        action: notApplied ? undefined : { label: t("state.reload_check"), onClick: onRefresh },
+        action: notApplied ? undefined : { label: t("common.refresh"), onClick: onRefresh },
         onDismiss: notApplied ? () => reportFeedback(null) : undefined,
         tone: notApplied ? "error" : "warning",
       };

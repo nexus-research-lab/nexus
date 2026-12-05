@@ -17,6 +17,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	"github.com/nexus-research-lab/nexus/internal/service/orchestration"
+	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
 )
 
@@ -68,12 +69,14 @@ func inputQueueTargetAgentIDs(item protocol.InputQueueItem) []string {
 	return targets
 }
 
-func inputQueueLocationAgentID(location workspacestore.InputQueueLocation) string {
-	return protocol.ParseSessionKey(location.SessionKey).AgentID
-}
-
 func inputQueueLocationKey(location workspacestore.InputQueueLocation) string {
 	return strings.TrimSpace(location.WorkspacePath) + "::" + strings.TrimSpace(location.SessionKey)
+}
+
+func (s *Service) scheduleRoomInputQueueDispatch(sessionKey, ownerUserID, roomID, conversationID string) {
+	s.StartSessionBackgroundTask(sessionKey, ownerUserID, func(taskCtx context.Context) {
+		s.dispatchNextInputQueueItem(taskCtx, sessionKey, roomID, conversationID)
+	})
 }
 
 func (s *Service) broadcastRoomInputQueueSnapshot(
@@ -127,13 +130,9 @@ func (s *Service) HandleInputQueue(
 	case "enqueue":
 		content := request.Content
 		attachments := s.normalizeChatAttachments(request.Attachments, "", contextValue.Room.ID, contextValue.Conversation.ID)
-		if !protocol.HasChatInput(content, attachments) {
-			return protocol.InputQueueMutationResult{}, errors.New("content is required")
-		}
-		// 跨重试和即时派发后的持久幂等都锚定在客户端提供的 client_message_id 上。
 		clientMessageID := request.ClientMessageID
-		if clientMessageID == "" {
-			return protocol.InputQueueMutationResult{}, errors.New("client_message_id is required")
+		if err := runtimehost.ValidateInputQueueEnqueue(content, attachments, clientMessageID); err != nil {
+			return protocol.InputQueueMutationResult{}, err
 		}
 		acceptedEntry, accepted, err := s.findAcceptedRoomInputQueueEnqueue(
 			ctx,
@@ -188,13 +187,7 @@ func (s *Service) HandleInputQueue(
 						"err", broadcastErr,
 					)
 				}
-				s.StartSessionBackgroundTask(
-					sessionKey,
-					ownerUserID,
-					func(taskCtx context.Context) {
-						s.dispatchNextInputQueueItem(taskCtx, sessionKey, contextValue.Room.ID, contextValue.Conversation.ID)
-					},
-				)
+				s.scheduleRoomInputQueueDispatch(sessionKey, ownerUserID, contextValue.Room.ID, contextValue.Conversation.ID)
 			}
 			return protocol.InputQueueMutationResult{
 				Action:    action,
@@ -213,7 +206,7 @@ func (s *Service) HandleInputQueue(
 			return protocol.InputQueueMutationResult{}, err
 		}
 		candidate.SessionKey = location.SessionKey
-		candidate.AgentID = inputQueueLocationAgentID(location)
+		candidate.AgentID = runtimehost.InputQueueLocationAgentID(location)
 		candidate.TargetAgentIDs = targetAgentIDs
 		enqueueResult, err := s.InputQueue.EnqueueIdempotent(location, candidate, clientMessageID)
 		if err != nil {
@@ -239,13 +232,7 @@ func (s *Service) HandleInputQueue(
 					"err", broadcastErr,
 				)
 			}
-			s.StartSessionBackgroundTask(
-				sessionKey,
-				ownerUserID,
-				func(taskCtx context.Context) {
-					s.dispatchNextInputQueueItem(taskCtx, sessionKey, contextValue.Room.ID, contextValue.Conversation.ID)
-				},
-			)
+			s.scheduleRoomInputQueueDispatch(sessionKey, ownerUserID, contextValue.Room.ID, contextValue.Conversation.ID)
 		}
 		return protocol.InputQueueMutationResult{
 			Action:    action,
@@ -254,7 +241,7 @@ func (s *Service) HandleInputQueue(
 		}, nil
 	case "delete":
 		if s.hasInFlightRoomGuidance(request.ItemID) {
-			return protocol.InputQueueMutationResult{}, errors.New("该引导已发送给智能体，不能再删除")
+			return protocol.InputQueueMutationResult{}, runtimehost.InFlightGuidanceError("delete")
 		}
 		if err = s.deleteRoomInputQueueItem(ctx, contextValue, request.ItemID); err != nil {
 			return protocol.InputQueueMutationResult{}, err
@@ -266,7 +253,7 @@ func (s *Service) HandleInputQueue(
 	case "reorder":
 		for _, itemID := range request.OrderedIDs {
 			if s.hasInFlightRoomGuidance(itemID) {
-				return protocol.InputQueueMutationResult{}, errors.New("已发送给智能体的引导不能重排")
+				return protocol.InputQueueMutationResult{}, runtimehost.InFlightGuidanceError("reorder")
 			}
 		}
 		if err = s.reorderRoomInputQueueItems(ctx, contextValue, request.OrderedIDs); err != nil {
@@ -278,7 +265,7 @@ func (s *Service) HandleInputQueue(
 		return protocol.InputQueueMutationResult{Action: action}, nil
 	case "guide":
 		if s.hasInFlightRoomGuidance(request.ItemID) {
-			return protocol.InputQueueMutationResult{}, errors.New("该引导正在等待智能体确认，不能更改投递方式")
+			return protocol.InputQueueMutationResult{}, runtimehost.InFlightGuidanceError("guide")
 		}
 		if err = s.guideInputQueueItem(ctx, sessionKey, contextValue, request.ItemID); err != nil {
 			return protocol.InputQueueMutationResult{}, err
@@ -317,13 +304,7 @@ func (s *Service) InputQueueSnapshotEvent(
 		return protocol.EventMessage{}, err
 	}
 	event := newRoomInputQueueEvent(sessionKey, strings.TrimSpace(roomID), strings.TrimSpace(conversationID), items)
-	s.StartSessionBackgroundTask(
-		sessionKey,
-		contextValue.Room.OwnerUserID,
-		func(taskCtx context.Context) {
-			s.dispatchNextInputQueueItem(taskCtx, sessionKey, roomID, conversationID)
-		},
-	)
+	s.scheduleRoomInputQueueDispatch(sessionKey, contextValue.Room.OwnerUserID, roomID, conversationID)
 	return event, nil
 }
 
@@ -356,9 +337,7 @@ func (s *Service) guideInputQueueItem(
 		if _, err := s.InputQueue.UpdateDeliveryPolicy(entry.Location, entry.Item.ID, protocol.ChatDeliveryPolicyQueue); err != nil {
 			return err
 		}
-		s.StartSessionBackgroundTask(sessionKey, entry.Item.OwnerUserID, func(ctx context.Context) {
-			s.dispatchNextInputQueueItem(ctx, sessionKey, contextValue.Room.ID, contextValue.Conversation.ID)
-		})
+		s.scheduleRoomInputQueueDispatch(sessionKey, entry.Item.OwnerUserID, contextValue.Room.ID, contextValue.Conversation.ID)
 		return nil
 	}
 	if protocol.ShouldGuideRunningRound(entry.Item.DeliveryPolicy) {
@@ -372,18 +351,7 @@ func (s *Service) guideInputQueueItem(
 		if err = s.broadcastRoomInputQueueSnapshot(ctx, sessionKey, contextValue); err != nil {
 			return err
 		}
-		s.StartSessionBackgroundTask(
-			sessionKey,
-			entry.Item.OwnerUserID,
-			func(taskCtx context.Context) {
-				s.dispatchNextInputQueueItem(
-					taskCtx,
-					sessionKey,
-					contextValue.Room.ID,
-					contextValue.Conversation.ID,
-				)
-			},
-		)
+		s.scheduleRoomInputQueueDispatch(sessionKey, entry.Item.OwnerUserID, contextValue.Room.ID, contextValue.Conversation.ID)
 		return nil
 	}
 	activeSlot := s.inputQueueGuidanceTargetSlot(sessionKey, contextValue.Conversation.ID, entry)
@@ -1010,41 +978,52 @@ func projectRoomQueuePause(entries []roomInputQueueEntry, pausedAgents map[strin
 	}
 }
 
-func (s *Service) AutomaticDispatchAllowed(ctx context.Context, e protocol.Execution, target string) (bool, error) {
+func (s *Service) executionTargetInputQueueLocation(
+	ctx context.Context,
+	e protocol.Execution,
+	target string,
+	scopeErr error,
+	missingErr error,
+) (workspacestore.InputQueueLocation, error) {
 	value, err := s.rooms.GetConversationContextForSystem(ctx, e.ConversationID)
 	if err != nil {
-		return false, err
+		return workspacestore.InputQueueLocation{}, err
 	}
 	if value == nil || value.Room.OwnerUserID != e.OwnerUserID || value.Room.ID != e.RoomID {
-		return false, fmt.Errorf("%w: dispatch scope changed", orchestration.ErrScheduledTargetUnavailable)
+		return workspacestore.InputQueueLocation{}, scopeErr
 	}
 	locations, err := s.roomInputQueueLocationsByAgent(ctx, value)
 	if err != nil {
-		return false, err
+		return workspacestore.InputQueueLocation{}, err
 	}
 	location, ok := locations[target]
 	if !ok {
-		return false, fmt.Errorf("%w: dispatch target left Room", orchestration.ErrScheduledTargetUnavailable)
+		return workspacestore.InputQueueLocation{}, missingErr
 	}
-	paused, err := s.InputQueue.DispatchPaused(location.Location)
+	return location.Location, nil
+}
+
+func (s *Service) AutomaticDispatchAllowed(ctx context.Context, e protocol.Execution, target string) (bool, error) {
+	loc, err := s.executionTargetInputQueueLocation(
+		ctx, e, target,
+		fmt.Errorf("%w: dispatch scope changed", orchestration.ErrScheduledTargetUnavailable),
+		fmt.Errorf("%w: dispatch target left Room", orchestration.ErrScheduledTargetUnavailable),
+	)
+	if err != nil {
+		return false, err
+	}
+	paused, err := s.InputQueue.DispatchPaused(loc)
 	return !paused, err
 }
 
 func (s *Service) ContinuationPauseRevision(ctx context.Context, e protocol.Execution, target string) (int64, error) {
-	value, err := s.rooms.GetConversationContextForSystem(ctx, e.ConversationID)
+	loc, err := s.executionTargetInputQueueLocation(
+		ctx, e, target,
+		errors.New("continuation scope changed"),
+		errors.New("continuation target left Room"),
+	)
 	if err != nil {
 		return 0, err
 	}
-	if value == nil || value.Room.OwnerUserID != e.OwnerUserID || value.Room.ID != e.RoomID {
-		return 0, errors.New("continuation scope changed")
-	}
-	locations, err := s.roomInputQueueLocationsByAgent(ctx, value)
-	if err != nil {
-		return 0, err
-	}
-	location, ok := locations[target]
-	if !ok {
-		return 0, errors.New("continuation target left Room")
-	}
-	return s.InputQueue.ContinuationPauseRevision(location.Location)
+	return s.InputQueue.ContinuationPauseRevision(loc)
 }

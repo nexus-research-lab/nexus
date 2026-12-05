@@ -78,7 +78,7 @@ describe("contacts direct chat navigation", () => {
     })).mockResolvedValueOnce(target);
     mount();
     await act(async () => fireEvent.click(screen.getByText("chat")));
-    await act(async () => fireEvent.click(screen.getByText("sidebar.retry")));
+    await act(async () => fireEvent.click(screen.getByText("state.retry")));
     expect(mocks.resolve).toHaveBeenCalledTimes(2);
     expect(mocks.navigate).toHaveBeenCalledWith(target.route);
     expect(mocks.clear).toHaveBeenCalledTimes(1);

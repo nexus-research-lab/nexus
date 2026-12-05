@@ -141,7 +141,7 @@ export function FeishuAppConnectionDialog({
                 type="submit"
                 variant="solid"
               >
-                {t("capability.feishu_continue")}
+                {t("composer.continue")}
               </UiButton>
             </UiDialogFooter>
           </UiDialogFormShell>

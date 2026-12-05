@@ -80,7 +80,7 @@ export function SubagentTaskThread({
 			/>
 			<PromptDialog
 				cancelText={t("common.cancel")}
-				confirmText={t("subagents.message_send")}
+				confirmText={t("composer.enter_send")}
 				isOpen={dialog?.kind === "send"
 					&& dialogMatchesScope
 					&& canSendSubagentTaskMessage(thread.task)}

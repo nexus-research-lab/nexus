@@ -6,7 +6,6 @@ package execution
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -23,60 +22,12 @@ import (
 )
 
 type applyWorkflowStub struct {
+	workflowService
 	applyErr     error
 	applyResult  *protocol.WorkGraphWorkflowPreview
 	applyOwner   string
 	applyRequest protocol.ApplyWorkGraphWorkflowEditorRequest
 	applyCalls   int
-}
-
-func (stub *applyWorkflowStub) PreviewFromExecution(
-	context.Context,
-	string,
-	protocol.PreviewWorkGraphWorkflowRequest,
-) (*protocol.WorkGraphWorkflowPreview, error) {
-	return nil, errors.New("unexpected PreviewFromExecution call")
-}
-
-func (stub *applyWorkflowStub) PreviewSavedWorkflow(
-	context.Context,
-	string,
-	string,
-	string,
-) (*protocol.WorkGraphWorkflowPreview, error) {
-	return nil, errors.New("unexpected PreviewSavedWorkflow call")
-}
-
-func (stub *applyWorkflowStub) List(context.Context, string) ([]protocol.WorkGraphWorkflow, error) {
-	return nil, errors.New("unexpected List call")
-}
-
-func (stub *applyWorkflowStub) ListLocalized(
-	context.Context,
-	string,
-	string,
-) ([]protocol.WorkGraphWorkflow, error) {
-	return nil, errors.New("unexpected ListLocalized call")
-}
-
-func (stub *applyWorkflowStub) Delete(context.Context, string, string) (bool, error) {
-	return false, errors.New("unexpected Delete call")
-}
-
-func (stub *applyWorkflowStub) StartMetadataEditor(
-	context.Context,
-	string,
-	protocol.StartWorkGraphWorkflowEditorRequest,
-) (*protocol.WorkGraphWorkflowEditorSession, error) {
-	return nil, errors.New("unexpected StartMetadataEditor call")
-}
-
-func (stub *applyWorkflowStub) GetMetadataEditor(
-	context.Context,
-	string,
-	protocol.GetWorkGraphWorkflowEditorRequest,
-) (*protocol.WorkGraphWorkflowEditorSession, error) {
-	return nil, errors.New("unexpected GetMetadataEditor call")
 }
 
 func (stub *applyWorkflowStub) ApplyMetadataEditor(
@@ -88,23 +39,6 @@ func (stub *applyWorkflowStub) ApplyMetadataEditor(
 	stub.applyOwner = ownerUserID
 	stub.applyRequest = request
 	return stub.applyResult, stub.applyErr
-}
-
-func (stub *applyWorkflowStub) SelectMetadataEditorVersion(
-	context.Context,
-	string,
-	protocol.SelectWorkGraphWorkflowEditorVersionRequest,
-) (*protocol.WorkGraphWorkflowEditorSession, error) {
-	return nil, errors.New("unexpected SelectMetadataEditorVersion call")
-}
-
-func (stub *applyWorkflowStub) CloseMetadataEditor(
-	context.Context,
-	string,
-	string,
-	string,
-) (bool, error) {
-	return false, errors.New("unexpected CloseMetadataEditor call")
 }
 
 type confirmWorkflowStub struct {

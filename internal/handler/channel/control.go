@@ -4,7 +4,6 @@
 package channel
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
@@ -54,10 +53,6 @@ func (h *Handlers) HandleUpsertChannelConfig(writer http.ResponseWriter, request
 		chi.URLParam(request, "channel_type"),
 		payload,
 	)
-	if errors.Is(err, channelspkg.ErrChannelNotFound) {
-		h.writeChannelMutationFailure(writer, request, channelOperationSaveConfig, err)
-		return
-	}
 	if err != nil {
 		h.writeChannelMutationFailure(writer, request, channelOperationSaveConfig, err)
 		return
@@ -88,10 +83,6 @@ func (h *Handlers) HandleDeleteChannelAccount(writer http.ResponseWriter, reques
 		chi.URLParam(request, "channel_type"),
 		accountID,
 	)
-	if errors.Is(err, channelspkg.ErrChannelNotFound) || errors.Is(err, channelspkg.ErrChannelAccountNotFound) {
-		h.writeChannelMutationFailure(writer, request, channelOperationDeleteAccount, err)
-		return
-	}
 	if err != nil {
 		h.writeChannelMutationFailure(writer, request, channelOperationDeleteAccount, err)
 		return
@@ -108,14 +99,6 @@ func (h *Handlers) HandleStartChannelLogin(writer http.ResponseWriter, request *
 		currentOwnerUserID(request),
 		chi.URLParam(request, "channel_type"),
 	)
-	if errors.Is(err, channelspkg.ErrChannelNotFound) || errors.Is(err, channelspkg.ErrChannelLoginNotFound) {
-		h.writeChannelMutationFailure(writer, request, channelOperationStartLogin, err)
-		return
-	}
-	if errors.Is(err, channelspkg.ErrChannelLoginUnsupported) {
-		h.writeChannelMutationFailure(writer, request, channelOperationStartLogin, err)
-		return
-	}
 	if err != nil {
 		h.writeChannelMutationFailure(writer, request, channelOperationStartLogin, err)
 		return
@@ -149,14 +132,6 @@ func (h *Handlers) HandleGetChannelLogin(writer http.ResponseWriter, request *ht
 		chi.URLParam(request, "channel_type"),
 		chi.URLParam(request, "login_id"),
 	)
-	if errors.Is(err, channelspkg.ErrChannelNotFound) || errors.Is(err, channelspkg.ErrChannelLoginNotFound) {
-		h.writeChannelReadFailure(writer, request, channelOperationReadLogin, err)
-		return
-	}
-	if errors.Is(err, channelspkg.ErrChannelLoginUnsupported) {
-		h.writeChannelReadFailure(writer, request, channelOperationReadLogin, err)
-		return
-	}
 	if err != nil {
 		h.writeChannelReadFailure(writer, request, channelOperationReadLogin, err)
 		return
@@ -179,14 +154,6 @@ func (h *Handlers) HandleSubmitChannelLoginVerifyCode(writer http.ResponseWriter
 		chi.URLParam(request, "login_id"),
 		payload,
 	)
-	if errors.Is(err, channelspkg.ErrChannelNotFound) || errors.Is(err, channelspkg.ErrChannelLoginNotFound) {
-		h.writeChannelMutationFailure(writer, request, channelOperationSubmitVerifyCode, err)
-		return
-	}
-	if errors.Is(err, channelspkg.ErrChannelLoginUnsupported) {
-		h.writeChannelMutationFailure(writer, request, channelOperationSubmitVerifyCode, err)
-		return
-	}
 	if err != nil {
 		h.writeChannelMutationFailure(writer, request, channelOperationSubmitVerifyCode, err)
 		return
@@ -220,10 +187,6 @@ func (h *Handlers) HandleCreatePairing(writer http.ResponseWriter, request *http
 		return
 	}
 	item, err := h.control.CreatePairing(request.Context(), currentOwnerUserID(request), payload)
-	if errors.Is(err, channelspkg.ErrChannelNotFound) {
-		h.writeChannelMutationFailure(writer, request, channelOperationCreatePairing, err)
-		return
-	}
 	if err != nil {
 		h.writeChannelMutationFailure(writer, request, channelOperationCreatePairing, err)
 		return
@@ -245,10 +208,6 @@ func (h *Handlers) HandleUpdatePairing(writer http.ResponseWriter, request *http
 		chi.URLParam(request, "pairing_id"),
 		payload,
 	)
-	if errors.Is(err, channelspkg.ErrPairingNotFound) {
-		h.writeChannelMutationFailure(writer, request, channelOperationUpdatePairing, err)
-		return
-	}
 	if err != nil {
 		h.writeChannelMutationFailure(writer, request, channelOperationUpdatePairing, err)
 		return
@@ -261,10 +220,6 @@ func (h *Handlers) HandleDeletePairing(writer http.ResponseWriter, request *http
 		return
 	}
 	err := h.control.DeletePairing(request.Context(), currentOwnerUserID(request), chi.URLParam(request, "pairing_id"))
-	if errors.Is(err, channelspkg.ErrPairingNotFound) {
-		h.writeChannelMutationFailure(writer, request, channelOperationDeletePairing, err)
-		return
-	}
 	if err != nil {
 		h.writeChannelMutationFailure(writer, request, channelOperationDeletePairing, err)
 		return

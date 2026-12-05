@@ -159,7 +159,7 @@ export function WorkGraphDistillationsDirectory() {
         window.dispatchEvent(new CustomEvent(WORKGRAPH_WORKFLOWS_CHANGED_EVENT));
       }
     }).catch((reason: unknown) => {
-      if (active && sequence === loadSequenceRef.current) setLoadFailure(getResourceFailure(reason, t("capability.workgraph_loading_failed")));
+      if (active && sequence === loadSequenceRef.current) setLoadFailure(getResourceFailure(reason, t("composer.workgraph_picker_failed")));
     }).finally(() => {
       if (active && sequence === loadSequenceRef.current) setLoading(false);
     });
@@ -204,7 +204,7 @@ export function WorkGraphDistillationsDirectory() {
       if (request !== editorRequestRef.current) return;
       setCommandFailure({
         action: {
-          label: t("state.reload_check"),
+          label: t("common.refresh"),
           onClick: () => setLoadRevision((current) => current + 1),
         },
         impact: t("capability.workgraph_edit_failure_impact"),
@@ -233,7 +233,7 @@ export function WorkGraphDistillationsDirectory() {
       role="status"
       size="sm"
       state="error"
-      title={t("capability.workgraph_loading_failed")}
+      title={t("composer.workgraph_picker_failed")}
     />
   ) : null;
   let detailRouteContent: ReactNode = null;
@@ -241,7 +241,7 @@ export function WorkGraphDistillationsDirectory() {
     if (loading && !hasSnapshot) {
       detailRouteContent = (
         <CapabilityDetailPage
-          backLabel={t("capability.workgraph_distillations")}
+          backLabel={t("composer.workgraph_picker_title")}
           onBack={backToDirectory}
         >
           <UiResourceState
@@ -255,7 +255,7 @@ export function WorkGraphDistillationsDirectory() {
     } else if (loadFailure && (loadFailure.access || !hasSnapshot)) {
       detailRouteContent = (
         <CapabilityDetailPage
-          backLabel={t("capability.workgraph_distillations")}
+          backLabel={t("composer.workgraph_picker_title")}
           onBack={backToDirectory}
         >
           <UiResourceState
@@ -272,7 +272,7 @@ export function WorkGraphDistillationsDirectory() {
             state="error"
             title={t(loadFailure.access
               ? "state.permission_title"
-              : "capability.workgraph_loading_failed")}
+              : "composer.workgraph_picker_failed")}
           />
         </CapabilityDetailPage>
       );
@@ -290,7 +290,7 @@ export function WorkGraphDistillationsDirectory() {
     } else {
       detailRouteContent = (
         <CapabilityDetailPage
-          backLabel={t("capability.workgraph_distillations")}
+          backLabel={t("composer.workgraph_picker_title")}
           onBack={backToDirectory}
         >
           <UiResourceState
@@ -316,7 +316,7 @@ export function WorkGraphDistillationsDirectory() {
     >
       {detailRouteContent ?? (
         <CapabilityPageLayout
-          title={t("capability.workgraph_intro_title")}
+          title={t("composer.workgraph_picker_title")}
         >
           <CapabilityFilterBar className="sm:justify-between">
             <UiDirectoryTabs
@@ -324,7 +324,7 @@ export function WorkGraphDistillationsDirectory() {
               ariaLabel={t("capability.workgraph_category_aria")}
               onChange={setCategory}
               options={[
-                { label: t("capability.workgraph_category_all"), value: "all" },
+                { label: t("capability.pairing_status_all"), value: "all" },
                 { label: t("capability.workgraph_category_strategy"), value: "strategy" },
                 { label: t("capability.workgraph_category_research"), value: "research" },
                 { label: t("capability.workgraph_category_product"), value: "product" },
@@ -356,7 +356,7 @@ export function WorkGraphDistillationsDirectory() {
             role="status"
             size="sm"
             state="error"
-            title={t("capability.workgraph_loading_failed")}
+            title={t("composer.workgraph_picker_failed")}
           />
         ) : null}
         {loading && !hasSnapshot ? (
@@ -381,7 +381,7 @@ export function WorkGraphDistillationsDirectory() {
             state="error"
             title={t(loadFailure.access
               ? "state.permission_title"
-              : "capability.workgraph_loading_failed")}
+              : "composer.workgraph_picker_failed")}
           />
         ) : filtered.length === 0 ? (
           <UiResourceState

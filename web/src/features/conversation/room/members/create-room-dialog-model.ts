@@ -12,7 +12,7 @@ import type {
 const ROOM_DIALOG_LABEL_KEYS = {
   create: {
     confirm: "room.create_action",
-    title: "room.create_dialog_title",
+    title: "room.create_action",
   },
   manage: {
     confirm: "common.save",

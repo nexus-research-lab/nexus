@@ -9,9 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
-	"sync"
 
 	roomdomain "github.com/nexus-research-lab/nexus/internal/chat/room"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
@@ -72,11 +70,7 @@ func (e *roomChatExecution) persistGoalCommandRecord(item protocol.Goal) bool {
 	if e == nil || e.service == nil {
 		return false
 	}
-	e.userMessage["metadata"] = map[string]any{
-		"subtype":                 "goal_set",
-		"goal_id":                 item.ID,
-		"goal_objective_revision": strconv.FormatInt(item.ObjectiveRevision(), 10),
-	}
+	e.userMessage["metadata"] = runtimehost.GoalSetMetadata(item)
 	e.userMessage["control_only"] = true
 	// 普通 Room 消息的 client_message_id 只服务当前连接的 optimistic 替换，
 	// 但 goal_set 是 host command 的 durable acceptance receipt。ACK 丢失后，
@@ -185,60 +179,16 @@ func (s *Service) logRoomGoalCompletionReceiptError(
 	)
 }
 
-type roomGoalUsageScopeLockEntry struct {
-	mu   sync.Mutex
-	refs int
-}
-
-type roomGoalUsageScopeLockRegistry struct {
-	mu      sync.Mutex
-	entries map[string]*roomGoalUsageScopeLockEntry
-}
-
-func newRoomGoalUsageScopeLockRegistry() roomGoalUsageScopeLockRegistry {
-	return roomGoalUsageScopeLockRegistry{
-		entries: make(map[string]*roomGoalUsageScopeLockEntry),
-	}
-}
-
-func (r *roomGoalUsageScopeLockRegistry) lock(key string) func() {
-	r.mu.Lock()
-	if r.entries == nil {
-		r.entries = make(map[string]*roomGoalUsageScopeLockEntry)
-	}
-	entry := r.entries[key]
-	if entry == nil {
-		entry = &roomGoalUsageScopeLockEntry{}
-		r.entries[key] = entry
-	}
-	entry.refs++
-	r.mu.Unlock()
-
-	entry.mu.Lock()
-	return func() {
-		entry.mu.Unlock()
-		r.mu.Lock()
-		entry.refs--
-		if entry.refs == 0 && r.entries[key] == entry {
-			delete(r.entries, key)
-		}
-		r.mu.Unlock()
-	}
-}
-
-func roomGoalUsageScopeLockKey(ctx context.Context, slot *activeRoomSlot) string {
-	return strings.Join([]string{
-		goalUsageOwnerUserIDForRoomSlot(ctx, slot),
-		goalUsageSessionKeyForRoomSlot(slot, goalSessionKeyForSlot(slot)),
-		goalUsageScopeRoundIDForRoomSlot(slot),
-	}, "\x00")
-}
-
 func (s *Service) lockRoomGoalUsageScope(ctx context.Context, slot *activeRoomSlot) func() {
 	if slot == nil {
 		return func() {}
 	}
-	return s.goalUsageScopeLocks.lock(roomGoalUsageScopeLockKey(ctx, slot))
+	key := strings.Join([]string{
+		goalUsageOwnerUserIDForRoomSlot(ctx, slot),
+		goalUsageSessionKeyForRoomSlot(slot, goalSessionKeyForSlot(slot)),
+		goalUsageScopeRoundIDForRoomSlot(slot),
+	}, "\x00")
+	return s.goalUsageScopeLocks.Lock(key)
 }
 
 func (s *Service) roomGoalUsagePersistenceSlotsForScope(
@@ -273,7 +223,7 @@ func (s *Service) flushRoomSubagentUsageBeforeExternalBind(
 	ctx context.Context,
 	origin *activeRoomSlot,
 ) error {
-	_, ok := s.goals.(roomGoalUsageSourceRecorder)
+	_, ok := s.goals.(runtimehost.GoalUsageSourceRecorder)
 	if !ok {
 		return nil
 	}

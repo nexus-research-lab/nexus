@@ -27,7 +27,7 @@ export function SidebarUpdateCard({
   const label = ready
     ? t("sidebar.update_card_ready", { version })
     : t("sidebar.update_card_available", { version });
-  const action = ready ? t("sidebar.update_card_restart") : t("sidebar.update_card_update");
+  const action = ready ? t("sidebar.update_card_restart") : t("capability.skills_update");
 
   return (
     <button

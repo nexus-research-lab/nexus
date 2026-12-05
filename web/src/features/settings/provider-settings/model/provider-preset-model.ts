@@ -1,3 +1,10 @@
+import {
+  DEFAULT_AGENT_API_FORMAT,
+  SUPPORTED_AGENT_API_FORMATS,
+  getPresetFormat,
+  presetUsesBuiltinEndpoint,
+  presetUsesCustomModelsPath,
+} from "@/entities/provider/provider-core";
 import type {
   ProviderApiFormat,
   ProviderKind,
@@ -7,13 +14,13 @@ import type {
 
 import type { ProviderDraft } from "./provider-settings-types";
 
-export const DEFAULT_AGENT_API_FORMAT: ProviderApiFormat = "anthropic_messages";
-
-export const SUPPORTED_AGENT_API_FORMATS = new Set<ProviderApiFormat>([
-  "anthropic_messages",
-  "chat_completions",
-  "responses",
-]);
+export {
+  DEFAULT_AGENT_API_FORMAT,
+  SUPPORTED_AGENT_API_FORMATS,
+  getPresetFormat,
+  presetUsesBuiltinEndpoint,
+  presetUsesCustomModelsPath,
+};
 
 const SUPPORTED_IMAGE_API_FORMATS = new Set<ProviderApiFormat>([
   "chat_completions",
@@ -51,19 +58,6 @@ function apiFormatSupportedForKind(
   return providerKind === "image_generation"
     ? SUPPORTED_IMAGE_API_FORMATS.has(apiFormat)
     : SUPPORTED_AGENT_API_FORMATS.has(apiFormat);
-}
-
-export function getPresetFormat(
-  preset: ProviderPreset | null,
-  apiFormat?: ProviderApiFormat,
-): ProviderPresetFormat | null {
-  if (!preset) {
-    return null;
-  }
-  const targetFormat = apiFormat ?? preset.default_api_format;
-  return preset.formats.find((item) => item.api_format === targetFormat)
-    ?? preset.formats[0]
-    ?? null;
 }
 
 export function formatSupportsProviderKind(
@@ -143,18 +137,6 @@ export function presetAllowsNonRuntimeConfig(
   preset: ProviderPreset | null,
 ): boolean {
   return !!preset && CONFIGURABLE_NON_RUNTIME_PRESET_KEYS.has(preset.preset_key);
-}
-
-export function presetUsesBuiltinEndpoint(
-  preset: ProviderPreset | null,
-): boolean {
-  return preset?.endpoint_mode === "fixed";
-}
-
-export function presetUsesCustomModelsPath(
-  preset: ProviderPreset | null,
-): boolean {
-  return preset?.endpoint_mode === "custom";
 }
 
 export function presetIsConfigurable(preset: ProviderPreset): boolean {

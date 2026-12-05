@@ -3,65 +3,28 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/nexus-research-lab/nexus/internal/app"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
 
 func addRoomMemberCommands(command *cobra.Command, services *cliServiceProvider) {
-	command.AddCommand(func() *cobra.Command {
-		var agentID string
-		addMember := &cobra.Command{
-			Use:   "add-member [room_id]",
-			Short: "向 Room 添加成员",
-			Args:  exactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Core.Room
-				item, err := service.AddRoomMember(cmd.Context(), args[0], protocol.AddRoomMemberRequest{
-					AgentID: agentID,
-				})
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "room",
-					"action": "add_member",
-					"item":   item,
-				})
-			},
-		}
-		addMember.Flags().StringVar(&agentID, "agent-id", "", "agent id")
-		_ = addMember.MarkFlagRequired("agent-id")
-		return addMember
-	}())
+	var addAgentID string
+	addMember := itemCmd(services, "room", "add_member", "add-member [room_id]", "向 Room 添加成员", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Core.Room.AddRoomMember(cmd.Context(), args[0], protocol.AddRoomMemberRequest{AgentID: addAgentID})
+		},
+	)
+	addMember.Flags().StringVar(&addAgentID, "agent-id", "", "agent id")
+	markFlagsRequired(addMember, "agent-id")
 
-	command.AddCommand(func() *cobra.Command {
-		var agentID string
-		removeMember := &cobra.Command{
-			Use:   "remove-member [room_id]",
-			Short: "从 Room 移除成员",
-			Args:  exactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Core.Room
-				item, err := service.RemoveRoomMember(cmd.Context(), args[0], agentID)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "room",
-					"action": "remove_member",
-					"item":   item,
-				})
-			},
-		}
-		removeMember.Flags().StringVar(&agentID, "agent-id", "", "agent id")
-		_ = removeMember.MarkFlagRequired("agent-id")
-		return removeMember
-	}())
+	var removeAgentID string
+	removeMember := itemCmd(services, "room", "remove_member", "remove-member [room_id]", "从 Room 移除成员", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Core.Room.RemoveRoomMember(cmd.Context(), args[0], removeAgentID)
+		},
+	)
+	removeMember.Flags().StringVar(&removeAgentID, "agent-id", "", "agent id")
+	markFlagsRequired(removeMember, "agent-id")
+
+	command.AddCommand(addMember, removeMember)
 }

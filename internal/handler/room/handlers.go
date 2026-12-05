@@ -90,12 +90,7 @@ func (h *Handlers) HandleListRooms(writer http.ResponseWriter, request *http.Req
 // HandleGetRoom 返回单个 room。
 func (h *Handlers) HandleGetRoom(writer http.ResponseWriter, request *http.Request) {
 	item, err := h.roomService.GetRoom(request.Context(), chi.URLParam(request, "room_id"))
-	if errors.Is(err, roompkg.ErrRoomNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, false) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -111,12 +106,7 @@ func (h *Handlers) broadcastDirectoryChanged(ctx context.Context, reason string,
 // HandleGetRoomContexts 返回 room 上下文。
 func (h *Handlers) HandleGetRoomContexts(writer http.ResponseWriter, request *http.Request) {
 	items, err := h.roomService.GetRoomContexts(request.Context(), chi.URLParam(request, "room_id"))
-	if errors.Is(err, roompkg.ErrRoomNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, false) {
 		return
 	}
 	h.api.WriteSuccess(writer, items)
@@ -129,16 +119,7 @@ func (h *Handlers) HandleCreateRoom(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	item, err := h.roomService.CreateRoom(request.Context(), payload)
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, true) {
 		return
 	}
 	h.broadcastDirectoryChanged(request.Context(), "room_created", map[string]any{
@@ -155,16 +136,7 @@ func (h *Handlers) HandleUpdateRoom(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	item, err := h.roomService.UpdateRoom(request.Context(), chi.URLParam(request, "room_id"), payload)
-	if errors.Is(err, roompkg.ErrRoomNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, true) {
 		return
 	}
 	h.broadcastRoomResync(request.Context(), item.Room.ID, item.Conversation.ID, "room_updated")
@@ -195,16 +167,7 @@ func (h *Handlers) HandleDeleteRoom(writer http.ResponseWriter, request *http.Re
 // HandleEnsureDirectRoom 确保 DM room 存在。
 func (h *Handlers) HandleEnsureDirectRoom(writer http.ResponseWriter, request *http.Request) {
 	item, err := h.roomService.EnsureDirectRoom(request.Context(), chi.URLParam(request, "agent_id"))
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, true) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -217,16 +180,7 @@ func (h *Handlers) HandleAddRoomMember(writer http.ResponseWriter, request *http
 		return
 	}
 	item, err := h.roomService.AddRoomMember(request.Context(), chi.URLParam(request, "room_id"), payload)
-	if errors.Is(err, roompkg.ErrRoomNotFound) || errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, true) {
 		return
 	}
 	h.broadcastRoomEvent(request.Context(), item.Room.ID, protocol.EventTypeRoomMemberAdded, map[string]any{
@@ -244,16 +198,7 @@ func (h *Handlers) HandleRemoveRoomMember(writer http.ResponseWriter, request *h
 		_ = h.roomRealtime.InterruptAgentTasks(request.Context(), roomID, agentID, "成员已移出 room")
 	}
 	item, err := h.roomService.RemoveRoomMember(request.Context(), roomID, agentID)
-	if errors.Is(err, roompkg.ErrRoomNotFound) || errors.Is(err, roompkg.ErrRoomMemberNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, true) {
 		return
 	}
 	h.broadcastRoomEvent(request.Context(), item.Room.ID, protocol.EventTypeRoomMemberRemoved, map[string]any{
@@ -264,10 +209,7 @@ func (h *Handlers) HandleRemoveRoomMember(writer http.ResponseWriter, request *h
 }
 
 // HandleSetRoomMemberParticipation 持久暂停或恢复 Room Agent 参与。
-func (h *Handlers) HandleSetRoomMemberParticipation(
-	writer http.ResponseWriter,
-	request *http.Request,
-) {
+func (h *Handlers) HandleSetRoomMemberParticipation(writer http.ResponseWriter, request *http.Request) {
 	var payload protocol.SetRoomMemberParticipationRequest
 	if !h.api.BindJSON(writer, request, &payload) {
 		return
@@ -279,41 +221,39 @@ func (h *Handlers) HandleSetRoomMemberParticipation(
 		err  error
 	)
 	if h.roomRealtime != nil {
-		item, err = h.roomRealtime.SetRoomMemberParticipation(
-			request.Context(),
-			roomID,
-			agentID,
-			payload.Paused,
-		)
+		item, err = h.roomRealtime.SetRoomMemberParticipation(request.Context(), roomID, agentID, payload.Paused)
 	} else {
-		item, err = h.roomService.SetRoomMemberParticipation(
-			request.Context(),
-			roomID,
-			agentID,
-			payload.Paused,
-		)
+		item, err = h.roomService.SetRoomMemberParticipation(request.Context(), roomID, agentID, payload.Paused)
 	}
-	if errors.Is(err, roompkg.ErrRoomNotFound) || errors.Is(err, roompkg.ErrRoomMemberNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+	if h.writeRoomError(writer, err, true) {
 		return
 	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
-		return
-	}
-	h.broadcastRoomEvent(
-		request.Context(),
-		item.Room.ID,
-		protocol.EventTypeRoomMemberParticipation,
-		map[string]any{
-			"room_id":  item.Room.ID,
-			"agent_id": agentID,
-			"paused":   payload.Paused,
-		},
-	)
+	h.broadcastRoomEvent(request.Context(), item.Room.ID, protocol.EventTypeRoomMemberParticipation, map[string]any{
+		"room_id":  item.Room.ID,
+		"agent_id": agentID,
+		"paused":   payload.Paused,
+	})
 	h.api.WriteSuccess(writer, item)
+}
+
+func (h *Handlers) writeRoomError(writer http.ResponseWriter, err error, allowClientError bool) bool {
+	if err == nil {
+		return false
+	}
+	switch {
+	case errors.Is(err, roompkg.ErrRoomNotFound),
+		errors.Is(err, roompkg.ErrRoomMemberNotFound),
+		errors.Is(err, roompkg.ErrConversationNotFound),
+		errors.Is(err, agentpkg.ErrAgentNotFound):
+		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+	case errors.Is(err, roompkg.ErrConversationForkUnsupported):
+		h.api.WriteFailure(writer, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, roompkg.ErrMainAgentSingleConversation):
+		h.api.WriteFailure(writer, http.StatusConflict, err.Error())
+	case allowClientError && handlershared.IsClientMessageError(err):
+		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+	default:
+		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	}
+	return true
 }

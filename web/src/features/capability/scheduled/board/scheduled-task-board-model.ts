@@ -147,7 +147,7 @@ export function buildScheduledTaskSuggestions(
 const SCHEDULED_TASK_BOARD_COLUMNS: (Omit<ScheduledTaskBoardColumnDefinition, "title"> & { titleKey: TranslationKey })[] = [
   {
     id: "running",
-    titleKey: "capability.scheduled_column_running",
+    titleKey: "execution.status_active",
     tone: "primary",
   },
   {
@@ -157,12 +157,12 @@ const SCHEDULED_TASK_BOARD_COLUMNS: (Omit<ScheduledTaskBoardColumnDefinition, "t
   },
   {
     id: "attention",
-    titleKey: "capability.scheduled_column_attention",
+    titleKey: "goal.status_attention",
     tone: "warning",
   },
   {
     id: "stopped",
-    titleKey: "capability.scheduled_column_stopped",
+    titleKey: "message.stopped",
     tone: "muted",
   },
 ];
@@ -291,14 +291,14 @@ function getPermissionPresentation(
 
 function getRunStatusLabel(status: string | null | undefined, t: Translate): string {
   const labels: Record<string, string> = {
-    cancelled: t("capability.scheduled_board_run_cancelled"),
-    failed: t("capability.scheduled_board_run_failed"),
+    cancelled: t("execution.status_cancelled"),
+    failed: t("subagents.status_failed"),
     pending: t("capability.scheduled_board_run_pending"),
     running: t("capability.scheduled_history_task_running"),
     skipped: t("capability.scheduled_board_run_skipped"),
     succeeded: t("capability.scheduled_history_run_succeeded"),
   };
-  return status ? labels[status] ?? t("capability.scheduled_board_run_unknown_status") : t("capability.scheduled_board_never_run");
+  return status ? labels[status] ?? t("capability.scheduled_history_run_unknown") : t("capability.scheduled_board_never_run");
 }
 
 function getContextLabel(task: ScheduledTaskItem, t: Translate): string {

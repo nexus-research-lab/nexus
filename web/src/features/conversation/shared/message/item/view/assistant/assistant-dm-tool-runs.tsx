@@ -260,11 +260,11 @@ function formatToolRunSummary(
 ): string {
   let statusKey: TranslationKey | null = null;
   if (phase === "error") {
-    statusKey = "message.tool_run_failed";
+    statusKey = "message.failed";
   } else if (phase === "stopped") {
     statusKey = "message.stopped";
   } else if (phase === "rejected") {
-    statusKey = "message.tool_run_rejected";
+    statusKey = "capability.pairing_status_rejected";
   } else if (phase === "superseded") {
     statusKey = "message.tool_run_superseded";
   }
@@ -280,7 +280,7 @@ function formatToolRunSummary(
         t,
         latestToolUse.input,
       )
-    : t("message.tool_run_active");
+    : t("team.delivery_running");
   const parts = [phase === "active"
     ? naturalSummary ?? activeFallback
     : t("message.tool_run_history")];
@@ -293,8 +293,8 @@ function formatToolRunSummary(
   // 被恢复的历史失败不再染红，但异常数仍保留在审计摘要里。
   if (phase !== "active" && segment.errorCount > 0) {
     const errorKey = segment.errorCount === 1
-      ? "message.tool_run_error_one"
-      : "message.tool_run_error_other";
+      ? "message.process_error_one"
+      : "message.process_error_other";
     parts.push(t(errorKey, { count: segment.errorCount }));
   }
   return parts.join(" · ");

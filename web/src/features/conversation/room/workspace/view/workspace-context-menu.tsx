@@ -191,7 +191,7 @@ export function WorkspaceContextMenu({
         ANCHORED_OVERLAY_MOTION_CLASS_NAME,
       )}
       ref={overlayRef}
-      aria-label={entry?.name ?? t("room.workspace")}
+      aria-label={entry?.name ?? t("login.intro_workspace_title")}
       data-placement={overlayPosition?.placement ?? "bottom"}
       onKeyDown={(event) => handleMenuKeyDown(event, closeAndRestoreFocus)}
       role="menu"

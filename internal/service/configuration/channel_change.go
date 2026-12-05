@@ -16,33 +16,22 @@ import (
 func validateChannelsChange(request ChangeRequest) error {
 	switch request.Operation {
 	case "upsert":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&channels.UpsertChannelConfigRequest{})
-	case "delete_config":
+		return request.requireTargetAndDecode(&channels.UpsertChannelConfigRequest{})
+	case "delete_config", "delete_pairing":
 		return request.requireTarget()
 	case "delete_account":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&channelAccountTarget{})
+		return request.requireTargetAndDecode(&channelAccountTarget{})
 	case "create_pairing":
 		return request.decodeInput(&channels.CreatePairingRequest{})
 	case "update_pairing":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
 		var input channels.UpdatePairingRequest
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.requireTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if input.AgentID == nil && input.Status == nil && input.ExternalName == nil {
 			return errors.New("channels.update_pairing 至少要提供一个待修改字段")
 		}
 		return nil
-	case "delete_pairing":
-		return request.requireTarget()
 	default:
 		return unsupportedChange(request)
 	}
@@ -51,68 +40,38 @@ func validateChannelsChange(request ChangeRequest) error {
 func (s *Service) executeChannelsChange(ctx context.Context, actor *resolvedActor, request ChangeRequest, stateVersion int64) (any, error) {
 	switch request.Operation {
 	case "upsert":
-		var input channels.UpsertChannelConfigRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[channels.UpsertChannelConfigRequest](request, stateVersion, "Channel 更新", "configuration_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Channel 更新缺少 configuration_version；请重新 plan")
-		}
-		return s.channels.UpsertChannelConfigAtVersion(
-			ctx,
-			actor.OwnerUserID,
-			request.Target,
-			input,
-			stateVersion,
-		)
+		return s.channels.UpsertChannelConfigAtVersion(ctx, actor.OwnerUserID, request.Target, input, stateVersion)
 	case "delete_config":
-		if stateVersion <= 0 {
-			return nil, errors.New("Channel 删除缺少 configuration_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Channel 删除", "configuration_version"); err != nil {
+			return nil, err
 		}
 		return map[string]any{"channel_type": request.Target, "deleted": true},
 			s.channels.DeleteChannelConfigAtVersion(ctx, actor.OwnerUserID, request.Target, stateVersion)
 	case "delete_account":
-		var input channelAccountTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[channelAccountTarget](request, stateVersion, "Channel account 删除", "configuration_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Channel account 删除缺少 configuration_version；请重新 plan")
-		}
-		return s.channels.DeleteChannelAccountAtVersion(
-			ctx,
-			actor.OwnerUserID,
-			request.Target,
-			input.AccountID,
-			stateVersion,
-		)
+		return s.channels.DeleteChannelAccountAtVersion(ctx, actor.OwnerUserID, request.Target, input.AccountID, stateVersion)
 	case "create_pairing":
-		var input channels.CreatePairingRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[channels.CreatePairingRequest](request, stateVersion, "Channel pairing 创建", "configuration_version")
+		if err != nil {
 			return nil, err
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Channel pairing 创建缺少 configuration_version；请重新 plan")
 		}
 		return s.channels.CreatePairingAtVersion(ctx, actor.OwnerUserID, input, stateVersion)
 	case "update_pairing":
-		var input channels.UpdatePairingRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[channels.UpdatePairingRequest](request, stateVersion, "Channel pairing 更新", "configuration_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Channel pairing 更新缺少 configuration_version；请重新 plan")
-		}
-		return s.channels.UpdatePairingAtVersion(
-			ctx,
-			actor.OwnerUserID,
-			request.Target,
-			input,
-			stateVersion,
-		)
+		return s.channels.UpdatePairingAtVersion(ctx, actor.OwnerUserID, request.Target, input, stateVersion)
 	case "delete_pairing":
-		if stateVersion <= 0 {
-			return nil, errors.New("Channel pairing 删除缺少 configuration_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Channel pairing 删除", "configuration_version"); err != nil {
+			return nil, err
 		}
 		return map[string]any{"pairing_id": request.Target, "deleted": true},
 			s.channels.DeletePairingAtVersion(ctx, actor.OwnerUserID, request.Target, stateVersion)

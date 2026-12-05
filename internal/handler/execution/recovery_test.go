@@ -17,7 +17,7 @@ import (
 )
 
 type recoveryHandlerStub struct {
-	executionViewer
+	executionService
 	owner, execution string
 	input            protocol.RequestExecutionRecovery
 	requests, reads  int

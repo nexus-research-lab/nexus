@@ -26,7 +26,7 @@ describe("AgentOptionsNav", () => {
     );
 
     const identity = screen.getByRole("button", { name: "agent_options.nav.identity" });
-    const tools = screen.getByRole("button", { name: "agent_options.nav.tools" });
+    const tools = screen.getByRole("button", { name: "capability.custom_mcp_tools" });
     expect(identity.getAttribute("aria-current")).toBe("page");
     expect(tools.hasAttribute("aria-current")).toBe(false);
 

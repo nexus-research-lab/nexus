@@ -29,8 +29,8 @@ export interface SessionNavigationItem {
 }
 
 const INDEXED_STATUS_LABEL_KEYS: Readonly<Record<string, TranslationKey>> = {
-  error: "room.session_navigator_status_error",
-  interrupted: "room.session_navigator_status_interrupted",
+  error: "subagents.status_failed",
+  interrupted: "team.node_job_cancelled",
 };
 
 type SessionNavigatorLocalization = Pick<I18nContextValue, "locale" | "t">;

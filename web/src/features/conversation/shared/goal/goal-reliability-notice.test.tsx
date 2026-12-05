@@ -22,12 +22,12 @@ describe("GoalReliabilityNotice", () => {
     </I18N_CONTEXT.Provider>);
     expect(container.querySelector('[data-resource-state="success"]')).toBeTruthy();
     expect(container.textContent).not.toContain("internal-");
-    fireEvent.click(screen.getByRole("button", { name: context.t("state.reload_check") }));
+    fireEvent.click(screen.getByRole("button", { name: context.t("common.refresh") }));
     expect(onRefresh).toHaveBeenCalledOnce();
     rerender(<I18N_CONTEXT.Provider value={context}>
       <GoalReliabilityNotice state={STATE} isRefreshing mutationBlocked={false} onRefresh={onRefresh} />
     </I18N_CONTEXT.Provider>);
-    const refresh = screen.getByRole("button", { name: context.t("state.reload_check") }) as HTMLButtonElement;
+    const refresh = screen.getByRole("button", { name: context.t("common.refresh") }) as HTMLButtonElement;
     expect(refresh.disabled).toBe(true);
     fireEvent.click(refresh);
     expect(onRefresh).toHaveBeenCalledOnce();

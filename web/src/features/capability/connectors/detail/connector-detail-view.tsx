@@ -119,7 +119,7 @@ function ConnectorDetailFailure({
         size="lg"
         impact={t("capability.connector_detail_load_failed_impact")}
         primaryAction={{
-          label: t("capability.connector_detail_refresh"),
+          label: t("common.refresh"),
           onClick: onRetry,
         }}
         state="error"
@@ -177,7 +177,7 @@ export function ConnectorDetailView({
           className="mt-4"
           impact={t("capability.connector_detail_stale_impact")}
           primaryAction={{
-            label: t("capability.connector_detail_refresh"),
+            label: t("common.refresh"),
             onClick: onRetry,
             disabled: loading,
             busy: loading,

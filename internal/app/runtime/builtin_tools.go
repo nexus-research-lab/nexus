@@ -12,7 +12,6 @@ import (
 	artifactmcp "github.com/nexus-research-lab/nexus/internal/mcp/artifact"
 	browsermcp "github.com/nexus-research-lab/nexus/internal/mcp/browser"
 	imagegenmcp "github.com/nexus-research-lab/nexus/internal/mcp/imagegen"
-	imagegenmcpcontract "github.com/nexus-research-lab/nexus/internal/mcp/imagegen/contract"
 	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 	terminalmcp "github.com/nexus-research-lab/nexus/internal/mcp/terminal"
 	visualizemcp "github.com/nexus-research-lab/nexus/internal/mcp/visualize"
@@ -155,7 +154,7 @@ func NewBrowserToolBuilder(
 
 // NewImagegenToolBuilder 返回 DM/Room 实时链路所需的图片生成工具构造器。
 func NewImagegenToolBuilder(
-	svc imagegenmcpcontract.Service,
+	svc imagegenmcp.Service,
 	configResolver ImagegenConfigResolver,
 ) ToolBuilder {
 	return func(ctx context.Context, round nexusmcp.RoundContext) []sdktool.Tool {
@@ -168,7 +167,7 @@ func NewImagegenToolBuilder(
 		if _, err := configResolver.ResolveImageConfig(ctx, ""); err != nil {
 			return nil
 		}
-		sctx := imagegenmcpcontract.ServerContext{
+		sctx := imagegenmcp.ServerContext{
 			OwnerUserID:   strings.TrimSpace(agentValue.OwnerUserID),
 			WorkspacePath: strings.TrimSpace(agentValue.WorkspacePath),
 		}

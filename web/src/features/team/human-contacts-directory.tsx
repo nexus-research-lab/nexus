@@ -95,8 +95,8 @@ function HumanContactsContent({currentUserId, sidebar, afterSearch}: {currentUse
   </>;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div className="soft-scrollbar scrollbar-stable-gutter min-h-0 flex-1 overflow-y-auto">
-    <section aria-label={t("team.human_contacts")} className={WORKSPACE_CONTENT_PAGE_CLASS_NAME}>
-    <WorkspaceContentHeader title={t("team.human_contacts")} actions={selectedId
+    <section aria-label={t("members.title")} className={WORKSPACE_CONTENT_PAGE_CLASS_NAME}>
+    <WorkspaceContentHeader title={t("members.title")} actions={selectedId
       ? <UiButton variant="ghost" onClick={() => navigate("/contacts?view=members")}>{t("team.back_to_members")}</UiButton>
       : <UiSearchInput className="w-full sm:w-[240px]" aria-label={t("team.search_people")} placeholder={t("team.search_people")} value={query} onChange={setQuery} />} />
     {feedback}

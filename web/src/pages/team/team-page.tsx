@@ -2,10 +2,10 @@
 // OUTPUT: 复用 Room Header、右栏容器、FOLLOW/READING 阅读轨道、共享消息卡片和 Composer，保留独立读取重试。
 // POS: Relay 真人消息与完整 Agent 回复到 Nexus Room UI 的窄适配层；不推断运行态或流式输出。
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState} from "react";
 import { CircleAlert } from "lucide-react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { captureAuthOwnerScopeGeneration, subscribeAuthOwnerScopeGeneration } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { useFollowScroll } from "@/features/conversation/shared/timeline/scroll/use-follow-scroll";
 import { ScrollToLatestButton } from "@/features/conversation/shared/scroll-to-latest-button";
 import { UiButton } from "@/shared/ui/button/button";
@@ -60,7 +60,7 @@ import { WorkspaceSurfaceScaffold } from "@/shared/ui/workspace/surface/workspac
 export function TeamPage() {
   const [searchParams] = useSearchParams();
   const { status } = useAuth();
-  const generation = useSyncExternalStore(subscribeAuthOwnerScopeGeneration, captureAuthOwnerScopeGeneration, captureAuthOwnerScopeGeneration);
+  const generation = useAuthOwnerScopeGeneration();
   const roomId = searchParams.get("room_id");
   return <TeamPageContent key={JSON.stringify([generation, status?.organization_id, status?.control_user_id ?? status?.user_id, roomId])} roomId={roomId} />;
 }

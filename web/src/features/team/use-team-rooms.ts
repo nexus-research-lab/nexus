@@ -2,17 +2,14 @@
 // OUTPUT: 在线 Room 列表、可用性和显式刷新动作。
 // POS: 聊天侧栏消费的在线 Room 目录资源；本地免登录身份不得触达 Relay。
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState} from "react";
 import { useTeamRefresh } from "./use-team-refresh";
 import { prepareTeamRooms } from "@/lib/api/conversation/team-resources-api";
 
 import { listTeamRooms, type TeamRoomView } from "@/lib/api/conversation/team-api";
 import { ApiRequestError } from "@/lib/api/core/http-error";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { hasTeamAccess, useAuth } from "@/shared/auth/auth-context";
 
 export function useTeamRooms() {
@@ -21,11 +18,7 @@ export function useTeamRooms() {
   const [rooms, setRooms] = useState<TeamRoomView[]>([]);
   const [isAvailable, setIsAvailable] = useState(false);
   const revision = useRef(0);
-  const generation = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const generation = useAuthOwnerScopeGeneration();
   const scope = canUseRelay ? JSON.stringify([generation, status?.organization_id, status?.control_user_id, status?.organization_role]) : null;
   const preparation = useRef("");
   const preparationKey = scope ? JSON.stringify([scope, rooms.filter((item) => !item.room.direct_user_id).map((item) => [item.room.id, item.room.membership_version])]) : null;

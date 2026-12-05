@@ -18,6 +18,7 @@ import {
 import { projectMutationFailure } from "@/lib/error-message";
 import { useAuth } from "@/shared/auth/auth-context";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import type { TranslationKey } from "@/shared/i18n/messages";
 import type { UserPreferences } from "@/types/settings/preferences";
 
 import {
@@ -173,7 +174,7 @@ export function useUserPreferences() {
       }
       const failure = projectMutationFailure(
         error,
-        t("settings.general.preferences_save_failed"),
+        t("settings.providers.save_failed_title"),
       );
       const needsReconciliation = failure.effect !== "not_applied"
         || failure.code === "preferences.version_conflict";
@@ -189,17 +190,17 @@ export function useUserPreferences() {
         setProjectionRepairReady(false);
         setWritable(false);
         setFeedback(failure.code === "preferences.version_conflict"
-          ? conflictFeedback(t)
-          : unknownResultFeedback(t));
+          ? prefFeedback(t, "warning", "preferences_conflict_title", "preferences_conflict_impact")
+          : prefFeedback(t, "warning", "preferences_unknown_title", "preferences_unknown_impact"));
       } else {
         // 已确认未写入时仍保留本页草稿；lastSaved/global runtime
         // 继续指向服务端基线，避免未确认值影响其他页面。
         showDraft(optimistic);
         setProjectionRepairReady(false);
         setWritable(true);
-        setFeedback(notAppliedFeedback(t));
+        setFeedback(prefFeedback(t, "error", "preferences_not_applied_title", "preferences_not_applied_impact"));
       }
-      throw normalizeError(error, t("settings.general.preferences_save_failed"));
+      throw normalizeError(error, t("settings.providers.save_failed_title"));
     } finally {
       finishSave(ticket);
     }
@@ -245,7 +246,7 @@ export function useUserPreferences() {
           setComparisonReady(false);
           setProjectionRepairReady(true);
           setWritable(false);
-          setFeedback(projectionRepairRequiredFeedback(t));
+          setFeedback(prefFeedback(t, "warning", "preferences_projection_repair_title", "preferences_projection_repair_impact"));
           return;
         }
         if (equivalentPreferences(pending.latest, pending.draft)) {
@@ -254,22 +255,27 @@ export function useUserPreferences() {
           setComparisonReady(false);
           setProjectionRepairReady(false);
           setWritable(true);
-          setFeedback(reconciledCommittedFeedback(t));
+          setFeedback(prefSuccessFeedback(t, "preferences_committed_title", "preferences_committed_message"));
           return;
         }
         setComparisonReady(true);
         setProjectionRepairReady(false);
         setWritable(false);
         setFeedback(equivalentPreferences(pending.latest, pending.base)
-          ? reconciledNotAppliedFeedback(t)
-          : reconciledDifferenceFeedback(t));
+          ? prefFeedback(t, "warning", "preferences_reconciled_not_applied_title", "preferences_reconciled_not_applied_impact")
+          : prefFeedback(t, "warning", "preferences_reconciled_difference_title", "preferences_reconciled_difference_impact"));
       })
       .catch(() => {
         if (!isCheckCurrent(ticket)) {
           return;
         }
         const hasDraft = pendingRef.current !== null;
-        setFeedback(checkFailureFeedback(hasDraft, t));
+        setFeedback(prefFeedback(
+          t,
+          "error",
+          "preferences_check_failed_title",
+          hasDraft ? "preferences_check_failed_draft_impact" : "preferences_load_impact",
+        ));
         setWritable(!hasDraft && lastSavedRef.current !== null);
       })
       .finally(() => finishCheck(ticket));
@@ -307,7 +313,7 @@ export function useUserPreferences() {
         setComparisonReady(false);
         setProjectionRepairReady(false);
         setWritable(true);
-        setFeedback(projectionRepairCompletedFeedback(t));
+        setFeedback(prefSuccessFeedback(t, "preferences_projection_repaired_title", "preferences_projection_repaired_message"));
         return saved;
       }
       pendingRef.current = {
@@ -319,7 +325,7 @@ export function useUserPreferences() {
       showDraft(rebasedDraft);
       setComparisonReady(true);
       setWritable(false);
-      setFeedback(projectionRepairCompletedWithDraftFeedback(t));
+      setFeedback(prefFeedback(t, "warning", "preferences_projection_repaired_title", "preferences_projection_repaired_draft_impact"));
       return saved;
     } catch (error) {
       if (!isSaveCurrent(ticket)) {
@@ -327,7 +333,7 @@ export function useUserPreferences() {
       }
       const failure = projectMutationFailure(
         error,
-        t("settings.general.preferences_save_failed"),
+        t("settings.providers.save_failed_title"),
       );
       const currentPending = pendingRef.current;
       if (currentPending) {
@@ -340,9 +346,9 @@ export function useUserPreferences() {
       setProjectionRepairReady(false);
       setWritable(false);
       setFeedback(failure.code === "preferences.version_conflict"
-        ? conflictFeedback(t)
-        : unknownResultFeedback(t));
-      throw normalizeError(error, t("settings.general.preferences_save_failed"));
+        ? prefFeedback(t, "warning", "preferences_conflict_title", "preferences_conflict_impact")
+        : prefFeedback(t, "warning", "preferences_unknown_title", "preferences_unknown_impact"));
+      throw normalizeError(error, t("settings.providers.save_failed_title"));
     } finally {
       // 只有仍属于当前 owner 的最新写入才收起修复态，与写入栅栏的释放规则一致。
       if (isSaveCurrent(ticket)) {
@@ -472,96 +478,30 @@ function preferencesAuthOwnerReloadKey(
 }
 
 function loadFailureFeedback(t: Translate): PreferenceFeedback {
-  return {
-    impact: t("settings.general.preferences_load_impact"),
-    title: t("settings.general.preferences_load_title"),
-    tone: "error",
-  };
+  return prefFeedback(t, "error", "preferences_load_title", "preferences_load_impact");
 }
 
-function conflictFeedback(t: Translate): PreferenceFeedback {
-  return {
-    impact: t("settings.general.preferences_conflict_impact"),
-    title: t("settings.general.preferences_conflict_title"),
-    tone: "warning",
-  };
-}
-
-function unknownResultFeedback(t: Translate): PreferenceFeedback {
-  return {
-    impact: t("settings.general.preferences_unknown_impact"),
-    title: t("settings.general.preferences_unknown_title"),
-    tone: "warning",
-  };
-}
-
-function notAppliedFeedback(t: Translate): PreferenceFeedback {
-  return {
-    impact: t("settings.general.preferences_not_applied_impact"),
-    title: t("settings.general.preferences_not_applied_title"),
-    tone: "error",
-  };
-}
-
-function checkFailureFeedback(
-  hasDraft: boolean,
+function prefFeedback(
   t: Translate,
+  tone: "error" | "warning",
+  title: string,
+  impact: string,
 ): PreferenceFeedback {
   return {
-    impact: hasDraft
-      ? t("settings.general.preferences_check_failed_draft_impact")
-      : t("settings.general.preferences_load_impact"),
-    title: t("settings.general.preferences_check_failed_title"),
-    tone: "error",
+    impact: t(`settings.general.${impact}` as TranslationKey),
+    title: t(`settings.general.${title}` as TranslationKey),
+    tone,
   };
 }
 
-function reconciledCommittedFeedback(t: Translate): PreferenceFeedback {
-  return {
-    message: t("settings.general.preferences_committed_message"),
-    title: t("settings.general.preferences_committed_title"),
-    tone: "success",
-  };
-}
-
-function reconciledNotAppliedFeedback(t: Translate): PreferenceFeedback {
-  return {
-    impact: t("settings.general.preferences_reconciled_not_applied_impact"),
-    title: t("settings.general.preferences_reconciled_not_applied_title"),
-    tone: "warning",
-  };
-}
-
-function reconciledDifferenceFeedback(t: Translate): PreferenceFeedback {
-  return {
-    impact: t("settings.general.preferences_reconciled_difference_impact"),
-    title: t("settings.general.preferences_reconciled_difference_title"),
-    tone: "warning",
-  };
-}
-
-function projectionRepairRequiredFeedback(t: Translate): PreferenceFeedback {
-  return {
-    impact: t("settings.general.preferences_projection_repair_impact"),
-    title: t("settings.general.preferences_projection_repair_title"),
-    tone: "warning",
-  };
-}
-
-function projectionRepairCompletedFeedback(t: Translate): PreferenceFeedback {
-  return {
-    message: t("settings.general.preferences_projection_repaired_message"),
-    title: t("settings.general.preferences_projection_repaired_title"),
-    tone: "success",
-  };
-}
-
-function projectionRepairCompletedWithDraftFeedback(
+function prefSuccessFeedback(
   t: Translate,
+  title: string,
+  message: string,
 ): PreferenceFeedback {
   return {
-    impact: t("settings.general.preferences_projection_repaired_draft_impact"),
-    title: t("settings.general.preferences_projection_repaired_title"),
-    tone: "warning",
+    message: t(`settings.general.${message}` as TranslationKey),
+    title: t(`settings.general.${title}` as TranslationKey),
+    tone: "success",
   };
 }

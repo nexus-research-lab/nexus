@@ -219,7 +219,7 @@ function WorkGraphCompareDialog({
             impact={t("execution.workflow_artifact_source_failed_impact")}
             primaryAction={{
               icon: <RotateCcw className="h-3.5 w-3.5" />,
-              label: t("execution.workflow_artifact_source_retry"),
+              label: t("state.retry"),
               onClick: () => setRetryRevision((revision) => revision + 1),
             }}
             size="sm"
@@ -250,7 +250,7 @@ function WorkGraphCompareDialog({
       <UiDialogBackdrop layer="dialogUnderlay" labelledBy={titleId} onClose={onClose}>
         <UiDialogShell size="workbench" viewport="workbench">
           <h2 className="sr-only" id={titleId}>
-            {t("execution.workflow_artifact_compare_title")}: /{graph.slash_name} · {graph.title}
+            {t("execution.workflow_artifact_compare")}: /{graph.slash_name} · {graph.title}
           </h2>
           <UiDialogCloseButton
             className="absolute right-4 top-4 z-30 bg-(--surface-panel-background)"
@@ -260,7 +260,7 @@ function WorkGraphCompareDialog({
             <div className="border-b border-(--divider-subtle-color) bg-(--surface-muted-background) p-2 pr-14 lg:hidden">
               <UiTabs
                 activeValue={activePane}
-                ariaLabel={t("execution.workflow_artifact_compare_title")}
+                ariaLabel={t("execution.workflow_artifact_compare")}
                 className="h-8 w-full"
                 density="compact"
                 itemClassName="h-8 w-full justify-center px-3"

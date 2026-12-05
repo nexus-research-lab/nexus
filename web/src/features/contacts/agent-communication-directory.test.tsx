@@ -113,9 +113,9 @@ describe("AgentCommunicationDirectory", () => {
 
   it("keeps a refreshed snapshot searchable and offers an exact clear action", async () => {
     renderDirectory({ isDirectoryLoading: true, selectedContactId: null });
-    await userEvent.type(screen.getByRole("searchbox", { name: "agent_options.contact.search_contacts" }), "missing");
+    await userEvent.type(screen.getByRole("searchbox", { name: "sidebar.search_contacts" }), "missing");
     expect(screen.queryByText("agent_options.contact.loading_address_book")).toBeNull();
-    const empty = screen.getByText("agent_options.contact.no_search_results").closest('[data-resource-state]')!;
+    const empty = screen.getByText("sidebar.no_matching_contacts").closest('[data-resource-state]')!;
     await userEvent.click(within(empty as HTMLElement).getByRole("button", { name: "common.clear" }));
     expect(screen.getByRole("button", { name: "搭档" })).toBeTruthy();
   });
@@ -123,7 +123,7 @@ describe("AgentCommunicationDirectory", () => {
   it.each([true, false])("only retains contacts when a directory failure is stale=%s", async (stale) => {
     const { props } = renderDirectory({ directoryFailure: { kind: "directory", stale } });
     expect(Boolean(screen.queryByRole("button", { name: "搭档" }))).toBe(stale);
-    await userEvent.click(screen.getByRole("button", { name: "agent_options.contact.retry_directory" }));
+    await userEvent.click(screen.getByRole("button", { name: "common.refresh" }));
     expect(props.onRefresh).toHaveBeenCalledOnce();
     expect(props.onAddContact).not.toHaveBeenCalled();
   });
@@ -136,7 +136,7 @@ describe("AgentCommunicationDirectory", () => {
     expect(document.activeElement).toBe(search);
     await userEvent.click(within(dialog).getByRole("button", { name: "Writer" }));
     await userEvent.type(search, "missing");
-    expect(within(dialog).getByText("agent_options.contact.no_matching_agents")).toBeTruthy();
+    expect(within(dialog).getByText("room.agents_empty")).toBeTruthy();
     expect(within(dialog).queryByText("agent_options.contact.no_available_agents")).toBeNull();
     expect(within(dialog).getByText("agent_options.contact.selected_agent Writer")).toBeTruthy();
     expect((within(dialog).getByRole("button", { name: "agent_options.contact.add_friend" }) as HTMLButtonElement).disabled).toBe(false);

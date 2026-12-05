@@ -50,10 +50,13 @@ async function action(name: string) {
   await userEvent.click(screen.getByRole("menuitem", { name }));
 }
 
-it.each(["room.workgraph", "room.workspace", "subagents.label"])("consumes %s navigation across A to B to A while preserving title/catalog refresh", async (name) => {
+it.each([
+  ["room.workgraph", "workgraph"],
+  ["login.intro_workspace_title", "workspace"],
+  ["subagents.label", "tasks"],
+])("consumes %s navigation across A to B to A while preserving title/catalog refresh", async (name, label) => {
   const rendered = render(view());
   await action(name);
-  const label = name === "subagents.label" ? "tasks" : name.slice(5);
   expect(screen.getByRole("region", { name: label })).toBeTruthy();
   rendered.rerender(view({ currentRoomTitle: "Updated", roomMembers: [...base.roomMembers], currentAgent: { ...agent } }));
   expect(screen.getByRole("region", { name: label })).toBeTruthy();

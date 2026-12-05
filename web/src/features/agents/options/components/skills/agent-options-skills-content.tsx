@@ -84,7 +84,7 @@ function EnabledSkillsSection({
         <div className={AGENT_SKILL_GRID_CLASS_NAME}>
           {projection.enabled.map((skill) => (
             <AgentSkillCard
-              actionLabel={t("agent_options.skills.disable")}
+              actionLabel={t("capability.pairing_disable")}
               busy={busySkillName === skill.name}
               blocked={blockedSkillNames.has(skill.name) || readBlocked}
               commandBusy={commandBusy}
@@ -141,7 +141,7 @@ function AvailableSkillsSection({
               className="min-w-0 flex-1 sm:w-[288px] sm:flex-none"
               controlSize="md"
               onChange={setSearchQuery}
-              placeholder={t("agent_options.skills.search_placeholder")}
+              placeholder={t("capability.skills_search_catalog")}
               value={searchQuery}
               variant="dialog"
             />

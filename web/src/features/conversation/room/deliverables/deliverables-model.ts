@@ -17,7 +17,7 @@ const TYPE_LABELS: Record<Exclude<WorkspaceFilePreviewKind, "binary">, Translati
   pdf: "deliverables.type_pdf",
   presentation: "deliverables.type_presentation",
   spreadsheet: "deliverables.type_spreadsheet",
-  text: "deliverables.type_text",
+  text: "capability.parameter_string",
 };
 
 export function deliverableFileName(path: string): string {

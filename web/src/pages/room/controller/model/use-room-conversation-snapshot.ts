@@ -3,13 +3,10 @@
  * OUTPUT: 仅向当前 owner 的 Room context、Conversation Store 和目录失效事件投影快照。
  * POS: Room 页面 snapshot 回写边界；旧 owner 回调不得越过同步身份栅栏。
  */
-import { useCallback, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
+import { useCallback, type Dispatch, type SetStateAction } from "react";
 
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { notifyRoomDirectoryUpdated } from "@/lib/conversation/conversation-events";
 import type { AgentConversationIdentity } from "@/types/agent/agent-conversation";
 import type {
@@ -38,11 +35,7 @@ export function useRoomConversationSnapshot({
   setRoomContexts,
   syncConversationSnapshot,
 }: UseRoomConversationSnapshotOptions) {
-  const ownerScopeGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const ownerScopeGeneration = useAuthOwnerScopeGeneration();
   return useCallback((snapshot: ConversationSnapshotPayload) => {
     if (!isAuthOwnerScopeGenerationCurrent(ownerScopeGeneration)) {
       return;

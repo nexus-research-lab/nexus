@@ -6,7 +6,6 @@ package dm
 
 import (
 	"context"
-	"errors"
 
 	sdkprotocol "github.com/nexus-research-lab/nexus-agent-sdk-bridge/protocol"
 	messagepkg "github.com/nexus-research-lab/nexus/internal/message"
@@ -46,11 +45,7 @@ func (r *roundRunner) handoffRuntimeWake(incoming sdkprotocol.ReceivedMessage) {
 		Content:         trigger.Content(),
 		Internal:        true,
 		ExecutionOrigin: messagepkg.RuntimeWakePurpose,
-		InputOptions: sdkprotocol.OutboundMessageOptions{
-			Purpose:   messagepkg.RuntimeWakePurpose,
-			Synthetic: true,
-			Metadata:  trigger.Metadata(),
-		},
+		InputOptions:    runtimehost.RuntimeWakeOutboundOptions(trigger, false),
 		runtimeWake: &runtimeWakeStart{
 			trigger: trigger,
 			client:  r.client,
@@ -60,31 +55,16 @@ func (r *roundRunner) handoffRuntimeWake(incoming sdkprotocol.ReceivedMessage) {
 	// 闸门必须在 drain 退出前同步登记：之后 StartRound 才能放行的普通输入都会看到它。
 	release := r.service.RuntimeWakeGates.Begin(r.sessionKey)
 	r.service.StartSessionBackgroundTask(r.sessionKey, r.ownerUserID, func(ctx context.Context) {
-		defer release()
-		err := r.service.handleChatLocked(ctx, request, chatExecutionInline)
-		if err == nil {
-			return
-		}
-		if errors.Is(err, errRuntimeWakeLost) {
-			// 原进程已被替换，自行开启的 turn 随旧进程结束；新进程没有可接续的输出，不再回退 drain。
-			r.service.LoggerFor(ctx).Info("runtime 自唤醒交接时进程已切换，放弃接续",
-				"session_key", r.sessionKey,
-				"previous_round_id", r.roundID,
-			)
-			return
-		}
-		r.service.LoggerFor(ctx).Warn("runtime 自唤醒 round 启动失败，回退 idle drain",
-			"session_key", r.sessionKey,
-			"previous_round_id", r.roundID,
-			"err", err,
+		logger := r.service.LoggerFor(ctx).With("session_key", r.sessionKey, "previous_round_id", r.roundID)
+		runtimehost.RunRuntimeWakeHandoff(ctx, release,
+			func(runCtx context.Context) error {
+				return r.service.handleChatLocked(runCtx, request, chatExecutionInline)
+			},
+			func() { r.service.Runtime.StartIdleMessageDrain(r.sessionKey, r.handleIdleSubagentMessage) },
+			logger, "",
 		)
-		// 回退后剩余输出仍落到上一轮，至少不丢消息。
-		r.service.Runtime.StartIdleMessageDrain(r.sessionKey, r.handleIdleSubagentMessage)
 	})
 }
-
-// errRuntimeWakeLost 表示交接期间 runtime 进程已被替换，原 turn 无从接续。
-var errRuntimeWakeLost = errors.New("runtime 进程已切换，自唤醒 turn 无法接续")
 
 // runtimeWakePendingError 携带交接完成信号，供持锁调用方释放派发锁后等待重试。
 type runtimeWakePendingError struct {

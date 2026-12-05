@@ -62,7 +62,7 @@ const DESTINATION_LABEL_KEY_MAP: Readonly<Record<string, TranslationKey>> = {
 const BEHAVIOR_LABEL_KEY_MAP: Readonly<Record<string, TranslationKey>> = {
   allow: "message.tool_behavior_allow",
   ask: "message.tool_behavior_ask",
-  deny: "message.tool_behavior_deny",
+  deny: "composer.permission_deny",
 };
 
 const STATUS_META: Readonly<Record<
@@ -70,27 +70,27 @@ const STATUS_META: Readonly<Record<
   { labelKey: TranslationKey; tone: ToolStatusTone }
 >> = {
   error: {
-    labelKey: "message.tool_status_error",
+    labelKey: "subagents.status_failed",
     tone: "error",
   },
   pending: {
-    labelKey: "message.tool_status_pending",
+    labelKey: "capability.pairing_status_pending",
     tone: "default",
   },
   running: {
-    labelKey: "message.tool_status_running",
+    labelKey: "execution.status_active",
     tone: "running",
   },
   rejected: {
-    labelKey: "message.tool_status_rejected",
+    labelKey: "capability.pairing_status_rejected",
     tone: "error",
   },
   superseded: {
-    labelKey: "message.tool_status_superseded",
+    labelKey: "message.tool_run_superseded",
     tone: "default",
   },
   stopped: {
-    labelKey: "message.tool_status_stopped",
+    labelKey: "message.stopped",
     tone: "default",
   },
   success: {

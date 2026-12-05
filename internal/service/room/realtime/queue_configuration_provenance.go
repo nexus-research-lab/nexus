@@ -14,12 +14,7 @@ import (
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
 )
 
-func (s *Service) recordTrustedRoomQueueAdmission(
-	ctx context.Context,
-	location workspacestore.InputQueueLocation,
-	item protocol.InputQueueItem,
-	trusted bool,
-) error {
+func (s *Service) recordTrustedRoomQueueAdmission(ctx context.Context, location workspacestore.InputQueueLocation, item protocol.InputQueueItem, trusted bool) error {
 	if !trusted {
 		return nil
 	}
@@ -30,12 +25,7 @@ func (s *Service) recordTrustedRoomQueueAdmission(
 	return s.RecordTrustedQueueAdmission(ctx, location, item)
 }
 
-func (s *Service) recordTrustedRoomQueueAdmissions(
-	ctx context.Context,
-	entries []workspacestore.InputQueueEnqueue,
-	items []protocol.InputQueueItem,
-	trusted bool,
-) error {
+func (s *Service) recordTrustedRoomQueueAdmissions(ctx context.Context, entries []workspacestore.InputQueueEnqueue, items []protocol.InputQueueItem, trusted bool) error {
 	if !trusted || s.QueueTrust == nil {
 		return nil
 	}
@@ -43,62 +33,34 @@ func (s *Service) recordTrustedRoomQueueAdmissions(
 		return errors.New("Room queue admission batch does not match committed items")
 	}
 	for index := range entries {
-		if err := s.recordTrustedRoomQueueAdmission(
-			ctx,
-			entries[index].Location,
-			items[index],
-			true,
-		); err != nil {
+		if err := s.recordTrustedRoomQueueAdmission(ctx, entries[index].Location, items[index], true); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Service) rollbackRoomQueueAdmissions(
-	ctx context.Context,
-	entries []workspacestore.InputQueueEnqueue,
-	items []protocol.InputQueueItem,
-) {
+func (s *Service) rollbackRoomQueueAdmissions(ctx context.Context, entries []workspacestore.InputQueueEnqueue, items []protocol.InputQueueItem) {
 	for index := range entries {
 		if index >= len(items) {
 			break
 		}
-		item, ok := authoritativeRoomQueueItem(entries[index].Location, items[index])
-		if ok && s.QueueTrust != nil {
-			if binding, err := queueadmissionstore.NewBinding(entries[index].Location, item); err == nil {
-				_ = s.QueueTrust.Revoke(ctx, binding)
-			}
+		if item, ok := authoritativeRoomQueueItem(entries[index].Location, items[index]); ok {
+			_ = s.RevokeTrustedQueueAdmission(ctx, entries[index].Location, item)
 		}
 		_, _ = s.InputQueue.Delete(entries[index].Location, items[index].ID)
 	}
 }
 
-func (s *Service) revokeRoomQueueAdmission(
-	ctx context.Context,
-	location workspacestore.InputQueueLocation,
-	item protocol.InputQueueItem,
-) error {
-	if s.QueueTrust == nil {
-		return nil
-	}
+func (s *Service) revokeRoomQueueAdmission(ctx context.Context, location workspacestore.InputQueueLocation, item protocol.InputQueueItem) error {
 	item, ok := authoritativeRoomQueueItem(location, item)
-	if !ok || item.Source != protocol.InputQueueSourceUser {
+	if !ok {
 		return nil
 	}
-	binding, err := queueadmissionstore.NewBinding(location, item)
-	if err != nil {
-		return err
-	}
-	return s.QueueTrust.Revoke(ctx, binding)
+	return s.RevokeTrustedQueueAdmission(ctx, location, item)
 }
 
-func (s *Service) claimTrustedRoomQueueAdmission(
-	ctx context.Context,
-	sharedSessionKey string,
-	location workspacestore.InputQueueLocation,
-	item protocol.InputQueueItem,
-) (queueadmissionstore.Claim, bool, error) {
+func (s *Service) claimTrustedRoomQueueAdmission(ctx context.Context, sharedSessionKey string, location workspacestore.InputQueueLocation, item protocol.InputQueueItem) (queueadmissionstore.Claim, bool, error) {
 	if s.QueueTrust == nil || item.Source != protocol.InputQueueSourceUser {
 		return queueadmissionstore.Claim{}, false, nil
 	}
@@ -131,17 +93,10 @@ func (s *Service) claimTrustedRoomQueueAdmission(
 			return queueadmissionstore.Claim{}, false, errors.New("queued Room target owner changed before dispatch")
 		}
 	}
-	binding, err := queueadmissionstore.NewBinding(location, item)
-	if err != nil {
-		return queueadmissionstore.Claim{}, false, err
-	}
-	return s.QueueTrust.Claim(ctx, binding)
+	return s.ClaimTrustedQueueAdmission(ctx, location, item)
 }
 
-func authoritativeRoomQueueItem(
-	location workspacestore.InputQueueLocation,
-	item protocol.InputQueueItem,
-) (protocol.InputQueueItem, bool) {
+func authoritativeRoomQueueItem(location workspacestore.InputQueueLocation, item protocol.InputQueueItem) (protocol.InputQueueItem, bool) {
 	parsed := protocol.ParseSessionKey(location.SessionKey)
 	if !parsed.IsStructured ||
 		parsed.Kind != protocol.SessionKeyKindAgent ||

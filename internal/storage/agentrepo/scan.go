@@ -9,13 +9,12 @@ import (
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	"github.com/nexus-research-lab/nexus/internal/storage"
 	"github.com/nexus-research-lab/nexus/internal/storage/jsoncodec"
 )
 
 // Scanner 表示 sql.Row 和 sql.Rows 都满足的最小扫描接口。
-type Scanner interface {
-	Scan(dest ...any) error
-}
+type Scanner = storage.RowScanner
 
 // ScanAgent 把 Agent/Profile/Runtime 联表结果解码成协议模型。
 func ScanAgent(scanner Scanner) (protocol.Agent, error) {

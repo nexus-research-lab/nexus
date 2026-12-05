@@ -79,9 +79,9 @@ export function TaskDestinationPicker({ kind, data, form, actions }: {
         {...OPEN_OVERLAY_DATA_ATTRIBUTES} style={overlayStyle}
         className={`${OVERLAY_SURFACE_CLASS_NAME} fixed ui-layer-popover flex flex-col overflow-y-auto overscroll-contain p-2`}>
     <div className="flex shrink-0 items-center gap-2 border-b border-(--divider-subtle-color) pb-2">
-      <UiSearchInput className="min-w-0 flex-1" aria-label={t("capability.scheduled_search_chats")}
-        placeholder={t("capability.scheduled_search_chats")} value={search} onChange={setSearch} />
-      <UiSelectMenu className="w-28 shrink-0" ariaLabel={t("capability.scheduled_target_filter")} value={typeFilter} onChange={setTypeFilter}
+      <UiSearchInput className="min-w-0 flex-1" aria-label={t("sidebar.search_conversations")}
+        placeholder={t("sidebar.search_conversations")} value={search} onChange={setSearch} />
+      <UiSelectMenu className="w-28 shrink-0" ariaLabel={t("capability.pairing_chat_type")} value={typeFilter} onChange={setTypeFilter}
         options={[{value: "all", label: t("capability.scheduled_target_all")}, {value: "agent", label: t("capability.scheduled_target_agent")}, {value: "room", label: t("capability.scheduled_target_room")}]} />
 
     </div>
@@ -111,7 +111,7 @@ export function TaskDestinationPicker({ kind, data, form, actions }: {
         <p className={getUiTypographyClassName({ role: "supporting", tone: "muted" })}>{t("capability.scheduled_dialog_resource_load_title")}</p>
         <UiButton size="sm" variant="text" disabled={retryableResources.length === 0} onClick={() => retryableResources.forEach((resource) => resource.retry())}>{t("state.retry")}</UiButton>
       </div> : null}
-      {!hasMatches && !loading && failedResources.length === 0 ? <p className={`p-3 ${getUiTypographyClassName({ role: "supporting", tone: "muted" })}`}>{t("capability.scheduled_no_matching_chats")}</p> : null}
+      {!hasMatches && !loading && failedResources.length === 0 ? <p className={`p-3 ${getUiTypographyClassName({ role: "supporting", tone: "muted" })}`}>{t("sidebar.no_matching_conversations")}</p> : null}
     </div>
       </div>, portalContainer) : null}
   </>;

@@ -1,13 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
-import type { Dispatch, SetStateAction } from "react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
-import type {
-  ProviderConfigRecord,
-  ProviderModelRecord,
-} from "@/types/capability/provider";
+import type { TranslationKey } from "@/shared/i18n/messages";
+import type { ProviderConfigRecord, ProviderModelRecord } from "@/types/capability/provider";
 
-import type { ProviderModelApi } from "../../provider-settings-api";
 import {
   buildProviderCommittedRefreshFeedback,
   buildProviderErrorFeedback,
@@ -18,11 +14,9 @@ import {
   modelUpdatePayload,
   parseProviderOptions,
 } from "../../model/provider-model-model";
-import type {
-  FeedbackState,
-  ModelOptionsState,
-} from "../../model/provider-settings-types";
-import type { RunProviderCommand } from "../provider-pending-action";
+import type { FeedbackState, ModelOptionsState } from "../../model/provider-settings-types";
+import type { ProviderModelApi } from "../../provider-settings-api";
+import type { ProviderPendingAction, RunProviderCommand } from "../provider-pending-action";
 
 interface UseProviderModelUpdateOptions {
   modelApi: Pick<ProviderModelApi, "deleteModel" | "setDefaultModel" | "updateModel">;
@@ -47,178 +41,113 @@ export function useProviderModelUpdate({
   setModelOptions,
   t,
 }: UseProviderModelUpdateOptions) {
-  const [deleteModelTarget, setDeleteModelTarget] =
-    useState<ProviderModelRecord | null>(null);
+  const [deleteModelTarget, setDeleteModelTarget] = useState<ProviderModelRecord | null>(null);
 
-  useEffect(() => {
-    setDeleteModelTarget(null);
-  }, [selectedRecord?.provider]);
+  useEffect(() => { setDeleteModelTarget(null); }, [selectedRecord?.provider]);
 
-  const handleDefaultModelDisableAttempt = useCallback((
-    model: ProviderModelRecord,
-  ) => {
+  const handleDefaultModelDisableAttempt = useCallback((model: ProviderModelRecord) => {
     setFeedback(buildProviderValidationFeedback(
       t("settings.providers.default_model_disable_title"),
-      t("settings.providers.default_model_disable_message", {
-        model: model.display_name || model.model_id,
-      }),
+      t("settings.providers.default_model_disable_message", { model: model.display_name || model.model_id }),
     ));
   }, [setFeedback, t]);
 
-  const handleToggleModel = useCallback((
-    model: ProviderModelRecord,
-    enabled: boolean,
+  const runModelMutation = useCallback((
+    provider: string,
+    action: ProviderPendingAction,
+    mutate: () => Promise<unknown>,
+    options: {
+      errorTitleKey: TranslationKey;
+      onCommitted?: () => void;
+      onError?: () => void;
+      success?: FeedbackState;
+    },
   ) => {
-    if (!selectedRecord || !selectedCanManage) {
-      return;
-    }
+    void runCommand(action, async () => {
+      try {
+        await mutate();
+        options.onCommitted?.();
+        if (!await refreshAll(provider)) {
+          setFeedback(buildProviderCommittedRefreshFeedback(
+            t("settings.providers.refresh_after_change_failed_message"),
+            t,
+          ));
+          return;
+        }
+        if (options.success) setFeedback(options.success);
+      } catch (error) {
+        options.onError?.();
+        setFeedback(buildProviderErrorFeedback(
+          error,
+          t(options.errorTitleKey),
+          t("settings.providers.retry_later"),
+          t,
+        ));
+      }
+    });
+  }, [refreshAll, runCommand, setFeedback, t]);
+
+  const handleToggleModel = useCallback((model: ProviderModelRecord, enabled: boolean) => {
+    if (!selectedRecord || !selectedCanManage) return;
     if (isDefaultModelDisable(model, enabled)) {
       handleDefaultModelDisableAttempt(model);
       return;
     }
-    void runCommand({ kind: "toggle-model", modelId: model.model_id }, async () => {
-      try {
-        await modelApi.updateModel(
-          selectedRecord.provider,
-          model.model_id,
-          modelUpdatePayload(model, { enabled }),
-        );
-        if (!await refreshAll(selectedRecord.provider)) {
-          setFeedback(buildProviderCommittedRefreshFeedback(
-            t("settings.providers.refresh_after_change_failed_message"),
-            t,
-          ));
-        }
-      } catch (error) {
-        setFeedback(buildProviderErrorFeedback(
-          error,
-          t("settings.providers.model_status_failed_title"),
-          t("settings.providers.retry_later"),
-          t,
-        ));
-      }
-    });
-  }, [
-    handleDefaultModelDisableAttempt,
-    modelApi,
-    refreshAll,
-    runCommand,
-    selectedCanManage,
-    selectedRecord,
-    setFeedback,
-    t,
-  ]);
+    runModelMutation(
+      selectedRecord.provider,
+      { kind: "toggle-model", modelId: model.model_id },
+      () => modelApi.updateModel(selectedRecord.provider, model.model_id, modelUpdatePayload(model, { enabled })),
+      { errorTitleKey: "settings.providers.model_status_failed_title" },
+    );
+  }, [handleDefaultModelDisableAttempt, modelApi, runModelMutation, selectedCanManage, selectedRecord]);
 
   const handleRequestDeleteModel = useCallback((model: ProviderModelRecord) => {
-    if (!selectedCanManage) {
-      return;
-    }
-    if (model.is_default) {
-      handleDefaultModelDisableAttempt(model);
-      return;
-    }
-    setDeleteModelTarget(model);
+    if (!selectedCanManage) return;
+    if (model.is_default) handleDefaultModelDisableAttempt(model);
+    else setDeleteModelTarget(model);
   }, [handleDefaultModelDisableAttempt, selectedCanManage]);
 
   const handleSetDefaultModel = useCallback((model: ProviderModelRecord) => {
-    if (!selectedRecord || !selectedCanManage || model.is_default) {
-      return;
-    }
-    void runCommand({
-      kind: "set-default-model",
-      modelId: model.model_id,
-    }, async () => {
-      try {
-        await modelApi.setDefaultModel(
-          selectedRecord.provider,
-          model.model_id,
-        );
-        if (!await refreshAll(selectedRecord.provider)) {
-          setFeedback(buildProviderCommittedRefreshFeedback(
-            t("settings.providers.refresh_after_change_failed_message"),
-            t,
-          ));
-          return;
-        }
-        setFeedback({
-          tone: "success",
-          title: t("settings.providers.subscription_default_updated_title"),
+    if (!selectedRecord || !selectedCanManage || model.is_default) return;
+    runModelMutation(
+      selectedRecord.provider,
+      { kind: "set-default-model", modelId: model.model_id },
+      () => modelApi.setDefaultModel(selectedRecord.provider, model.model_id),
+      {
+        errorTitleKey: "settings.providers.subscription_default_update_failed_title",
+        success: {
           message: t("settings.providers.subscription_default_updated_message", {
             model: model.display_name || model.model_id,
           }),
-        });
-      } catch (error) {
-        setFeedback(buildProviderErrorFeedback(
-          error,
-          t("settings.providers.subscription_default_update_failed_title"),
-          t("settings.providers.retry_later"),
-          t,
-        ));
-      }
-    });
-  }, [
-    modelApi,
-    refreshAll,
-    runCommand,
-    selectedCanManage,
-    selectedRecord,
-    setFeedback,
-    t,
-  ]);
+          title: t("settings.providers.subscription_default_updated_title"),
+          tone: "success",
+        },
+      },
+    );
+  }, [modelApi, runModelMutation, selectedCanManage, selectedRecord, t]);
 
   const handleDeleteModel = useCallback(() => {
-    if (!selectedRecord || !deleteModelTarget || !selectedCanManage) {
-      return;
-    }
-    void runCommand({
-      kind: "delete-model",
-      modelId: deleteModelTarget.model_id,
-    }, async () => {
-      try {
-        await modelApi.deleteModel(
-          selectedRecord.provider,
-          deleteModelTarget.model_id,
-        );
-        setDeleteModelTarget(null);
-        if (!await refreshAll(selectedRecord.provider)) {
-          setFeedback(buildProviderCommittedRefreshFeedback(
-            t("settings.providers.refresh_after_change_failed_message"),
-            t,
-          ));
-          return;
-        }
-        setFeedback({
-          tone: "success",
+    if (!selectedRecord || !deleteModelTarget || !selectedCanManage) return;
+    const target = deleteModelTarget;
+    runModelMutation(
+      selectedRecord.provider,
+      { kind: "delete-model", modelId: target.model_id },
+      () => modelApi.deleteModel(selectedRecord.provider, target.model_id),
+      {
+        errorTitleKey: "settings.providers.model_delete_failed_title",
+        onCommitted: () => setDeleteModelTarget(null),
+        onError: () => setDeleteModelTarget(null),
+        success: {
+          message: t("settings.providers.model_deleted_message", { model: target.display_name || target.model_id }),
           title: t("settings.providers.model_deleted_title"),
-          message: t("settings.providers.model_deleted_message", {
-            model: deleteModelTarget.display_name || deleteModelTarget.model_id,
-          }),
-        });
-      } catch (error) {
-        setDeleteModelTarget(null);
-        setFeedback(buildProviderErrorFeedback(
-          error,
-          t("settings.providers.model_delete_failed_title"),
-          t("settings.providers.retry_later"),
-          t,
-        ));
-      }
-    });
-  }, [
-    deleteModelTarget,
-    modelApi,
-    refreshAll,
-    runCommand,
-    selectedCanManage,
-    selectedRecord,
-    setFeedback,
-    t,
-  ]);
+          tone: "success",
+        },
+      },
+    );
+  }, [deleteModelTarget, modelApi, runModelMutation, selectedCanManage, selectedRecord, t]);
 
   const handleSaveModelOptions = useCallback(() => {
-    if (!selectedRecord || !modelOptions || !selectedCanManage) {
-      return;
-    }
+    if (!selectedRecord || !modelOptions || !selectedCanManage) return;
     let providerOptions: Record<string, unknown> | undefined;
     try {
       providerOptions = parseProviderOptions(
@@ -232,52 +161,25 @@ export function useProviderModelUpdate({
       ));
       return;
     }
-    void runCommand({
-      kind: "save-model-options",
-      modelId: modelOptions.model.model_id,
-    }, async () => {
-      try {
-        await modelApi.updateModel(
-          selectedRecord.provider,
-          modelOptions.model.model_id,
-          modelUpdatePayload(modelOptions.model, {
-            capabilities_override: modelOptions.capabilities,
-            context_window: modelOptions.context_window.trim()
-              ? Number(modelOptions.context_window)
-              : null,
-            max_output_tokens: modelOptions.max_output_tokens.trim()
-              ? Number(modelOptions.max_output_tokens)
-              : null,
-            provider_options: providerOptions,
-          }),
-        );
-        setModelOptions(null);
-        if (!await refreshAll(selectedRecord.provider)) {
-          setFeedback(buildProviderCommittedRefreshFeedback(
-            t("settings.providers.refresh_after_change_failed_message"),
-            t,
-          ));
-        }
-      } catch (error) {
-        setFeedback(buildProviderErrorFeedback(
-          error,
-          t("settings.providers.model_options_save_failed_title"),
-          t("settings.providers.retry_later"),
-          t,
-        ));
-      }
-    });
-  }, [
-    modelApi,
-    modelOptions,
-    refreshAll,
-    runCommand,
-    selectedCanManage,
-    selectedRecord,
-    setFeedback,
-    setModelOptions,
-    t,
-  ]);
+    runModelMutation(
+      selectedRecord.provider,
+      { kind: "save-model-options", modelId: modelOptions.model.model_id },
+      () => modelApi.updateModel(
+        selectedRecord.provider,
+        modelOptions.model.model_id,
+        modelUpdatePayload(modelOptions.model, {
+          capabilities_override: modelOptions.capabilities,
+          context_window: modelOptions.context_window.trim() ? Number(modelOptions.context_window) : null,
+          max_output_tokens: modelOptions.max_output_tokens.trim() ? Number(modelOptions.max_output_tokens) : null,
+          provider_options: providerOptions,
+        }),
+      ),
+      {
+        errorTitleKey: "settings.providers.model_options_save_failed_title",
+        onCommitted: () => setModelOptions(null),
+      },
+    );
+  }, [modelApi, modelOptions, runModelMutation, selectedCanManage, selectedRecord, setFeedback, setModelOptions, t]);
 
   return {
     closeDeleteModelDialog: () => setDeleteModelTarget(null),

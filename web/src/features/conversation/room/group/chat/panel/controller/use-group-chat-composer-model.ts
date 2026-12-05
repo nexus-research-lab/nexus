@@ -6,45 +6,33 @@
 import { useCallback } from "react";
 
 import { prepareRoomConversationAttachments } from "@/features/conversation/shared/composer/attachments/composer-attachments";
-import { useConversationComposerHandlers } from "@/features/conversation/shared/composer/use-conversation-composer-handlers";
-import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
-import { useDefaultChatDeliveryPolicy } from "@/hooks/settings/use-default-chat-delivery-policy";
 import {
   buildComposerDraftScopeKey,
   buildComposerHistoryScopeKey,
 } from "@/features/conversation/shared/composer/composer-draft-scope";
-import { useI18n } from "@/shared/i18n/i18n-context";
+import { useConversationComposerHandlers } from "@/features/conversation/shared/composer/use-conversation-composer-handlers";
+import { useDefaultChatDeliveryPolicy } from "@/hooks/settings/use-default-chat-delivery-policy";
 import { buildRoomAgentSessionKey } from "@/lib/conversation/session-key";
+import { useI18n } from "@/shared/i18n/i18n-context";
 import type { Agent } from "@/types/agent/agent";
 import type { UseAgentConversationReturn } from "@/types/agent/agent-conversation";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 
-import type { GroupChatComposerModel } from "../view/group-chat-panel-view";
 import {
-  resolveRoomGoalCreateDisabledReason,
-} from "../../room-goal-model";
+  buildBaseChatComposerProps,
+  buildComposerSessionSettingTarget,
+  type SharedComposerConversation,
+} from "../../../../shared/room-chat-panel-core";
+import { resolveRoomGoalCreateDisabledReason } from "../../room-goal-model";
+import type { GroupChatComposerModel } from "../view/group-chat-panel-view";
 import { projectRoomPendingInputQueueItems } from "./group-chat-panel-projection";
 import type { RoomGoalComposerModel } from "./use-room-goal-composer";
 
-type ComposerConversation = Pick<
+type ComposerConversation = SharedComposerConversation & Pick<
   UseAgentConversationReturn,
-  | "command_catalog"
-  | "context_usage"
   | "context_usage_by_agent"
-  | "enqueue_input_queue_message"
-  | "guide_input_queue_message"
-  | "input_queue_items"
-  | "is_loading"
-  | "messages"
-  | "is_history_loading"
-  | "is_session_loading"
-  | "ws_state"
   | "pending_agent_slots"
   | "room_agent_execution_states"
-  | "runtime_phase"
-  | "send_message"
-  | "set_goal"
-  | "stop_generation"
   | "stopping_agent_round_ids"
 >;
 
@@ -57,9 +45,9 @@ interface UseGroupChatComposerModelOptions {
   onInitialDraftConsumed?: () => void;
   roomId: string | null;
   roomMembers: Agent[];
+  runtimeKind: AgentRuntimeKind;
   scrollToBottom: (behavior?: ScrollBehavior) => void;
   sessionKey: string | null;
-  runtimeKind: AgentRuntimeKind;
 }
 
 export function useGroupChatComposerModel({
@@ -71,24 +59,17 @@ export function useGroupChatComposerModel({
   onInitialDraftConsumed,
   roomId,
   roomMembers,
+  runtimeKind,
   scrollToBottom,
   sessionKey,
-  runtimeKind,
 }: UseGroupChatComposerModelOptions): GroupChatComposerModel {
   const { t } = useI18n();
   const defaultDeliveryPolicy = useDefaultChatDeliveryPolicy();
-  const draftScopeKey = buildComposerDraftScopeKey({ roomId, sessionKey });
-  const historyScopeKey = buildComposerHistoryScopeKey({ roomId });
   const localDirectoryAgentId = agentId ?? roomMembers[0]?.agent_id ?? null;
-  const prepareAttachments = useCallback(
-    async (files: File[]) => {
-      if (!roomId || !conversationId) {
-        throw new Error(t("room.attachment_session_not_ready"));
-      }
-      return prepareRoomConversationAttachments(roomId, conversationId, files);
-    },
-    [conversationId, roomId, t],
-  );
+  const prepareAttachments = useCallback(async (files: File[]) => {
+    if (!roomId || !conversationId) throw new Error(t("room.attachment_session_not_ready"));
+    return prepareRoomConversationAttachments(roomId, conversationId, files);
+  }, [conversationId, roomId, t]);
   const handlers = useConversationComposerHandlers({
     canSendInitialDraft: true,
     initialDraft,
@@ -121,129 +102,77 @@ export function useGroupChatComposerModel({
       }),
       stopGeneration,
     );
-  }, [
-    pendingAgentSlots,
-    roomAgentExecutionStates,
-    stopGeneration,
-    stoppingAgentRoundIds,
-  ]);
-  const createGoal = useCallback(async (
-    objective: string,
-  ) => {
-    if (!sessionKey) {
-      throw new Error(t("room.goal_session_not_ready"));
-    }
+  }, [pendingAgentSlots, roomAgentExecutionStates, stopGeneration, stoppingAgentRoundIds]);
+  const createGoal = useCallback(async (objective: string) => {
+    if (!sessionKey) throw new Error(t("room.goal_session_not_ready"));
     const leadAgentId = goal.leadAgentId.trim();
     const disabledReason = resolveRoomGoalCreateDisabledReason(roomMembers, leadAgentId, t);
     if (disabledReason) throw new Error(disabledReason);
-    await setGoal(objective, {
-      replace_existing: true,
-      target_agent_ids: [leadAgentId],
-      token_budget: null,
-    });
+    await setGoal(objective, { replace_existing: true, target_agent_ids: [leadAgentId], token_budget: null });
   }, [goal.leadAgentId, roomMembers, sessionKey, setGoal, t]);
+
   return {
-    continuationMessages: conversation.messages,
-    continuationReady: !conversation.is_history_loading && !conversation.is_session_loading && conversation.ws_state === "connected",
-    commandCatalog: conversation.command_catalog,
-    contextUsage: conversation.context_usage,
+    ...buildBaseChatComposerProps({
+      conversation,
+      defaultDeliveryPolicy,
+      draftScopeKey: buildComposerDraftScopeKey({ roomId, sessionKey }),
+      handlers,
+      historyScopeKey: buildComposerHistoryScopeKey({ roomId }),
+      runtimeKind,
+      sessionKey,
+    }),
     contextUsageItems: roomMembers.map((member) => ({
       agentId: member.agent_id,
       avatar: member.avatar,
       name: member.name,
       usage: conversation.context_usage_by_agent[member.agent_id] ?? null,
     })),
-    defaultDeliveryPolicy,
-    draftScopeKey,
     goalCreateDisabledReason: goal.createDisabledReason,
     goalScopeLabel: t("goal.scope_room"),
-    historyScopeKey,
-    inputQueueItems: projectRoomPendingInputQueueItems(
-      conversation.input_queue_items,
-    ),
-    isLoading: conversation.is_loading,
+    inputQueueItems: projectRoomPendingInputQueueItems(conversation.input_queue_items),
     localDirectorySessionKey: conversationId && localDirectoryAgentId
-      ? buildRoomAgentSessionKey(
-          conversationId,
-          localDirectoryAgentId,
-        )
+      ? buildRoomAgentSessionKey(conversationId, localDirectoryAgentId)
       : undefined,
-    workGraphSessionKey: sessionKey ?? undefined,
-    onCreateGoal: sessionKey
-      ? (objective: string) => createGoal(objective)
-      : undefined,
+    onCreateGoal: sessionKey ? createGoal : undefined,
     onEnqueueMessage: conversation.enqueue_input_queue_message,
-    onGuideQueuedMessage: conversation.guide_input_queue_message,
-    onPrepareAttachments: handlers.handlePrepareAttachments,
-    onSendMessage: handlers.handleSendMessage,
-    onStop: activeAgentRoundIds.length > 0
-      ? stopAllAgentOutputs
-      : undefined,
+    onStop: activeAgentRoundIds.length > 0 ? stopAllAgentOutputs : undefined,
     queueWhenSessionBusy: true,
     roomMembers,
-    runtimePhase: conversation.runtime_phase,
-    runtimeKind,
-    stopLabel: t("room.stop_all_outputs"),
     sessionSettings: conversationId && roomMembers.length > 0
       ? {
           initialTargetId: agentId ?? roomMembers[0].agent_id,
           runtimeKind,
-          targets: roomMembers.map((member) => ({
-            agentId: member.agent_id,
-            avatar: member.avatar,
-            defaultConnectorIds: member.options.connector_ids,
-            defaultModel: member.options.model,
-            defaultPermissionMode: member.options.permission_mode,
-            defaultProvider: member.options.provider,
-            name: member.name,
-            sessionKey: buildRoomAgentSessionKey(
-              conversationId,
-              member.agent_id,
-            ),
-          })),
+          targets: roomMembers.map((member) => buildComposerSessionSettingTarget(
+            member,
+            buildRoomAgentSessionKey(conversationId, member.agent_id),
+          )),
         }
       : undefined,
-    tourAnchor: CONVERSATION_TOUR_ANCHORS.composer,
+    stopLabel: t("room.stop_all_outputs"),
   };
 }
 
 type RoomStopConversation = Pick<
   ComposerConversation,
-  | "pending_agent_slots"
-  | "room_agent_execution_states"
-  | "stopping_agent_round_ids"
+  "pending_agent_slots" | "room_agent_execution_states" | "stopping_agent_round_ids"
 >;
 
 /** 按 execution 首见顺序冻结当前可停止目标，并用 slot 补齐 ACK 前空窗。 */
-export function collectActiveRoomAgentRoundIds(
-  conversation: RoomStopConversation,
-): string[] {
-  const stopping = new Set(
-    conversation.stopping_agent_round_ids.map((value) => value.trim()),
-  );
+export function collectActiveRoomAgentRoundIds(conversation: RoomStopConversation): string[] {
+  const stopping = new Set(conversation.stopping_agent_round_ids.map((value) => value.trim()));
   const result: string[] = [];
   const seen = new Set<string>();
   const append = (agentRoundId: string): void => {
-    const normalizedAgentRoundId = agentRoundId.trim();
-    if (
-      !normalizedAgentRoundId
-      || stopping.has(normalizedAgentRoundId)
-      || seen.has(normalizedAgentRoundId)
-    ) {
-      return;
-    }
-    seen.add(normalizedAgentRoundId);
-    result.push(normalizedAgentRoundId);
+    const id = agentRoundId.trim();
+    if (!id || stopping.has(id) || seen.has(id)) return;
+    seen.add(id);
+    result.push(id);
   };
   for (const state of conversation.room_agent_execution_states) {
-    if (state.phase !== "terminal") {
-      append(state.agent_round_id);
-    }
+    if (state.phase !== "terminal") append(state.agent_round_id);
   }
   for (const slot of conversation.pending_agent_slots) {
-    if (slot.status === "pending" || slot.status === "streaming") {
-      append(slot.agent_round_id);
-    }
+    if (slot.status === "pending" || slot.status === "streaming") append(slot.agent_round_id);
   }
   return result;
 }
@@ -253,8 +182,7 @@ export function stopRoomAgentOutputs(
   activeAgentRoundIds: readonly string[],
   stopGeneration: (agentRoundId: string) => void,
 ): void {
-  const targetSnapshot = [...activeAgentRoundIds];
-  for (const agentRoundId of targetSnapshot) {
+  for (const agentRoundId of [...activeAgentRoundIds]) {
     stopGeneration(agentRoundId);
   }
 }

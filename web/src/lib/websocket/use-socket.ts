@@ -9,14 +9,10 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import type {
   WebSocketConfig,
   WebSocketMessage,
@@ -82,11 +78,7 @@ export function useWebSocket(options: UseWebSocketOptions) {
     ],
   );
   const channelKey = buildSharedSocketKey(config);
-  const ownerScopeGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const ownerScopeGeneration = useAuthOwnerScopeGeneration();
   const initialSnapshot = sharedWebSocketRegistry.getSnapshot(channelKey);
   const [state, setState] = useState<WebSocketState>(initialSnapshot.state);
   const [error, setError] = useState<Event | null>(initialSnapshot.error);

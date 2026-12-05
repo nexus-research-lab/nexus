@@ -12,11 +12,11 @@ import (
 )
 
 func (r *Repository) Statistics(ctx context.Context, owner string) (map[string][]protocol.WorkGraphWorkflowStatistics, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT u.workflow_id,u.workflow_version,e.status,e.created_at,e.completed_at,
+	rows, err := r.db.QueryContext(ctx, r.dialect.Rebind(`SELECT u.workflow_id,u.workflow_version,e.status,e.created_at,e.completed_at,
  (SELECT COUNT(*) FROM execution_attempts a WHERE a.execution_id=e.execution_id),
  (SELECT COUNT(*) FROM execution_attempts a WHERE a.execution_id=e.execution_id AND a.status='failed')
  FROM execution_workflow_usage u JOIN executions e ON e.execution_id=u.execution_id
- WHERE u.owner_user_id=`+r.bind(1)+` AND e.owner_user_id=`+r.bind(2), owner, owner)
+ WHERE u.owner_user_id=? AND e.owner_user_id=?`), owner, owner)
 	if err != nil {
 		return nil, err
 	}

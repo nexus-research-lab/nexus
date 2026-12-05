@@ -124,7 +124,7 @@ export function SetupPage() {
   return (
     <AccessPageFrame formWidth="wide" introduction={
       <AccessPageIntroduction
-        backHomeLabel={t("setup.back_home")}
+        backHomeLabel={t("login.intro_back_home")}
         eyebrow={t("setup.eyebrow")}
         title={t("setup.headline")}
         description={t("setup.description")}
@@ -169,7 +169,7 @@ export function SetupPage() {
                 <UiInput autoComplete="username" id={`${fieldId}-username`} maxLength={64} minLength={3} onChange={(event) => setField("username", event.target.value)} pattern="[a-z0-9._-]+" required value={draft.username} variant="surface" />
               </UiField>
             </div>
-            <UiField htmlFor={`${fieldId}-display-name`} label={t("setup.display_name")} required>
+            <UiField htmlFor={`${fieldId}-display-name`} label={t("capability.pairing_display_name")} required>
               <UiInput id={`${fieldId}-display-name`} maxLength={128} onChange={(event) => setField("displayName", event.target.value)} required value={draft.displayName} variant="surface" />
             </UiField>
             <div className="grid gap-4 sm:grid-cols-2">

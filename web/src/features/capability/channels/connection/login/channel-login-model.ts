@@ -40,7 +40,7 @@ type ChannelLoginStatusDefinition = Omit<
 const LOGIN_STATUS_PRESENTATIONS: Record<string, ChannelLoginStatusDefinition> = {
   cancelled: {
     icon: "terminal",
-    labelKey: "capability.channel_login_status_cancelled",
+    labelKey: "execution.status_cancelled",
     tone: "warning",
   },
   error: {
@@ -50,7 +50,7 @@ const LOGIN_STATUS_PRESENTATIONS: Record<string, ChannelLoginStatusDefinition> =
   },
   expired: {
     icon: "warning",
-    labelKey: "capability.channel_login_status_expired",
+    labelKey: "execution.attempt_timed_out",
     tone: "warning",
   },
   running: {

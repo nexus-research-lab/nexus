@@ -69,7 +69,7 @@ it("only reconciles an unknown save while retaining the editable draft", async (
   panel();
   expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("My draft");
-  await userEvent.click(screen.getByRole("button", { name: MESSAGES.en["capability.memory_check_save_result"] }));
+  await userEvent.click(screen.getByRole("button", { name: MESSAGES.en["common.refresh"] }));
   expect(controller.reconcileSave).toHaveBeenCalledOnce();
   expect(controller.save).not.toHaveBeenCalled();
   expect(controller.overwriteConflict).not.toHaveBeenCalled();

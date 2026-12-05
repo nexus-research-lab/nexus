@@ -26,13 +26,13 @@ const PRIMARY_TAB_DEFINITIONS = [
     anchor: SIDEBAR_TOUR_ANCHORS.chat_tab,
     icon: MessageCircle,
     key: "chat",
-    labelKey: "sidebar.tab_chat",
+    labelKey: "capability.pairing_target_chats",
   },
   {
     anchor: SIDEBAR_TOUR_ANCHORS.projects_tab,
     icon: ProjectIcon,
     key: "projects",
-    labelKey: "sidebar.tab_projects",
+    labelKey: "project.title",
   },
   {
     anchor: SIDEBAR_TOUR_ANCHORS.contacts_tab,
@@ -161,7 +161,7 @@ export function buildSidebarUtilityLabels(
     login: t("sidebar.login_remote"),
     logout: t("sidebar.logout"),
     profile: t("sidebar.profile"),
-    settings: t("sidebar.settings"),
+    settings: t("settings.title"),
   };
 }
 

@@ -3,14 +3,11 @@
  * OUTPUT: 绑定 projectId 的权威项目快照、读取状态、重读与写命令结果的提交；换项目或换 owner 时清空，旧响应一律丢弃。
  * POS: 项目详情页资源；不读共享目录，写命令成功后经 replace 提交同一项目的新版本。
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState} from "react";
 
 import { getProjectApi } from "@/lib/api/project/project-api";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import type { Project } from "@/types/project/project";
 
@@ -24,11 +21,7 @@ interface ProjectDetailState {
 }
 
 export function useProjectDetail(projectId: string) {
-  const ownerGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const ownerGeneration = useAuthOwnerScopeGeneration();
   const scope = `${ownerGeneration}\0${projectId}`;
   const [state, setState] = useState<ProjectDetailState>(() => emptyState(scope));
   const requestRef = useRef(0);
