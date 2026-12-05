@@ -9,7 +9,6 @@ import { Forward } from "lucide-react";
 import { useConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { getInitials } from "@/shared/lib/avatar";
-import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { cn } from "@/shared/ui/class-name";
@@ -74,7 +73,7 @@ export function MessageUserSection(props: MessageUserSectionProps) {
   return <MessageUserSectionContent key={JSON.stringify([message.session_key, message.agent_id, message.message_id, message.round_id])} {...props} />;
 }
 
-/** 用户原话逐条显示为只读气泡（无编辑、重跑），最后一条下方标出转发来源；悬停标注可看 Nexus 另外补充的话。 */
+/** 用户原话逐条显示为只读气泡（无编辑、重跑），最后一条下方标出转发来源；协调者另写的补充只给线程看，不显示。 */
 function ForwardedUserMessages({
   forwarded,
   hostOutcome,
@@ -94,7 +93,6 @@ function ForwardedUserMessages({
             <ForwardedFootnote
               alignment={props.alignment}
               forwarded={forwarded.origin === "forwarded"}
-              note={forwarded.note}
               outcomeKey={hostOutcome ?? null}
               personal={personal}
             />
@@ -110,13 +108,11 @@ function ForwardedUserMessages({
 function ForwardedFootnote({
   alignment = "right",
   forwarded,
-  note,
   outcomeKey,
   personal,
 }: {
   alignment?: "left" | "right";
   forwarded: boolean;
-  note: string;
   outcomeKey: HostRunOutcomeLabelKey | null;
   personal: boolean;
 }) {
@@ -141,7 +137,7 @@ function ForwardedFootnote({
   );
   return (
     <div className={cn("mt-1 flex min-w-0", alignment === "left" ? "justify-start" : "justify-end")}>
-      {note ? <UiTooltip label={`${t("message.coordinator_message.triggered")}：${note}`}>{label}</UiTooltip> : label}
+      {label}
     </div>
   );
 }

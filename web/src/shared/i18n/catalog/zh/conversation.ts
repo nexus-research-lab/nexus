@@ -877,7 +877,6 @@ export const zhConversationMessages = {
   "message.avatar_details": "查看头像详情",
   "message.guidance": "补充要求",
   "message.follow_up.triggered": "跟进",
-  "message.coordinator_message.triggered": "Nexus 的补充",
   "message.thread_update.triggered": "线程回报",
   "message.thread_message.triggered": "线程消息",
   "message.forwarded.main": "转发自主窗口",

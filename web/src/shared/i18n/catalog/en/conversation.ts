@@ -880,7 +880,6 @@ export const enConversationMessages = {
   "message.avatar_details": "View avatar details",
   "message.guidance": "Additional guidance",
   "message.follow_up.triggered": "Follow-up",
-  "message.coordinator_message.triggered": "Note from Nexus",
   "message.thread_update.triggered": "Thread update",
   "message.thread_message.triggered": "Thread message",
   "message.forwarded.main": "Forwarded from main chat",

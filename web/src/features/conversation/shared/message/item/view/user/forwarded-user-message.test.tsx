@@ -1,5 +1,5 @@
 // INPUT: 协调者交给线程的输入行（附用户原话 / 用户从任务列表直开 / 没有原话 / 线程之间的消息）。
-// OUTPUT: 附了原话的行显示为用户本人的只读气泡，转发的标出来源，悬停标注看协调者补充；其余照旧是分隔条或隐藏。
+// OUTPUT: 附了原话的行显示为用户本人的只读气泡，转发的标出来源；协调者的补充不显示，只有线程之间的消息画分隔条。
 // POS: 线程时间线里用户原话转发的展示回归。
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
@@ -53,7 +53,7 @@ it("shows forwarded user words as read-only user bubbles labeled with where they
   expect(screen.getAllByRole("button", { name: "Copy message" })).toHaveLength(2);
 });
 
-it("labels forwarded words from a project coordinator as project chat and reveals the note on hover", async () => {
+it("labels forwarded words from a project coordinator as project chat without revealing the coordinator note", async () => {
   renderInThread(coordinatorMessage({
     coordinator_note: "只改上下文面板",
     cited_user_messages: JSON.stringify(["这部分去掉吧"]),
@@ -61,7 +61,9 @@ it("labels forwarded words from a project coordinator as project chat and reveal
   }), false);
   expect(screen.getByText("这部分去掉吧")).toBeTruthy();
   fireEvent.mouseEnter(screen.getByText("Forwarded from project chat"));
-  expect((await screen.findByRole("tooltip")).textContent).toBe("Note from Nexus：只改上下文面板");
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  expect(screen.queryByText(/只改上下文面板/)).toBeNull();
 });
 
 it("shows a task the user opened from the task list as their own message without a forwarded label", () => {
@@ -75,9 +77,9 @@ it("shows a task the user opened from the task list as their own message without
   expect(screen.queryByText("Forwarded from main chat")).toBeNull();
 });
 
-it("keeps the divider for coordinator notes without user words and for messages between threads", () => {
-  const { unmount } = renderInThread(coordinatorMessage({ coordinator_note: "顺便看下日志" }), true);
-  expect(screen.getByRole("note").textContent).toContain("顺便看下日志");
+it("hides coordinator notes without user words and keeps the divider for messages between threads", () => {
+  const { container, unmount } = renderInThread(coordinatorMessage({ coordinator_note: "顺便看下日志" }), true);
+  expect(container.textContent).toBe("");
   unmount();
 
   renderInThread(coordinatorMessage({
@@ -86,6 +88,7 @@ it("keeps the divider for coordinator notes without user words and for messages 
     from_thread_title: "改接口",
     cited_user_messages: JSON.stringify(["不该出现"]),
   }), true);
+  expect(screen.getByRole("note").textContent).toContain("Thread message");
   expect(screen.getByRole("note").textContent).toContain("我这边改了接口");
   expect(screen.queryByText("不该出现")).toBeNull();
 });
