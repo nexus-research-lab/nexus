@@ -275,7 +275,7 @@ func BuildAgentClientOptionsWithConfig(
 		// Claude 仍内置 Cron，调用方不得通过 ExtraEnv 重新开启第二套调度器。
 		runtimeEnv = mergeRuntimeEnv(runtimeEnv, hostManagedScheduleRuntimeEnv(effectiveRuntimeKind))
 	}
-	runtimeEnv = mergeRuntimeEnv(runtimeEnv, sessionWorkspaceRuntimeEnv(input.SessionWorkspace, effectiveRuntimeKind))
+	runtimeEnv = mergeRuntimeEnv(runtimeEnv, sessionWorkspaceRuntimeEnv(input.SessionWorkspace))
 	unsetEnv := finalizeUnsetEnvKeys(unsetKeys, runtimeEnv)
 
 	var structuredRuntimeConfig *agentclient.RuntimeConfig
