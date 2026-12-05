@@ -271,27 +271,27 @@ func (t *residentTarget) residentPrompt() *agentsvc.ResidentPrompt {
 	}
 }
 
-// basePrompt 是主窗口的前厅底座提示词，替换 runtime 内置的编码型底座；其余对话为空，沿用内置底座。
+// basePrompt 是前厅（主窗口与项目协调者）替换 runtime 内置编码型底座的提示词；后台线程为空，沿用内置底座。
 func (t *residentTarget) basePrompt() string {
-	if t == nil || !t.isMainWindow() {
+	if t == nil || !t.isCoordinator() {
 		return ""
 	}
 	return agentsvc.MainWindowBasePrompt()
 }
 
-// defaultEffort 是主窗口的默认思考强度：前厅偏快问快答与聊天，未显式设置时用 low 缩短思考耗时；
-// 后台线程与项目对话为空，沿用模型默认深度思考。
+// defaultEffort 是前厅（主窗口与项目协调者）的默认思考强度：未显式设置时用 low 缩短思考耗时；
+// 后台线程为空，沿用模型默认深度思考。
 func (t *residentTarget) defaultEffort() string {
-	if t == nil || !t.isMainWindow() {
+	if t == nil || !t.isCoordinator() {
 		return ""
 	}
 	return "low"
 }
 
-// deniedTools 是主窗口收窄掉的工具：写文件、子智能体与浏览器操作（多步点按）只在后台线程里用，
-// 主窗口只留查、搜、小改与开线程；快速查网页用 WebSearch / WebFetch。
+// deniedTools 是前厅（主窗口与项目协调者）收窄掉的工具：写文件、子智能体与浏览器操作只在后台线程里用，
+// 前厅只留查、搜、小改与开线程；快速查网页用 WebSearch / WebFetch。
 func (t *residentTarget) deniedTools() []string {
-	if t == nil || !t.isMainWindow() {
+	if t == nil || !t.isCoordinator() {
 		return nil
 	}
 	return []string{"Write", "Agent", "mcp__nexus__browser"}

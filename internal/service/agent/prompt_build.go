@@ -95,7 +95,7 @@ func (s *Service) BuildRuntimePrompt(ctx context.Context, agentValue *protocol.A
 	return s.prompts.Build(ctx, agentValue, nil)
 }
 
-// MainWindowBasePrompt 是主窗口替换 runtime 内置底座的前厅底座提示词；线程与项目对话仍用内置底座。
+// MainWindowBasePrompt 是主窗口与项目协调者共用的前厅底座提示词，替换 runtime 内置编码型底座；后台线程仍用内置底座。
 func MainWindowBasePrompt() string {
 	return strings.TrimSpace(mainWindowBasePrompt)
 }

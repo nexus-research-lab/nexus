@@ -253,7 +253,10 @@ func buildNexusCommandMCPTool(
 	return command.NewToolForDomains(func(callCtx context.Context, request command.Request) (any, error) {
 		domain := strings.ToLower(strings.TrimSpace(request.Domain))
 		if len(domains) > 0 && !slices.Contains(domains, domain) {
-			return nil, fmt.Errorf("主窗口不处理 %s domain：耗时或多步的工作用 start_thread 交给后台任务", request.Domain)
+			if slices.Contains(domains, command.DomainSubagent) {
+				return nil, fmt.Errorf("后台任务不使用 %s domain", request.Domain)
+			}
+			return nil, fmt.Errorf("前厅对话不处理 %s domain：耗时或多步的工作用 start_thread 交给后台任务", request.Domain)
 		}
 		if domain == command.DomainSubagent {
 			if isolatedWorkGraphMCPRound(actor.SourceContextType) {
@@ -277,9 +280,12 @@ func buildNexusCommandMCPTool(
 	}, domains, command.NewDiagnostics(logger, actor)), actor, true, nil
 }
 
-// mainWindowCommandDomains 是主窗口前厅的 command domain：提醒、跟进、线程与电脑操作。
-// Goal、Execution 与子智能体是干活用的，归后台线程；已绑定 Goal 的续跑轮次保留全部，旧会话的 Goal 能收尾。
-var mainWindowCommandDomains = []string{command.DomainComputer, command.DomainAutomation, command.DomainFollowUp, command.DomainThread}
+// coordinatorCommandDomains 是前厅（主窗口与项目协调者）的 command domain：提醒、跟进、线程与电脑操作。
+// Goal、Execution 不进主智能体常驻对话，子智能体只在后台线程里用；已绑定 Goal 的续跑轮次保留全部，旧会话的 Goal 能收尾。
+var coordinatorCommandDomains = []string{command.DomainComputer, command.DomainAutomation, command.DomainFollowUp, command.DomainThread}
+
+// threadCommandDomains 是主窗口线程与项目线程的 command domain：去掉 Goal / Execution，保留子智能体与线程协作。
+var threadCommandDomains = []string{command.DomainComputer, command.DomainAutomation, command.DomainFollowUp, command.DomainThread, command.DomainSubagent}
 
 // commandDomainsFor 返回本轮 command 工具开放的 domain；nil 表示全部。
 func commandDomainsFor(ctx context.Context, threads threadcommand.Service, actor command.Actor, round nexusmcp.RoundContext) []string {
@@ -291,10 +297,13 @@ func commandDomainsFor(ctx context.Context, threads threadcommand.Service, actor
 	}
 	ownerCtx := runtimehost.ContextWithExactOwner(ctx, actor.OwnerUserID)
 	scope, err := threads.CommandScopeOf(ownerCtx, actor.OwnerUserID, protocol.ParseSessionKey(actor.SessionKey).Ref)
-	if err != nil || scope == nil || scope.ThreadID != "" || scope.Scope.Kind != protocol.ThreadScopeMain {
+	if err != nil || scope == nil {
 		return nil
 	}
-	return mainWindowCommandDomains
+	if scope.ThreadID != "" {
+		return threadCommandDomains
+	}
+	return coordinatorCommandDomains
 }
 
 func normalizedAutomationRunContext(value *protocol.AutomationRunContext) *protocol.AutomationRunContext {
