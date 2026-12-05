@@ -5,8 +5,6 @@ package realtime
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -417,14 +415,8 @@ func (s *Service) buildRoomDirectedMessageRecord(
 	}, nil
 }
 
-func roomDirectedMessageCommandID(conversationID string, sourceAgentID string, commandID string) string {
-	digest := sha256.Sum256([]byte(strings.Join([]string{
-		"directed_message",
-		strings.TrimSpace(conversationID),
-		strings.TrimSpace(sourceAgentID),
-		strings.TrimSpace(commandID),
-	}, "\x00")))
-	return "rdm_" + hex.EncodeToString(digest[:12])
+func roomDirectedMessageCommandID(conversationID, sourceAgentID, commandID string) string {
+	return hashRoomRealtimeID("rdm_", "directed_message", conversationID, sourceAgentID, commandID)
 }
 
 func normalizeRoomDirectedMessageRecipients(values []string) []string {
@@ -567,6 +559,16 @@ func validateRoomDirectedMessageDelay(wakePolicy protocol.RoomWakePolicy, delayS
 	return nil
 }
 
+func buildRoomDirectedEvent(sessionKey, roomID, conversationID, agentID, messageID string, data map[string]any) protocol.EventMessage {
+	event := protocol.NewEvent(protocol.EventTypeRoomDirectedMessage, data)
+	event.SessionKey = sessionKey
+	event.RoomID = roomID
+	event.ConversationID = conversationID
+	event.AgentID = agentID
+	event.MessageID = messageID
+	return event
+}
+
 func newRoomDirectedMessageEvent(message protocol.RoomDirectedMessageRecord) protocol.EventMessage {
 	data := map[string]any{
 		"message_id":         message.MessageID,
@@ -591,12 +593,7 @@ func newRoomDirectedMessageEvent(message protocol.RoomDirectedMessageRecord) pro
 	if strings.TrimSpace(message.CorrelationID) != "" {
 		data["correlation_id"] = strings.TrimSpace(message.CorrelationID)
 	}
-	event := protocol.NewEvent(protocol.EventTypeRoomDirectedMessage, data)
-	event.RoomID = message.RoomID
-	event.ConversationID = message.ConversationID
-	event.AgentID = message.SourceAgentID
-	event.MessageID = message.MessageID
-	return event
+	return buildRoomDirectedEvent("", message.RoomID, message.ConversationID, message.SourceAgentID, message.MessageID, data)
 }
 
 func newRoomDirectedMessageWakeEvent(
@@ -605,25 +602,21 @@ func newRoomDirectedMessageWakeEvent(
 	eventKind string,
 	extra map[string]any,
 ) protocol.EventMessage {
+	sourceAgentID := strings.TrimSpace(wake.SourceAgentID)
+	messageID := strings.TrimSpace(wake.MessageID)
 	data := map[string]any{
-		"message_id":      strings.TrimSpace(wake.MessageID),
+		"message_id":      messageID,
 		"event_kind":      strings.TrimSpace(eventKind),
 		"room_id":         roundValue.RoomID,
 		"conversation_id": roundValue.ConversationID,
-		"source_agent_id": strings.TrimSpace(wake.SourceAgentID),
+		"source_agent_id": sourceAgentID,
 		"target_agent_id": strings.TrimSpace(wake.TargetAgentID),
 		"reply_route":     wake.ReplyRoute,
 	}
 	for key, value := range extra {
 		data[key] = value
 	}
-	event := protocol.NewEvent(protocol.EventTypeRoomDirectedMessage, data)
-	event.SessionKey = protocol.BuildRoomSharedSessionKey(roundValue.ConversationID)
-	event.RoomID = roundValue.RoomID
-	event.ConversationID = roundValue.ConversationID
-	event.AgentID = strings.TrimSpace(wake.SourceAgentID)
-	event.MessageID = strings.TrimSpace(wake.MessageID)
-	return event
+	return buildRoomDirectedEvent(protocol.BuildRoomSharedSessionKey(roundValue.ConversationID), roundValue.RoomID, roundValue.ConversationID, sourceAgentID, messageID, data)
 }
 
 func newRoomDirectedMessageScheduledWakeEvent(message protocol.RoomDirectedMessageRecord) protocol.EventMessage {
@@ -639,13 +632,7 @@ func newRoomDirectedMessageScheduledWakeEvent(message protocol.RoomDirectedMessa
 		"wake_policy":     string(message.WakePolicy),
 		"delay_seconds":   message.DelaySeconds,
 	}
-	event := protocol.NewEvent(protocol.EventTypeRoomDirectedMessage, data)
-	event.SessionKey = protocol.BuildRoomSharedSessionKey(message.ConversationID)
-	event.RoomID = message.RoomID
-	event.ConversationID = message.ConversationID
-	event.AgentID = message.SourceAgentID
-	event.MessageID = message.MessageID
-	return event
+	return buildRoomDirectedEvent(protocol.BuildRoomSharedSessionKey(message.ConversationID), message.RoomID, message.ConversationID, message.SourceAgentID, message.MessageID, data)
 }
 
 func roomSlotReplyRoute(slot *activeRoomSlot) protocol.RoomReplyRoute {
@@ -909,13 +896,7 @@ func (s *Service) scheduleRoomDirectedQueueDispatch(
 	}
 	ownerUserID := authctx.OwnerUserID(ctx)
 	s.wakeTimers.ScheduleDispatch(key, roomDirectedWakeBatchWindow, func() {
-		s.StartSessionBackgroundTask(
-			sessionKey,
-			ownerUserID,
-			func(taskCtx context.Context) {
-				s.dispatchNextInputQueueItem(taskCtx, sessionKey, roomID, conversationID)
-			},
-		)
+		s.scheduleRoomInputQueueDispatch(sessionKey, ownerUserID, roomID, conversationID)
 	})
 }
 
@@ -939,28 +920,33 @@ func (s *Service) startRoomDirectedMessageWake(
 	return s.runPersistedImmediateRoomDirectedMessageWake(ctx, contextValue, message)
 }
 
+func (s *Service) persistDirectedWakeIfPending(
+	ctx context.Context,
+	message protocol.RoomDirectedMessageRecord,
+	dueAt time.Time,
+) (workspacestore.RoomDirectedMessageWake, bool, error) {
+	wake := workspacestore.RoomDirectedMessageWake{
+		WakeID:      strings.TrimSpace(message.MessageID),
+		OwnerUserID: authctx.OwnerUserID(ctx),
+		Message:     message,
+		DueAt:       dueAt.UnixMilli(),
+		CreatedAt:   time.Now().UnixMilli(),
+	}
+	if _, err := s.directedWakes.ScheduleIfAbsent(wake); err != nil {
+		return wake, false, err
+	}
+	pending, err := s.roomDirectedMessageWakePending(wake.OwnerUserID, wake.WakeID)
+	return wake, pending, err
+}
+
 func (s *Service) runPersistedImmediateRoomDirectedMessageWake(
 	ctx context.Context,
 	contextValue *protocol.ConversationContextAggregate,
 	message protocol.RoomDirectedMessageRecord,
 ) error {
-	wake := workspacestore.RoomDirectedMessageWake{
-		WakeID:      strings.TrimSpace(message.MessageID),
-		OwnerUserID: authctx.OwnerUserID(ctx),
-		Message:     message,
-		DueAt:       time.Now().UnixMilli(),
-		CreatedAt:   time.Now().UnixMilli(),
-	}
-	_, err := s.directedWakes.ScheduleIfAbsent(wake)
-	if err != nil {
+	wake, pending, err := s.persistDirectedWakeIfPending(ctx, message, time.Now())
+	if err != nil || !pending {
 		return err
-	}
-	pending, pendingErr := s.roomDirectedMessageWakePending(wake.OwnerUserID, wake.WakeID)
-	if pendingErr != nil {
-		return pendingErr
-	}
-	if !pending {
-		return nil
 	}
 	if err = s.runRoomDirectedMessageWake(ctx, contextValue, message); err != nil {
 		return err
@@ -1030,18 +1016,7 @@ func (s *Service) scheduleRoomDirectedMessageWake(ctx context.Context, message p
 	if delay <= 0 {
 		return errors.New("delay_seconds must be positive")
 	}
-	wake := workspacestore.RoomDirectedMessageWake{
-		WakeID:      strings.TrimSpace(message.MessageID),
-		OwnerUserID: authctx.OwnerUserID(ctx),
-		Message:     message,
-		DueAt:       time.Now().Add(delay).UnixMilli(),
-		CreatedAt:   time.Now().UnixMilli(),
-	}
-	_, err := s.directedWakes.ScheduleIfAbsent(wake)
-	if err != nil {
-		return err
-	}
-	pending, err := s.roomDirectedMessageWakePending(wake.OwnerUserID, wake.WakeID)
+	wake, pending, err := s.persistDirectedWakeIfPending(ctx, message, time.Now().Add(delay))
 	if err != nil {
 		return err
 	}
@@ -1069,34 +1044,16 @@ func (s *Service) scheduleRoomDirectedMessageWakeRetry(
 	}
 	dueAt := time.Now().Add(roomDirectedMessageWakeRetryDelay)
 	if message.WakePolicy == protocol.RoomWakePolicyDelayed {
-		requestedDueAt := time.UnixMilli(message.Timestamp).Add(
-			time.Duration(message.DelaySeconds) * time.Second,
-		)
-		if requestedDueAt.After(dueAt) {
+		if requestedDueAt := time.UnixMilli(message.Timestamp).Add(time.Duration(message.DelaySeconds) * time.Second); requestedDueAt.After(dueAt) {
 			dueAt = requestedDueAt
 		}
 	}
-	wake := workspacestore.RoomDirectedMessageWake{
-		WakeID:      strings.TrimSpace(message.MessageID),
-		OwnerUserID: authctx.OwnerUserID(ctx),
-		Message:     message,
-		DueAt:       dueAt.UnixMilli(),
-		CreatedAt:   time.Now().UnixMilli(),
-	}
-	_, err := s.directedWakes.ScheduleIfAbsent(wake)
-	if err != nil {
-		return err
-	}
-	pending, err := s.roomDirectedMessageWakePending(wake.OwnerUserID, wake.WakeID)
+	wake, pending, err := s.persistDirectedWakeIfPending(ctx, message, dueAt)
 	if err != nil {
 		return err
 	}
 	if pending {
-		delay := time.Until(dueAt)
-		if delay < 0 {
-			delay = 0
-		}
-		s.schedulePersistedRoomDirectedWake(wake, delay)
+		s.schedulePersistedRoomDirectedWake(wake, max(time.Until(dueAt), 0))
 	}
 	return nil
 }

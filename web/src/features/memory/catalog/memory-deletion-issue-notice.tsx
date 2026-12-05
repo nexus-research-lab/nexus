@@ -92,16 +92,16 @@ function getRecoveryAction({
     case "reconcile":
       return {
         busy,
-        busyLabel: t("capability.memory_delete_checking_result"),
+        busyLabel: t("capability.scheduled_dialog_reconciling"),
         disabled,
         icon: <RefreshCw className="h-3.5 w-3.5" />,
-        label: t("capability.memory_delete_check_result"),
+        label: t("common.refresh"),
         onClick: () => onReconcile(path),
       };
     case "retry":
       return {
         disabled,
-        label: t("capability.memory_delete_retry"),
+        label: t("home.room_delete_recovery.action_delete_again"),
         onClick: () => onRetry(path),
       };
     case "start_new_intent":

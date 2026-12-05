@@ -136,7 +136,7 @@ export function OrganizationMembersPanel({ toolbarActions }: { toolbarActions?: 
       {loadFailed || mutationsBlocked ? (
           <UiButton disabled={loading || pendingKey !== null} onClick={() => void loadMembers()} size="sm" variant="text">
             <RefreshCw className={loading ? getUiSpinnerClassName({ size: "sm" }) : "h-3.5 w-3.5"} />
-            {t("members.refresh")}
+            {t("common.refresh")}
           </UiButton>
       ) : null}
 
@@ -154,7 +154,7 @@ export function OrganizationMembersPanel({ toolbarActions }: { toolbarActions?: 
         </div>
         {members.length > 0 ? (
           <div className={cn("hidden gap-3 border-b border-(--divider-subtle-color) px-4 py-2 @min-[560px]/members:grid", columns)}>
-            <span className={SETTINGS_CONTROL_LABEL_CLASS_NAME}>{t("members.column_member")}</span>
+            <span className={SETTINGS_CONTROL_LABEL_CLASS_NAME}>{t("settings.personal.role_member")}</span>
             <span className={cn("px-3", SETTINGS_CONTROL_LABEL_CLASS_NAME)}>{t("members.column_role")}</span>
             <span className={SETTINGS_CONTROL_LABEL_CLASS_NAME}>{t("members.column_access")}</span>
             {showActions ? <span className={SETTINGS_CONTROL_LABEL_CLASS_NAME}>{t("members.column_actions")}</span> : null}
@@ -228,12 +228,12 @@ export function OrganizationMembersPanel({ toolbarActions }: { toolbarActions?: 
               </div>
               {showActions ? <div className="flex justify-end">
                 {canRemove ? <UiButton
-                  aria-label={`${t("members.remove")}: ${member.display_name || member.username}`}
+                  aria-label={`${t("settings.shared_workspaces.access_none")}: ${member.display_name || member.username}`}
                   disabled={writesDisabled}
                   size="sm"
                   variant="text"
                   onClick={() => void updateMember(member, { status: "revoked" })}
-                >{t("members.remove")}</UiButton> : null}
+                >{t("settings.shared_workspaces.access_none")}</UiButton> : null}
               </div> : null}
               </article>
             );

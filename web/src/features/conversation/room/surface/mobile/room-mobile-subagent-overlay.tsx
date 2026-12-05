@@ -37,7 +37,7 @@ export function RoomMobileSubagentOverlay({
   }
 
   return (
-    <RoomMobileOverlayFrame label={t("subagents.panel_title")} onClose={onClose}>
+    <RoomMobileOverlayFrame label={t("subagents.label")} onClose={onClose}>
       <RoomSubagentTaskSurface
         currentAgentId={currentAgentId}
         layout="mobile"

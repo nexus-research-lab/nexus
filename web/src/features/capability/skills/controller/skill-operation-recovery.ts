@@ -1,6 +1,7 @@
 // INPUT: 当前页面发起的精确 Skill 操作意图，以及只读 Skill 详情快照。
 // OUTPUT: 页面内稳定意图键和只基于权威快照的 applied/unproven 对账结论。
 // POS: Skill marketplace 写恢复的纯模型；不发请求、不生成业务 ID，也不执行重试。
+import { encodeIntentKey } from "@/shared/lib/recovery/mutation-recovery";
 import type { SkillDetail } from "@/types/capability/skill";
 
 export type SkillOperationIntent =
@@ -38,11 +39,6 @@ export type SkillOperationIntent =
 
 export type SkillOperationReconciliation = "applied" | "unproven";
 
-function intentPart(value: string | number | boolean): string {
-  const normalized = String(value);
-  return `${normalized.length}:${normalized}`;
-}
-
 /**
  * 只用于当前页面的互斥与恢复；这个键不会发送给服务端，也不能充当资源或请求 ID。
  */
@@ -52,20 +48,12 @@ export function skillOperationIntentKey(intent: SkillOperationIntent): string {
     case "check_updates":
       break;
     case "delete":
-      parts.push(intent.skillName);
-      break;
     case "update":
-      // baselineHasUpdate 只是本次对账证据，不属于操作身份；目录刷新后它可能变化，
-      // 但同一 Skill 的 update 锁必须保持同一个键。
+      // baselineHasUpdate 只是本次对账证据，不属于操作身份；同一 Skill 的 update 锁必须保持同一个键。
       parts.push(intent.skillName);
       break;
     case "import_local":
-      parts.push(
-        intent.fileName,
-        intent.fileSize,
-        intent.fileLastModified,
-        intent.fileType,
-      );
+      parts.push(intent.fileName, intent.fileSize, intent.fileLastModified, intent.fileType);
       break;
     case "import_git":
       parts.push(intent.url, intent.branch, intent.path);
@@ -74,7 +62,7 @@ export function skillOperationIntentKey(intent: SkillOperationIntent): string {
       parts.push(intent.skillName, intent.sourceKey, intent.sourceRef);
       break;
   }
-  return parts.map(intentPart).join("|");
+  return encodeIntentKey(parts);
 }
 
 export function skillOperationTargetName(

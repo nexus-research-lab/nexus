@@ -13,7 +13,7 @@ const CONNECTOR_CATEGORY_OPTIONS: { key: string; labelKey: TranslationKey }[] = 
   { key: "social", labelKey: "capability.connector_category_social" },
   { key: "ecommerce", labelKey: "capability.connector_category_ecommerce" },
   { key: "marketing", labelKey: "capability.connector_category_marketing" },
-  { key: "automation", labelKey: "capability.connector_category_automation" },
+  { key: "automation", labelKey: "capability.skill_title.automation" },
 ];
 
 const CONNECTOR_CATEGORY_ORDER = CONNECTOR_CATEGORY_OPTIONS

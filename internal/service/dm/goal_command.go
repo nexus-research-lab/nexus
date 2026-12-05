@@ -5,7 +5,6 @@ package dm
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
 
@@ -73,11 +72,7 @@ func (s *Service) persistGoalCommandRecord(
 			DeliveryPolicy:  string(protocol.ChatDeliveryPolicyAuto),
 			Purpose:         "goal_command",
 			ControlOnly:     true,
-			Metadata: map[string]string{
-				"subtype":                 "goal_set",
-				"goal_id":                 item.ID,
-				"goal_objective_revision": strconv.FormatInt(item.ObjectiveRevision(), 10),
-			},
+			Metadata:        runtimehost.GoalSetMetadataStrings(item),
 		},
 	)
 	if err != nil {

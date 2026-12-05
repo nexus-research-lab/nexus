@@ -6,7 +6,7 @@
 import { useMemo } from "react";
 
 import { useWorkspaceMarkdown } from "@/hooks/agent/use-workspace-markdown";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { cn } from "@/shared/ui/class-name";
 import { useI18n } from "@/shared/i18n/i18n-context";
@@ -15,6 +15,7 @@ import { UiButton } from "@/shared/ui/button/button";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
+import { UiReliabilityNotice } from "@/shared/ui/feedback/reliability-notice";
 import { UiMarkdownContent } from "@/shared/ui/markdown/markdown-content";
 import { UiSourceEditor } from "@/shared/ui/form/source-editor";
 import { useWorkspaceLiveStore } from "@/store/workspace-live";
@@ -81,16 +82,11 @@ export function MemoryDocumentPanel({
             {t("capability.memory_back_to_directory")}
           </UiButton>
         </div>
-        <UiResourceState
+        <UiReliabilityNotice
           impact={t("state.access_failure_impact")}
-          primaryAction={{
-            icon: <RefreshCw className="h-3.5 w-3.5" />,
-            label: t("state.retry"),
-            onClick: () => void controller.reload(),
-          }}
-          size="sm"
-          state="error"
+          refreshAction={{ label: t("state.retry"), onClick: () => void controller.reload() }}
           title={t("state.permission_title")}
+          tone="danger"
         />
       </div>
     );
@@ -180,58 +176,38 @@ function MemoryDocumentAlerts({
         />
       ) : null}
       {commandError ? (
-        <UiResourceState
-          className="min-h-0 py-3"
+        <UiReliabilityNotice
+          className="py-3"
           impact={t("feedback.unconfirmed_impact")}
-          primaryAction={{
-            busy: controller.isLoading,
-            icon: <RefreshCw className="h-3.5 w-3.5" />,
-            label: t("capability.memory_check_save_result"),
-            onClick: () => void controller.reload(),
-          }}
-          size="sm"
-          state="error"
+          refreshAction={{ busy: controller.isLoading, label: t("common.refresh"), onClick: () => void controller.reload() }}
           title={t("capability.memory_save_failed")}
+          tone="danger"
         />
       ) : null}
-      {controller.saveIssue ? (
-        <MemorySaveIssueNotice controller={controller} />
-      ) : null}
+      {controller.saveIssue ? <MemorySaveIssueNotice controller={controller} /> : null}
       {resourceFailure && !resourceFailure.access && hasLoadedContent ? (
-        <UiResourceState
-          className="min-h-0 py-3"
+        <UiReliabilityNotice
+          className="py-3"
           impact={t("capability.memory_stale_document_impact")}
-          primaryAction={{
-            icon: <RefreshCw className="h-3.5 w-3.5" />,
-            label: t("state.retry"),
-            onClick: () => void controller.reload(),
-          }}
-          role="status"
-          size="sm"
-          state="error"
+          refreshAction={{ label: t("state.retry"), onClick: () => void controller.reload() }}
           title={t("capability.memory_document_refresh_failed")}
+          tone="danger"
+          urgency="polite"
         />
       ) : null}
     </div>
   );
 }
 
-function MemorySaveIssueNotice({
-  controller,
-}: {
-  controller: MemoryDocumentController;
-}) {
+function MemorySaveIssueNotice({ controller }: { controller: MemoryDocumentController }) {
   const { t } = useI18n();
   const issue = controller.saveIssue;
-  if (!issue) {
-    return null;
-  }
+  if (!issue) return null;
   if (issue.kind === "conflict") {
-    const reviewing = issue.phase === "review";
-    if (reviewing) {
-      return (
-        <UiResourceState
-          className="min-h-0 py-3"
+    return issue.phase === "review"
+      ? (
+        <UiReliabilityNotice
+          className="py-3"
           impact={t("capability.memory_conflict_review_impact")}
           primaryAction={{
             disabled: controller.isSaving || controller.isReconciling,
@@ -245,58 +221,49 @@ function MemorySaveIssueNotice({
             onClick: () => void controller.overwriteConflict(),
             tone: "danger",
           }}
-          size="sm"
           state="decision"
           title={t("capability.memory_conflict_review_title")}
           tone="warning"
         />
+      )
+      : (
+        <UiReliabilityNotice
+          className="py-3"
+          impact={t("capability.memory_conflict_impact")}
+          refreshAction={{
+            busy: controller.isLoading,
+            busyLabel: t("capability.memory_loading_latest"),
+            label: t("capability.memory_load_latest"),
+            onClick: () => void controller.reload(),
+          }}
+          title={t("capability.memory_conflict_title")}
+          tone="danger"
+        />
       );
-    }
-    return (
-      <UiResourceState
-        className="min-h-0 py-3"
-        impact={t("capability.memory_conflict_impact")}
-        primaryAction={{
-          busy: controller.isLoading,
-          busyLabel: t("capability.memory_loading_latest"),
-          icon: <RefreshCw className="h-3.5 w-3.5" />,
-          label: t("capability.memory_load_latest"),
-          onClick: () => void controller.reload(),
-        }}
-        size="sm"
-        state="error"
-        title={t("capability.memory_conflict_title")}
-      />
-    );
   }
   if (issue.kind === "outcome_unknown") {
     return (
-      <UiResourceState
-        className="min-h-0 py-3"
+      <UiReliabilityNotice
+        className="py-3"
         impact={t("capability.memory_save_unknown_impact")}
-        primaryAction={{
+        refreshAction={{
           busy: controller.isReconciling,
-          busyLabel: t("capability.memory_checking_save_result"),
-          icon: <RefreshCw className="h-3.5 w-3.5" />,
-          label: t("capability.memory_check_save_result"),
+          busyLabel: t("capability.scheduled_dialog_reconciling"),
+          label: t("common.refresh"),
           onClick: () => void controller.reconcileSave(),
         }}
-        size="sm"
-        state="error"
-        title={t(issue.reconciliationFailed
-          ? "capability.memory_save_check_failed_title"
-          : "capability.memory_save_unknown_title")}
+        title={t(issue.reconciliationFailed ? "capability.memory_save_check_failed_title" : "capability.memory_save_unknown_title")}
+        tone="danger"
       />
     );
   }
   return (
-    <UiResourceState
-      className="min-h-0 py-3"
+    <UiReliabilityNotice
+      className="py-3"
       impact={t("capability.memory_not_applied_impact")}
       nextStep={t("capability.memory_not_applied_next_step")}
-      size="sm"
-      state="error"
       title={t("capability.memory_not_applied_title")}
+      tone="danger"
     />
   );
 }
@@ -329,16 +296,11 @@ function MemoryDocumentBody({
   }
   if (controller.resourceError && !hasLoadedContent) {
     return (
-      <UiResourceState
+      <UiReliabilityNotice
         impact={t("state.read_failure_impact")}
-        primaryAction={{
-          icon: <RefreshCw className="h-3.5 w-3.5" />,
-          label: t("state.retry"),
-          onClick: () => void controller.reload(),
-        }}
-        size="sm"
-        state="error"
+        refreshAction={{ label: t("state.retry"), onClick: () => void controller.reload() }}
         title={t("capability.memory_load_failed")}
+        tone="danger"
       />
     );
   }

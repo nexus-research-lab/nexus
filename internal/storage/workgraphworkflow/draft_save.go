@@ -5,10 +5,12 @@ package workgraphworkflow
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
 // ErrRevisionConflict 表示草图或命名图已变化，本次事务未应用。
@@ -35,63 +37,52 @@ func (r *Repository) SaveDraft(
 		head++
 		selected = head
 	}
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	result, err := tx.ExecContext(ctx, `
+	if err := storage.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		affected, err := storage.ExecAffected(ctx, tx, r.dialect, `
 UPDATE workgraph_workflow_drafts
-SET head_revision = `+r.bind(1)+`, selected_revision = `+r.bind(2)+`,
-    save_scheduled = `+r.bind(3)+`, saved_workflow_id = `+r.bind(4)+`,
-    saved_revision = `+r.bind(5)+`, updated_at = `+r.bind(6)+`
-WHERE owner_user_id = `+r.bind(7)+` AND preview_id = `+r.bind(8)+`
-  AND head_revision = `+r.bind(9)+` AND selected_revision = `+r.bind(10)+`
-  AND saved_workflow_id = `+r.bind(11)+` AND saved_revision = `+r.bind(12),
-		head, selected, false, workflow.ID, selected, r.timestamp(savedAt),
-		draft.OwnerUserID, draft.PreviewID, draft.HeadRevision, draft.SelectedRevision,
-		draft.SavedWorkflowID, draft.SavedRevision,
-	)
-	if err != nil {
-		return nil, err
-	}
-	if affected, affectedErr := result.RowsAffected(); affectedErr != nil {
-		return nil, affectedErr
-	} else if affected != 1 {
-		return nil, ErrRevisionConflict
-	}
-	if metadataChanged {
-		payload, encodeErr := marshalJSON(preview)
-		if encodeErr != nil {
-			return nil, encodeErr
+SET head_revision = ?, selected_revision = ?, save_scheduled = ?, saved_workflow_id = ?, saved_revision = ?, updated_at = ?
+WHERE owner_user_id = ? AND preview_id = ?
+  AND head_revision = ? AND selected_revision = ?
+  AND saved_workflow_id = ? AND saved_revision = ?`,
+			head, selected, false, workflow.ID, selected, r.timestamp(savedAt),
+			draft.OwnerUserID, draft.PreviewID, draft.HeadRevision, draft.SelectedRevision,
+			draft.SavedWorkflowID, draft.SavedRevision,
+		)
+		if err != nil {
+			return err
 		}
-		if _, err = tx.ExecContext(ctx, `
-INSERT INTO workgraph_workflow_draft_versions (preview_id, revision, preview_json, created_at)
-VALUES (`+r.bind(1)+`,`+r.bind(2)+`,`+r.jsonBind(3)+`,`+r.bind(4)+`)`,
-			draft.PreviewID, head, payload, r.timestamp(savedAt)); err != nil {
-			return nil, err
+		if affected != 1 {
+			return ErrRevisionConflict
 		}
-	}
-	switch {
-	case expectedWorkflowVersion == 0 && workflow.Version == 1:
-		err = r.createWorkflow(ctx, tx, workflow)
-	case expectedWorkflowVersion > 0 && workflow.Version == expectedWorkflowVersion+1:
-		err = r.updateWorkflow(ctx, tx, workflow)
-	case expectedWorkflowVersion > 0 && workflow.Version == expectedWorkflowVersion:
-		// Even a content-identical save must fence concurrent aggregate updates.
-		var currentVersion int64
-		err = tx.QueryRowContext(ctx, `SELECT version FROM workgraph_workflows
-WHERE owner_user_id = `+r.bind(1)+` AND workflow_id = `+r.bind(2), workflow.OwnerUserID, workflow.ID).Scan(&currentVersion)
-		if err == nil && currentVersion != expectedWorkflowVersion {
-			err = ErrRevisionConflict
+		if metadataChanged {
+			payload, err := marshalJSON(preview)
+			if err != nil {
+				return err
+			}
+			if err = r.insertDraftVersion(ctx, tx, draft.PreviewID, head, payload, savedAt); err != nil {
+				return err
+			}
 		}
-	default:
-		err = ErrRevisionConflict
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err = tx.Commit(); err != nil {
+		switch {
+		case expectedWorkflowVersion == 0 && workflow.Version == 1:
+			return r.createWorkflow(ctx, tx, workflow)
+		case expectedWorkflowVersion > 0 && workflow.Version == expectedWorkflowVersion+1:
+			return r.updateWorkflow(ctx, tx, workflow)
+		case expectedWorkflowVersion > 0 && workflow.Version == expectedWorkflowVersion:
+			// Even a content-identical save must fence concurrent aggregate updates.
+			var currentVersion int64
+			err = tx.QueryRowContext(ctx,
+				r.dialect.Rebind(`SELECT version FROM workgraph_workflows WHERE owner_user_id = ? AND workflow_id = ?`),
+				workflow.OwnerUserID, workflow.ID,
+			).Scan(&currentVersion)
+			if err == nil && currentVersion != expectedWorkflowVersion {
+				return ErrRevisionConflict
+			}
+			return err
+		default:
+			return ErrRevisionConflict
+		}
+	}); err != nil {
 		return nil, err
 	}
 	return &workflow, nil

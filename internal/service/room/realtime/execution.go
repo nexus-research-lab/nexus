@@ -200,7 +200,7 @@ func (s *Service) runSlot(
 
 	result, err := execution.executeRound(client)
 	if err != nil {
-		if errors.Is(err, errRoomRuntimeWakeLost) {
+		if errors.Is(err, runtimehost.ErrRuntimeWakeLost) {
 			// 原进程已被替换，没有可接续的输出；按取消收尾，不向用户报错。
 			logger.Info("Room runtime 自唤醒准备期间进程已切换，放弃接续")
 			s.handleSlotCancelled(slotCtx, roundValue, slot, mapper, result)
@@ -725,7 +725,7 @@ func roomSlotRuntimeInputOptions(roundValue *activeRoomRound, slot *activeRoomSl
 		options.Meta || options.Synthetic || options.HiddenFromUser {
 		return options
 	}
-	options.RecallQuery = strings.TrimSpace(slot.Trigger.Content)
+	options.RecallQuery = slot.Trigger.Content
 	return options
 }
 

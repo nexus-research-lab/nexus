@@ -1,19 +1,14 @@
 /**
  * INPUT: Preferences 失败的 Problem/Impact/Recovery 文案和已确认安全的对账动作。
  * OUTPUT: 持续、可读、不自动消失的设置恢复提示。
- * POS: Preferences 恢复动作投影；卡片视图复用 settings/shared，不推断结果或自动重放 PATCH。
+ * POS: Preferences 恢复动作投影；卡片视图复用 UiReliabilityNotice，不推断结果或自动重放 PATCH。
  */
 "use client";
 
-import { RefreshCw } from "lucide-react";
-
 import { useI18n } from "@/shared/i18n/i18n-context";
-import { SettingsReliabilityNotice } from "../../shared/settings-reliability-notice";
+import { UiReliabilityNotice } from "@/shared/ui/feedback/reliability-notice";
 
-import type {
-  PreferenceFeedback,
-  PreferenceRecoveryControls,
-} from "../model/settings-preferences-model";
+import type { PreferenceFeedback, PreferenceRecoveryControls } from "../model/settings-preferences-model";
 
 export function PreferencesReliabilityNotice({
   feedback,
@@ -23,39 +18,33 @@ export function PreferencesReliabilityNotice({
   recovery?: PreferenceRecoveryControls;
 }) {
   const { t } = useI18n();
-  if (!feedback) {
-    return null;
-  }
-  const success = feedback.tone === "success";
-  const primaryAction = !success && recovery
-    ? recovery.canRepairProjection
+  if (!feedback) return null;
+  const activeRecovery = feedback.tone !== "success" ? recovery : undefined;
+  const primaryAction = activeRecovery && !activeRecovery.canRepairProjection && activeRecovery.canCompare
+    ? { disabled: activeRecovery.checking, label: t("settings.general.preferences_reapply_draft"), onClick: activeRecovery.reapplyDraft }
+    : undefined;
+  const refreshAction = activeRecovery && !primaryAction
+    ? activeRecovery.canRepairProjection
       ? {
-          busy: recovery.repairing,
-          busyLabel: t("settings.general.preferences_repairing_projection"),
-          disabled: recovery.checking,
-          icon: <RefreshCw className="h-3.5 w-3.5" />,
-          label: t("settings.general.preferences_repair_projection"),
-          onClick: recovery.repairProjection,
+          busy: activeRecovery.repairing, busyLabel: t("settings.general.preferences_repairing_projection"),
+          disabled: activeRecovery.checking, label: t("settings.general.preferences_repair_projection"),
+          onClick: activeRecovery.repairProjection,
         }
-      : recovery.canCompare
-        ? {
-            disabled: recovery.checking,
-            label: t("settings.general.preferences_reapply_draft"),
-            onClick: recovery.reapplyDraft,
-          }
-        : {
-            busy: recovery.checking,
-            busyLabel: t("settings.general.preferences_checking"),
-            icon: <RefreshCw className="h-3.5 w-3.5" />,
-            label: t("settings.general.preferences_check_latest"),
-            onClick: recovery.checkLatest,
-          }
+      : {
+          busy: activeRecovery.checking, busyLabel: t("settings.general.echo_checking"),
+          label: t("settings.providers.ccswitch_refresh_settings"), onClick: activeRecovery.checkLatest,
+        }
     : undefined;
   return (
-    <SettingsReliabilityNotice
+    <UiReliabilityNotice
       dataAttributes={{ "data-preferences-reliability": feedback.tone }}
-      feedback={feedback}
+      description={feedback.tone === "success" ? feedback.message : undefined}
+      impact={feedback.tone === "success" ? undefined : feedback.impact}
       primaryAction={primaryAction}
+      refreshAction={refreshAction}
+      title={feedback.title}
+      tone={feedback.tone}
+      urgency="polite"
     />
   );
 }

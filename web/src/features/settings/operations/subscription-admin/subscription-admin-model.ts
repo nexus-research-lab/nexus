@@ -123,31 +123,31 @@ const FEEDBACK_COPY: Record<SubscriptionFeedbackEvent, FeedbackCopy> = {
   "account-save-failed": {
     impact: "settings.subscription.mutation_not_applied_impact",
     nextStep: "settings.subscription.mutation_not_applied_next_step",
-    title: "settings.subscription.save_failed_title",
+    title: "settings.providers.save_failed_title",
     tone: "error",
   },
   "account-save-succeeded": {
     message: "settings.subscription.save_success_message",
-    title: "settings.subscription.save_success_title",
+    title: "agent_options.save_success",
     tone: "success",
   },
   "load-failed": {
     impact: "state.read_failure_impact",
     nextStep: "state.retry_next_step",
     recoveryAction: "refresh",
-    title: "settings.subscription.load_failed_title",
+    title: "settings.providers.load_failed_title",
     tone: "error",
   },
   "plan-create-failed": {
     impact: "settings.subscription.mutation_not_applied_impact",
     nextStep: "settings.subscription.mutation_not_applied_next_step",
-    title: "settings.subscription.plan_create_failed_title",
+    title: "settings.shared_workspaces.create_failed_title",
     tone: "error",
   },
   "plan-create-invalid": {
     impact: "settings.subscription.validation_impact",
     nextStep: "settings.subscription.validation_next_step",
-    title: "settings.subscription.plan_create_failed_title",
+    title: "settings.shared_workspaces.create_failed_title",
     tone: "error",
   },
   "plan-create-succeeded": {
@@ -158,13 +158,13 @@ const FEEDBACK_COPY: Record<SubscriptionFeedbackEvent, FeedbackCopy> = {
   "plan-save-failed": {
     impact: "settings.subscription.mutation_not_applied_impact",
     nextStep: "settings.subscription.mutation_not_applied_next_step",
-    title: "settings.subscription.plan_save_failed_title",
+    title: "settings.providers.save_failed_title",
     tone: "error",
   },
   "plan-save-invalid": {
     impact: "settings.subscription.validation_impact",
     nextStep: "settings.subscription.validation_next_step",
-    title: "settings.subscription.plan_save_failed_title",
+    title: "settings.providers.save_failed_title",
     tone: "error",
   },
   "plan-save-succeeded": {
@@ -313,7 +313,7 @@ export function buildSubscriptionReadFailure(
     impact: t("state.read_failure_impact"),
     nextStep: t("state.retry_next_step"),
     recoveryAction: "refresh",
-    title: t("settings.subscription.load_failed_title"),
+    title: t("settings.providers.load_failed_title"),
     tone: "error",
   };
 }

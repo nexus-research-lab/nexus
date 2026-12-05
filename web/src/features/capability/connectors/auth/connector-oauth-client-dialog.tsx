@@ -283,7 +283,7 @@ function ConnectorOauthClientFooter({
           type="submit"
           variant="solid"
         >
-          {t("capability.oauth_save")}
+          {t("common.save")}
         </UiButton>
       </div>
     </UiDialogFooter>

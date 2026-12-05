@@ -17,7 +17,7 @@ it("keeps unknown writes locked after reads until the user explicitly starts a n
   const { result } = renderHook(() => useExternalSkillSources({ active: false, feedback }));
   await act(async () => { await result.current.toggle(source, false); });
   await act(async () => { feedback.report.mock.lastCall![0].action.onClick(); });
-  expect(feedback.report.mock.lastCall![0].action.label).toBe("capability.skill_operation_new_intent_action");
+  expect(feedback.report.mock.lastCall![0].action.label).toBe("capability.connector_new_intent_action");
   await act(async () => { await result.current.toggle(source, false); });
   expect(api.update).toHaveBeenCalledTimes(1);
   await act(async () => { feedback.report.mock.lastCall![0].action.onClick(); });

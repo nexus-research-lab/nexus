@@ -99,7 +99,7 @@ func (s *Service) handleChat(
 	}
 	if execution.runner.runtimeWakeClientMismatch() {
 		execution.abortRegisteredRound()
-		return errRuntimeWakeLost
+		return runtimehost.ErrRuntimeWakeLost
 	}
 	if err = execution.admitContinuationStart(); err != nil {
 		execution.abortRegisteredRound()
@@ -672,18 +672,15 @@ func dmRoomPermissionRoute(sessionKey string, session protocol.Session) (string,
 }
 
 func (e *dmChatExecution) registerRunner() {
-	e.service.Runtime.RegisterGoalAccountingIdentity(e.sessionKey, e.request.RoundID, e.runner.UsageGoalID)
-	e.service.Runtime.RegisterGoalAccountingFlush(e.sessionKey, e.request.RoundID, e.runner.flushGoalUsage)
-	e.service.Runtime.RegisterGoalAccountingClear(e.sessionKey, e.request.RoundID, e.runner.clearGoalUsage)
-	e.service.Runtime.RegisterGoalAccountingFinalize(e.sessionKey, e.request.RoundID, e.runner.beginGoalUsageFinalizing)
-	e.service.Runtime.RegisterGoalAccountingActivate(e.sessionKey, e.request.RoundID, e.runner.activateGoalUsage)
 	e.runner.initializeGoalUsageCreateGuard()
-	e.service.Runtime.RegisterGoalAccountingCreateGuard(
-		e.sessionKey,
-		e.request.RoundID,
-		e.request.RoundID,
-		e.runner.GoalUsageScopeConsumed,
-	)
+	e.service.RegisterGoalAccounting(e.sessionKey, e.request.RoundID, e.request.RoundID, runtimehost.GoalAccountingCallbacks{
+		Identity:    e.runner.UsageGoalID,
+		Flush:       e.runner.flushGoalUsage,
+		Clear:       e.runner.clearGoalUsage,
+		Finalize:    e.runner.beginGoalUsageFinalizing,
+		Activate:    e.runner.activateGoalUsage,
+		CreateGuard: e.runner.GoalUsageScopeConsumed,
+	})
 	e.service.Runtime.RegisterGoalObjectiveRevision(e.sessionKey, e.request.RoundID, e.runner.goalObjectiveRevision)
 }
 

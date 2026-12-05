@@ -142,7 +142,7 @@ function SubscriptionAccountRow({
             ) : (
               <Save className="h-3.5 w-3.5" />
             )}
-            {t("settings.subscription.save")}
+            {t("common.save")}
           </UiButton>
         </div>
       </div>
@@ -183,7 +183,7 @@ export function SubscriptionAccountView({
             ) : (
               <RefreshCw className="h-3.5 w-3.5" />
             )}
-            {t("settings.subscription.refresh")}
+            {t("common.refresh")}
           </UiButton>
           ) : null}
         </div>

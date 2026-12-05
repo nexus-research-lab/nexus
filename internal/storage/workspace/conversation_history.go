@@ -359,8 +359,7 @@ func (h *conversationHistoryStore) markBroken(ctx context.Context, scope string)
 	}
 }
 
-// resetScope 清空会话的表数据并进入回填状态；调用方持有会话锁。
-func (h *conversationHistoryStore) resetScope(ctx context.Context, scope, identity string, offset int64) error {
+func (h *conversationHistoryStore) withTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	db, err := h.database(ctx)
 	if err != nil {
 		return err
@@ -370,18 +369,52 @@ func (h *conversationHistoryStore) resetScope(ctx context.Context, scope, identi
 		return err
 	}
 	defer tx.Rollback()
-	if err = clearConversationHistoryScopeTx(ctx, tx, scope, false); err != nil {
-		return err
-	}
-	if err = writeConversationHistoryState(ctx, tx, scope, conversationHistoryState{
-		Status:            conversationHistoryStatusBackfilling,
-		Identity:          identity,
-		LedgerOffset:      offset,
-		ProjectionVersion: message.ProjectionVersion,
-	}); err != nil {
+	if err = fn(tx); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func queryHistoryList[T any](ctx context.Context, q conversationHistoryQuerier, scan func(*sql.Rows) (T, error), query string, args ...any) ([]T, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]T, 0)
+	for rows.Next() {
+		item, scanErr := scan(rows)
+		if scanErr != nil {
+			_ = rows.Close()
+			return nil, scanErr
+		}
+		result = append(result, item)
+	}
+	return result, errors.Join(rows.Err(), rows.Close())
+}
+
+func scanHistoryBytes(rows *sql.Rows) ([]byte, error) {
+	var b []byte
+	return b, rows.Scan(&b)
+}
+
+func scanHistoryString(rows *sql.Rows) (string, error) {
+	var s string
+	return s, rows.Scan(&s)
+}
+
+// resetScope 清空会话的表数据并进入回填状态；调用方持有会话锁。
+func (h *conversationHistoryStore) resetScope(ctx context.Context, scope, identity string, offset int64) error {
+	return h.withTx(ctx, func(tx *sql.Tx) error {
+		if err := clearConversationHistoryScopeTx(ctx, tx, scope, false); err != nil {
+			return err
+		}
+		return writeConversationHistoryState(ctx, tx, scope, conversationHistoryState{
+			Status:            conversationHistoryStatusBackfilling,
+			Identity:          identity,
+			LedgerOffset:      offset,
+			ProjectionVersion: message.ProjectionVersion,
+		})
+	})
 }
 
 // finishBackfill 把回填中的会话切到 ready；回填期间被标记失效或来源变化时放弃。调用方持有会话锁。
@@ -390,35 +423,26 @@ func (h *conversationHistoryStore) finishBackfill(
 	scope string,
 	validate func(conversationHistoryState) error,
 ) error {
-	db, err := h.database(ctx)
-	if err != nil {
-		return err
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	state, ok, err := readConversationHistoryState(ctx, tx, scope)
-	if err != nil {
-		return err
-	}
-	if !ok || state.Status != conversationHistoryStatusBackfilling {
-		return errConversationHistoryBackfillAborted
-	}
-	if validate != nil {
-		if err = validate(state); err != nil {
+	err := h.withTx(ctx, func(tx *sql.Tx) error {
+		state, ok, err := readConversationHistoryState(ctx, tx, scope)
+		if err != nil {
 			return err
 		}
-	}
-	state.Status = conversationHistoryStatusReady
-	if state.VerifiedUnfinished, err = conversationHistoryUnfinishedFingerprint(ctx, tx, scope); err != nil {
-		return err
-	}
-	if err = writeConversationHistoryState(ctx, tx, scope, state); err != nil {
-		return err
-	}
-	if err = tx.Commit(); err != nil {
+		if !ok || state.Status != conversationHistoryStatusBackfilling {
+			return errConversationHistoryBackfillAborted
+		}
+		if validate != nil {
+			if err = validate(state); err != nil {
+				return err
+			}
+		}
+		state.Status = conversationHistoryStatusReady
+		if state.VerifiedUnfinished, err = conversationHistoryUnfinishedFingerprint(ctx, tx, scope); err != nil {
+			return err
+		}
+		return writeConversationHistoryState(ctx, tx, scope, state)
+	})
+	if err != nil {
 		return err
 	}
 	// 整会话回填直接来自 canonical，本身就是本进程对该会话的校验；不记下的话，下一次读取会因为
@@ -443,22 +467,14 @@ func clearConversationHistoryScopeTx(ctx context.Context, tx *sql.Tx, scope stri
 
 // deleteScope 在会话删除时一次删掉四张表里的数据，避免孤儿行；随后按页归还空间。
 func (h *conversationHistoryStore) deleteScope(ctx context.Context, scope string) error {
-	db, err := h.database(ctx)
-	if err != nil {
+	if err := h.withTx(ctx, func(tx *sql.Tx) error {
+		return clearConversationHistoryScopeTx(ctx, tx, scope, true)
+	}); err != nil {
 		return err
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+	if db, err := h.database(ctx); err == nil {
+		_, _ = db.ExecContext(ctx, `PRAGMA incremental_vacuum(256)`)
 	}
-	defer tx.Rollback()
-	if err = clearConversationHistoryScopeTx(ctx, tx, scope, true); err != nil {
-		return err
-	}
-	if err = tx.Commit(); err != nil {
-		return err
-	}
-	_, _ = db.ExecContext(ctx, `PRAGMA incremental_vacuum(256)`)
 	return nil
 }
 
@@ -468,11 +484,7 @@ func (h *conversationHistoryStore) removeRounds(ctx context.Context, scope conve
 	if len(roundKeys) == 0 {
 		return nil
 	}
-	db, err := h.database(ctx)
-	if err != nil {
-		return err
-	}
-	state, ok, err := readConversationHistoryState(ctx, db, scope.key)
+	state, ok, err := h.state(ctx, scope.key)
 	if err != nil || !ok {
 		return err
 	}
@@ -483,32 +495,28 @@ func (h *conversationHistoryStore) removeRounds(ctx context.Context, scope conve
 	if state.Status != conversationHistoryStatusReady {
 		return nil
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, key := range roundKeys {
-		if _, err = tx.ExecContext(
-			ctx,
-			`DELETE FROM conversation_history_details WHERE scope = ? AND message_id IN
-			   (SELECT message_id FROM conversation_history_rows WHERE scope = ? AND round_key = ?)`,
-			scope.key, scope.key, key,
-		); err != nil {
-			return err
+	return h.withTx(ctx, func(tx *sql.Tx) error {
+		for _, key := range roundKeys {
+			if _, err = tx.ExecContext(
+				ctx,
+				`DELETE FROM conversation_history_details WHERE scope = ? AND message_id IN
+				   (SELECT message_id FROM conversation_history_rows WHERE scope = ? AND round_key = ?)`,
+				scope.key, scope.key, key,
+			); err != nil {
+				return err
+			}
+			if _, err = tx.ExecContext(ctx, `DELETE FROM conversation_history_rows WHERE scope = ? AND round_key = ?`, scope.key, key); err != nil {
+				return err
+			}
+			if _, err = tx.ExecContext(ctx, `DELETE FROM conversation_history_rounds WHERE scope = ? AND round_key = ?`, scope.key, key); err != nil {
+				return err
+			}
 		}
-		if _, err = tx.ExecContext(ctx, `DELETE FROM conversation_history_rows WHERE scope = ? AND round_key = ?`, scope.key, key); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `DELETE FROM conversation_history_rounds WHERE scope = ? AND round_key = ?`, scope.key, key); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+		return nil
+	})
 }
 
 // applyRows 在一个事务里落表一批行，after 在提交前执行（推进 ledger 偏移或校验回填状态）。
-// existingIsNewer 用于回填：表里已有的行是回填开始后实时写入的，比回填读到的快照新。
 func (h *conversationHistoryStore) applyRows(
 	ctx context.Context,
 	scope conversationHistoryScope,
@@ -516,24 +524,15 @@ func (h *conversationHistoryStore) applyRows(
 	backfillSeq int64,
 	after func(*sql.Tx) error,
 ) error {
-	db, err := h.database(ctx)
-	if err != nil {
-		return err
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err = applyConversationHistoryRowsTx(ctx, tx, scope, rows, backfillSeq); err != nil {
-		return err
-	}
-	if after != nil {
-		if err = after(tx); err != nil {
+	return h.withTx(ctx, func(tx *sql.Tx) error {
+		if err := applyConversationHistoryRowsTx(ctx, tx, scope, rows, backfillSeq); err != nil {
 			return err
 		}
-	}
-	return tx.Commit()
+		if after != nil {
+			return after(tx)
+		}
+		return nil
+	})
 }
 
 // applyLiveRows 落表实时写入；会话还没回填或已失效时跳过，事实来源里已有这些行，回填时一并处理。
@@ -815,29 +814,18 @@ func replaceConversationHistoryDetails(
 	}
 	keep := make(map[string]struct{})
 	collectConversationHistoryDetailRefs(skeleton["content"], keep)
-	rows, err := tx.QueryContext(
-		ctx,
+	existingRefs, err := queryHistoryList(
+		ctx, tx, scanHistoryString,
 		`SELECT detail_ref FROM conversation_history_details WHERE scope = ? AND message_id = ?`,
 		scope, messageID,
 	)
 	if err != nil {
 		return err
 	}
-	stale := make([]string, 0)
-	for rows.Next() {
-		var ref string
-		if err = rows.Scan(&ref); err != nil {
-			_ = rows.Close()
-			return err
+	for _, ref := range existingRefs {
+		if _, kept := keep[ref]; kept {
+			continue
 		}
-		if _, kept := keep[ref]; !kept {
-			stale = append(stale, ref)
-		}
-	}
-	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
-		return err
-	}
-	for _, ref := range stale {
 		if _, err = tx.ExecContext(
 			ctx,
 			`DELETE FROM conversation_history_details WHERE scope = ? AND detail_ref = ?`,

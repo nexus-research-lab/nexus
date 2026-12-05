@@ -21,7 +21,7 @@ import { ProjectThreadsTab } from "./project-threads-tab";
 type ProjectOverviewTab = "threads" | "context" | "scheduled";
 
 const TABS: ReadonlyArray<{ icon: LucideIcon; labelKey: TranslationKey; value: ProjectOverviewTab }> = [
-  { icon: Split, labelKey: "project.tab_threads", value: "threads" },
+  { icon: Split, labelKey: "thread.tab", value: "threads" },
   { icon: BookOpen, labelKey: "project.tab_context", value: "context" },
   { icon: CalendarClock, labelKey: "project.tab_scheduled", value: "scheduled" },
 ];

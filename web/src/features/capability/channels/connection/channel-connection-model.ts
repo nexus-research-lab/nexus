@@ -30,7 +30,7 @@ export type PendingChannelDelete =
 const ACCOUNT_STATUS_LABELS: Record<string, TranslationKey> = {
   configured: "capability.channel_account_configured",
   connected: "capability.channel_account_connected",
-  disabled: "capability.channel_account_disabled",
+  disabled: "capability.pairing_status_disabled",
   error: "capability.channel_account_error",
   pending: "capability.channel_account_pending",
 };
@@ -89,7 +89,7 @@ export function shouldStartChannelQRCodeLogin(
 export function channelAccountStatusLabel(status: string, t: I18nContextValue["t"]): string {
   return t(Object.prototype.hasOwnProperty.call(ACCOUNT_STATUS_LABELS, status)
     ? ACCOUNT_STATUS_LABELS[status]
-    : "capability.channel_account_unknown");
+    : "settings.computer_use.permission_unknown");
 }
 
 export function buildDiscordOauthUrl(config: Record<string, string>): string {

@@ -6,143 +6,51 @@
  * POS: Room 移动端 Surface 的主装配层。
  */
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 
-import { captureAuthOwnerScopeGeneration, subscribeAuthOwnerScopeGeneration } from "@/shared/auth/auth-owner-generation";
-import { useResettableState } from "@/shared/lib/react/state-hooks";
-
-import { buildComposerDraftScopeKey } from "@/features/conversation/shared/composer/composer-draft-scope";
-import type { ExecutionResource } from "@/features/conversation/shared/execution/use-execution-resource";
-import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
-import { isMainAgent } from "@/config/runtime-options";
-import { useI18n } from "@/shared/i18n/i18n-context";
-import type { RoomDialogSubmission } from "@/features/conversation/room/members/create-room-dialog";
 import { RoomMemberManagerDialog } from "@/features/conversation/room/members/room-member-manager-dialog";
-import type { Agent } from "@/types/agent/agent";
-import type {
-  AgentConversationIdentity,
-  RoomEventPayload,
-} from "@/types/agent/agent-conversation";
-import type {
-  ConversationSnapshotPayload,
-  RoomConversationView,
-} from "@/types/conversation/conversation";
-import type { AgentRuntimeKind } from "@/types/settings/preferences";
-import { buildRoomSharedSessionKey } from "@/lib/conversation/session-key";
+import { useI18n } from "@/shared/i18n/i18n-context";
+import { useResettableState } from "@/shared/lib/react/state-hooks";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
+import type { RoomConversationView } from "@/types/conversation/conversation";
 
 import { GroupThreadContextProvider } from "../../group/thread/group-thread-context";
 import { useRoomMemberManager } from "../../members/use-room-member-manager";
 import { RoomHistoryMenu } from "../history/room-history-menu";
+import type { RoomSurfaceSharedProps } from "../layout/room-surface-layout-types";
 import { RoomChatSurface } from "../room-chat-surface";
-import { resolveRoomSubagentTaskSource } from "../room-surface-model";
-import { RoomMobileActionsMenu } from "./room-mobile-actions-menu";
 import {
-  RoomMobileAuxiliaryOverlay,
-  type RoomMobileAuxiliaryTab,
-} from "./room-mobile-auxiliary-overlay";
+  deriveRoomSurfaceScope,
+  pickRoomChatSurfaceBaseProps,
+  resolveRoomSubagentTaskSource,
+} from "../room-surface-model";
+import { RoomExternalSessionsNotice } from "../room-surface-shared";
+import { RoomMobileActionsMenu } from "./room-mobile-actions-menu";
+import { RoomMobileAuxiliaryOverlay, type RoomMobileAuxiliaryTab } from "./room-mobile-auxiliary-overlay";
 import { RoomMobileConversationSwitcher } from "./room-mobile-conversation-switcher";
 import { RoomMobileHeader } from "./room-mobile-header";
 import { RoomMobileSubagentOverlay } from "./room-mobile-subagent-overlay";
 import { RoomMobileThreadOverlay } from "./room-mobile-thread-overlay";
-import type { RoomExternalSessionsReliability } from "../layout/room-surface-layout-types";
-import { ReadResourceReliabilityNotice } from "@/features/conversation/shared/read-resource-reliability-notice";
 
-interface RoomMobileSurfaceProps {
-  activeWorkspacePath: string | null;
-  availableRoomAgents: Agent[];
-  conversationId: string | null;
-  currentAgent: Agent;
-  currentAgentSessionIdentity: AgentConversationIdentity | null;
+interface RoomMobileSurfaceProps extends RoomSurfaceSharedProps {
   currentRoomConversation: RoomConversationView | null;
-  currentRoomConversations: RoomConversationView[];
-  currentRoomTitle: string;
-  currentRoomType: string;
-  executionResource: ExecutionResource;
-  executionTaskRuns: ConversationTaskRun[];
-  externalSessionsReliability: RoomExternalSessionsReliability;
-  initialDraft?: string | null;
   onBackToDirectory: () => void;
-  onConversationSnapshotChange: (snapshot: ConversationSnapshotPayload) => void;
-  onCreateConversation: (title?: string) => Promise<string | null>;
-  onDeleteConversation: (conversationId: string) => Promise<string | null>;
-  onExecutionTaskRunsChange: (runs: ConversationTaskRun[]) => void;
-  onInitialDraftConsumed?: () => void;
-  onManageRoom: (submission: RoomDialogSubmission) => Promise<void>;
-  onOpenAgentContact?: (agentId: string) => void;
-  onOpenMemberManager: () => Promise<void>;
-  onOpenWorkspaceFile: (
-    path: string | null,
-    workspaceAgentId?: string | null,
-  ) => void;
-  onRoomEvent?: (eventType: string, data: RoomEventPayload) => void;
-  onSelectConversation: (conversationId: string) => void;
-  onUpdateConversationTitle: (
-    conversationId: string,
-    title: string,
-  ) => Promise<void>;
-  roomHostAgentId: string | null;
-  roomHostAutoReplyEnabled: boolean;
-  roomAvatar?: string | null;
-  roomId: string | null;
-  roomMembers: Agent[];
-  roomPrivateMessagesEnabled: boolean;
-  roomSkillNames: string[];
-  runtimeKind: AgentRuntimeKind;
 }
 
-export function RoomMobileSurface({
-  activeWorkspacePath,
-  availableRoomAgents,
-  conversationId,
-  currentAgent,
-  currentAgentSessionIdentity,
-  currentRoomConversation,
-  currentRoomConversations,
-  currentRoomTitle,
-  currentRoomType,
-  executionResource,
-  executionTaskRuns,
-  externalSessionsReliability,
-  initialDraft = null,
-  onBackToDirectory,
-  onConversationSnapshotChange,
-  onCreateConversation,
-  onDeleteConversation,
-  onExecutionTaskRunsChange,
-  onInitialDraftConsumed,
-  onManageRoom,
-  onOpenAgentContact,
-  onOpenMemberManager,
-  onOpenWorkspaceFile,
-  onRoomEvent,
-  onSelectConversation,
-  onUpdateConversationTitle,
-  roomHostAgentId,
-  roomHostAutoReplyEnabled,
-  roomAvatar,
-  roomId,
-  roomMembers,
-  roomPrivateMessagesEnabled,
-  roomSkillNames,
-  runtimeKind,
-}: RoomMobileSurfaceProps) {
+export function RoomMobileSurface(props: RoomMobileSurfaceProps) {
+  const {
+    activeWorkspacePath, availableRoomAgents, conversationId, currentAgent,
+    currentAgentSessionIdentity, currentRoomConversation, currentRoomConversations,
+    currentRoomTitle, currentRoomType, executionResource, executionTaskRuns,
+    externalSessionsReliability, onBackToDirectory, onCreateConversation,
+    onDeleteConversation, onManageRoom, onOpenMemberManager, onOpenWorkspaceFile,
+    onSelectConversation, onUpdateConversationTitle, roomAvatar, roomHostAgentId,
+    roomHostAutoReplyEnabled, roomId, roomMembers, roomPrivateMessagesEnabled,
+    roomSkillNames,
+  } = props;
   const { t } = useI18n();
-  const isDm = currentRoomType === "dm";
-  // 主智能体只有一个主窗口对话：不提供会话切换、历史与新建。
-  const singleConversation = isDm && isMainAgent(currentAgent.agent_id);
-  const composerSessionKey = isDm
-    ? currentAgentSessionIdentity?.session_key?.trim() || null
-    : conversationId
-    ? buildRoomSharedSessionKey(conversationId)
-    : null;
-  const composerDraftScopeKey = buildComposerDraftScopeKey({
-    agentId: isDm ? currentAgent.agent_id : null,
-    roomId: isDm ? null : roomId,
-    sessionKey: composerSessionKey,
-  });
-  const ownerGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration, captureAuthOwnerScopeGeneration, captureAuthOwnerScopeGeneration,
-  );
+  const { composerDraftScopeKey, composerSessionKey, isDm, isMainWindow: singleConversation } = deriveRoomSurfaceScope(props);
+  const ownerGeneration = useAuthOwnerScopeGeneration();
   const navigationScopeKey = JSON.stringify([
     ownerGeneration, roomId, currentRoomType, conversationId,
     isDm ? currentAgent.agent_id : null, composerSessionKey,
@@ -157,19 +65,12 @@ export function RoomMobileSurface({
   }, navigationScopeKey);
   const memberManager = useRoomMemberManager(isDm ? null : roomId, onOpenMemberManager);
   const subagentTaskSource = useMemo(
-    () => resolveRoomSubagentTaskSource({
-      conversationId,
-      isDm,
-      roomId,
-      sessionIdentity: currentAgentSessionIdentity,
-    }),
+    () => resolveRoomSubagentTaskSource({ conversationId, isDm, roomId, sessionIdentity: currentAgentSessionIdentity }),
     [conversationId, currentAgentSessionIdentity, isDm, roomId],
   );
-  const conversationTitle = currentRoomConversation?.title?.trim()
-    || t("room.new_conversation");
-  const handleOpenAuxiliaryTab = (
-    tab: "subagents" | "workgraph" | "workspace",
-  ) => {
+  const conversationTitle = currentRoomConversation?.title?.trim() || t("room.new_conversation");
+
+  const handleOpenAuxiliaryTab = (tab: "subagents" | "workgraph" | "workspace") => {
     memberManager.close();
     if (tab === "subagents") {
       setActiveAuxiliaryTab(null);
@@ -184,14 +85,10 @@ export function RoomMobileSurface({
     setSubagentRequest((current) => ({ ...current, isOpen: false }));
     setActiveAuxiliaryTab(tab);
   };
-  const handleOpenSubagentTask = (
-    toolUseId: string,
-    hostAgentId?: string | null,
-  ) => {
+
+  const handleOpenSubagentTask = (toolUseId: string, hostAgentId?: string | null) => {
     const normalizedToolUseId = toolUseId.trim();
-    if (!normalizedToolUseId || !subagentTaskSource) {
-      return;
-    }
+    if (!normalizedToolUseId || !subagentTaskSource) return;
     memberManager.close();
     setActiveAuxiliaryTab(null);
     setSubagentRequest((current) => ({
@@ -201,10 +98,8 @@ export function RoomMobileSurface({
       toolUseId: normalizedToolUseId,
     }));
   };
-  const handleOpenWorkspaceFile = (
-    path: string | null,
-    workspaceAgentId?: string | null,
-  ) => {
+
+  const handleOpenWorkspaceFile = (path: string | null, workspaceAgentId?: string | null) => {
     onOpenWorkspaceFile(path, workspaceAgentId);
     if (path) {
       memberManager.close();
@@ -212,31 +107,14 @@ export function RoomMobileSurface({
       setActiveAuxiliaryTab("workspace");
     }
   };
+
   const chatSurface = (
     <RoomChatSurface
-      conversationId={conversationId}
-      currentAgent={currentAgent}
-      currentAgentSessionIdentity={currentAgentSessionIdentity}
-      currentRoomType={currentRoomType}
-      executionResource={executionResource}
-      initialDraft={initialDraft}
+      {...pickRoomChatSurfaceBaseProps(props)}
       layout="mobile"
-      onConversationSnapshotChange={onConversationSnapshotChange}
-      onCreateConversation={onCreateConversation}
-      onExecutionTaskRunsChange={onExecutionTaskRunsChange}
-      onInitialDraftConsumed={onInitialDraftConsumed}
-      onOpenAgentContact={onOpenAgentContact}
-      onOpenSubagentTask={subagentTaskSource
-        ? handleOpenSubagentTask
-        : undefined}
+      onOpenSubagentTask={subagentTaskSource ? handleOpenSubagentTask : undefined}
       onOpenWorkGraph={() => handleOpenAuxiliaryTab("workgraph")}
       onOpenWorkspaceFile={handleOpenWorkspaceFile}
-      onRoomEvent={onRoomEvent}
-      roomHostAgentId={roomHostAgentId}
-      roomHostAutoReplyEnabled={roomHostAutoReplyEnabled}
-      roomId={roomId}
-      roomMembers={roomMembers}
-      runtimeKind={runtimeKind}
     />
   );
 
@@ -268,30 +146,15 @@ export function RoomMobileSurface({
               canCreateConversation={!singleConversation}
               canOpenSubagents={subagentTaskSource !== null}
               isMembersLoading={memberManager.isLoading}
-              scopeKey={JSON.stringify([navigationScopeKey, memberManager.isOpen])}
               onCreateConversation={onCreateConversation}
-              onManageMembers={!isDm && roomId
-                ? memberManager.open
-                : undefined}
+              onManageMembers={!isDm && roomId ? memberManager.open : undefined}
               onOpenAuxiliaryTab={handleOpenAuxiliaryTab}
+              scopeKey={JSON.stringify([navigationScopeKey, memberManager.isOpen])}
             />
           </>
         )}
       />
-      {isDm && externalSessionsReliability.failure ? (
-        <ReadResourceReliabilityNotice
-          impact={t(externalSessionsReliability.failure.access
-            ? "conversation.external_sessions_access_impact"
-            : externalSessionsReliability.isStale
-            ? "conversation.external_sessions_stale_impact"
-            : "conversation.external_sessions_unavailable_impact")}
-          isRefreshing={externalSessionsReliability.isLoading}
-          onRefresh={externalSessionsReliability.refresh}
-          problem={t("conversation.external_sessions_refresh_failed")}
-          resource="room-external-sessions"
-          stale={externalSessionsReliability.isStale}
-        />
-      ) : null}
+      <RoomExternalSessionsNotice isDm={isDm} reliability={externalSessionsReliability} />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">

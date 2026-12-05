@@ -71,7 +71,7 @@ function ChannelLoginHeader({
         }),
       )}>
         <QrCode className="h-4 w-4 text-(--primary)" />
-        {t("capability.channel_login_heading")}
+        {t("capability.feishu_scan_title")}
       </h3>
       <p className={cn(
         "mt-1",

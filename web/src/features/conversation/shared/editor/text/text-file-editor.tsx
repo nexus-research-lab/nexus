@@ -10,7 +10,7 @@ import type { WorkspaceFilePreviewProps } from "../workspace-file-preview-types"
 import { LargeTextFilePreview } from "./large-text-file-preview";
 import { TextFileEditorBody } from "./text-file-editor-body";
 import { TextFileEditorHeader } from "./text-file-editor-header";
-import { buildTextFileEditorPresentation } from "./text-file-editor-model";
+import { projectTextFileEditorSurface } from "./text-file-editor-model";
 import { TextFileEditorReliability } from "./text-file-editor-reliability";
 import { useTextFileEditor } from "./use-text-file-editor";
 
@@ -40,27 +40,7 @@ export function TextFileEditor({
       />
     );
   }
-  const revisionReady = Boolean(editor.revision);
-  const saveBlocked = Boolean(
-    editor.saveIssue
-    && editor.saveIssue.kind !== "not_applied"
-    && editor.saveIssue.kind !== "retry_ready",
-  );
-  const presentation = buildTextFileEditorPresentation({
-    commandBusy: editor.isSaving || editor.isReconciling,
-    fileType,
-    isAvailable: editor.hasLoadedContent,
-    isDirty: editor.isDirty,
-    isEditing: editor.isEditing,
-    isExternalWriting: editor.isExternalWriting,
-    isLoading: editor.isLoading,
-    isSaving: editor.isSaving,
-    liveState: editor.liveState,
-    revisionReady,
-    saveBlocked,
-    translate: t,
-  });
-
+  const { presentation, reliabilityProps } = projectTextFileEditorSurface(editor, fileType, t);
   return (
     <>
       <TextFileEditorHeader
@@ -73,20 +53,7 @@ export function TextFileEditor({
         path={path}
         presentation={presentation}
       />
-      <TextFileEditorReliability
-        hasLoadedContent={editor.hasLoadedContent}
-        isLoading={editor.isLoading}
-        isReconciling={editor.isReconciling}
-        isSaving={editor.isSaving}
-        onAdoptLatest={editor.adoptLatest}
-        onLoadLatest={() => void editor.loadContent()}
-        onOverwrite={() => void editor.overwriteConflict()}
-        onReconcile={() => void editor.reconcileSave()}
-        onRetrySave={() => void editor.save()}
-        resourceFailure={editor.resourceFailure}
-        revisionReady={revisionReady}
-        saveIssue={editor.saveIssue}
-      />
+      <TextFileEditorReliability {...reliabilityProps} />
       <TextFileEditorBody
         agentId={agentId}
         content={editor.displayContent}

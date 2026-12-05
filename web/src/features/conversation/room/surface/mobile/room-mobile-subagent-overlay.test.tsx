@@ -39,7 +39,7 @@ it.each(["en", "zh"] as const)("names the mounted modal in %s and leaves a missi
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(listSubagentTasksApi).not.toHaveBeenCalled();
   rerender(view(SOURCE));
-  const dialog = screen.getByRole("dialog", { name: MESSAGES[locale]["subagents.panel_title"] });
+  const dialog = screen.getByRole("dialog", { name: MESSAGES[locale]["subagents.label"] });
   expect(dialog.getAttribute("aria-modal")).toBe("true");
 
   await screen.findByRole("button", { name: /Research/ });

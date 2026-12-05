@@ -95,7 +95,7 @@ export function useRoomWorkspaceController({
     }
     return {
       action: {
-        label: t("room.workspace_refresh_action"),
+        label: t("common.refresh"),
         onClick: () => void reloadFiles(),
       },
       impact: t("room.workspace_list_failed_impact"),

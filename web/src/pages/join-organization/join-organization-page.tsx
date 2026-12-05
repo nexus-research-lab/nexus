@@ -46,8 +46,8 @@ export function JoinOrganizationPage() {
   const [draft, setDraft] = useState(INITIAL_DRAFT);
   const validation = useMemo(() => {
     if (draft.username.trim().length < 3) return "members.validation_username";
-    if (draft.password.length < 8) return "members.validation_password";
-    if (draft.password !== draft.confirmPassword) return "members.validation_confirm";
+    if (draft.password.length < 8) return "setup.validation_password";
+    if (draft.password !== draft.confirmPassword) return "setup.validation_confirm";
     return null;
   }, [draft]);
 
@@ -104,16 +104,16 @@ export function JoinOrganizationPage() {
             <UserPlus className="h-8 w-8 text-(--brand)" />
             {signedIn ? <p>{status?.organization_id ? t("organization.already_joined") : status?.display_name || status?.username}</p> : <>
             <Link to={`/login?redirect=${encodeURIComponent(`/join/${token}`)}`}>{t("organization.login_existing")}</Link>
-            <UiField htmlFor={`${fieldID}-username`} label={t("members.username")} required>
+            <UiField htmlFor={`${fieldID}-username`} label={t("login.username")} required>
               <UiInput id={`${fieldID}-username`} minLength={3} onChange={(event) => setField("username", event.target.value)} pattern="[a-z0-9._-]+" required value={draft.username} />
             </UiField>
-            <UiField htmlFor={`${fieldID}-display-name`} label={t("members.display_name")}>
+            <UiField htmlFor={`${fieldID}-display-name`} label={t("capability.pairing_display_name")}>
               <UiInput id={`${fieldID}-display-name`} onChange={(event) => setField("displayName", event.target.value)} value={draft.displayName} />
             </UiField>
             <UiField htmlFor={`${fieldID}-password`} label={t("members.password")} required>
               <UiInput autoComplete="new-password" id={`${fieldID}-password`} minLength={8} onChange={(event) => setField("password", event.target.value)} required type="password" value={draft.password} />
             </UiField>
-            <UiField htmlFor={`${fieldID}-confirm`} label={t("members.confirm_password")} required>
+            <UiField htmlFor={`${fieldID}-confirm`} label={t("setup.confirm_password")} required>
               <UiInput autoComplete="new-password" id={`${fieldID}-confirm`} minLength={8} onChange={(event) => setField("confirmPassword", event.target.value)} required type="password" value={draft.confirmPassword} />
             </UiField>
             </>}

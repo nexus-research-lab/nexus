@@ -11,6 +11,7 @@ import {
 } from "@/lib/api/capability/skill-api";
 import { projectMutationFailure } from "@/lib/error-message";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import type { TranslationKey } from "@/shared/i18n/messages";
 import type { ExternalSkillSourceInfo } from "@/types/capability/skill";
 
 import type {
@@ -34,12 +35,14 @@ export function useExternalSkillSources({
   const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mutationLocked, setMutationLocked] = useState(false);
-  const mutationLockedRef = useRef(false);
-  const recoveryRef = useRef<{ effect: "unknown" | "accepted" | "committed"; name: string } | null>(null);
-  const mutationRunningRef = useRef(false);
   const [revision, setRevision] = useState(0);
+
+  const mutationLockedRef = useRef(false);
+  const recoveryRef = useRef<{ effect: "accepted" | "committed" | "unknown"; name: string } | null>(null);
+  const mutationRunningRef = useRef(false);
   const requestRef = useRef(0);
   const shouldLoad = active || managerOpen;
+
   const updateMutationLock = useCallback((locked: boolean) => {
     mutationLockedRef.current = locked;
     setMutationLocked(locked);
@@ -51,49 +54,44 @@ export function useExternalSkillSources({
     setLoading(true);
     try {
       const nextItems = await listExternalSkillSourcesApi();
-      if (requestId === requestRef.current) {
-        setItems(nextItems);
-        setLoadFailed(false);
-        if (mutationLockedRef.current) {
-          const recovery = recoveryRef.current;
-          if (recovery?.effect === "committed") {
-            updateMutationLock(false);
-            recoveryRef.current = null;
-            feedback.clear();
-          } else if (recovery) {
-            // A list read cannot prove an opaque credential write or a late
-            // accepted mutation was not applied. Keep the write lock separate.
-            const accepted = recovery.effect === "accepted";
-            feedback.report({
-              action: {
-                label: t(accepted ? "state.retry" : "capability.skill_operation_new_intent_action"),
-                onClick: accepted ? () => { void refresh(); } : () => {
-                  recoveryRef.current = null;
-                  updateMutationLock(false);
-                  feedback.clear();
-                },
-              },
-              title: t(accepted ? "capability.skill_source_accepted_title" : "capability.skill_source_unknown_title"),
-              impact: t(accepted ? "capability.skill_source_accepted_impact" : "capability.skill_source_unknown_impact", { name: recovery.name }),
-              nextStep: t(accepted ? "capability.skill_source_accepted_next_step" : "capability.skill_operation_unknown_next_step"),
-              pending: false,
-              persistent: true,
-              tone: "warning",
-            });
-          }
+      if (requestId !== requestRef.current) return false;
+      setItems(nextItems);
+      setLoadFailed(false);
+      if (mutationLockedRef.current && recoveryRef.current) {
+        const recovery = recoveryRef.current;
+        if (recovery.effect === "committed") {
+          updateMutationLock(false);
+          recoveryRef.current = null;
+          feedback.clear();
+        } else {
+          // A list read cannot prove an opaque credential write or a late accepted mutation was not applied.
+          const accepted = recovery.effect === "accepted";
+          feedback.report({
+            action: {
+              label: t(accepted ? "state.retry" : "capability.connector_new_intent_action"),
+              onClick: accepted
+                ? () => { void refresh(); }
+                : () => {
+                    recoveryRef.current = null;
+                    updateMutationLock(false);
+                    feedback.clear();
+                  },
+            },
+            impact: t(accepted ? "capability.skill_source_accepted_impact" : "capability.skill_source_unknown_impact", { name: recovery.name }),
+            nextStep: t(accepted ? "capability.skill_source_accepted_next_step" : "capability.skill_operation_unknown_next_step"),
+            pending: false,
+            persistent: true,
+            title: t(accepted ? "capability.skill_source_accepted_title" : "capability.skill_source_unknown_title"),
+            tone: "warning",
+          });
         }
       }
-      return requestId === requestRef.current;
+      return true;
     } catch {
       if (requestId === requestRef.current) {
         setLoadFailed(true);
         feedback.report({
-          action: {
-            label: t("state.retry"),
-            onClick: () => {
-              void refresh();
-            },
-          },
+          action: { label: t("state.retry"), onClick: () => { void refresh(); } },
           impact: t("state.read_failure_impact"),
           message: t("capability.skill_sources_load_failed"),
           nextStep: t("state.retry_next_step"),
@@ -104,104 +102,57 @@ export function useExternalSkillSources({
       }
       return false;
     } finally {
-      if (requestId === requestRef.current) {
-        setLoading(false);
-      }
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [feedback, t, updateMutationLock]);
 
   useEffect(() => {
-    if (shouldLoad) {
-      void refresh();
-    }
+    if (shouldLoad) void refresh();
   }, [refresh, shouldLoad]);
 
-  const toggle = useCallback(async (
-    source: ExternalSkillSourceInfo,
-    enabled: boolean,
-  ) => {
-    if (mutationLockedRef.current || mutationRunningRef.current) return;
-    mutationRunningRef.current = true;
-    feedback.clear();
-    setLoading(true);
-    try {
-      await updateExternalSkillSourceApi(source.source_id, { enabled });
-      recoveryRef.current = { effect: "committed", name: source.name };
-      setRevision((value) => value + 1);
-      if (await refresh(true)) {
-        feedback.success(t(
-          enabled
-            ? "capability.skill_source_enabled_success"
-            : "capability.skill_source_disabled_success",
-          { name: source.name },
-        ));
-      } else {
-        updateMutationLock(true);
-        reportCommittedRefreshFailure(feedback, refresh, source.name, t);
-      }
-    } catch (error) {
-      const requiresReconciliation = reportSourceMutationFailure(
-        feedback,
-        refresh,
-        source.name,
-        error,
-        t,
-      );
-      recoveryRef.current = requiresReconciliation === "not_applied" ? null : { effect: requiresReconciliation, name: source.name };
-      updateMutationLock(requiresReconciliation !== "not_applied");
-    } finally {
-      mutationRunningRef.current = false;
-      setLoading(false);
-    }
-  }, [feedback, refresh, t, updateMutationLock]);
-
-  const save = useCallback(async (
-    source: ExternalSkillSourceInfo | null,
-    draft: PrivateSkillSourceDraft,
+  const runSourceMutation = useCallback(async (
+    sourceName: string,
+    mutate: () => Promise<unknown>,
+    successKey: TranslationKey,
   ): Promise<boolean> => {
     if (mutationLockedRef.current || mutationRunningRef.current) return false;
     mutationRunningRef.current = true;
     feedback.clear();
     setLoading(true);
     try {
-      if (source) {
-        await updateExternalSkillSourceApi(source.source_id, {
-          auth_type: draft.authType,
-          name: draft.name.trim(),
-          token: draft.token.trim() || undefined,
-        });
-      } else {
-        await createExternalSkillSourceApi({
-          auth_type: draft.authType,
-          name: draft.name.trim(),
-          token: draft.token.trim() || undefined,
-          url: draft.url.trim(),
-        });
-      }
-      recoveryRef.current = { effect: "committed", name: draft.name.trim() };
+      await mutate();
+      recoveryRef.current = { effect: "committed", name: sourceName };
       setRevision((value) => value + 1);
       if (await refresh(true)) {
-        feedback.success(t(
-          source
-            ? "capability.skill_source_updated_success"
-            : "capability.skill_source_created_success",
-          { name: draft.name.trim() },
-        ));
+        feedback.success(t(successKey, { name: sourceName }));
       } else {
         updateMutationLock(true);
-        reportCommittedRefreshFailure(feedback, refresh, draft.name.trim(), t);
+        feedback.report({
+          action: { label: t("state.retry"), onClick: () => { void refresh(); } },
+          impact: t("capability.skill_source_refresh_failed_impact", { name: sourceName }),
+          message: t("capability.skill_source_refresh_failed_message"),
+          nextStep: t("capability.skill_source_refresh_failed_next_step"),
+          pending: false,
+          persistent: true,
+          title: t("capability.skill_source_refresh_failed_title"),
+          tone: "warning",
+        });
       }
       return true;
     } catch (error) {
-      const requiresReconciliation = reportSourceMutationFailure(
-        feedback,
-        refresh,
-        draft.name.trim(),
-        error,
-        t,
-      );
-      recoveryRef.current = requiresReconciliation === "not_applied" ? null : { effect: requiresReconciliation, name: draft.name.trim() };
-      updateMutationLock(requiresReconciliation !== "not_applied");
+      const { effect } = projectMutationFailure(error, t("capability.skill_sources_update_failed"));
+      const notApplied = effect === "not_applied";
+      feedback.report({
+        action: notApplied ? undefined : { label: t("state.retry"), onClick: () => { void refresh(); } },
+        impact: t(`capability.skill_source_${effect}_impact` as TranslationKey, { name: sourceName }),
+        nextStep: t(`capability.skill_source_${effect}_next_step` as TranslationKey),
+        pending: false,
+        persistent: !notApplied,
+        title: t(`capability.skill_source_${effect}_title` as TranslationKey),
+        tone: notApplied ? "error" : "warning",
+      });
+      recoveryRef.current = notApplied ? null : { effect, name: sourceName };
+      updateMutationLock(!notApplied);
       return false;
     } finally {
       mutationRunningRef.current = false;
@@ -209,135 +160,46 @@ export function useExternalSkillSources({
     }
   }, [feedback, refresh, t, updateMutationLock]);
 
+  const toggle = useCallback(async (source: ExternalSkillSourceInfo, enabled: boolean) => {
+    await runSourceMutation(
+      source.name,
+      () => updateExternalSkillSourceApi(source.source_id, { enabled }),
+      enabled ? "capability.skill_source_enabled_success" : "capability.skill_source_disabled_success",
+    );
+  }, [runSourceMutation]);
+
+  const save = useCallback((source: ExternalSkillSourceInfo | null, draft: PrivateSkillSourceDraft) => {
+    const name = draft.name.trim();
+    const token = draft.token.trim() || undefined;
+    return runSourceMutation(
+      name,
+      () => (source
+        ? updateExternalSkillSourceApi(source.source_id, { auth_type: draft.authType, name, token })
+        : createExternalSkillSourceApi({ auth_type: draft.authType, name, token, url: draft.url.trim() })),
+      source ? "capability.skills_updated" : "capability.skill_source_created_success",
+    );
+  }, [runSourceMutation]);
+
   const remove = useCallback(async (source: ExternalSkillSourceInfo) => {
-    if (mutationLockedRef.current || mutationRunningRef.current) return;
-    mutationRunningRef.current = true;
-    feedback.clear();
-    setLoading(true);
-    try {
-      await deleteExternalSkillSourceApi(source.source_id);
-      recoveryRef.current = { effect: "committed", name: source.name };
-      setRevision((value) => value + 1);
-      if (await refresh(true)) {
-        feedback.success(t("capability.skill_source_deleted_success", {
-          name: source.name,
-        }));
-      } else {
-        updateMutationLock(true);
-        reportCommittedRefreshFailure(feedback, refresh, source.name, t);
-      }
-    } catch (error) {
-      const requiresReconciliation = reportSourceMutationFailure(
-        feedback,
-        refresh,
-        source.name,
-        error,
-        t,
-      );
-      recoveryRef.current = requiresReconciliation === "not_applied" ? null : { effect: requiresReconciliation, name: source.name };
-      updateMutationLock(requiresReconciliation !== "not_applied");
-    } finally {
-      mutationRunningRef.current = false;
-      setLoading(false);
-    }
-  }, [feedback, refresh, t, updateMutationLock]);
+    await runSourceMutation(
+      source.name,
+      () => deleteExternalSkillSourceApi(source.source_id),
+      "capability.skill_source_deleted_success",
+    );
+  }, [runSourceMutation]);
 
   return {
     closeManager: () => setManagerOpen(false),
     items,
     loadFailed,
-    retry: () => { void refresh(); },
     loading,
-    mutationBlocked: mutationLocked,
     managerOpen,
+    mutationBlocked: mutationLocked,
     openManager: () => setManagerOpen(true),
-    revision,
     remove,
+    retry: () => { void refresh(); },
+    revision,
     save,
     toggle,
   };
-}
-
-function reportSourceMutationFailure(
-  feedback: SkillMarketplaceFeedbackActions,
-  refresh: () => Promise<boolean>,
-  sourceName: string,
-  error: unknown,
-  t: ReturnType<typeof useI18n>["t"],
-): "accepted" | "committed" | "not_applied" | "unknown" {
-  const failure = projectMutationFailure(
-    error,
-    t("capability.skill_sources_update_failed"),
-  );
-  const outcome = failure.effect === "accepted"
-    || failure.effect === "committed"
-    || failure.effect === "not_applied"
-    ? failure.effect
-    : "unknown";
-  const notApplied = outcome === "not_applied";
-  const copy = {
-    accepted: {
-      impact: "capability.skill_source_accepted_impact",
-      nextStep: "capability.skill_source_accepted_next_step",
-      title: "capability.skill_source_accepted_title",
-    },
-    committed: {
-      impact: "capability.skill_source_committed_impact",
-      nextStep: "capability.skill_source_committed_next_step",
-      title: "capability.skill_source_committed_title",
-    },
-    not_applied: {
-      impact: "capability.skill_source_not_applied_impact",
-      nextStep: "capability.skill_source_not_applied_next_step",
-      title: "capability.skill_source_not_applied_title",
-    },
-    unknown: {
-      impact: "capability.skill_source_unknown_impact",
-      nextStep: "capability.skill_source_unknown_next_step",
-      title: "capability.skill_source_unknown_title",
-    },
-  } as const;
-  const selectedCopy = copy[outcome];
-  feedback.report({
-    action: notApplied
-      ? undefined
-      : {
-          label: t("state.retry"),
-          onClick: () => {
-            void refresh();
-          },
-    },
-    impact: t(selectedCopy.impact, { name: sourceName }),
-    nextStep: t(selectedCopy.nextStep),
-    pending: false,
-    persistent: !notApplied,
-    title: t(selectedCopy.title),
-    tone: notApplied ? "error" : "warning",
-  });
-  return outcome;
-}
-
-function reportCommittedRefreshFailure(
-  feedback: SkillMarketplaceFeedbackActions,
-  refresh: () => Promise<boolean>,
-  sourceName: string,
-  t: ReturnType<typeof useI18n>["t"],
-) {
-  feedback.report({
-    action: {
-      label: t("state.retry"),
-      onClick: () => {
-        void refresh();
-      },
-    },
-    impact: t("capability.skill_source_refresh_failed_impact", {
-      name: sourceName,
-    }),
-    message: t("capability.skill_source_refresh_failed_message"),
-    nextStep: t("capability.skill_source_refresh_failed_next_step"),
-    pending: false,
-    persistent: true,
-    title: t("capability.skill_source_refresh_failed_title"),
-    tone: "warning",
-  });
 }

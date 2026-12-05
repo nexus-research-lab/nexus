@@ -154,22 +154,19 @@ func (h *Handlers) HandleGoalEvents(writer http.ResponseWriter, request *http.Re
 	h.api.WriteSuccess(writer, events)
 }
 
+var goalErrorRules = []handlershared.ErrorRule{
+	{Target: goalsvc.ErrGoalDisabled, Status: http.StatusForbidden, Detail: "Goal 功能未启用"},
+	{Target: goalsvc.ErrGoalForbidden, Status: http.StatusForbidden, Detail: "当前用户无权访问或修改该 Goal"},
+	{Target: goalsvc.ErrGoalNotFound, Status: http.StatusNotFound, Detail: "资源不存在"},
+	{Match: func(err error) bool {
+		return errors.Is(err, goalsvc.ErrGoalConflict) || errors.Is(err, goalsvc.ErrGoalVersionStale) ||
+			errors.Is(err, goalsvc.ErrGoalRevisionStale) || errors.Is(err, goalsvc.ErrGoalExecutionBindingConflict)
+	}, Status: http.StatusConflict, Detail: "请求冲突"},
+	{Match: func(err error) bool {
+		return errors.Is(err, goalsvc.ErrGoalInvalidInput) || errors.Is(err, goalsvc.ErrGoalInvalidState)
+	}, Status: http.StatusUnprocessableEntity, Detail: "请求无效"},
+}
+
 func (h *Handlers) writeGoalError(writer http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, goalsvc.ErrGoalDisabled):
-		h.api.WriteFailure(writer, http.StatusForbidden, "Goal 功能未启用")
-	case errors.Is(err, goalsvc.ErrGoalForbidden):
-		h.api.WriteFailure(writer, http.StatusForbidden, "当前用户无权访问或修改该 Goal")
-	case errors.Is(err, goalsvc.ErrGoalNotFound):
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-	case errors.Is(err, goalsvc.ErrGoalConflict),
-		errors.Is(err, goalsvc.ErrGoalVersionStale),
-		errors.Is(err, goalsvc.ErrGoalRevisionStale),
-		errors.Is(err, goalsvc.ErrGoalExecutionBindingConflict):
-		h.api.WriteFailure(writer, http.StatusConflict, "请求冲突")
-	case errors.Is(err, goalsvc.ErrGoalInvalidInput), errors.Is(err, goalsvc.ErrGoalInvalidState):
-		h.api.WriteFailure(writer, http.StatusUnprocessableEntity, "请求无效")
-	default:
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
-	}
+	h.api.WriteMappedFailure(writer, err, http.StatusInternalServerError, "", goalErrorRules...)
 }

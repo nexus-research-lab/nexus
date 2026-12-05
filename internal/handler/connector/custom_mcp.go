@@ -160,16 +160,13 @@ func customMCPConnectorID(request *http.Request) string {
 	return handlershared.PathParam(request, "connector_id")
 }
 
+var customMCPErrorRules = []handlershared.ErrorRule{
+	{Target: connectorsvc.ErrCustomMCPServerNotFound, Status: http.StatusNotFound},
+	{Target: connectorsvc.ErrCustomMCPServerNameConflict, Status: http.StatusConflict},
+	{Target: connectorsvc.ErrCustomMCPServerRecoveryRequired, Status: http.StatusConflict},
+	{Target: connectorsvc.ErrCustomMCPServerInvalid, Status: http.StatusBadRequest},
+}
+
 func writeCustomMCPError(h *Handlers, writer http.ResponseWriter, err error) {
-	status := http.StatusInternalServerError
-	if errors.Is(err, connectorsvc.ErrCustomMCPServerNotFound) {
-		status = http.StatusNotFound
-	} else if errors.Is(err, connectorsvc.ErrCustomMCPServerNameConflict) {
-		status = http.StatusConflict
-	} else if errors.Is(err, connectorsvc.ErrCustomMCPServerRecoveryRequired) {
-		status = http.StatusConflict
-	} else if errors.Is(err, connectorsvc.ErrCustomMCPServerInvalid) {
-		status = http.StatusBadRequest
-	}
-	h.api.WriteFailure(writer, status, err.Error())
+	h.api.WriteMappedFailure(writer, err, http.StatusInternalServerError, "", customMCPErrorRules...)
 }

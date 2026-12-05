@@ -51,7 +51,7 @@ function formatInterval(seconds: number, t: Translate): string {
 
 function formatCronWeekdays(value: string, t: Translate): string | null {
   if (value === "*") {
-    return t("capability.scheduled_board_daily");
+    return t("capability.scheduled_dialog_schedule_daily");
   }
   const values = value.split(",").map((item) => item.trim());
   if (values.join(",") === "1,2,3,4,5") {

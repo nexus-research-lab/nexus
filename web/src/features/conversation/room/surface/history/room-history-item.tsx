@@ -55,7 +55,7 @@ export function RoomHistoryItem({
     {
       actionLabels: {
         delete: t("room.history_delete"),
-        rename: t("room.history_rename"),
+        rename: t("home.rename"),
       },
       editorLabels: {
         cancel: t("common.cancel"),

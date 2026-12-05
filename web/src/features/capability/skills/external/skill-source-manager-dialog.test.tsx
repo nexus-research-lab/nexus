@@ -76,7 +76,7 @@ describe("Skill source authentication", () => {
     await user.type(screen.getByRole("textbox", { name: "capability.skill_source_name" }), "Team skills");
     await user.type(screen.getByRole("textbox", { name: "capability.skill_source_url" }), SOURCE.url);
     const none = screen.getByRole("button", { name: "capability.skill_source_auth_none" });
-    const bearer = screen.getByRole("button", { name: "capability.skill_source_auth_bearer" });
+    const bearer = screen.getByRole("button", { name: "capability.custom_mcp_auth_bearer" });
     expect(screen.getAllByRole("group", { name: "capability.skill_source_auth_type" })).toHaveLength(1);
     expect(none.closest("label")).toBeNull();
     expect(none.getAttribute("aria-pressed")).toBe("true");
@@ -115,7 +115,7 @@ describe("Skill source authentication", () => {
     const none = screen.getByRole("button", { name: "capability.skill_source_auth_none" });
     expect((none as HTMLButtonElement).disabled).toBe(true);
     await user.click(none);
-    expect(screen.getByRole("button", { name: "capability.skill_source_auth_bearer" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "capability.custom_mcp_auth_bearer" }).getAttribute("aria-pressed")).toBe("true");
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 });

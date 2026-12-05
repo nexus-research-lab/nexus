@@ -146,7 +146,7 @@ export function PairingSessionTarget({ item, busy, onUpdate }: {
         {failed ? <UiButton type="button" size="sm" variant="ghost" disabled={busy || loading} onClick={() => void loadRooms()}>{t("capability.pairing_target_retry")}</UiButton>
           : <p className={`truncate ${getUiTypographyClassName({ role: "metadata", tone: "muted" })}`} title={draftLabel}>
             {loading ? t("common.loading") : rooms.length === 0 ? t("capability.pairing_target_empty")
-              : visibleRooms.length === 0 && visibleContexts.length === 0 ? t("capability.scheduled_no_matching_chats")
+              : visibleRooms.length === 0 && visibleContexts.length === 0 ? t("sidebar.no_matching_conversations")
                 : `${t("capability.pairing_target_selected")} ${draftLabel}`}
           </p>}
       </div>

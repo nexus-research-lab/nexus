@@ -14,14 +14,10 @@ import (
 )
 
 func validateSkillsChange(request ChangeRequest) error {
-	target := strings.TrimSpace(request.Target)
 	switch request.Operation {
 	case "search_external":
-		if target != "" {
-			return errors.New("skills.search_external 不接受 target")
-		}
 		var input skillSearchInput
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.rejectTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if strings.TrimSpace(input.Query) == "" {
@@ -29,11 +25,8 @@ func validateSkillsChange(request ChangeRequest) error {
 		}
 		return nil
 	case "preview_external":
-		if target != "" {
-			return errors.New("skills.preview_external 不接受 target")
-		}
 		var input skillPreviewInput
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.rejectTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if strings.TrimSpace(input.DetailURL) == "" {
@@ -41,11 +34,8 @@ func validateSkillsChange(request ChangeRequest) error {
 		}
 		return nil
 	case "create_private_source":
-		if target != "" {
-			return errors.New("skills.create_private_source 不接受 target")
-		}
 		var input skillPrivateSourceCreateInput
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.rejectTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if strings.TrimSpace(input.Name) == "" || strings.TrimSpace(input.URL) == "" {
@@ -53,11 +43,8 @@ func validateSkillsChange(request ChangeRequest) error {
 		}
 		return validatePrivateSkillSourceAuth(input.AuthType, input.Token)
 	case "import_git":
-		if target != "" {
-			return errors.New("skills.import_git 不接受 target")
-		}
 		var input skillGitImportInput
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.rejectTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if strings.TrimSpace(input.RepositoryURL) == "" {
@@ -65,11 +52,8 @@ func validateSkillsChange(request ChangeRequest) error {
 		}
 		return nil
 	case "import_url":
-		if target != "" {
-			return errors.New("skills.import_url 不接受 target")
-		}
 		var input skillURLImportInput
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.rejectTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if strings.TrimSpace(input.SourceURL) == "" {
@@ -77,24 +61,17 @@ func validateSkillsChange(request ChangeRequest) error {
 		}
 		return nil
 	case "import_skills_sh":
-		if target != "" {
-			return errors.New("skills.import_skills_sh 不接受 target")
-		}
 		var input skillSkillsShImportInput
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.rejectTargetAndDecode(&input); err != nil {
 			return err
 		}
-		if strings.TrimSpace(input.PackageSpec) == "" ||
-			strings.TrimSpace(input.SkillSlug) == "" {
+		if strings.TrimSpace(input.PackageSpec) == "" || strings.TrimSpace(input.SkillSlug) == "" {
 			return errors.New("skills.import_skills_sh 要求 package_spec 和 skill_slug")
 		}
 		return nil
 	case "update_source":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
 		var input skillSourceUpdateInput
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.requireTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if input.Name == nil && input.Enabled == nil && input.AuthType == nil && !jsonFieldProvided(input.Token) {
@@ -108,47 +85,26 @@ func validateSkillsChange(request ChangeRequest) error {
 		}
 		return nil
 	case "delete_private_source":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&struct{}{})
+		return request.requireTargetAndDecode(&struct{}{})
 	case "import_private":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
 		var input skillPrivateImportInput
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.requireTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if strings.TrimSpace(input.SkillID) == "" {
 			return errors.New("skills.import_private 要求 skill_id")
 		}
 		return nil
-	case "install", "uninstall":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
+	case "install", "uninstall", "install_self", "uninstall_self":
 		var input skillAgentTarget
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.requireTargetAndDecode(&input); err != nil {
 			return err
 		}
-		return validateSkillSelectionInput(input, true)
-	case "install_self", "uninstall_self":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		var input skillAgentTarget
-		if err := request.decodeInput(&input); err != nil {
-			return err
-		}
-		return validateSkillSelectionInput(input, false)
+		return validateSkillSelectionInput(input, request.Operation == "install" || request.Operation == "uninstall")
 	case "delete", "update_single":
 		return request.requireTarget()
 	case "check_updates", "update_all":
-		if target != "" {
-			return fmt.Errorf("skills.%s 不接受 target", request.Operation)
-		}
-		return request.decodeInput(&struct{}{})
+		return request.rejectTargetAndDecode(&struct{}{})
 	default:
 		return unsupportedChange(request)
 	}
@@ -157,257 +113,155 @@ func validateSkillsChange(request ChangeRequest) error {
 func (s *Service) executeSkillsChange(ctx context.Context, actor *resolvedActor, request ChangeRequest, stateVersion int64) (any, error) {
 	switch request.Operation {
 	case "search_external":
-		var input skillSearchInput
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeApplied[skillSearchInput](request)
+		if err != nil {
 			return nil, err
 		}
 		return s.skills.SearchExternalSkills(ctx, input.Query, input.IncludeReadme)
 	case "preview_external":
-		var input skillPreviewInput
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeApplied[skillPreviewInput](request)
+		if err != nil {
 			return nil, err
 		}
 		return s.skills.GetExternalSkillPreview(ctx, input.DetailURL)
 	case "create_private_source":
-		var input skillsvc.CreateExternalSkillSourceRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[skillsvc.CreateExternalSkillSourceRequest](request, stateVersion, "私有 Skill 来源创建", "catalog_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("私有 Skill 来源创建缺少 catalog_version；请重新 plan")
-		}
-		result, err := s.skills.CreateExternalSkillSourceAtVersion(
-			ctx,
-			input,
-			stateVersion,
-		)
-		if err == nil || skillsvc.SkillMutationApplied(err) {
-			s.notifySkillCatalogChanged(ctx, actor.AgentID)
-		}
-		return result, err
+		return s.runSkillCatalogMutation(ctx, actor.AgentID, true, func() (any, error) {
+			return s.skills.CreateExternalSkillSourceAtVersion(ctx, input, stateVersion)
+		})
 	case "import_git":
-		var input skillGitImportInput
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[skillGitImportInput](request, stateVersion, "Skill Git 导入", "catalog_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Skill Git 导入缺少 catalog_version；请重新 plan")
-		}
-		result, err := s.skills.ImportGitPathAtVersion(
-			ctx,
-			input.RepositoryURL,
-			input.Branch,
-			input.SkillPath,
-			stateVersion,
-		)
-		if err == nil {
-			s.notifySkillCatalogChanged(ctx, actor.AgentID)
-		}
-		return result, err
+		return s.runSkillCatalogMutation(ctx, actor.AgentID, false, func() (any, error) {
+			return s.skills.ImportGitPathAtVersion(ctx, input.RepositoryURL, input.Branch, input.SkillPath, stateVersion)
+		})
 	case "import_url":
-		var input skillURLImportInput
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[skillURLImportInput](request, stateVersion, "Skill URL 导入", "catalog_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Skill URL 导入缺少 catalog_version；请重新 plan")
-		}
-		result, err := s.skills.ImportSkillURLAtVersion(ctx, input.SourceURL, stateVersion)
-		if err == nil {
-			s.notifySkillCatalogChanged(ctx, actor.AgentID)
-		}
-		return result, err
+		return s.runSkillCatalogMutation(ctx, actor.AgentID, false, func() (any, error) {
+			return s.skills.ImportSkillURLAtVersion(ctx, input.SourceURL, stateVersion)
+		})
 	case "import_skills_sh":
-		var input skillSkillsShImportInput
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[skillSkillsShImportInput](request, stateVersion, "skills.sh 导入", "catalog_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("skills.sh 导入缺少 catalog_version；请重新 plan")
-		}
-		result, err := s.skills.ImportSkillsShAtVersion(
-			ctx,
-			input.PackageSpec,
-			input.SkillSlug,
-			stateVersion,
-		)
-		if err == nil {
-			s.notifySkillCatalogChanged(ctx, actor.AgentID)
-		}
-		return result, err
+		return s.runSkillCatalogMutation(ctx, actor.AgentID, false, func() (any, error) {
+			return s.skills.ImportSkillsShAtVersion(ctx, input.PackageSpec, input.SkillSlug, stateVersion)
+		})
 	case "update_source":
-		var input skillsvc.ExternalSkillSourceRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[skillsvc.ExternalSkillSourceRequest](request, stateVersion, "Skill 来源更新", "catalog_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Skill 来源更新缺少 catalog_version；请重新 plan")
-		}
-		result, err := s.skills.UpdateExternalSkillSourceAtVersion(
-			ctx,
-			request.Target,
-			input,
-			stateVersion,
-		)
-		if err == nil {
-			s.notifySkillCatalogChanged(ctx, actor.AgentID)
-		}
-		return result, err
+		return s.runSkillCatalogMutation(ctx, actor.AgentID, false, func() (any, error) {
+			return s.skills.UpdateExternalSkillSourceAtVersion(ctx, request.Target, input, stateVersion)
+		})
 	case "delete_private_source":
-		if stateVersion <= 0 {
-			return nil, errors.New("私有 Skill 来源删除缺少 catalog_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "私有 Skill 来源删除", "catalog_version"); err != nil {
+			return nil, err
 		}
-		err := s.skills.DeleteExternalSkillSourceAtVersion(
-			ctx,
-			request.Target,
-			stateVersion,
-		)
+		err := s.skills.DeleteExternalSkillSourceAtVersion(ctx, request.Target, stateVersion)
 		applied := err == nil || skillsvc.SkillMutationApplied(err)
 		if applied {
 			s.notifySkillCatalogChanged(ctx, actor.AgentID)
 		}
-		return map[string]any{
-			"source_id": request.Target,
-			"deleted":   applied,
-		}, err
+		return map[string]any{"source_id": request.Target, "deleted": applied}, err
 	case "import_private":
-		var input skillPrivateImportInput
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[skillPrivateImportInput](request, stateVersion, "私有 Skill 导入", "catalog_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("私有 Skill 导入缺少 catalog_version；请重新 plan")
-		}
-		result, err := s.skills.ImportPrivateSkillFromSourceAtVersion(
-			ctx,
-			skillsvc.ImportPrivateSkillRequest{
-				SourceID: request.Target,
-				SkillID:  input.SkillID,
-			},
-			stateVersion,
-		)
-		if err == nil || skillsvc.SkillMutationApplied(err) {
-			s.notifySkillCatalogChanged(ctx, actor.AgentID)
-		}
-		return result, err
-	case "install":
-		var input skillAgentTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
-			return nil, err
-		}
-		input = input.Normalized()
-		if stateVersion <= 0 {
-			return nil, errors.New("Skills 安装缺少目标 Agent runtime_version；请重新 plan")
-		}
-		result, err := s.skills.SetAgentSkillEnabledInScopeAtVersion(
-			ctx,
-			input.AgentID,
-			request.Target,
-			true,
-			input.TargetScope,
-			input.SourceIdentity,
-			stateVersion,
-		)
-		if err == nil {
-			s.notifyAgentChanged(ctx, input.AgentID)
-		}
-		return result, err
-	case "uninstall":
-		var input skillAgentTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
-			return nil, err
-		}
-		input = input.Normalized()
-		if stateVersion <= 0 {
-			return nil, errors.New("Skills 停用缺少目标 Agent runtime_version；请重新 plan")
-		}
-		result, err := s.skills.SetAgentSkillEnabledInScopeAtVersion(
-			ctx,
-			input.AgentID,
-			request.Target,
-			false,
-			input.TargetScope,
-			input.SourceIdentity,
-			stateVersion,
-		)
-		if err == nil {
-			s.notifyAgentChanged(ctx, input.AgentID)
-		}
-		return result, err
-	case "install_self":
-		var input skillAgentTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
-			return nil, err
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Skills 安装缺少当前 Agent runtime_version；请重新 plan")
-		}
-		result, err := s.skills.SetAgentSkillEnabledInScopeAtVersion(
-			ctx,
-			actor.AgentID,
-			request.Target,
-			true,
-			input.TargetScope,
-			input.SourceIdentity,
-			stateVersion,
-		)
-		if err == nil {
-			s.notifyAgentChanged(ctx, actor.AgentID)
-		}
-		return result, err
-	case "uninstall_self":
-		var input skillAgentTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
-			return nil, err
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Skills 停用缺少当前 Agent runtime_version；请重新 plan")
-		}
-		result, err := s.skills.SetAgentSkillEnabledInScopeAtVersion(
-			ctx,
-			actor.AgentID,
-			request.Target,
-			false,
-			input.TargetScope,
-			input.SourceIdentity,
-			stateVersion,
-		)
-		if err == nil {
-			s.notifyAgentChanged(ctx, actor.AgentID)
-		}
-		return result, err
+		return s.runSkillCatalogMutation(ctx, actor.AgentID, true, func() (any, error) {
+			return s.skills.ImportPrivateSkillFromSourceAtVersion(ctx, skillsvc.ImportPrivateSkillRequest{
+				SourceID: request.Target, SkillID: input.SkillID,
+			}, stateVersion)
+		})
+	case "install", "uninstall", "install_self", "uninstall_self":
+		return s.executeAgentSkillToggle(ctx, actor, request, stateVersion)
 	case "delete":
-		if stateVersion <= 0 {
-			return nil, errors.New("Skill 删除缺少 catalog_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Skill 删除", "catalog_version"); err != nil {
+			return nil, err
 		}
 		err := s.skills.DeleteSkillAtVersion(ctx, request.Target, stateVersion)
-		if err == nil || skillsvc.SkillMutationApplied(err) {
+		applied := err == nil || skillsvc.SkillMutationApplied(err)
+		if applied {
 			s.notifySkillCatalogChanged(ctx, actor.AgentID)
 		}
-		return map[string]any{"skill_name": request.Target, "deleted": err == nil || skillsvc.SkillMutationApplied(err)}, err
+		return map[string]any{"skill_name": request.Target, "deleted": applied}, err
 	case "check_updates":
 		return s.skills.CheckImportedSkillUpdates(ctx)
 	case "update_single":
-		if stateVersion <= 0 {
-			return nil, errors.New("Skill 更新缺少 catalog_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Skill 更新", "catalog_version"); err != nil {
+			return nil, err
 		}
-		result, err := s.skills.UpdateSingleSkillAtVersion(ctx, request.Target, stateVersion)
-		if err == nil || skillsvc.SkillMutationApplied(err) {
-			s.notifySkillCatalogChanged(ctx, actor.AgentID)
-		}
-		return result, err
+		return s.runSkillCatalogMutation(ctx, actor.AgentID, true, func() (any, error) {
+			return s.skills.UpdateSingleSkillAtVersion(ctx, request.Target, stateVersion)
+		})
 	case "update_all":
-		if stateVersion <= 0 {
-			return nil, errors.New("Skill 批量更新缺少 catalog_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Skill 批量更新", "catalog_version"); err != nil {
+			return nil, err
 		}
-		result, err := s.skills.UpdateImportedSkillsAtVersion(ctx, stateVersion)
-		if err == nil || skillsvc.SkillMutationApplied(err) {
-			s.notifySkillCatalogChanged(ctx, actor.AgentID)
-		}
-		return result, err
+		return s.runSkillCatalogMutation(ctx, actor.AgentID, true, func() (any, error) {
+			return s.skills.UpdateImportedSkillsAtVersion(ctx, stateVersion)
+		})
 	default:
 		return nil, unsupportedChange(request)
 	}
+}
+
+func (s *Service) runSkillCatalogMutation(
+	ctx context.Context,
+	agentID string,
+	notifyOnApplied bool,
+	mutate func() (any, error),
+) (any, error) {
+	result, err := mutate()
+	if err == nil || (notifyOnApplied && skillsvc.SkillMutationApplied(err)) {
+		s.notifySkillCatalogChanged(ctx, agentID)
+	}
+	return result, err
+}
+
+func (s *Service) executeAgentSkillToggle(
+	ctx context.Context,
+	actor *resolvedActor,
+	request ChangeRequest,
+	stateVersion int64,
+) (any, error) {
+	enable := request.Operation == "install" || request.Operation == "install_self"
+	self := request.Operation == "install_self" || request.Operation == "uninstall_self"
+	subject := "Skills 安装"
+	if !enable {
+		subject = "Skills 停用"
+	}
+	versionField := "目标 Agent runtime_version"
+	if self {
+		versionField = "当前 Agent runtime_version"
+	}
+	input, err := decodeAppliedAtVersion[skillAgentTarget](request, stateVersion, subject, versionField)
+	if err != nil {
+		return nil, err
+	}
+	agentID := actor.AgentID
+	if !self {
+		input = input.Normalized()
+		agentID = input.AgentID
+	}
+	result, err := s.skills.SetAgentSkillEnabledInScopeAtVersion(
+		ctx, agentID, request.Target, enable, input.TargetScope, input.SourceIdentity, stateVersion,
+	)
+	if err == nil {
+		s.notifyAgentChanged(ctx, agentID)
+	}
+	return result, err
 }
 
 func (s *Service) notifySkillCatalogChanged(ctx context.Context, agentID string) {

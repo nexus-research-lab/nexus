@@ -83,23 +83,19 @@ export interface AgentCommunicationResource {
   sendMessage: (content: string) => Promise<void>;
 }
 
-export function useAgentCommunication(
-  agentId: string | null,
-): AgentCommunicationResource {
+export function useAgentCommunication(agentId: string | null): AgentCommunicationResource {
   const scopeAgentId = agentId?.trim() ?? "";
   const activeAgentIdRef = useRef(scopeAgentId);
   activeAgentIdRef.current = scopeAgentId;
+
   const [contacts, setContacts] = useState<AgentContact[]>([]);
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
   const [roomContexts, setRoomContexts] = useState<RoomContextAggregate[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [directEvents, setDirectEvents] = useState<AgentPrivateEvent[]>([]);
-  const [directoryFailure, setDirectoryFailure] =
-    useState<AgentCommunicationReadFailure | null>(null);
-  const [conversationFailure, setConversationFailure] =
-    useState<AgentCommunicationReadFailure | null>(null);
-  const [mutationFailure, setMutationFailure] =
-    useState<AgentCommunicationMutationFailure | null>(null);
+  const [directoryFailure, setDirectoryFailure] = useState<AgentCommunicationReadFailure | null>(null);
+  const [conversationFailure, setConversationFailure] = useState<AgentCommunicationReadFailure | null>(null);
+  const [mutationFailure, setMutationFailure] = useState<AgentCommunicationMutationFailure | null>(null);
   const [isDirectoryLoading, setIsDirectoryLoading] = useState(Boolean(scopeAgentId));
   const [isMessagesLoading, setIsMessagesLoading] = useState(false);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
@@ -109,6 +105,7 @@ export function useAgentCommunication(
   const [isSending, setIsSending] = useState(false);
   const [pendingAgentId, setPendingAgentId] = useState<string | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
+
   const targetKey = `${scopeAgentId}:${selectedContactId ?? "none"}`;
   const messageKey = `${targetKey}:${conversationId ?? "none"}`;
   const roomId = roomContexts[0]?.room.id ?? null;
@@ -122,17 +119,34 @@ export function useAgentCommunication(
   activeTargetKeyRef.current = targetKey;
   activeMessageKeyRef.current = messageKey;
 
-  const loadDirectory = useCallback(async () => {
-    if (!scopeAgentId) {
-      return;
+  const clearConversationState = useCallback((resetHistory: boolean) => {
+    targetSnapshotKeyRef.current = null;
+    messageSnapshotKeyRef.current = null;
+    setRoomContexts([]);
+    setConversationId(null);
+    setDirectEvents([]);
+    if (resetHistory) {
+      setHasMoreHistory(false);
+      setHistoryCursor(EMPTY_HISTORY_CURSOR);
     }
+  }, []);
+
+  const clearMatchingFailure = useCallback((
+    kind: AgentCommunicationMutationFailure["kind"],
+    intentKey: string,
+  ) => {
+    setMutationFailure((current) => (
+      current?.kind === kind && current.intentKey === intentKey ? null : current
+    ));
+  }, []);
+
+  const loadDirectory = useCallback(async () => {
+    if (!scopeAgentId) return;
     setIsDirectoryLoading(true);
     setDirectoryFailure(null);
     try {
       const nextContacts = await listAgentContactsApi(scopeAgentId);
-      if (activeAgentIdRef.current !== scopeAgentId) {
-        return;
-      }
+      if (activeAgentIdRef.current !== scopeAgentId) return;
       directorySnapshotAgentIdRef.current = scopeAgentId;
       setContacts(nextContacts);
       setMutationFailure((current) => reconcileContactDirectoryMutation(
@@ -149,51 +163,38 @@ export function useAgentCommunication(
         const invalidated = invalidatesReadSnapshot(loadError);
         if (invalidated) {
           directorySnapshotAgentIdRef.current = null;
-          targetSnapshotKeyRef.current = null;
-          messageSnapshotKeyRef.current = null;
           setContacts([]);
           setSelectedContactId(null);
-          setRoomContexts([]);
-          setConversationId(null);
-          setDirectEvents([]);
+          clearConversationState(false);
         }
         setDirectoryFailure({
           kind: "directory",
-          stale: !invalidated
-            && directorySnapshotAgentIdRef.current === scopeAgentId,
+          stale: !invalidated && directorySnapshotAgentIdRef.current === scopeAgentId,
         });
       }
     } finally {
-      if (activeAgentIdRef.current === scopeAgentId) {
-        setIsDirectoryLoading(false);
-      }
+      if (activeAgentIdRef.current === scopeAgentId) setIsDirectoryLoading(false);
     }
-  }, [scopeAgentId]);
+  }, [clearConversationState, scopeAgentId]);
 
   useEffect(() => {
+    directorySnapshotAgentIdRef.current = null;
     setContacts([]);
     setSelectedContactId(null);
-    setRoomContexts([]);
-    setConversationId(null);
-    setDirectEvents([]);
+    clearConversationState(true);
     setDirectoryFailure(null);
     setConversationFailure(null);
     setMutationFailure(null);
     setIsDirectoryLoading(Boolean(scopeAgentId));
     setIsMessagesLoading(false);
     setIsHistoryLoading(false);
-    setHasMoreHistory(false);
-    setHistoryCursor(EMPTY_HISTORY_CURSOR);
     setHistoryPrependToken(0);
     historyLoadingRef.current = false;
     setIsSending(false);
     setPendingAgentId(null);
     setIsRemoving(false);
-    directorySnapshotAgentIdRef.current = null;
-    targetSnapshotKeyRef.current = null;
-    messageSnapshotKeyRef.current = null;
     void loadDirectory();
-  }, [loadDirectory, scopeAgentId]);
+  }, [clearConversationState, loadDirectory, scopeAgentId]);
 
   const loadTarget = useCallback(async () => {
     const requestKey = targetKey;
@@ -208,9 +209,7 @@ export function useAgentCommunication(
       const opened = await openAgentContactChannelApi(scopeAgentId, selectedContactId);
       const loadedContexts = await getRoomContexts(opened.room.id);
       const contexts = loadedContexts.length > 0 ? loadedContexts : [opened];
-      if (activeTargetKeyRef.current !== requestKey) {
-        return;
-      }
+      if (activeTargetKeyRef.current !== requestKey) return;
       targetSnapshotKeyRef.current = requestKey;
       setContacts((current) => current.map((contact) => (
         contact.contact_agent_id === selectedContactId
@@ -227,76 +226,41 @@ export function useAgentCommunication(
       if (activeTargetKeyRef.current === requestKey) {
         const notFound = isNotFound(loadError);
         const invalidated = notFound || invalidatesReadSnapshot(loadError);
-        if (invalidated) {
-          targetSnapshotKeyRef.current = null;
-          messageSnapshotKeyRef.current = null;
-          setRoomContexts([]);
-          setConversationId(null);
-          setDirectEvents([]);
-        }
-        setConversationFailure(notFound
-          ? null
-          : {
-              kind: "channel",
-              stale: !invalidated
-                && targetSnapshotKeyRef.current === requestKey,
-            });
+        if (invalidated) clearConversationState(false);
+        setConversationFailure(notFound ? null : {
+          kind: "channel",
+          stale: !invalidated && targetSnapshotKeyRef.current === requestKey,
+        });
       }
     } finally {
-      if (activeTargetKeyRef.current === requestKey) {
-        setIsMessagesLoading(false);
-      }
+      if (activeTargetKeyRef.current === requestKey) setIsMessagesLoading(false);
     }
-  }, [scopeAgentId, selectedContactId, targetKey]);
+  }, [clearConversationState, scopeAgentId, selectedContactId, targetKey]);
 
   useEffect(() => {
-    targetSnapshotKeyRef.current = null;
-    messageSnapshotKeyRef.current = null;
-    setRoomContexts([]);
-    setConversationId(null);
-    setDirectEvents([]);
+    clearConversationState(false);
     setConversationFailure(null);
     void loadTarget();
-  }, [loadTarget]);
+  }, [clearConversationState, loadTarget]);
 
-  const loadMessages = useCallback(async (
-    showLoading: boolean,
-    replaceHistory = false,
-  ) => {
+  const loadMessages = useCallback(async (showLoading: boolean, replaceHistory = false) => {
     const requestKey = messageKey;
-    if (!scopeAgentId || !selectedContactId || !roomId || !conversationId) {
-      return;
-    }
-    if (showLoading) {
-      setIsMessagesLoading(true);
-    }
-    setConversationFailure((current) => (
-      current?.kind === "channel" ? current : null
-    ));
+    if (!scopeAgentId || !selectedContactId || !roomId || !conversationId) return;
+    if (showLoading) setIsMessagesLoading(true);
+    setConversationFailure((current) => (current?.kind === "channel" ? current : null));
     try {
-      const query = {
-        conversation_id: conversationId,
-        limit: MESSAGE_LIMIT,
-        room_id: roomId,
-      };
+      const query = { conversation_id: conversationId, limit: MESSAGE_LIMIT, room_id: roomId };
       const page = await listAgentPrivateThreadsApi(scopeAgentId, query);
       const thread = page.items.find((item) => (
-        item.peer_agent_ids.length === 1
-        && item.peer_agent_ids[0] === selectedContactId
+        item.peer_agent_ids.length === 1 && item.peer_agent_ids[0] === selectedContactId
       )) ?? page.items[0];
       const eventPage = thread
-        ? (await listAgentPrivateEventsApi(
-          scopeAgentId,
-          thread.thread_id,
-          query,
-        ))
+        ? await listAgentPrivateEventsApi(scopeAgentId, thread.thread_id, query)
         : null;
       if (activeMessageKeyRef.current === requestKey) {
         messageSnapshotKeyRef.current = requestKey;
         const events = eventPage?.items ?? [];
-        setDirectEvents((current) => replaceHistory
-          ? events
-          : mergePrivateEvents(current, events));
+        setDirectEvents((current) => (replaceHistory ? events : mergePrivateEvents(current, events)));
         if (replaceHistory) {
           setHistoryCursor({
             beforeMessageId: eventPage?.next_before_message_id ?? null,
@@ -309,55 +273,38 @@ export function useAgentCommunication(
     } catch (loadError) {
       if (activeMessageKeyRef.current === requestKey) {
         const invalidated = invalidatesReadSnapshot(loadError);
-        if (invalidated) {
-          targetSnapshotKeyRef.current = null;
-          messageSnapshotKeyRef.current = null;
-          setRoomContexts([]);
-          setConversationId(null);
-          setDirectEvents([]);
-          setHasMoreHistory(false);
-          setHistoryCursor(EMPTY_HISTORY_CURSOR);
-        }
+        if (invalidated) clearConversationState(true);
         setConversationFailure({
           kind: "messages",
-          stale: !invalidated
-            && messageSnapshotKeyRef.current === requestKey,
+          stale: !invalidated && messageSnapshotKeyRef.current === requestKey,
         });
       }
     } finally {
-      if (showLoading && activeMessageKeyRef.current === requestKey) {
-        setIsMessagesLoading(false);
-      }
+      if (showLoading && activeMessageKeyRef.current === requestKey) setIsMessagesLoading(false);
     }
-  }, [conversationId, messageKey, roomId, scopeAgentId, selectedContactId]);
+  }, [clearConversationState, conversationId, messageKey, roomId, scopeAgentId, selectedContactId]);
 
   const loadOlderMessages = useCallback(async (): Promise<boolean> => {
     const requestKey = messageKey;
-    if (!scopeAgentId || !roomId || !conversationId ||
-      !historyCursor.threadId || !hasMoreHistory || historyLoadingRef.current ||
-      (!historyCursor.beforeMessageId && !historyCursor.beforeTimestamp)) {
+    if (
+      !scopeAgentId || !roomId || !conversationId
+      || !historyCursor.threadId || !hasMoreHistory || historyLoadingRef.current
+      || (!historyCursor.beforeMessageId && !historyCursor.beforeTimestamp)
+    ) {
       return false;
     }
     historyLoadingRef.current = true;
     setIsHistoryLoading(true);
-    setConversationFailure((current) => (
-      current?.kind === "history" ? null : current
-    ));
+    setConversationFailure((current) => (current?.kind === "history" ? null : current));
     try {
-      const page = await listAgentPrivateEventsApi(
-        scopeAgentId,
-        historyCursor.threadId,
-        {
-          before_message_id: historyCursor.beforeMessageId,
-          before_timestamp: historyCursor.beforeTimestamp,
-          conversation_id: conversationId,
-          limit: MESSAGE_LIMIT,
-          room_id: roomId,
-        },
-      );
-      if (activeMessageKeyRef.current !== requestKey) {
-        return false;
-      }
+      const page = await listAgentPrivateEventsApi(scopeAgentId, historyCursor.threadId, {
+        before_message_id: historyCursor.beforeMessageId,
+        before_timestamp: historyCursor.beforeTimestamp,
+        conversation_id: conversationId,
+        limit: MESSAGE_LIMIT,
+        room_id: roomId,
+      });
+      if (activeMessageKeyRef.current !== requestKey) return false;
       messageSnapshotKeyRef.current = requestKey;
       setHasMoreHistory(page.has_more);
       setHistoryCursor({
@@ -365,31 +312,18 @@ export function useAgentCommunication(
         beforeTimestamp: page.next_before_timestamp ?? null,
         threadId: historyCursor.threadId,
       });
-      setConversationFailure((current) => (
-        current?.kind === "history" ? null : current
-      ));
-      if (page.items.length === 0) {
-        return false;
-      }
+      setConversationFailure((current) => (current?.kind === "history" ? null : current));
+      if (page.items.length === 0) return false;
       setDirectEvents((current) => mergePrivateEvents(page.items, current));
       setHistoryPrependToken((current) => current + 1);
       return true;
     } catch (loadError) {
       if (activeMessageKeyRef.current === requestKey) {
         const invalidated = invalidatesReadSnapshot(loadError);
-        if (invalidated) {
-          targetSnapshotKeyRef.current = null;
-          messageSnapshotKeyRef.current = null;
-          setRoomContexts([]);
-          setConversationId(null);
-          setDirectEvents([]);
-          setHasMoreHistory(false);
-          setHistoryCursor(EMPTY_HISTORY_CURSOR);
-        }
+        if (invalidated) clearConversationState(true);
         setConversationFailure({
           kind: "history",
-          stale: !invalidated
-            && messageSnapshotKeyRef.current === requestKey,
+          stale: !invalidated && messageSnapshotKeyRef.current === requestKey,
         });
       }
       return false;
@@ -399,14 +333,7 @@ export function useAgentCommunication(
         setIsHistoryLoading(false);
       }
     }
-  }, [
-    conversationId,
-    hasMoreHistory,
-    historyCursor,
-    messageKey,
-    roomId,
-    scopeAgentId,
-  ]);
+  }, [clearConversationState, conversationId, hasMoreHistory, historyCursor, messageKey, roomId, scopeAgentId]);
 
   useEffect(() => {
     messageSnapshotKeyRef.current = null;
@@ -416,29 +343,25 @@ export function useAgentCommunication(
     setHistoryPrependToken(0);
     setIsHistoryLoading(false);
     historyLoadingRef.current = false;
-    if (conversationId && roomId) {
-      void loadMessages(true, true);
-    }
+    if (conversationId && roomId) void loadMessages(true, true);
   }, [conversationId, historyScopeKey, loadMessages, roomId]);
 
   const handleRealtimeMessage = useCallback((rawMessage: unknown) => {
     const event = parseEventMessage(rawMessage);
-    if (!event) {
-      return;
-    }
-    if (event.event_type === "directory_changed"
-      && event.data.reason === "agent_contact_changed") {
+    if (!event) return;
+    if (event.event_type === "directory_changed" && event.data.reason === "agent_contact_changed") {
       void loadDirectory();
       return;
     }
-    if (event.room_id !== roomId || event.conversation_id !== conversationId) {
-      return;
-    }
-    if (event.event_type === "room_directed_message"
-      || event.event_type === "room_directed_message_consumed") {
+    if (
+      event.room_id === roomId
+      && event.conversation_id === conversationId
+      && (event.event_type === "room_directed_message" || event.event_type === "room_directed_message_consumed")
+    ) {
       void loadMessages(false);
     }
   }, [conversationId, loadDirectory, loadMessages, roomId]);
+
   const { send: sendRealtime, state: realtimeState } = useWebSocket({
     url: getAgentWsUrl(),
     protocols: getDesktopWebsocketProtocols(),
@@ -450,51 +373,26 @@ export function useAgentCommunication(
   useAppEventSubscription(sendRealtime, realtimeState);
 
   const previousRealtimeStateRef = useRef(realtimeState);
-
   useEffect(() => {
-    if (!roomId || realtimeState !== "connected") {
-      return;
-    }
-    sendRealtime({
-      type: "subscribe_room",
-      room_id: roomId,
-      ...(conversationId ? { conversation_id: conversationId } : {}),
-    });
-    return () => {
-      sendRealtime({
-        type: "unsubscribe_room",
-        room_id: roomId,
-        ...(conversationId ? { conversation_id: conversationId } : {}),
-      });
-    };
+    if (!roomId || realtimeState !== "connected") return;
+    const payload = { room_id: roomId, ...(conversationId ? { conversation_id: conversationId } : {}) };
+    sendRealtime({ type: "subscribe_room", ...payload });
+    return () => { sendRealtime({ type: "unsubscribe_room", ...payload }); };
   }, [conversationId, realtimeState, roomId, sendRealtime]);
 
   useEffect(() => {
-    const previousRealtimeState = previousRealtimeStateRef.current;
+    const previous = previousRealtimeStateRef.current;
     previousRealtimeStateRef.current = realtimeState;
-    if (
-      realtimeState !== "connected"
-      || previousRealtimeState === "connected"
-    ) {
-      return;
-    }
-    void loadMessages(false);
+    if (realtimeState === "connected" && previous !== "connected") void loadMessages(false);
   }, [loadMessages, realtimeState]);
 
-  const addContact = useCallback(async (
-    contactAgentId: string,
-    alias: string,
-  ): Promise<boolean> => {
+  const addContact = useCallback(async (contactAgentId: string, alias: string): Promise<boolean> => {
     const targetAgentId = contactAgentId.trim();
-    if (!scopeAgentId || !targetAgentId || pendingAgentId) {
-      return false;
-    }
+    if (!scopeAgentId || !targetAgentId || pendingAgentId) return false;
     const intentKey = ["add", scopeAgentId, targetAgentId, alias.trim()].join(":");
-    if (blocksAgentCommunicationIntent(mutationFailure, "add_contact", intentKey)) {
-      return false;
-    }
+    if (blocksAgentCommunicationIntent(mutationFailure, "add_contact", intentKey)) return false;
     setPendingAgentId(targetAgentId);
-    clearMatchingMutationFailure(setMutationFailure, "add_contact", intentKey);
+    clearMatchingFailure("add_contact", intentKey);
     try {
       const item = await upsertAgentContactApi(scopeAgentId, targetAgentId, alias);
       if (activeAgentIdRef.current === scopeAgentId) {
@@ -503,136 +401,95 @@ export function useAgentCommunication(
           item,
         ]);
         setSelectedContactId(targetAgentId);
-        clearMatchingMutationFailure(setMutationFailure, "add_contact", intentKey);
+        clearMatchingFailure("add_contact", intentKey);
       }
       return true;
     } catch (mutationError) {
       if (activeAgentIdRef.current === scopeAgentId) {
         setMutationFailure(buildAgentCommunicationMutationFailure(
-          mutationError,
-          "add_contact",
-          intentKey,
-          "添加联系人没有完成",
-          targetAgentId,
+          mutationError, "add_contact", intentKey, "添加联系人没有完成", targetAgentId,
         ));
       }
       return false;
     } finally {
-      if (activeAgentIdRef.current === scopeAgentId) {
-        setPendingAgentId(null);
-      }
+      if (activeAgentIdRef.current === scopeAgentId) setPendingAgentId(null);
     }
-  }, [mutationFailure, pendingAgentId, scopeAgentId]);
+  }, [clearMatchingFailure, mutationFailure, pendingAgentId, scopeAgentId]);
 
   const createConversation = useCallback(async (title?: string): Promise<string | null> => {
-    const roomId = roomContexts[0]?.room.id;
-    if (!roomId) {
-      return null;
-    }
-    const intentKey = ["conversation", roomId, title?.trim() ?? ""].join(":");
-    if (blocksAgentCommunicationIntent(
-      mutationFailure,
-      "create_conversation",
-      intentKey,
-    )) {
-      return null;
-    }
-    clearMatchingMutationFailure(setMutationFailure, "create_conversation", intentKey);
+    const targetRoomId = roomContexts[0]?.room.id;
+    if (!targetRoomId) return null;
+    const intentKey = ["conversation", targetRoomId, title?.trim() ?? ""].join(":");
+    if (blocksAgentCommunicationIntent(mutationFailure, "create_conversation", intentKey)) return null;
+    clearMatchingFailure("create_conversation", intentKey);
     try {
-      const created = await createRoomConversation(roomId, { title });
-      if (activeAgentIdRef.current !== scopeAgentId) {
-        return null;
-      }
+      const created = await createRoomConversation(targetRoomId, { title });
+      if (activeAgentIdRef.current !== scopeAgentId) return null;
       setRoomContexts((current) => [
         created,
         ...current.filter((item) => item.conversation.id !== created.conversation.id),
       ]);
       setConversationId(created.conversation.id);
-      clearMatchingMutationFailure(setMutationFailure, "create_conversation", intentKey);
+      clearMatchingFailure("create_conversation", intentKey);
       return created.conversation.id;
     } catch (mutationError) {
       if (activeAgentIdRef.current === scopeAgentId) {
         setMutationFailure(buildAgentCommunicationMutationFailure(
-          mutationError,
-          "create_conversation",
-          intentKey,
-          "创建会话没有完成",
+          mutationError, "create_conversation", intentKey, "创建会话没有完成",
         ));
       }
       return null;
     }
-  }, [mutationFailure, roomContexts, scopeAgentId]);
+  }, [clearMatchingFailure, mutationFailure, roomContexts, scopeAgentId]);
 
   const removeContact = useCallback(async (contactAgentId: string): Promise<boolean> => {
     const targetAgentId = contactAgentId.trim();
-    if (!scopeAgentId || !targetAgentId || isRemoving) {
-      return false;
-    }
+    if (!scopeAgentId || !targetAgentId || isRemoving) return false;
     const intentKey = ["remove", scopeAgentId, targetAgentId].join(":");
-    if (blocksAgentCommunicationIntent(mutationFailure, "remove_contact", intentKey)) {
-      return false;
-    }
+    if (blocksAgentCommunicationIntent(mutationFailure, "remove_contact", intentKey)) return false;
     setIsRemoving(true);
-    clearMatchingMutationFailure(setMutationFailure, "remove_contact", intentKey);
+    clearMatchingFailure("remove_contact", intentKey);
     try {
       await deleteAgentContactApi(scopeAgentId, targetAgentId);
       if (activeAgentIdRef.current === scopeAgentId) {
-        setContacts((current) => current.filter(
-          (contact) => contact.contact_agent_id !== targetAgentId,
-        ));
-        setSelectedContactId((current) => current === targetAgentId ? null : current);
+        setContacts((current) => current.filter((contact) => contact.contact_agent_id !== targetAgentId));
+        setSelectedContactId((current) => (current === targetAgentId ? null : current));
         setRoomContexts([]);
         setConversationId(null);
         setDirectEvents([]);
-        clearMatchingMutationFailure(setMutationFailure, "remove_contact", intentKey);
+        clearMatchingFailure("remove_contact", intentKey);
       }
       return true;
     } catch (mutationError) {
       if (activeAgentIdRef.current === scopeAgentId) {
         setMutationFailure(buildAgentCommunicationMutationFailure(
-          mutationError,
-          "remove_contact",
-          intentKey,
-          "删除联系人没有完成",
-          targetAgentId,
+          mutationError, "remove_contact", intentKey, "删除联系人没有完成", targetAgentId,
         ));
       }
       return false;
     } finally {
-      if (activeAgentIdRef.current === scopeAgentId) {
-        setIsRemoving(false);
-      }
+      if (activeAgentIdRef.current === scopeAgentId) setIsRemoving(false);
     }
-  }, [isRemoving, mutationFailure, scopeAgentId]);
+  }, [clearMatchingFailure, isRemoving, mutationFailure, scopeAgentId]);
 
   const sendMessage = useCallback(async (content: string): Promise<void> => {
     const normalizedContent = content.trim();
-    if (!scopeAgentId || !selectedContactId || !normalizedContent || isSending) {
-      return;
-    }
-    const intentKey = [
-      "send",
-      scopeAgentId,
-      selectedContactId,
-      conversationId ?? "new",
-      normalizedContent,
-    ].join(":");
+    if (!scopeAgentId || !selectedContactId || !normalizedContent || isSending) return;
+    const intentKey = ["send", scopeAgentId, selectedContactId, conversationId ?? "new", normalizedContent].join(":");
     if (blocksAgentCommunicationIntent(mutationFailure, "send_message", intentKey)) {
       throw requestAcceptanceUnknownError("消息结果仍在核对中");
     }
     setIsSending(true);
-    clearMatchingMutationFailure(setMutationFailure, "send_message", intentKey);
+    clearMatchingFailure("send_message", intentKey);
     try {
       const result = await sendAgentCommunicationMessageApi(scopeAgentId, {
         content: normalizedContent,
         conversation_id: conversationId ?? undefined,
         target_id: selectedContactId,
-          target_type: "agent",
+        target_type: "agent",
       });
-      if (activeAgentIdRef.current !== scopeAgentId) {
-        return;
-      }
-      clearMatchingMutationFailure(setMutationFailure, "send_message", intentKey);
+      if (activeAgentIdRef.current !== scopeAgentId) return;
+      clearMatchingFailure("send_message", intentKey);
       if (conversationId) {
         await loadMessages(false);
       } else {
@@ -646,31 +503,16 @@ export function useAgentCommunication(
       }
     } catch (mutationError) {
       const failure = buildAgentCommunicationMutationFailure(
-        mutationError,
-        "send_message",
-        intentKey,
-        "消息没有发送完成",
+        mutationError, "send_message", intentKey, "消息没有发送完成",
       );
-      if (activeAgentIdRef.current === scopeAgentId) {
-        setMutationFailure(failure);
-      }
+      if (activeAgentIdRef.current === scopeAgentId) setMutationFailure(failure);
       throw failure.blocksRepeat
         ? requestAcceptanceUnknownError(failure.message)
         : new Error(failure.message);
     } finally {
-      if (activeAgentIdRef.current === scopeAgentId) {
-        setIsSending(false);
-      }
+      if (activeAgentIdRef.current === scopeAgentId) setIsSending(false);
     }
-  }, [
-    conversationId,
-    isSending,
-    loadMessages,
-    loadTarget,
-    mutationFailure,
-    scopeAgentId,
-    selectedContactId,
-  ]);
+  }, [clearMatchingFailure, conversationId, isSending, loadMessages, loadTarget, mutationFailure, scopeAgentId, selectedContactId]);
 
   return {
     addContact,
@@ -689,39 +531,22 @@ export function useAgentCommunication(
     isMessagesLoading,
     isRemoving,
     isSending,
+    loadOlderMessages,
     mutationFailure,
     pendingAgentId,
-    loadOlderMessages,
     refresh: (kind) => {
-      switch (kind) {
-        case "directory":
-          void loadDirectory();
-          return;
-        case "channel":
-          void loadTarget();
-          return;
-        case "history":
-          if (roomId && conversationId) {
-            void loadOlderMessages();
-          } else {
-            void loadTarget();
-          }
-          return;
-        case "messages":
-          if (roomId && conversationId) {
-            void loadMessages(true, true);
-          } else {
-            void loadTarget();
-          }
-          return;
-        default:
-          void loadDirectory();
-          void loadTarget();
-          void loadMessages(true, true);
+      if (kind === "directory") void loadDirectory();
+      else if (kind === "channel") void loadTarget();
+      else if (kind === "history") void (roomId && conversationId ? loadOlderMessages() : loadTarget());
+      else if (kind === "messages") void (roomId && conversationId ? loadMessages(true, true) : loadTarget());
+      else {
+        void loadDirectory();
+        void loadTarget();
+        void loadMessages(true, true);
       }
     },
-    roomContexts,
     removeContact,
+    roomContexts,
     selectedContactId,
     selectContact: setSelectedContactId,
     selectConversation: setConversationId,
@@ -733,16 +558,6 @@ function requestAcceptanceUnknownError(message: string): Error {
   const error = new Error(message);
   error.name = "RequestAcceptanceUnknownError";
   return error;
-}
-
-function clearMatchingMutationFailure(
-  setFailure: React.Dispatch<React.SetStateAction<AgentCommunicationMutationFailure | null>>,
-  kind: AgentCommunicationMutationFailure["kind"],
-  intentKey: string,
-) {
-  setFailure((current) => (
-    current?.kind === kind && current.intentKey === intentKey ? null : current
-  ));
 }
 
 function invalidatesReadSnapshot(error: unknown): boolean {

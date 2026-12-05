@@ -9,12 +9,11 @@ import (
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	"github.com/nexus-research-lab/nexus/internal/storage"
 	"github.com/nexus-research-lab/nexus/internal/storage/jsoncodec"
 )
 
-type Scanner interface {
-	Scan(...any) error
-}
+type Scanner = storage.RowScanner
 
 func ScanRoomRecord(scanner Scanner) (protocol.RoomRecord, error) {
 	var (

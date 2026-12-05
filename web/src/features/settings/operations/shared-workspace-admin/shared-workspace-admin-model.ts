@@ -97,7 +97,7 @@ const FEEDBACK_COPY: Record<
     impact: "state.read_failure_impact",
     nextStep: "state.retry_next_step",
     recoveryAction: "refresh",
-    title: "settings.shared_workspaces.load_failed_title",
+    title: "settings.providers.load_failed_title",
     tone: "error",
   },
 };

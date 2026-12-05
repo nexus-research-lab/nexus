@@ -228,7 +228,7 @@ function WorkDirFiles({ browser }: { browser: ReturnType<typeof useProjectWorkDi
         <div className="flex min-w-0 items-center gap-2">
           <UiButton onClick={browser.closeFile} size="xs" variant="ghost">
             <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
-            {t("project.files_back")}
+            {t("login.skip")}
           </UiButton>
           <span className={cn("min-w-0 truncate font-mono", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
             {preview.path}
@@ -257,7 +257,7 @@ function WorkDirFiles({ browser }: { browser: ReturnType<typeof useProjectWorkDi
         <div className="flex min-w-0 items-center gap-2 pb-2">
           <UiButton onClick={() => browser.openDir(parentDir)} size="xs" variant="ghost">
             <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
-            {t("project.files_back")}
+            {t("login.skip")}
           </UiButton>
           <span className={cn("min-w-0 truncate font-mono", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
             {browser.dir}
@@ -268,7 +268,7 @@ function WorkDirFiles({ browser }: { browser: ReturnType<typeof useProjectWorkDi
         "flex items-center justify-between gap-3 border-b divider-subtle px-2 pb-2",
         getUiTypographyClassName({ role: "metadata", tone: "muted" }),
       )}>
-        <span>{t("project.files_name")}</span>
+        <span>{t("capability.custom_mcp_name")}</span>
         <span>{t("project.files_modified")}</span>
       </div>
       {listing.loading ? (

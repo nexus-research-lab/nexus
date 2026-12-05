@@ -47,7 +47,7 @@ export function IdentityAvatarPicker({
             size="lg"
           />
           <IconPickerTriggerLabel isOpen={isOpen}>
-            {t("agent_options.identity.change_avatar")}
+            {t("room.change_avatar")}
           </IconPickerTriggerLabel>
         </>
       )}

@@ -11,33 +11,10 @@ import (
 	conversationsvc "github.com/nexus-research-lab/nexus/internal/service/conversation"
 )
 
-func (s *Service) normalizeChatAttachments(
-	attachments []protocol.ChatAttachment,
-	defaultAgentID string,
-) []protocol.ChatAttachment {
+func (s *Service) normalizeChatAttachments(attachments []protocol.ChatAttachment, defaultAgentID string) []protocol.ChatAttachment {
 	return protocol.NormalizeChatAttachments(attachments, strings.TrimSpace(defaultAgentID))
 }
 
-func (s *Service) renderRuntimeContentWithAttachments(
-	ctx context.Context,
-	content string,
-	attachments []protocol.ChatAttachment,
-) (conversationsvc.RuntimeContent, error) {
-	return conversationsvc.RenderRuntimeContentWithAttachments(
-		ctx,
-		content,
-		attachments,
-		s.resolveRuntimeAttachmentPath,
-	)
-}
-
-func (s *Service) resolveRuntimeAttachmentPath(
-	ctx context.Context,
-	attachment protocol.ChatAttachment,
-) (conversationsvc.ResolvedAttachment, error) {
-	agentValue, err := s.Agents.GetAgent(ctx, strings.TrimSpace(attachment.WorkspaceAgentID))
-	if err != nil {
-		return conversationsvc.ResolvedAttachment{}, err
-	}
-	return conversationsvc.OpenAgentWorkspaceAttachment(ctx, s.Config.WorkspacePath, *agentValue, attachment.WorkspacePath)
+func (s *Service) renderRuntimeContentWithAttachments(ctx context.Context, content string, attachments []protocol.ChatAttachment) (conversationsvc.RuntimeContent, error) {
+	return conversationsvc.RenderRuntimeContentWithAttachments(ctx, content, attachments, s.ResolveAgentWorkspaceAttachment)
 }

@@ -26,11 +26,8 @@ func validateProvidersChange(request ChangeRequest) error {
 			return errors.New("对话配置只能创建当前 owner 的私有 Provider；公共订阅 Provider 必须由人类运营界面管理")
 		}
 	case "update":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
 		var input providerUpdateRequest
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.requireTargetAndDecode(&input); err != nil {
 			return err
 		}
 		if input.ProviderKind == nil && input.PresetKey == nil && input.APIFormat == nil &&
@@ -40,22 +37,13 @@ func validateProvidersChange(request ChangeRequest) error {
 		}
 		return nil
 	case "delete":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&providersvc.DeleteInput{})
+		return request.requireTargetAndDecode(&providersvc.DeleteInput{})
 	case "fetch_models", "test_provider":
 		return request.requireTarget()
 	case "update_model":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&providerModelMutation{})
+		return request.requireTargetAndDecode(&providerModelMutation{})
 	case "set_default_model", "test_model":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&providerModelTarget{})
+		return request.requireTargetAndDecode(&providerModelTarget{})
 	default:
 		return unsupportedChange(request)
 	}
@@ -65,64 +53,49 @@ func (s *Service) executeProvidersChange(ctx context.Context, actor *resolvedAct
 	ctx = privateProviderMutationContext(ctx, actor.Actor)
 	switch request.Operation {
 	case "create":
-		var input providerCreateRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeApplied[providerCreateRequest](request)
+		if err != nil {
 			return nil, err
 		}
 		return s.providers.Create(ctx, input.serviceInput())
 	case "update":
-		var input providerUpdateRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[providerUpdateRequest](request, stateVersion, "Provider 更新", "configuration_version")
+		if err != nil {
 			return nil, err
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Provider 更新缺少 configuration_version；请重新 plan")
 		}
 		return s.providers.PatchAtVersion(ctx, request.Target, input.patchInput(), stateVersion)
 	case "delete":
-		var input providersvc.DeleteInput
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[providersvc.DeleteInput](request, stateVersion, "Provider 删除", "configuration_version")
+		if err != nil {
 			return nil, err
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Provider 删除缺少 configuration_version；请重新 plan")
 		}
 		return s.providers.DeleteAtVersion(ctx, request.Target, input, stateVersion)
 	case "fetch_models":
-		if stateVersion <= 0 {
-			return nil, errors.New("Provider 模型同步缺少 configuration_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Provider 模型同步", "configuration_version"); err != nil {
+			return nil, err
 		}
 		return s.providers.FetchModelsAtVersion(ctx, request.Target, stateVersion)
 	case "update_model":
-		var input providerModelMutation
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[providerModelMutation](request, stateVersion, "Provider 模型更新", "configuration_version")
+		if err != nil {
 			return nil, err
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Provider 模型更新缺少 configuration_version；请重新 plan")
 		}
 		return s.providers.UpdateModelAtVersion(ctx, request.Target, input.ModelID, input.Input, stateVersion)
 	case "set_default_model":
-		var input providerModelTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[providerModelTarget](request, stateVersion, "Provider 默认模型更新", "configuration_version")
+		if err != nil {
 			return nil, err
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Provider 默认模型更新缺少 configuration_version；请重新 plan")
 		}
 		return s.providers.SetDefaultModelAtVersion(ctx, request.Target, input.ModelID, stateVersion)
 	case "test_provider":
-		if stateVersion <= 0 {
-			return nil, errors.New("Provider 测试缺少 configuration_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Provider 测试", "configuration_version"); err != nil {
+			return nil, err
 		}
 		return s.providers.TestProviderAtVersion(ctx, request.Target, stateVersion)
 	case "test_model":
-		var input providerModelTarget
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[providerModelTarget](request, stateVersion, "Provider 模型测试", "configuration_version")
+		if err != nil {
 			return nil, err
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Provider 模型测试缺少 configuration_version；请重新 plan")
 		}
 		return s.providers.TestModelAtVersion(ctx, request.Target, input.ModelID, stateVersion)
 	default:

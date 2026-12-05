@@ -183,60 +183,17 @@ func (t *channelAuthorizationTransport) unregisterSender(sender channelAuthoriza
 	t.removeSenderLocked(sender.Key())
 }
 
-func (t *channelAuthorizationTransport) closePrincipal(principalUserID string) int {
-	principalUserID = strings.TrimSpace(principalUserID)
-	if t == nil || principalUserID == "" {
-		return 0
-	}
-	t.mu.Lock()
-	targets := make([]policyClosableSender, 0)
-	for key, registered := range t.senders {
-		if registered.principalUserID != principalUserID {
-			continue
-		}
-		if sender, ok := registered.sender.(policyClosableSender); ok {
-			targets = append(targets, sender)
-		}
-		t.removeSenderLocked(key)
-	}
-	t.mu.Unlock()
-	for _, sender := range targets {
-		_ = sender.ClosePolicy("identity changed")
-	}
-	return len(targets)
-}
-
-func (t *channelAuthorizationTransport) closeAuthSession(authSessionID string) int {
-	authSessionID = strings.TrimSpace(authSessionID)
-	if t == nil || authSessionID == "" {
-		return 0
-	}
-	t.mu.Lock()
-	targets := make([]policyClosableSender, 0)
-	for key, registered := range t.senders {
-		if registered.authSessionID != authSessionID {
-			continue
-		}
-		if sender, ok := registered.sender.(policyClosableSender); ok {
-			targets = append(targets, sender)
-		}
-		t.removeSenderLocked(key)
-	}
-	t.mu.Unlock()
-	for _, sender := range targets {
-		_ = sender.ClosePolicy("session revoked")
-	}
-	return len(targets)
-}
-
-func (t *channelAuthorizationTransport) closeControlPrincipals() int {
+func (t *channelAuthorizationTransport) closeMatchingSenders(
+	reason string,
+	match func(authenticatedChannelAuthorizationSender) bool,
+) int {
 	if t == nil {
 		return 0
 	}
 	t.mu.Lock()
-	targets := make([]policyClosableSender, 0)
+	var targets []policyClosableSender
 	for key, registered := range t.senders {
-		if registered.localSingleUser || registered.authMethod != authctx.AuthMethodPassword {
+		if !match(registered) {
 			continue
 		}
 		if sender, ok := registered.sender.(policyClosableSender); ok {
@@ -246,9 +203,35 @@ func (t *channelAuthorizationTransport) closeControlPrincipals() int {
 	}
 	t.mu.Unlock()
 	for _, sender := range targets {
-		_ = sender.ClosePolicy("authentication authority unavailable")
+		_ = sender.ClosePolicy(reason)
 	}
 	return len(targets)
+}
+
+func (t *channelAuthorizationTransport) closePrincipal(principalUserID string) int {
+	principalUserID = strings.TrimSpace(principalUserID)
+	if principalUserID == "" {
+		return 0
+	}
+	return t.closeMatchingSenders("identity changed", func(s authenticatedChannelAuthorizationSender) bool {
+		return s.principalUserID == principalUserID
+	})
+}
+
+func (t *channelAuthorizationTransport) closeAuthSession(authSessionID string) int {
+	authSessionID = strings.TrimSpace(authSessionID)
+	if authSessionID == "" {
+		return 0
+	}
+	return t.closeMatchingSenders("session revoked", func(s authenticatedChannelAuthorizationSender) bool {
+		return s.authSessionID == authSessionID
+	})
+}
+
+func (t *channelAuthorizationTransport) closeControlPrincipals() int {
+	return t.closeMatchingSenders("authentication authority unavailable", func(s authenticatedChannelAuthorizationSender) bool {
+		return !s.localSingleUser && s.authMethod == authctx.AuthMethodPassword
+	})
 }
 
 func (t *channelAuthorizationTransport) removeSenderLocked(senderKey string) {

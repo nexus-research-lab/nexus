@@ -6,7 +6,6 @@ package realtime
 
 import (
 	"context"
-	"errors"
 	"slices"
 
 	sdkprotocol "github.com/nexus-research-lab/nexus-agent-sdk-bridge/protocol"
@@ -16,9 +15,6 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/runtime/exec"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
 )
-
-// errRoomRuntimeWakeLost 表示交接期间成员 runtime 进程已被替换，原 turn 无从接续。
-var errRoomRuntimeWakeLost = errors.New("runtime 进程已切换，自唤醒 turn 无法接续")
 
 // roomRuntimeWakeStart 只由 idle drain 交接时创建，外部 ChatRequest 构造者无法伪造。
 type roomRuntimeWakeStart struct {
@@ -72,14 +68,6 @@ func (s *Service) handoffRoomRuntimeWake(
 			Recipients: slices.Clone(roomSlotReplyRoute(slot).Recipients),
 		},
 	}
-	inputOptions := sdkprotocol.OutboundMessageOptions{
-		Purpose:   messagepkg.RuntimeWakePurpose,
-		Synthetic: true,
-		Metadata:  trigger.Metadata(),
-	}
-	if !wake.publishesPublicOutput() {
-		inputOptions.HiddenFromUser = true
-	}
 	request := ChatRequest{
 		SessionKey:           roundValue.SessionKey,
 		RoomID:               roundValue.RoomID,
@@ -90,12 +78,11 @@ func (s *Service) handoffRoomRuntimeWake(
 		Internal:             true,
 		BroadcastUserMessage: wake.publishesPublicOutput(),
 		ExecutionOrigin:      messagepkg.RuntimeWakePurpose,
-		InputOptions:         inputOptions,
+		InputOptions:         runtimehost.RuntimeWakeOutboundOptions(trigger, !wake.publishesPublicOutput()),
 		runtimeWake:          wake,
 	}
 	release := s.RuntimeWakeGates.Begin(roundValue.ConversationID)
 	s.StartSessionBackgroundTask(roundValue.SessionKey, roundValue.OwnerUserID, func(taskCtx context.Context) {
-		defer release()
 		ctx := runtimehost.ContextWithExactOwner(taskCtx, roundValue.OwnerUserID)
 		logger := s.LoggerFor(ctx).With(
 			"session_key", roundValue.SessionKey,
@@ -103,20 +90,15 @@ func (s *Service) handoffRoomRuntimeWake(
 			"agent_id", slot.AgentID,
 		)
 		if client == nil {
+			defer release()
 			logger.Info("Room runtime 自唤醒交接时进程已关闭，放弃接续")
 			return
 		}
-		err := s.handleChat(ctx, request)
-		if err == nil {
-			return
-		}
-		if errors.Is(err, errRoomRuntimeWakeLost) {
-			logger.Info("Room runtime 自唤醒交接时进程已切换，放弃接续")
-			return
-		}
-		logger.Warn("Room runtime 自唤醒 round 启动失败，回退 idle drain", "err", err)
-		// 回退后剩余输出仍落到上一轮，至少不丢消息。
-		s.startIdleSubagentNotificationDrains(taskCtx, roundValue)
+		runtimehost.RunRuntimeWakeHandoff(ctx, release,
+			func(runCtx context.Context) error { return s.handleChat(runCtx, request) },
+			func() { s.startIdleSubagentNotificationDrains(taskCtx, roundValue) },
+			logger, "Room ",
+		)
 	})
 }
 
@@ -151,7 +133,7 @@ func applyRuntimeWakeSlot(request ChatRequest, slot *activeRoomSlot) {
 func (e *slotExecution) executeRuntimeWakeRound(client runtimectx.Client, round runtimehost.AgentRound) (exec.RoundExecutionResult, error) {
 	wake := e.slot.runtimeWake
 	if wake.lost(client) {
-		return exec.RoundExecutionResult{}, errRoomRuntimeWakeLost
+		return exec.RoundExecutionResult{}, runtimehost.ErrRuntimeWakeLost
 	}
 	if err := e.service.recordPrivateRoundMarker(e.round, e.slot, wake.trigger.Content()); err != nil {
 		return exec.RoundExecutionResult{}, err

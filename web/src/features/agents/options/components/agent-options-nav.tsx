@@ -14,16 +14,16 @@ interface NavItem {
   key: AgentOptionsTabKey;
   labelKey:
     | "agent_options.nav.identity"
-    | "agent_options.nav.tools"
-    | "agent_options.nav.skills";
+    | "capability.custom_mcp_tools"
+    | "composer.context_category_skills";
   icon: LucideIcon;
 }
 
 /** 导航栏 Tab 配置列表 */
 const NAV_ITEMS: NavItem[] = [
   { key: "identity", labelKey: "agent_options.nav.identity", icon: UserPen },
-  { key: "advanced", labelKey: "agent_options.nav.tools", icon: ToolCase },
-  { key: "skills", labelKey: "agent_options.nav.skills", icon: Album },
+  { key: "advanced", labelKey: "capability.custom_mcp_tools", icon: ToolCase },
+  { key: "skills", labelKey: "composer.context_category_skills", icon: Album },
 ];
 
 interface AgentOptionsNavProps {

@@ -5,7 +5,6 @@ package workspace
 
 import (
 	"errors"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -110,61 +109,34 @@ func (s *RoomDirectedMessageStore) GoalCollaborationMessagesAll() ([]RoomDirecte
 		return nil, err
 	}
 	result := make([]RoomDirectedMessageRecoveryRecord, 0)
-	for _, ownerPathSegment := range owners {
-		roomRootPath := s.paths.RoomConversationRoot(ownerPathSegment)
-		root, openErr := s.files.openRoomRoot(ownerPathSegment, false)
-		if errors.Is(openErr, os.ErrNotExist) {
-			continue
-		}
-		if openErr != nil {
-			return nil, openErr
-		}
-		entries, readDirErr := fs.ReadDir(root.FS(), ".")
-		_ = root.Close()
-		if readDirErr != nil {
-			return nil, readDirErr
-		}
-		for _, entry := range entries {
-			if !entry.IsDir() {
-				continue
-			}
-			rows, readErr := s.files.readRoomJSONL(
-				ownerPathSegment,
-				filepath.Join(roomRootPath, entry.Name(), "directed_messages.jsonl"),
-			)
-			if errors.Is(readErr, os.ErrNotExist) {
-				continue
-			}
-			if readErr != nil {
-				return nil, readErr
-			}
-			for _, row := range rows {
-				ownerUserID := ""
-				if persistedOwnerUserID := stringFromAny(row["owner_user_id"]); persistedOwnerUserID != "" {
-					var ok bool
-					ownerUserID, ok = roomLedgerOwnerUserID(
-						ownerPathSegment,
-						persistedOwnerUserID,
-					)
-					if !ok {
-						continue
-					}
-				}
-				message := roomDirectedMessageFromRow(row)
-				if strings.TrimSpace(message.MessageID) == "" ||
-					protocol.NormalizeGoalCollaborationBinding(message.GoalCollaborationBinding) == nil ||
-					(message.WakePolicy != protocol.RoomWakePolicyImmediate &&
-						message.WakePolicy != protocol.RoomWakePolicyDelayed) ||
-					filepath.Base(s.paths.RoomConversationDir(ownerPathSegment, message.ConversationID)) != entry.Name() {
+	err = walkRoomConversationJSONL(s.paths, s.files, owners, "directed_messages.jsonl", func(ownerPathSegment, convDirName string, rows []map[string]any) (bool, error) {
+		for _, row := range rows {
+			ownerUserID := ""
+			if persistedOwnerUserID := stringFromAny(row["owner_user_id"]); persistedOwnerUserID != "" {
+				var ok bool
+				ownerUserID, ok = roomLedgerOwnerUserID(ownerPathSegment, persistedOwnerUserID)
+				if !ok {
 					continue
 				}
-				result = append(result, RoomDirectedMessageRecoveryRecord{
-					OwnerPathSegment: ownerPathSegment,
-					OwnerUserID:      ownerUserID,
-					Message:          message,
-				})
 			}
+			message := roomDirectedMessageFromRow(row)
+			if strings.TrimSpace(message.MessageID) == "" ||
+				protocol.NormalizeGoalCollaborationBinding(message.GoalCollaborationBinding) == nil ||
+				(message.WakePolicy != protocol.RoomWakePolicyImmediate &&
+					message.WakePolicy != protocol.RoomWakePolicyDelayed) ||
+				filepath.Base(s.paths.RoomConversationDir(ownerPathSegment, message.ConversationID)) != convDirName {
+				continue
+			}
+			result = append(result, RoomDirectedMessageRecoveryRecord{
+				OwnerPathSegment: ownerPathSegment,
+				OwnerUserID:      ownerUserID,
+				Message:          message,
+			})
 		}
+		return false, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sort.SliceStable(result, func(i int, j int) bool {
 		if result[i].Message.Timestamp != result[j].Message.Timestamp {

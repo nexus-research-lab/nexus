@@ -173,7 +173,7 @@ function SubagentTaskControls({
 							) : (
 								<Square aria-hidden="true" className="h-3.5 w-3.5" />
 							)}
-							{t("subagents.stop")}
+							{t("thread.stop")}
 						</UiButton>
 					) : null}
 					{canSend ? (
@@ -218,7 +218,7 @@ function ThreadNotice({
         {...(error.retryable
           ? {
               primaryAction: {
-                label: t("subagents.retry"),
+                label: t("state.retry"),
                 onClick: onRetry,
               },
             }
@@ -242,7 +242,7 @@ function SubagentActionFailureState({
 }) {
   const { t } = useI18n();
   const operation = failure.action === "stop"
-    ? t("subagents.stop")
+    ? t("thread.stop")
     : t("subagents.send_message");
   const isNotApplied = failure.effect === "not_applied";
   const title = isNotApplied
@@ -262,7 +262,7 @@ function SubagentActionFailureState({
         ? { nextStep: t("subagents.action_not_applied_next_step") }
         : {
             primaryAction: {
-              label: t("subagents.refresh_task"),
+              label: t("common.refresh"),
               onClick: onRefresh,
             },
           })}

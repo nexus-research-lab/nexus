@@ -57,7 +57,7 @@ const PROMPT_COPY_BY_MODE = {
     placeholder: "room.workspace_create_folder_placeholder",
   },
   rename: {
-    title: "room.workspace_rename_title",
+    title: "home.rename",
     placeholder: "room.workspace_rename_placeholder",
   },
 } as const;

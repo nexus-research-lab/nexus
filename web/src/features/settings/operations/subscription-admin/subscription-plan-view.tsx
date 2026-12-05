@@ -65,7 +65,7 @@ function SubscriptionPlanRow({
     <article aria-label={plan.display_name} className={cn(PLAN_ROW_CLASS_NAME, "border-b border-(--divider-subtle-color) hover:bg-(--surface-interactive-hover-background)")}>
         <label className="grid min-w-0 gap-1.5">
           <span className={cn("@min-[900px]/plans:sr-only", SETTINGS_CONTROL_LABEL_CLASS_NAME)}>
-            {t("settings.subscription.display_name")}
+            {t("capability.pairing_display_name")}
           </span>
           <UiInput
             controlSize="sm"
@@ -158,7 +158,7 @@ function SubscriptionPlanRow({
           ) : (
             <Save className="h-3.5 w-3.5" />
           )}
-          {t("settings.subscription.save")}
+          {t("common.save")}
         </UiButton>
       </div>
     </article>
@@ -195,7 +195,7 @@ function NewSubscriptionPlanForm({
             <UiDialogBody className="grid gap-4 px-5" scrollable>
               <label className="grid min-w-0 gap-1.5">
                 <span className={SETTINGS_CONTROL_LABEL_CLASS_NAME}>
-                  {t("settings.subscription.display_name")}
+                  {t("capability.pairing_display_name")}
                 </span>
                 <UiInput
                   variant="surface"
@@ -296,7 +296,7 @@ export function SubscriptionPlanView({
       ) : (
         <div className="grid">
           <div className={cn("hidden items-center gap-3 border-b border-(--divider-subtle-color) px-3 py-2 @min-[900px]/plans:grid", PLAN_COLUMNS_CLASS_NAME, SETTINGS_CONTROL_LABEL_CLASS_NAME)}>
-            {(["settings.subscription.display_name", "settings.subscription.plan_status", "settings.subscription.plan_limit", "settings.subscription.sort_order", "settings.subscription.notes", "members.column_actions"] as const).map((key) => <span key={key}>{t(key)}</span>)}
+            {(["capability.pairing_display_name", "settings.subscription.plan_status", "settings.subscription.plan_limit", "settings.subscription.sort_order", "settings.subscription.notes", "members.column_actions"] as const).map((key) => <span key={key}>{t(key)}</span>)}
           </div>
           {model.plans.map((plan) => (
             <SubscriptionPlanRow

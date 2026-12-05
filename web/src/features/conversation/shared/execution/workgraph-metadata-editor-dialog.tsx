@@ -519,7 +519,7 @@ function WorkGraphEditorFailureState({
         impact={t("execution.workflow_editor_refresh_failed_impact")}
         primaryAction={{
           icon: <RefreshCw className="h-3.5 w-3.5" />,
-          label: t("execution.workflow_editor_refresh_action"),
+          label: t("common.refresh"),
           onClick: onRefresh,
         }}
         size="sm"
@@ -537,7 +537,7 @@ function WorkGraphEditorFailureState({
         impact={t("execution.workflow_editor_projection_failed_impact")}
         primaryAction={{
           busy: applying,
-          label: t("execution.workflow_editor_projection_retry"),
+          label: t("common.refresh"),
           onClick: onRetryProjection,
         }}
         size="sm"
@@ -581,7 +581,7 @@ function WorkGraphEditorFailureState({
         ? {
             primaryAction: {
               icon: <RefreshCw className="h-3.5 w-3.5" />,
-              label: t("execution.workflow_editor_refresh_action"),
+              label: t("common.refresh"),
               onClick: onRefresh,
             },
           }

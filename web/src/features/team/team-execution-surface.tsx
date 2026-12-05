@@ -35,7 +35,7 @@ export function TeamExecutionSurface({ roomId, tab, agents, binding, selectedAge
       <span className="flex-1 text-xs text-muted">{t(sharedWorkspace ? "team.files_shared" : "team.local_execution")}</span>
       <UiIconButton aria-label={t("common.close")} onClick={onClose} variant="ghost" size="sm"><X className="h-4 w-4" /></UiIconButton>
     </header>
-    {tab === "workspace" && agents.length ? <UiTabs activeValue={localWorkspace ? "local" : "shared"} ariaLabel={t("room.workspace")} options={[{value:"shared",label:t("team.files_shared")},{value:"local",label:t("team.files_local")}]} onChange={(value) => {setLocalWorkspace(value === "local"); if(value === "shared") onOpenWorkspaceFile(null);}} /> : null}
+    {tab === "workspace" && agents.length ? <UiTabs activeValue={localWorkspace ? "local" : "shared"} ariaLabel={t("login.intro_workspace_title")} options={[{value:"shared",label:t("team.files_shared")},{value:"local",label:t("team.files_local")}]} onChange={(value) => {setLocalWorkspace(value === "local"); if(value === "shared") onOpenWorkspaceFile(null);}} /> : null}
     {sharedWorkspace ? <TeamWorkspace key={roomId} roomId={roomId} /> : agent && binding?.local_agent_id === agent.agent_id ? <BoundExecutionSurface key={binding.conversation_id} agent={agent} binding={binding} tab={tab} compact={compact} activeWorkspacePath={activeWorkspacePath} onOpenWorkspaceFile={onOpenWorkspaceFile} onClose={onClose} />
       : <p role="status" className="p-4 text-sm text-muted">{t(tab === "workgraph" || tab === "subagents" ? "team.execution_empty" : "team.local_execution_empty")}</p>}
   </section>;

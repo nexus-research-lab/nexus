@@ -72,7 +72,7 @@ describe("Subagent task details", () => {
     value.actions.error = { action: "stop", effect };
     render(localized(<SubagentTaskThreadView layout="desktop" model={value} onBack={vi.fn()} />));
     expect(screen.getByRole("button", { name: "Stop" }).hasAttribute("disabled")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: MESSAGES.en["subagents.refresh_task"] }));
+    fireEvent.click(screen.getByRole("button", { name: MESSAGES.en["common.refresh"] }));
     expect(value.onRetry).toHaveBeenCalledOnce();
     expect(value.actions.stop).not.toHaveBeenCalled();
   });
@@ -81,10 +81,10 @@ describe("Subagent task details", () => {
     const value = model({ detail: { task: TASK, messages: [], output: "Retained result" }, error: { retryable: true } });
     const { rerender } = render(localized(<SubagentTaskThreadView layout="desktop" model={value} onBack={vi.fn()} />));
     expect(screen.getByText("Retained result")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: MESSAGES.en["subagents.retry"] }));
+    fireEvent.click(screen.getByRole("button", { name: MESSAGES.en["state.retry"] }));
     expect(value.onRetry).toHaveBeenCalledOnce();
     rerender(localized(<SubagentTaskThreadView layout="desktop" model={{ ...value, error: { retryable: false } }} onBack={vi.fn()} />));
-    expect(screen.queryByRole("button", { name: MESSAGES.en["subagents.retry"] })).toBeNull();
+    expect(screen.queryByRole("button", { name: MESSAGES.en["state.retry"] })).toBeNull();
     expect(screen.getByText("Retained result")).toBeTruthy();
     rerender(localized(<SubagentTaskThreadView layout="desktop" model={{ ...value, detail: null }} onBack={vi.fn()} />));
     expect(screen.getByText("This task's transcript could not be loaded")).toBeTruthy();

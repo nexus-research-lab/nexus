@@ -88,36 +88,7 @@ func (s *Service) CreateSession(ctx context.Context, request CreateRequest) (*pr
 
 // UpdateSession 更新普通 Agent 会话标题。
 func (s *Service) UpdateSession(ctx context.Context, rawSessionKey string, request UpdateRequest) (*protocol.Session, error) {
-	item, workspacePath, parsed, err := s.loadMutableWorkspaceSession(ctx, rawSessionKey)
-	if err != nil {
-		return nil, err
-	}
-	if item == nil {
-		return nil, ErrSessionNotFound
-	}
-	next := closePersistedSessionMeta(normalizeSession(*item))
-	if request.Title != nil {
-		next.Title = cmp.Or(strings.TrimSpace(*request.Title), "New Chat")
-	}
-	if parsed.AgentID != "" {
-		next.AgentID = parsed.AgentID
-	}
-	updated, err := s.ownerFiles(ctx).UpsertSessionAtVersion(
-		workspacePath,
-		next,
-		item.ConfigurationVersion,
-	)
-	if err != nil {
-		return nil, mapSessionStorageError(err)
-	}
-	if updated == nil {
-		projected := s.applyRuntimeStateToSession(next)
-		s.notifyDirectoryChanged(ctx, "session_updated", projected)
-		return &projected, nil
-	}
-	projected := s.applyRuntimeStateToSession(*updated)
-	s.notifyDirectoryChanged(ctx, "session_updated", projected)
-	return &projected, nil
+	return s.updateSessionAtVersion(ctx, rawSessionKey, request.Title, nil)
 }
 
 // UpdateSessionTitle 以最小输入更新会话标题，供跨领域服务复用。
@@ -135,6 +106,15 @@ func (s *Service) UpdateSessionTitleAtVersion(
 	if expectedConfigurationVersion < 1 {
 		return nil, errors.New("expected session configuration_version 必须大于 0")
 	}
+	return s.updateSessionAtVersion(ctx, rawSessionKey, &title, &expectedConfigurationVersion)
+}
+
+func (s *Service) updateSessionAtVersion(
+	ctx context.Context,
+	rawSessionKey string,
+	title *string,
+	expectedConfigurationVersion *int64,
+) (*protocol.Session, error) {
 	item, workspacePath, parsed, err := s.loadMutableWorkspaceSession(ctx, rawSessionKey)
 	if err != nil {
 		return nil, err
@@ -142,28 +122,33 @@ func (s *Service) UpdateSessionTitleAtVersion(
 	if item == nil {
 		return nil, ErrSessionNotFound
 	}
-	if item.ConfigurationVersion != expectedConfigurationVersion {
-		return nil, fmt.Errorf(
-			"%w: expected=%d actual=%d",
-			ErrSessionConfigurationVersionConflict,
-			expectedConfigurationVersion,
-			item.ConfigurationVersion,
-		)
+	version := item.ConfigurationVersion
+	if expectedConfigurationVersion != nil {
+		if item.ConfigurationVersion != *expectedConfigurationVersion {
+			return nil, fmt.Errorf(
+				"%w: expected=%d actual=%d",
+				ErrSessionConfigurationVersionConflict,
+				*expectedConfigurationVersion,
+				item.ConfigurationVersion,
+			)
+		}
+		version = *expectedConfigurationVersion
 	}
 	next := closePersistedSessionMeta(normalizeSession(*item))
-	next.Title = cmp.Or(strings.TrimSpace(title), "New Chat")
+	if title != nil {
+		next.Title = cmp.Or(strings.TrimSpace(*title), "New Chat")
+	}
 	if parsed.AgentID != "" {
 		next.AgentID = parsed.AgentID
 	}
-	updated, err := s.ownerFiles(ctx).UpsertSessionAtVersion(
-		workspacePath,
-		next,
-		expectedConfigurationVersion,
-	)
+	updated, err := s.ownerFiles(ctx).UpsertSessionAtVersion(workspacePath, next, version)
 	if err != nil {
 		return nil, mapSessionStorageError(err)
 	}
-	projected := s.applyRuntimeStateToSession(*updated)
+	if updated != nil {
+		next = *updated
+	}
+	projected := s.applyRuntimeStateToSession(next)
 	s.notifyDirectoryChanged(ctx, "session_updated", projected)
 	return &projected, nil
 }
@@ -231,60 +216,38 @@ func (s *Service) deleteSession(
 	if err != nil {
 		return mapSessionStorageError(err)
 	}
-	runtimeLease, err := s.runtime.BeginSessionDeletion(sessionKey)
-	if err != nil {
-		abortErr := files.AbortSessionDeletion(storageLease)
-		return errors.Join(err, abortErr)
-	}
-	committed := false
-	defer func() {
-		if committed {
-			return
-		}
-		s.runtime.AbortSessionDeletion(runtimeLease)
-		if abortErr := files.AbortSessionDeletion(storageLease); abortErr != nil {
-			returnErr = errors.Join(
-				returnErr,
-				fmt.Errorf("撤销 Session 删除 tombstone: %w", abortErr),
-			)
-		}
-	}()
-	if err = s.runtime.CloseSession(ctx, sessionKey); err != nil &&
-		!runtimectx.IsRuntimeTransportClosedError(err) {
-		return fmt.Errorf("关闭 Session 运行态失败，未删除持久数据: %w", err)
-	}
-	item, workspacePath, _, err = s.loadMutableWorkspaceSession(ctx, sessionKey)
+	err = s.commitSessionDeletionUnderLease(
+		ctx,
+		files,
+		storageLease,
+		sessionKey,
+		deleteVersion,
+		true,
+		"关闭 Session 运行态失败，未删除持久数据",
+		"撤销 Session 删除 tombstone",
+		func() error {
+			reloaded, reloadedWorkspace, _, reloadErr := s.loadMutableWorkspaceSession(ctx, sessionKey)
+			if reloadErr != nil {
+				return reloadErr
+			}
+			if reloaded == nil || reloadedWorkspace == "" {
+				return ErrSessionNotFound
+			}
+			if reloaded.ConfigurationVersion != deleteVersion {
+				return fmt.Errorf(
+					"%w: runtime 已关闭但 session 未删除；expected=%d actual=%d",
+					ErrSessionConfigurationVersionConflict,
+					deleteVersion,
+					reloaded.ConfigurationVersion,
+				)
+			}
+			item, workspacePath = reloaded, reloadedWorkspace
+			return nil
+		},
+	)
 	if err != nil {
 		return err
 	}
-	if item == nil || workspacePath == "" {
-		return ErrSessionNotFound
-	}
-	if item.ConfigurationVersion != deleteVersion {
-		return fmt.Errorf(
-			"%w: runtime 已关闭但 session 未删除；expected=%d actual=%d",
-			ErrSessionConfigurationVersionConflict,
-			deleteVersion,
-			item.ConfigurationVersion,
-		)
-	}
-	deleted, err := files.CommitSessionDeletion(
-		storageLease,
-		deleteVersion,
-	)
-	if deleted {
-		committed = true
-	}
-	if err != nil {
-		if deleted {
-			return &DeletionReconcileError{cause: err}
-		}
-		return mapSessionStorageError(err)
-	}
-	if !deleted {
-		return ErrSessionNotFound
-	}
-	committed = true
 	cleanupCtx := context.WithoutCancel(ctx)
 	cleanupErrs := make([]error, 0)
 	if s.deletion != nil {
@@ -313,6 +276,58 @@ func (s *Service) deleteSession(
 	if item != nil {
 		s.notifyDirectoryChanged(ctx, "session_deleted", *item)
 	}
+	return nil
+}
+
+// commitSessionDeletionUnderLease 统一执行 runtime deletion lease、关闭运行态、可选前置复核与 storage commit。
+func (s *Service) commitSessionDeletionUnderLease(
+	ctx context.Context,
+	files *workspacestore.SessionFileStore,
+	storageLease workspacestore.SessionDeletionLease,
+	sessionKey string,
+	deleteVersion int64,
+	ignoreClosedTransport bool,
+	closeErrPrefix string,
+	abortErrPrefix string,
+	beforeCommit func() error,
+) (returnErr error) {
+	runtimeLease, err := s.runtime.BeginSessionDeletion(sessionKey)
+	if err != nil {
+		return errors.Join(err, files.AbortSessionDeletion(storageLease))
+	}
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		s.runtime.AbortSessionDeletion(runtimeLease)
+		if abortErr := files.AbortSessionDeletion(storageLease); abortErr != nil {
+			returnErr = errors.Join(returnErr, fmt.Errorf("%s: %w", abortErrPrefix, abortErr))
+		}
+	}()
+	if err = s.runtime.CloseSession(ctx, sessionKey); err != nil &&
+		(!ignoreClosedTransport || !runtimectx.IsRuntimeTransportClosedError(err)) {
+		return fmt.Errorf("%s: %w", closeErrPrefix, err)
+	}
+	if beforeCommit != nil {
+		if err = beforeCommit(); err != nil {
+			return err
+		}
+	}
+	deleted, err := files.CommitSessionDeletion(storageLease, deleteVersion)
+	if deleted {
+		committed = true
+	}
+	if err != nil {
+		if deleted {
+			return &DeletionReconcileError{cause: err}
+		}
+		return mapSessionStorageError(err)
+	}
+	if !deleted {
+		return ErrSessionNotFound
+	}
+	committed = true
 	return nil
 }
 

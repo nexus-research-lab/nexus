@@ -3,221 +3,83 @@ package cli
 import (
 	"strings"
 
-	automationsvc "github.com/nexus-research-lab/nexus/internal/service/automation"
-
+	"github.com/nexus-research-lab/nexus/internal/app"
 	automationdomain "github.com/nexus-research-lab/nexus/internal/automation/types"
 
 	"github.com/spf13/cobra"
 )
 
 func addScheduledTaskOperationsCommands(command *cobra.Command, services *cliServiceProvider) {
-	command.AddCommand(newScheduledTaskInspectCommand(services))
-	command.AddCommand(newScheduledTaskEventsCommand(services))
-	command.AddCommand(newScheduledTaskReportCommand(services))
-	command.AddCommand(newScheduledTaskRecoverCommand(services))
-	command.AddCommand(newScheduledTaskRetryDeliveryCommand(services))
-	command.AddCommand(newScheduledTaskEnableCommand(services))
-	command.AddCommand(newScheduledTaskDisableCommand(services))
-}
-
-func scheduledTaskService(cmd *cobra.Command, services *cliServiceProvider) (*automationsvc.Service, error) {
-	appServices, err := services.AppServices()
-	if err != nil {
-		return nil, err
-	}
-	return appServices.Automation, nil
-}
-
-func newScheduledTaskInspectCommand(services *cliServiceProvider) *cobra.Command {
-	var runLimit int
-	var eventLimit int
-	command := &cobra.Command{
-		Use:   "inspect [job_id]",
-		Short: "读取任务状态、健康摘要、最近运行和审计",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := scheduledTaskService(cmd, services)
-			if err != nil {
-				return err
-			}
-			item, err := service.GetTaskStatus(cmd.Context(), args[0], runLimit, eventLimit)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "automation.task",
-				"action": "inspect",
-				"item":   item,
-			})
+	var runLimit, eventLimit int
+	inspectCmd := itemCmd(services, "automation.task", "inspect", "inspect [job_id]", "读取任务状态、健康摘要、最近运行和审计", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Automation.GetTaskStatus(cmd.Context(), args[0], runLimit, eventLimit)
 		},
-	}
-	command.Flags().IntVar(&runLimit, "run-limit", 10, "recent run limit")
-	command.Flags().IntVar(&eventLimit, "event-limit", 10, "recent event limit")
-	return command
-}
+	)
+	inspectCmd.Flags().IntVar(&runLimit, "run-limit", 10, "recent run limit")
+	inspectCmd.Flags().IntVar(&eventLimit, "event-limit", 10, "recent event limit")
 
-func newScheduledTaskEventsCommand(services *cliServiceProvider) *cobra.Command {
-	var limit int
-	command := &cobra.Command{
-		Use:   "events [job_id]",
-		Short: "读取任务管理审计事件",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := scheduledTaskService(cmd, services)
-			if err != nil {
-				return err
-			}
-			items, err := service.ListTaskEvents(cmd.Context(), args[0], limit)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "automation.task",
-				"action": "events",
-				"items":  items,
-			})
+	var eventsLimit int
+	eventsCmd := itemsCmd(services, "automation.task", "events", "events [job_id]", "读取任务管理审计事件", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Automation.ListTaskEvents(cmd.Context(), args[0], eventsLimit)
 		},
-	}
-	command.Flags().IntVar(&limit, "limit", 20, "event limit")
-	return command
-}
+	)
+	eventsCmd.Flags().IntVar(&eventsLimit, "limit", 20, "event limit")
 
-func newScheduledTaskReportCommand(services *cliServiceProvider) *cobra.Command {
-	var input automationdomain.ScheduledTaskDailyReportInput
-	command := &cobra.Command{
-		Use:   "report",
-		Short: "按日期汇总定时任务执行和投递状态",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := scheduledTaskService(cmd, services)
-			if err != nil {
-				return err
-			}
-			item, err := service.GetDailyReport(cmd.Context(), input)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "automation.task",
-				"action": "report",
-				"item":   item,
-			})
+	var reportInput automationdomain.ScheduledTaskDailyReportInput
+	reportCmd := itemCmd(services, "automation.task", "report", "report", "按日期汇总定时任务执行和投递状态", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Automation.GetDailyReport(cmd.Context(), reportInput)
 		},
-	}
-	command.Flags().StringVar(&input.Date, "date", "", "report date in YYYY-MM-DD")
-	command.Flags().StringVar(&input.Timezone, "timezone", "Asia/Shanghai", "report timezone")
-	command.Flags().StringVar(&input.AgentID, "agent-id", "", "agent id")
-	command.Flags().StringVar(&input.JobID, "job-id", "", "job id")
-	return command
-}
+	)
+	reportCmd.Flags().StringVar(&reportInput.Date, "date", "", "report date in YYYY-MM-DD")
+	reportCmd.Flags().StringVar(&reportInput.Timezone, "timezone", "Asia/Shanghai", "report timezone")
+	reportCmd.Flags().StringVar(&reportInput.AgentID, "agent-id", "", "agent id")
+	reportCmd.Flags().StringVar(&reportInput.JobID, "job-id", "", "job id")
 
-func newScheduledTaskRecoverCommand(services *cliServiceProvider) *cobra.Command {
-	var runID string
-	command := &cobra.Command{
-		Use:   "recover [job_id]",
-		Short: "释放卡住的任务运行占用并取消未完成 run",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := scheduledTaskService(cmd, services)
-			if err != nil {
-				return err
-			}
-			item, err := service.RecoverTaskRunningRun(cmd.Context(), args[0], runID)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "automation.task",
-				"action": "recover",
-				"item":   item,
-			})
+	var recoverRunID string
+	recoverCmd := itemCmd(services, "automation.task", "recover", "recover [job_id]", "释放卡住的任务运行占用并取消未完成 run", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Automation.RecoverTaskRunningRun(cmd.Context(), args[0], recoverRunID)
 		},
-	}
-	command.Flags().StringVar(&runID, "run-id", "", "expected running run id")
-	return command
-}
+	)
+	recoverCmd.Flags().StringVar(&recoverRunID, "run-id", "", "expected running run id")
 
-func newScheduledTaskRetryDeliveryCommand(services *cliServiceProvider) *cobra.Command {
-	return &cobra.Command{
-		Use:   "retry-delivery [job_id] [run_id]",
-		Short: "只重试某次 run 的结果投递，不重新执行任务",
-		Args:  exactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := scheduledTaskService(cmd, services)
-			if err != nil {
-				return err
-			}
-			item, err := service.RetryRunDelivery(cmd.Context(), args[0], args[1])
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "automation.task",
-				"action": "retry_delivery",
-				"item":   item,
-			})
+	retryDeliveryCmd := itemCmd(services, "automation.task", "retry_delivery", "retry-delivery [job_id] [run_id]", "只重试某次 run 的结果投递，不重新执行任务", exactArgs(2),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Automation.RetryRunDelivery(cmd.Context(), args[0], args[1])
 		},
-	}
-}
+	)
 
-func newScheduledTaskEnableCommand(services *cliServiceProvider) *cobra.Command {
-	return &cobra.Command{
-		Use:   "enable [job_id]",
-		Short: "启用定时任务",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := scheduledTaskService(cmd, services)
-			if err != nil {
-				return err
-			}
-			item, err := service.UpdateTaskStatus(cmd.Context(), args[0], true)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "automation.task",
-				"action": "enable",
-				"item":   item,
-			})
+	enableCmd := itemCmd(services, "automation.task", "enable", "enable [job_id]", "启用定时任务", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Automation.UpdateTaskStatus(cmd.Context(), args[0], true)
 		},
-	}
-}
+	)
 
-func newScheduledTaskDisableCommand(services *cliServiceProvider) *cobra.Command {
 	var cancelActiveRun bool
-	var runID string
-	command := &cobra.Command{
-		Use:   "disable [job_id]",
-		Short: "停用定时任务，可选择取消当前 active run",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := scheduledTaskService(cmd, services)
+	var disableRunID string
+	disableCmd := itemCmd(services, "automation.task", "disable", "disable [job_id]", "停用定时任务，可选择取消当前 active run", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			item, err := apps.Automation.UpdateTaskStatus(cmd.Context(), args[0], false)
 			if err != nil {
-				return err
-			}
-			item, err := service.UpdateTaskStatus(cmd.Context(), args[0], false)
-			if err != nil {
-				return err
+				return nil, err
 			}
 			if cancelActiveRun {
-				expectedRunID := strings.TrimSpace(runID)
+				expectedRunID := strings.TrimSpace(disableRunID)
 				if expectedRunID == "" {
 					expectedRunID = strings.TrimSpace(item.RunningRunID)
 				}
 				if expectedRunID != "" {
-					item, err = service.RecoverTaskRunningRun(cmd.Context(), args[0], expectedRunID)
-					if err != nil {
-						return err
-					}
+					return apps.Automation.RecoverTaskRunningRun(cmd.Context(), args[0], expectedRunID)
 				}
 			}
-			return emitJSON(map[string]any{
-				"domain": "automation.task",
-				"action": "disable",
-				"item":   item,
-			})
+			return item, nil
 		},
-	}
-	command.Flags().BoolVar(&cancelActiveRun, "cancel-active-run", false, "cancel active running run after disabling")
-	command.Flags().StringVar(&runID, "run-id", "", "expected running run id")
-	return command
+	)
+	disableCmd.Flags().BoolVar(&cancelActiveRun, "cancel-active-run", false, "cancel active running run after disabling")
+	disableCmd.Flags().StringVar(&disableRunID, "run-id", "", "expected running run id")
+
+	command.AddCommand(inspectCmd, eventsCmd, reportCmd, recoverCmd, retryDeliveryCmd, enableCmd, disableCmd)
 }

@@ -3,173 +3,76 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/nexus-research-lab/nexus/internal/app"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
 
 func newRoomCommand(services *cliServiceProvider) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "room",
-		Short: "room 领域命令",
-	}
+	command := &cobra.Command{Use: "room", Short: "room 领域命令"}
 	command.AddCommand(
-		newRoomListCommand(services),
+		itemsCmd(services, "room", "list", "list", "列出全部 Room", nil,
+			func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+				return apps.Core.Room.ListRooms(cmd.Context(), 200)
+			},
+		),
 		newRoomMessageCommand(services),
 		newRoomCreateCommand(services),
-		newRoomGetCommand(services),
-		newRoomContextsCommand(services),
+		itemCmd(services, "room", "get", "get [room_id]", "读取指定 Room", exactArgs(1),
+			func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+				return apps.Core.Room.GetRoom(cmd.Context(), args[0])
+			},
+		),
+		itemsCmd(services, "room", "contexts", "contexts [room_id]", "读取 Room 上下文", exactArgs(1),
+			func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+				return apps.Core.Room.GetRoomContexts(cmd.Context(), args[0])
+			},
+		),
 		newRoomEnsureDMCommand(services),
 		newRoomUpdateCommand(services),
-		newRoomDeleteCommand(services),
+		successCmd(services, "room", "delete", "delete [room_id]", "删除 Room", exactArgs(1),
+			func(cmd *cobra.Command, apps *app.AppServices, args []string) error {
+				return apps.Core.Room.DeleteRoom(cmd.Context(), args[0])
+			},
+		),
 	)
 	addRoomMemberCommands(command, services)
 	addRoomConversationCommands(command, services)
 	return command
 }
 
-func newRoomListCommand(services *cliServiceProvider) *cobra.Command {
-	return &cobra.Command{
-		Use:   "list",
-		Short: "列出全部 Room",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			service := appServices.Core.Room
-			items, err := service.ListRooms(cmd.Context(), 200)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "room",
-				"action": "list",
-				"items":  items,
-			})
-		},
-	}
-}
-
 func newRoomCreateCommand(services *cliServiceProvider) *cobra.Command {
-	var (
-		agentIDs    []string
-		name        string
-		description string
-		title       string
-		skillNames  []string
+	var req protocol.CreateRoomRequest
+	create := itemCmd(services, "room", "create", "create", "创建 Room", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Room.CreateRoom(cmd.Context(), req)
+		},
 	)
-
-	create := &cobra.Command{
-		Use:   "create",
-		Short: "创建 Room",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			item, err := appServices.Core.Room.CreateRoom(cmd.Context(), protocol.CreateRoomRequest{
-				AgentIDs:    agentIDs,
-				Name:        name,
-				Description: description,
-				Title:       title,
-				SkillNames:  skillNames,
-			})
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "room", "action": "create", "item": item})
-		},
-	}
-	create.Flags().StringSliceVar(&agentIDs, "agent-id", nil, "room agent ids")
-	create.Flags().StringVar(&name, "name", "", "room name")
-	create.Flags().StringVar(&description, "description", "", "room description")
-	create.Flags().StringVar(&title, "title", "", "conversation title")
-	create.Flags().StringSliceVar(&skillNames, "skill-name", nil, "room skill name")
-	_ = create.MarkFlagRequired("agent-id")
+	create.Flags().StringSliceVar(&req.AgentIDs, "agent-id", nil, "room agent ids")
+	create.Flags().StringVar(&req.Name, "name", "", "room name")
+	create.Flags().StringVar(&req.Description, "description", "", "room description")
+	create.Flags().StringVar(&req.Title, "title", "", "conversation title")
+	create.Flags().StringSliceVar(&req.SkillNames, "skill-name", nil, "room skill name")
+	markFlagsRequired(create, "agent-id")
 	return create
-}
-
-func newRoomGetCommand(services *cliServiceProvider) *cobra.Command {
-	return &cobra.Command{
-		Use:   "get [room_id]",
-		Short: "读取指定 Room",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			service := appServices.Core.Room
-			item, err := service.GetRoom(cmd.Context(), args[0])
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "room",
-				"action": "get",
-				"item":   item,
-			})
-		},
-	}
-}
-
-func newRoomContextsCommand(services *cliServiceProvider) *cobra.Command {
-	return &cobra.Command{
-		Use:   "contexts [room_id]",
-		Short: "读取 Room 上下文",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			service := appServices.Core.Room
-			items, err := service.GetRoomContexts(cmd.Context(), args[0])
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "room",
-				"action": "contexts",
-				"items":  items,
-			})
-		},
-	}
 }
 
 func newRoomEnsureDMCommand(services *cliServiceProvider) *cobra.Command {
 	var agentID string
-	command := &cobra.Command{
-		Use:   "ensure-dm",
-		Short: "获取或创建直聊 Room",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			item, err := appServices.Core.Room.EnsureDirectRoom(cmd.Context(), agentID)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "room", "action": "ensure_dm", "item": item})
+	command := itemCmd(services, "room", "ensure_dm", "ensure-dm", "获取或创建直聊 Room", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Room.EnsureDirectRoom(cmd.Context(), agentID)
 		},
-	}
+	)
 	command.Flags().StringVar(&agentID, "agent-id", "", "target agent id")
-	_ = command.MarkFlagRequired("agent-id")
+	markFlagsRequired(command, "agent-id")
 	return command
 }
 
 func newRoomUpdateCommand(services *cliServiceProvider) *cobra.Command {
 	var name, description, title string
 	var skillNames []string
-	command := &cobra.Command{
-		Use:   "update [room_id]",
-		Short: "更新 Room",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
+	command := itemCmd(services, "room", "update", "update [room_id]", "更新 Room", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
 			request := protocol.UpdateRoomRequest{}
 			if cmd.Flags().Changed("name") {
 				request.Name = &name
@@ -183,41 +86,12 @@ func newRoomUpdateCommand(services *cliServiceProvider) *cobra.Command {
 			if cmd.Flags().Changed("skill-name") {
 				request.SkillNames = &skillNames
 			}
-			item, err := appServices.Core.Room.UpdateRoom(cmd.Context(), args[0], request)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "room", "action": "update", "item": item})
+			return apps.Core.Room.UpdateRoom(cmd.Context(), args[0], request)
 		},
-	}
+	)
 	command.Flags().StringVar(&name, "name", "", "room name")
 	command.Flags().StringVar(&description, "description", "", "room description")
 	command.Flags().StringVar(&title, "title", "", "conversation title")
 	command.Flags().StringSliceVar(&skillNames, "skill-name", nil, "room skill name")
 	return command
-}
-
-func newRoomDeleteCommand(services *cliServiceProvider) *cobra.Command {
-	return &cobra.Command{
-		Use:   "delete [room_id]",
-		Short: "删除 Room",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			service := appServices.Core.Room
-			if err := service.DeleteRoom(cmd.Context(), args[0]); err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{
-				"domain": "room",
-				"action": "delete",
-				"item": map[string]any{
-					"success": true,
-				},
-			})
-		},
-	}
 }

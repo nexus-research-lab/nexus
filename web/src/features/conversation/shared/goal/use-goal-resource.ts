@@ -6,36 +6,19 @@
  * POS: Goal panel resource owner; it never replays a mutation or infers rejection from an unchanged read.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  getCurrentGoalApi,
-  getGoalExecutionBindingApi,
-} from "@/lib/api/conversation/goal-api";
-import {
-  ApiRequestError,
-  UnauthorizedError,
-} from "@/lib/api/core/http-error";
+import { getCurrentGoalApi, getGoalExecutionBindingApi } from "@/lib/api/conversation/goal-api";
+import { ApiRequestError, UnauthorizedError } from "@/lib/api/core/http-error";
 import {
   getResourceFailure,
   projectMutationFailure,
   type MutationFailureEffect,
+  type ResourceAccessFailure,
 } from "@/lib/error-message";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
-import type {
-  Goal,
-  GoalExecutionBinding,
-} from "@/types/conversation/goal";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
+import type { Goal, GoalExecutionBinding } from "@/types/conversation/goal";
 
 import {
   createGoalLifecycleIntent,
@@ -44,6 +27,7 @@ import {
   type GoalLifecycleMutationInput,
   type GoalLifecycleOperation,
   type GoalMutationBlockReason,
+  type GoalReliabilityKind,
   type GoalReliabilityState,
 } from "./goal-lifecycle-recovery";
 import type { GoalCommandPhase } from "./goal-model";
@@ -82,67 +66,35 @@ interface GoalMutationLock {
   ownerScopeGeneration: number;
 }
 
-interface DeferredGoalRefresh {
-  ownerScopeGeneration: number;
-  sessionKey: string;
-}
-
 interface ScopedGoalReliabilityState extends GoalReliabilityState {
   blocksMutations: boolean;
   ownerScopeGeneration: number;
 }
 
-interface GoalResourceOptions {
-  sessionKey: string | null;
-}
-
 type GoalReadResult =
-  | {
-      binding: GoalExecutionBinding | null;
-      goal: Goal | null;
-      ok: true;
-    }
-  | {
-      error: unknown;
-      goal: Goal | null;
-      ok: false;
-      stage: "binding" | "goal" | "scope";
-    };
+  | { binding: GoalExecutionBinding | null; goal: Goal | null; ok: true }
+  | { error: unknown; goal: Goal | null; ok: false; stage: "binding" | "goal" | "scope" };
 
-interface RefreshReason {
-  committedOperation?: GoalLifecycleOperation;
-}
+const COMMAND_PHASES: Record<GoalLifecycleOperation, GoalCommandPhase> = {
+  clear: "clearing",
+  pause: "pausing",
+  resume: "resuming",
+  update: "updating",
+};
 
-function emptySnapshot(
-  sessionKey: string | null,
-  ownerScopeGeneration: number,
-): GoalSnapshot {
-  return {
-    binding: null,
-    goal: null,
-    loading: Boolean(sessionKey),
-    ownerScopeGeneration,
-    sessionKey,
-  };
-}
+const REJECT_RELIABILITY_KINDS: Record<MutationFailureEffect, GoalReliabilityKind> = {
+  accepted: "mutation_accepted",
+  committed: "mutation_committed_refresh_failed",
+  not_applied: "mutation_not_applied",
+  unknown: "mutation_unknown",
+};
 
-function commandPhase(operation: GoalLifecycleOperation): GoalCommandPhase {
-  switch (operation) {
-    case "clear":
-      return "clearing";
-    case "pause":
-      return "pausing";
-    case "resume":
-      return "resuming";
-    case "update":
-      return "updating";
-  }
+function emptySnapshot(sessionKey: string | null, ownerScopeGeneration: number, loading = Boolean(sessionKey)): GoalSnapshot {
+  return { binding: null, goal: null, loading, ownerScopeGeneration, sessionKey };
 }
 
 function hasStatus(error: unknown, status: number): boolean {
-  return (
-    error instanceof ApiRequestError || error instanceof UnauthorizedError
-  ) && error.status === status;
+  return (error instanceof ApiRequestError || error instanceof UnauthorizedError) && error.status === status;
 }
 
 async function readGoalSnapshot(sessionKey: string): Promise<GoalReadResult> {
@@ -150,96 +102,81 @@ async function readGoalSnapshot(sessionKey: string): Promise<GoalReadResult> {
   try {
     goal = await getCurrentGoalApi(sessionKey);
   } catch (error) {
-    if (hasStatus(error, 404)) {
-      return { binding: null, goal: null, ok: true };
-    }
-    return { error, goal: null, ok: false, stage: "goal" };
+    return hasStatus(error, 404)
+      ? { binding: null, goal: null, ok: true }
+      : { error, goal: null, ok: false, stage: "goal" };
   }
-  if (!goal) {
-    return { binding: null, goal: null, ok: true };
-  }
+  if (!goal) return { binding: null, goal: null, ok: true };
   if (goal.session_key !== sessionKey) {
-    return {
-      error: new Error("读取到的 Goal 不属于当前会话"),
-      goal: null,
-      ok: false,
-      stage: "scope",
-    };
+    return { error: new Error("读取到的 Goal 不属于当前会话"), goal: null, ok: false, stage: "scope" };
   }
   try {
-    const binding = await getGoalExecutionBindingApi(goal.id);
-    return { binding, goal, ok: true };
+    return { binding: await getGoalExecutionBindingApi(goal.id), goal, ok: true };
   } catch (error) {
-    if (hasStatus(error, 404)) {
-      return { binding: null, goal: null, ok: true };
-    }
-    return { error, goal, ok: false, stage: "binding" };
+    return hasStatus(error, 404)
+      ? { binding: null, goal: null, ok: true }
+      : { error, goal, ok: false, stage: "binding" };
   }
 }
 
 function reliabilityState(
-  input: Omit<ScopedGoalReliabilityState, "access"> & {
-    access?: ScopedGoalReliabilityState["access"];
-  },
+  input: Omit<ScopedGoalReliabilityState, "access"> & { access?: ResourceAccessFailure | null },
 ): ScopedGoalReliabilityState {
   return { access: input.access ?? null, ...input };
 }
 
-function validGoalCommandResult(
-  transaction: GoalCommandTransaction,
-  updated: Goal | null,
-): boolean {
-  if (transaction.intent.operation === "clear") {
-    return updated === null;
-  }
-  return updated?.id === transaction.goalId
-    && updated.session_key === transaction.command.sessionKey;
+function validGoalCommandResult(transaction: GoalCommandTransaction, updated: Goal | null): boolean {
+  return transaction.intent.operation === "clear"
+    ? updated === null
+    : updated?.id === transaction.goalId && updated.session_key === transaction.command.sessionKey;
 }
 
-export function useGoalResource({
-  sessionKey,
-}: GoalResourceOptions) {
-  const ownerScopeGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
-  const [snapshot, setSnapshot] = useState<GoalSnapshot>(() => (
-    emptySnapshot(sessionKey, ownerScopeGeneration)
-  ));
+export function useGoalResource({ sessionKey }: { sessionKey: string | null }) {
+  const ownerScopeGeneration = useAuthOwnerScopeGeneration();
+  const [snapshot, setSnapshot] = useState<GoalSnapshot>(() => emptySnapshot(sessionKey, ownerScopeGeneration));
   const [command, setCommand] = useState<ActiveGoalCommand | null>(null);
   const [mutationLock, setMutationLock] = useState<GoalMutationLock | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const [reliability, setReliability] = useState<ScopedGoalReliabilityState | null>(null);
+
   const requestVersionRef = useRef(0);
   const commandSequenceRef = useRef(0);
   const activeCommandRef = useRef<ActiveGoalCommand | null>(null);
   const mutationLockRef = useRef<GoalMutationLock | null>(null);
   const reconcilingRef = useRef(false);
-  const deferredRefreshRef = useRef<DeferredGoalRefresh | null>(null);
+  const deferredRefreshRef = useRef<{ ownerScopeGeneration: number; sessionKey: string } | null>(null);
   const currentSessionKeyRef = useRef(sessionKey);
   const currentOwnerScopeGenerationRef = useRef(ownerScopeGeneration);
-  const previousSessionKeyRef = useRef(sessionKey);
-  const previousOwnerScopeGenerationRef = useRef(ownerScopeGeneration);
+  const previousScopeRef = useRef({ ownerScopeGeneration, sessionKey });
   currentSessionKeyRef.current = sessionKey;
   currentOwnerScopeGenerationRef.current = ownerScopeGeneration;
 
-  const visibleSnapshot = snapshot.sessionKey === sessionKey
-    && snapshot.ownerScopeGeneration === ownerScopeGeneration
+  const matchesScope = (targetSessionKey: string | null, targetGen: number) => (
+    targetSessionKey === sessionKey && targetGen === ownerScopeGeneration
+  );
+  const isFenceCurrent = useCallback((
+    version: number,
+    expectedSessionKey: string,
+    expectedGen: number,
+  ): boolean => (
+    requestVersionRef.current === version
+    && currentSessionKeyRef.current === expectedSessionKey
+    && currentOwnerScopeGenerationRef.current === expectedGen
+    && isAuthOwnerScopeGenerationCurrent(expectedGen)
+  ), []);
+
+  const visibleSnapshot = matchesScope(snapshot.sessionKey, snapshot.ownerScopeGeneration)
     ? snapshot
     : emptySnapshot(sessionKey, ownerScopeGeneration);
   const goal = visibleSnapshot.goal;
   const executionBinding = visibleSnapshot.binding;
-  const currentCommand = command?.sessionKey === sessionKey
-    && command.ownerScopeGeneration === ownerScopeGeneration
-    ? command
-    : null;
-  const currentMutationLock = mutationLock?.intent.sessionKey === sessionKey
-    && mutationLock.ownerScopeGeneration === ownerScopeGeneration
+  const currentCommand = command && matchesScope(command.sessionKey, command.ownerScopeGeneration) ? command : null;
+  const currentMutationLock = mutationLock
+    && matchesScope(mutationLock.intent.sessionKey, mutationLock.ownerScopeGeneration)
     ? mutationLock
     : null;
-  const currentReliability = reliability?.sessionKey === sessionKey
-    && reliability.ownerScopeGeneration === ownerScopeGeneration
+  const currentReliability = reliability
+    && matchesScope(reliability.sessionKey, reliability.ownerScopeGeneration)
     ? reliability
     : null;
 
@@ -248,60 +185,67 @@ export function useGoalResource({
     setMutationLock(next);
   }, []);
 
+  const recordAccessLoss = useCallback((
+    expectedSessionKey: string,
+    expectedGen: number,
+    access: ResourceAccessFailure | null,
+    detail: string,
+    operation: GoalLifecycleOperation | null,
+    committed: boolean,
+  ) => {
+    setSnapshot(emptySnapshot(expectedSessionKey, expectedGen, false));
+    setReliability(reliabilityState({
+      access,
+      blocksMutations: true,
+      detail,
+      kind: committed ? "mutation_committed_refresh_failed" : "access_lost",
+      operation,
+      ownerScopeGeneration: expectedGen,
+      sessionKey: expectedSessionKey,
+      stale: false,
+    }));
+  }, []);
+
   const refreshResource = useCallback(async (
-    reason: RefreshReason = {},
+    reason: { committedOperation?: GoalLifecycleOperation } = {},
   ): Promise<boolean> => {
     const expectedSessionKey = sessionKey;
-    const expectedOwnerScopeGeneration = ownerScopeGeneration;
+    const expectedGen = ownerScopeGeneration;
     if (!expectedSessionKey) {
       requestVersionRef.current += 1;
-      setSnapshot(emptySnapshot(null, expectedOwnerScopeGeneration));
+      setSnapshot(emptySnapshot(null, expectedGen));
       setReliability(null);
       return true;
     }
     if (
       activeCommandRef.current?.sessionKey === expectedSessionKey
-      && activeCommandRef.current.ownerScopeGeneration
-        === expectedOwnerScopeGeneration
+      && activeCommandRef.current.ownerScopeGeneration === expectedGen
     ) {
-      deferredRefreshRef.current = {
-        ownerScopeGeneration: expectedOwnerScopeGeneration,
-        sessionKey: expectedSessionKey,
-      };
+      deferredRefreshRef.current = { ownerScopeGeneration: expectedGen, sessionKey: expectedSessionKey };
       return false;
     }
 
-    const requestVersion = requestVersionRef.current + 1;
-    requestVersionRef.current = requestVersion;
+    const requestVersion = ++requestVersionRef.current;
     setSnapshot((current) => ({
-      binding: current.sessionKey === expectedSessionKey
-          && current.ownerScopeGeneration === expectedOwnerScopeGeneration
+      binding: current.sessionKey === expectedSessionKey && current.ownerScopeGeneration === expectedGen
         ? current.binding
         : null,
-      goal: current.sessionKey === expectedSessionKey
-          && current.ownerScopeGeneration === expectedOwnerScopeGeneration
+      goal: current.sessionKey === expectedSessionKey && current.ownerScopeGeneration === expectedGen
         ? current.goal
         : null,
       loading: true,
-      ownerScopeGeneration: expectedOwnerScopeGeneration,
+      ownerScopeGeneration: expectedGen,
       sessionKey: expectedSessionKey,
     }));
 
     const result = await readGoalSnapshot(expectedSessionKey);
-    if (
-      requestVersionRef.current !== requestVersion
-      || currentSessionKeyRef.current !== expectedSessionKey
-      || currentOwnerScopeGenerationRef.current !== expectedOwnerScopeGeneration
-      || !isAuthOwnerScopeGenerationCurrent(expectedOwnerScopeGeneration)
-    ) {
-      return false;
-    }
+    if (!isFenceCurrent(requestVersion, expectedSessionKey, expectedGen)) return false;
     if (result.ok) {
       setSnapshot({
         binding: result.binding,
         goal: result.goal,
         loading: false,
-        ownerScopeGeneration: expectedOwnerScopeGeneration,
+        ownerScopeGeneration: expectedGen,
         sessionKey: expectedSessionKey,
       });
       setReliability(null);
@@ -317,25 +261,14 @@ export function useGoalResource({
           : "Goal 与工作图绑定状态读取失败",
     );
     if (failure.access || result.stage === "scope") {
-      setSnapshot({
-        binding: null,
-        goal: null,
-        loading: false,
-        ownerScopeGeneration: expectedOwnerScopeGeneration,
-        sessionKey: expectedSessionKey,
-      });
-      setReliability(reliabilityState({
-        access: failure.access,
-        blocksMutations: true,
-        detail: failure.message,
-        kind: reason.committedOperation
-          ? "mutation_committed_refresh_failed"
-          : "access_lost",
-        operation: reason.committedOperation ?? null,
-        ownerScopeGeneration: expectedOwnerScopeGeneration,
-        sessionKey: expectedSessionKey,
-        stale: false,
-      }));
+      recordAccessLoss(
+        expectedSessionKey,
+        expectedGen,
+        failure.access,
+        failure.message,
+        reason.committedOperation ?? null,
+        Boolean(reason.committedOperation),
+      );
       return false;
     }
 
@@ -343,12 +276,11 @@ export function useGoalResource({
       binding: null,
       goal: result.stage === "binding"
         ? result.goal
-        : previous.sessionKey === expectedSessionKey
-            && previous.ownerScopeGeneration === expectedOwnerScopeGeneration
+        : previous.sessionKey === expectedSessionKey && previous.ownerScopeGeneration === expectedGen
           ? previous.goal
           : null,
       loading: false,
-      ownerScopeGeneration: expectedOwnerScopeGeneration,
+      ownerScopeGeneration: expectedGen,
       sessionKey: expectedSessionKey,
     }));
     setReliability(reliabilityState({
@@ -358,12 +290,12 @@ export function useGoalResource({
         ? "mutation_committed_refresh_failed"
         : result.stage === "binding" ? "binding_failed" : "read_failed",
       operation: reason.committedOperation ?? null,
-      ownerScopeGeneration: expectedOwnerScopeGeneration,
+      ownerScopeGeneration: expectedGen,
       sessionKey: expectedSessionKey,
       stale: true,
     }));
     return false;
-  }, [ownerScopeGeneration, sessionKey]);
+  }, [isFenceCurrent, ownerScopeGeneration, recordAccessLoss, sessionKey]);
 
   const reconcileLockedMutation = useCallback(async (): Promise<void> => {
     const locked = mutationLockRef.current;
@@ -377,20 +309,13 @@ export function useGoalResource({
       return;
     }
     const expectedSessionKey = locked.intent.sessionKey;
-    const expectedOwnerScopeGeneration = locked.ownerScopeGeneration;
-    const requestVersion = requestVersionRef.current + 1;
-    requestVersionRef.current = requestVersion;
+    const expectedGen = locked.ownerScopeGeneration;
+    const requestVersion = ++requestVersionRef.current;
     reconcilingRef.current = true;
     setReconciling(true);
 
     const result = await readGoalSnapshot(expectedSessionKey);
-    if (
-      requestVersionRef.current !== requestVersion
-      || currentSessionKeyRef.current !== expectedSessionKey
-      || currentOwnerScopeGenerationRef.current !== expectedOwnerScopeGeneration
-      || !isAuthOwnerScopeGenerationCurrent(expectedOwnerScopeGeneration)
-      || mutationLockRef.current !== locked
-    ) {
+    if (!isFenceCurrent(requestVersion, expectedSessionKey, expectedGen) || mutationLockRef.current !== locked) {
       if (mutationLockRef.current === locked) {
         reconcilingRef.current = false;
         setReconciling(false);
@@ -407,136 +332,92 @@ export function useGoalResource({
         scopeMismatch ? "Goal 会话范围核对失败" : "Goal 最新状态核对失败",
       );
       if (failure.access || scopeMismatch) {
-        if (locked.effect === "committed") {
-          if (!scopeMismatch) {
-            updateMutationLock(null);
-          }
-        }
-        setSnapshot({
-          binding: null,
-          goal: null,
-          loading: false,
-          ownerScopeGeneration: expectedOwnerScopeGeneration,
-          sessionKey: expectedSessionKey,
-        });
-        setReliability(reliabilityState({
-          access: failure.access,
-          blocksMutations: true,
-          detail: failure.message,
-          kind: locked.effect === "committed"
-            ? "mutation_committed_refresh_failed"
-            : "access_lost",
-          operation: locked.intent.operation,
-          ownerScopeGeneration: expectedOwnerScopeGeneration,
-          sessionKey: expectedSessionKey,
-          stale: false,
-        }));
+        if (locked.effect === "committed" && !scopeMismatch) updateMutationLock(null);
+        recordAccessLoss(
+          expectedSessionKey,
+          expectedGen,
+          failure.access,
+          failure.message,
+          locked.intent.operation,
+          locked.effect === "committed",
+        );
         return;
       }
       setSnapshot((previous) => ({
         binding: null,
-        goal: previous.sessionKey === expectedSessionKey
-            && previous.ownerScopeGeneration === expectedOwnerScopeGeneration
+        goal: previous.sessionKey === expectedSessionKey && previous.ownerScopeGeneration === expectedGen
           ? previous.goal
           : null,
         loading: false,
-        ownerScopeGeneration: expectedOwnerScopeGeneration,
+        ownerScopeGeneration: expectedGen,
         sessionKey: expectedSessionKey,
       }));
       setReliability(reliabilityState({
         blocksMutations: true,
         detail: failure.message,
-        kind: locked.effect === "committed"
-          ? "mutation_committed_refresh_failed"
-          : "mutation_reconcile_failed",
+        kind: locked.effect === "committed" ? "mutation_committed_refresh_failed" : "mutation_reconcile_failed",
         operation: locked.intent.operation,
-        ownerScopeGeneration: expectedOwnerScopeGeneration,
+        ownerScopeGeneration: expectedGen,
         sessionKey: expectedSessionKey,
         stale: true,
       }));
       return;
     }
 
-    const currentGoal = result.goal;
-    const bindingFailure = !result.ok
-      ? getResourceFailure(result.error, "Goal 与工作图绑定状态读取失败")
-      : null;
+    const bindingFailure = !result.ok ? getResourceFailure(result.error, "Goal 与工作图绑定状态读取失败") : null;
     if (bindingFailure?.access) {
-      if (locked.effect === "committed") {
-        updateMutationLock(null);
-      }
-      setSnapshot({
-        binding: null,
-        goal: null,
-        loading: false,
-        ownerScopeGeneration: expectedOwnerScopeGeneration,
-        sessionKey: expectedSessionKey,
-      });
-      setReliability(reliabilityState({
-        access: bindingFailure.access,
-        blocksMutations: true,
-        detail: bindingFailure.message,
-        kind: locked.effect === "committed"
-          ? "mutation_committed_refresh_failed"
-          : "access_lost",
-        operation: locked.intent.operation,
-        ownerScopeGeneration: expectedOwnerScopeGeneration,
-        sessionKey: expectedSessionKey,
-        stale: false,
-      }));
+      if (locked.effect === "committed") updateMutationLock(null);
+      recordAccessLoss(
+        expectedSessionKey,
+        expectedGen,
+        bindingFailure.access,
+        bindingFailure.message,
+        locked.intent.operation,
+        locked.effect === "committed",
+      );
       return;
     }
 
     setSnapshot({
       binding: result.ok ? result.binding : null,
-      goal: currentGoal,
+      goal: result.goal,
       loading: false,
-      ownerScopeGeneration: expectedOwnerScopeGeneration,
+      ownerScopeGeneration: expectedGen,
       sessionKey: expectedSessionKey,
     });
 
+    const detail = result.ok ? locked.detail : bindingFailure?.message ?? locked.detail;
     if (locked.effect === "committed") {
       updateMutationLock(null);
       setReliability(reliabilityState({
         blocksMutations: false,
-        detail: result.ok ? locked.detail : bindingFailure?.message ?? locked.detail,
-        kind: result.ok
-          ? "mutation_committed"
-          : "mutation_committed_refresh_failed",
+        detail,
+        kind: result.ok ? "mutation_committed" : "mutation_committed_refresh_failed",
         operation: locked.intent.operation,
-        ownerScopeGeneration: expectedOwnerScopeGeneration,
+        ownerScopeGeneration: expectedGen,
         sessionKey: expectedSessionKey,
         stale: !result.ok,
       }));
       return;
     }
 
-    const outcome = reconcileGoalLifecycleIntent(locked.intent, currentGoal);
-    if (outcome === "applied" || outcome === "target_not_current") {
-      updateMutationLock(null);
-      setReliability(reliabilityState({
-        blocksMutations: false,
-        detail: result.ok ? locked.detail : bindingFailure?.message ?? locked.detail,
-        kind: outcome === "applied"
-          ? "mutation_applied"
-          : "mutation_target_not_current",
-        operation: locked.intent.operation,
-        ownerScopeGeneration: expectedOwnerScopeGeneration,
-        sessionKey: expectedSessionKey,
-        stale: !result.ok,
-      }));
-      return;
-    }
+    const outcome = reconcileGoalLifecycleIntent(locked.intent, result.goal);
+    const resolved = outcome === "applied" || outcome === "target_not_current";
+    if (resolved) updateMutationLock(null);
     setReliability(reliabilityState({
-      blocksMutations: true,
-      detail: result.ok ? locked.detail : bindingFailure?.message ?? locked.detail,
-      kind: "mutation_unproven",
+      blocksMutations: !resolved,
+      detail,
+      kind: outcome === "applied"
+        ? "mutation_applied"
+        : outcome === "target_not_current"
+          ? "mutation_target_not_current"
+          : "mutation_unproven",
       operation: locked.intent.operation,
-      ownerScopeGeneration: expectedOwnerScopeGeneration,
+      ownerScopeGeneration: expectedGen,
       sessionKey: expectedSessionKey,
       stale: !result.ok,
     }));
-  }, [updateMutationLock]);
+  }, [isFenceCurrent, recordAccessLoss, updateMutationLock]);
 
   const refresh = useCallback(async (): Promise<void> => {
     if (
@@ -549,9 +430,7 @@ export function useGoalResource({
     await refreshResource();
   }, [ownerScopeGeneration, reconcileLockedMutation, refreshResource, sessionKey]);
 
-  const beginCommand = useCallback((
-    input: GoalLifecycleMutationInput,
-  ): GoalCommandTransaction | null => {
+  const beginCommand = useCallback((input: GoalLifecycleMutationInput): GoalCommandTransaction | null => {
     if (
       !goal
       || !sessionKey
@@ -564,16 +443,13 @@ export function useGoalResource({
     ) {
       return null;
     }
-
     const nextCommand: ActiveGoalCommand = {
-      id: commandSequenceRef.current + 1,
+      id: ++commandSequenceRef.current,
       ownerScopeGeneration,
-      phase: commandPhase(input.operation),
+      phase: COMMAND_PHASES[input.operation],
       sessionKey,
     };
-    const operationVersion = requestVersionRef.current + 1;
-    commandSequenceRef.current = nextCommand.id;
-    requestVersionRef.current = operationVersion;
+    const operationVersion = ++requestVersionRef.current;
     activeCommandRef.current = nextCommand;
     setCommand(nextCommand);
     setReliability(null);
@@ -585,106 +461,57 @@ export function useGoalResource({
     };
   }, [goal, ownerScopeGeneration, sessionKey]);
 
-  const resolveCommand = useCallback((
-    transaction: GoalCommandTransaction,
-    updated: Goal | null,
-  ): boolean => {
-    if (
-      requestVersionRef.current !== transaction.operationVersion
-      || currentSessionKeyRef.current !== transaction.command.sessionKey
-      || currentOwnerScopeGenerationRef.current
-        !== transaction.command.ownerScopeGeneration
-      || !isAuthOwnerScopeGenerationCurrent(
-        transaction.command.ownerScopeGeneration,
-      )
-    ) {
-      return false;
-    }
+  const resolveCommand = useCallback((transaction: GoalCommandTransaction, updated: Goal | null): boolean => {
+    const { ownerScopeGeneration: expectedGen, sessionKey: expectedSessionKey } = transaction.command;
+    if (!isFenceCurrent(transaction.operationVersion, expectedSessionKey, expectedGen)) return false;
     setSnapshot((current) => ({
-      binding: updated
-          && current.ownerScopeGeneration
-            === transaction.command.ownerScopeGeneration
-          && current.goal?.id === updated.id
+      binding: updated && current.ownerScopeGeneration === expectedGen && current.goal?.id === updated.id
         ? current.binding
         : null,
       goal: updated,
       loading: false,
-      ownerScopeGeneration: transaction.command.ownerScopeGeneration,
-      sessionKey: transaction.command.sessionKey,
+      ownerScopeGeneration: expectedGen,
+      sessionKey: expectedSessionKey,
     }));
     setReliability(null);
     return true;
-  }, []);
+  }, [isFenceCurrent]);
 
-  const rejectCommand = useCallback((
-    transaction: GoalCommandTransaction,
-    error: unknown,
-  ): boolean => {
-    if (
-      requestVersionRef.current !== transaction.operationVersion
-      || currentSessionKeyRef.current !== transaction.command.sessionKey
-      || currentOwnerScopeGenerationRef.current
-        !== transaction.command.ownerScopeGeneration
-      || !isAuthOwnerScopeGenerationCurrent(
-        transaction.command.ownerScopeGeneration,
-      )
-    ) {
-      return false;
-    }
+  const rejectCommand = useCallback((transaction: GoalCommandTransaction, error: unknown): boolean => {
+    const { ownerScopeGeneration: expectedGen, sessionKey: expectedSessionKey } = transaction.command;
+    if (!isFenceCurrent(transaction.operationVersion, expectedSessionKey, expectedGen)) return false;
     const mutationFailure = projectMutationFailure(error, "Goal 操作失败");
     const resourceFailure = getResourceFailure(error, "Goal 操作失败");
-    const locked = mutationFailure.effect === "not_applied"
+    const locked: GoalMutationLock | null = mutationFailure.effect === "not_applied"
       ? null
       : {
           detail: mutationFailure.message,
           effect: mutationFailure.effect,
           intent: transaction.intent,
-          ownerScopeGeneration: transaction.command.ownerScopeGeneration,
-        } satisfies GoalMutationLock;
+          ownerScopeGeneration: expectedGen,
+        };
     updateMutationLock(locked);
-    if (resourceFailure.access) {
-      setSnapshot({
-        binding: null,
-        goal: null,
-        loading: false,
-        ownerScopeGeneration: transaction.command.ownerScopeGeneration,
-        sessionKey: transaction.command.sessionKey,
-      });
-    }
+    if (resourceFailure.access) setSnapshot(emptySnapshot(expectedSessionKey, expectedGen, false));
     setReliability(reliabilityState({
       access: resourceFailure.access,
       blocksMutations: Boolean(resourceFailure.access),
       detail: mutationFailure.message,
-      kind: mutationFailure.effect === "not_applied"
-        ? "mutation_not_applied"
-        : mutationFailure.effect === "accepted"
-          ? "mutation_accepted"
-          : mutationFailure.effect === "committed"
-            ? "mutation_committed_refresh_failed"
-            : "mutation_unknown",
+      kind: REJECT_RELIABILITY_KINDS[mutationFailure.effect],
       operation: transaction.intent.operation,
-      ownerScopeGeneration: transaction.command.ownerScopeGeneration,
-      sessionKey: transaction.command.sessionKey,
+      ownerScopeGeneration: expectedGen,
+      sessionKey: expectedSessionKey,
       stale: mutationFailure.effect !== "not_applied",
     }));
     return locked !== null;
-  }, [updateMutationLock]);
+  }, [isFenceCurrent, updateMutationLock]);
 
-  const finishCommand = useCallback((
-    transaction: GoalCommandTransaction,
-  ): boolean => {
-    const finishedCommand = transaction.command;
-    if (activeCommandRef.current?.id === finishedCommand.id) {
-      activeCommandRef.current = null;
-    }
-    setCommand((current) => current?.id === finishedCommand.id ? null : current);
-    const deferred = deferredRefreshRef.current?.sessionKey
-        === finishedCommand.sessionKey
-      && deferredRefreshRef.current.ownerScopeGeneration
-        === finishedCommand.ownerScopeGeneration;
-    if (deferred) {
-      deferredRefreshRef.current = null;
-    }
+  const finishCommand = useCallback((transaction: GoalCommandTransaction): boolean => {
+    const finished = transaction.command;
+    if (activeCommandRef.current?.id === finished.id) activeCommandRef.current = null;
+    setCommand((current) => (current?.id === finished.id ? null : current));
+    const deferred = deferredRefreshRef.current?.sessionKey === finished.sessionKey
+      && deferredRefreshRef.current.ownerScopeGeneration === finished.ownerScopeGeneration;
+    if (deferred) deferredRefreshRef.current = null;
     return deferred;
   }, []);
 
@@ -693,9 +520,7 @@ export function useGoalResource({
     action: (goalId: string) => Promise<Goal | null>,
   ): Promise<GoalCommandOutcome> => {
     const transaction = beginCommand(input);
-    if (!transaction) {
-      return { goal: null, ok: false };
-    }
+    if (!transaction) return { goal: null, ok: false };
 
     let outcome: GoalCommandOutcome = { goal: null, ok: false };
     let reconcileAfterFailure = false;
@@ -721,24 +546,16 @@ export function useGoalResource({
       void refreshResource();
     }
     return outcome;
-  }, [
-    beginCommand,
-    finishCommand,
-    reconcileLockedMutation,
-    refreshResource,
-    rejectCommand,
-    resolveCommand,
-  ]);
+  }, [beginCommand, finishCommand, reconcileLockedMutation, refreshResource, rejectCommand, resolveCommand]);
 
   useEffect(() => {
     if (
-      previousSessionKeyRef.current === sessionKey
-      && previousOwnerScopeGenerationRef.current === ownerScopeGeneration
+      previousScopeRef.current.sessionKey === sessionKey
+      && previousScopeRef.current.ownerScopeGeneration === ownerScopeGeneration
     ) {
       return;
     }
-    previousSessionKeyRef.current = sessionKey;
-    previousOwnerScopeGenerationRef.current = ownerScopeGeneration;
+    previousScopeRef.current = { ownerScopeGeneration, sessionKey };
     requestVersionRef.current += 1;
     activeCommandRef.current = null;
     deferredRefreshRef.current = null;
@@ -760,8 +577,7 @@ export function useGoalResource({
     goal,
     isLoading: visibleSnapshot.loading || currentCommand !== null || reconciling,
     mutationBlockReason,
-    mutationsBlocked: currentMutationLock !== null
-      || Boolean(currentReliability?.blocksMutations),
+    mutationsBlocked: currentMutationLock !== null || Boolean(currentReliability?.blocksMutations),
     ownerScopeGeneration,
     phase: currentCommand?.phase ?? null,
     refresh,

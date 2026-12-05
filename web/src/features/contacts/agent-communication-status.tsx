@@ -67,7 +67,7 @@ function communicationFailureCopy(failure: AgentCommunicationReadFailure) {
   switch (failure.kind) {
     case "directory":
       return {
-        action: "agent_options.contact.retry_directory" as const,
+        action: "common.refresh" as const,
         impact: failure.stale
           ? "agent_options.contact.directory_stale_impact" as const
           : "agent_options.contact.directory_unavailable_impact" as const,
@@ -75,7 +75,7 @@ function communicationFailureCopy(failure: AgentCommunicationReadFailure) {
       };
     case "channel":
       return {
-        action: "agent_options.contact.retry_channel" as const,
+        action: "state.retry" as const,
         impact: failure.stale
           ? "agent_options.contact.channel_stale_impact" as const
           : "agent_options.contact.channel_unavailable_impact" as const,
@@ -83,7 +83,7 @@ function communicationFailureCopy(failure: AgentCommunicationReadFailure) {
       };
     case "history":
       return {
-        action: "agent_options.contact.retry_history" as const,
+        action: "state.retry" as const,
         impact: failure.stale
           ? "agent_options.contact.history_stale_impact" as const
           : "agent_options.contact.history_unavailable_impact" as const,

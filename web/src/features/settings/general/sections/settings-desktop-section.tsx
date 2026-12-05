@@ -78,7 +78,7 @@ export function SettingsDesktopSection() {
                 primaryAction={{
                   busy: controller.versionLoading,
                   busyLabel: t("settings.desktop.version_loading"),
-                  label: t("settings.desktop.version_retry"),
+                  label: t("state.retry"),
                   onClick: controller.retryVersion,
                 }}
                 size="sm"

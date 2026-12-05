@@ -258,7 +258,7 @@ function formatQuota(
   translate: TranslateFn,
 ): string {
   if (usage.quota_limit_tokens === null) {
-    return translate("settings.personal.quota_unset");
+    return translate("room.host_unset");
   }
   return `${formatTokens(usage.total_tokens)} / ${formatTokens(usage.quota_limit_tokens)}`;
 }

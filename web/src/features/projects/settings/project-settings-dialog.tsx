@@ -35,8 +35,8 @@ import { type ProjectPatch, useProjectUpdate } from "./use-project-update";
 export type ProjectSettingsSection = "general" | "memory" | "work_dir";
 
 const SECTIONS = [
-  { icon: Settings2, key: "general", labelKey: "project.settings_nav_general" },
-  { icon: Brain, key: "memory", labelKey: "project.settings_nav_memory" },
+  { icon: Settings2, key: "general", labelKey: "settings.tabs.general" },
+  { icon: Brain, key: "memory", labelKey: "agent_options.nav.memory" },
   { icon: FolderOpen, key: "work_dir", labelKey: "project.work_dir_label" },
 ] as const satisfies ReadonlyArray<{ key: ProjectSettingsSection; labelKey: TranslationKey; icon: unknown }>;
 
@@ -134,7 +134,7 @@ function ProjectSettingsDialogContent({
         action={(
           <UiButton disabled={busy} onClick={() => setConfirmingDelete(true)} size="sm" tone="danger" variant="surface">
             <Trash2 aria-hidden className="h-4 w-4" />
-            {t("project.delete_action")}
+            {t("common.delete")}
           </UiButton>
         )}
         description={t("project.delete_description")}
@@ -177,7 +177,7 @@ function ProjectSettingsDialogContent({
       </UiDialogBackdrop>
       <ConfirmDialog
         busy={deleting}
-        confirmText={t("project.delete_action")}
+        confirmText={t("common.delete")}
         failure={deleteErrorKey ? {
           impact: t(deleteErrorKey),
           nextStep: t("project.delete_failed_next_step"),
@@ -231,7 +231,7 @@ function ProfileForm({
   const dirty = Object.keys(patch).length > 0;
   const instructionsTooLong = instructions.length > PROJECT_INSTRUCTIONS_MAX_LENGTH;
   const valid = name.trim() !== "" && !instructionsTooLong;
-  const sectionLabel = t(SECTIONS.find((item) => item.key === section)?.labelKey ?? "project.settings_nav_general");
+  const sectionLabel = t(SECTIONS.find((item) => item.key === section)?.labelKey ?? "settings.tabs.general");
 
   return (
     <UiDialogFormShell

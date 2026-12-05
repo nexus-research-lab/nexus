@@ -32,7 +32,7 @@ const MOBILE_CAPABILITY_ROUTES: MobileCapabilityRoute[] = [
   {
     detailPrefix: `${APP_ROUTE_PATHS.skills}/`,
     rootPath: APP_ROUTE_PATHS.skills,
-    titleKey: "capability.skills",
+    titleKey: "composer.context_category_skills",
   },
   {
     detailPrefix: `${APP_ROUTE_PATHS.connectors}/`,
@@ -42,7 +42,7 @@ const MOBILE_CAPABILITY_ROUTES: MobileCapabilityRoute[] = [
   {
     detailPrefix: `${APP_ROUTE_PATHS.workGraphDistillations}/`,
     rootPath: APP_ROUTE_PATHS.workGraphDistillations,
-    titleKey: "capability.workgraph_distillations",
+    titleKey: "composer.workgraph_picker_title",
   },
   {
     rootPath: APP_ROUTE_PATHS.scheduledTasks,
@@ -93,7 +93,7 @@ export function resolveMobileAppRoute({
     return {
       backPath: AppRouteBuilders.projects(),
       mode: "detail",
-      titleKey: "sidebar.tab_projects",
+      titleKey: "project.title",
     };
   }
 
@@ -132,6 +132,6 @@ export function resolveMobileAppRoute({
   return {
     backPath: AppRouteBuilders.home(),
     mode: "detail",
-    titleKey: "sidebar.tab_chat",
+    titleKey: "capability.pairing_target_chats",
   };
 }

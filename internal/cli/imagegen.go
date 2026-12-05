@@ -63,26 +63,12 @@ func newImagegenGenerateCommand(services *cliServiceProvider) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "generate",
 		Short: "生成图片",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			prompt, err := resolveImagegenPrompt(input.Prompt, promptFile)
-			if err != nil {
-				return err
-			}
-			input.Prompt = prompt
-			workspacePath, err := resolveImagegenWorkspacePath(input.WorkspacePath)
-			if err != nil {
-				return err
-			}
-			input.WorkspacePath = workspacePath
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			result, payload, err := appServices.Imagegen.GenerateImage(cmd.Context(), input)
-			if err != nil {
-				return err
-			}
-			return emitImagegenResult("generate", result, len(payload))
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runImagegenCommand(cmd, services, "generate", &input.Prompt, promptFile, &input.WorkspacePath,
+				func(service *imagegen.Service) (*imagegen.Result, []byte, error) {
+					return service.GenerateImage(cmd.Context(), input)
+				},
+			)
 		},
 	}
 	bindImagegenCommonFlags(command, &input.Provider, &input.Model, &input.WorkspacePath, &input.Prompt, &promptFile, &input.Size, &input.Quality, &input.OutputFormat, &input.OutputCompression, &input.FileName)
@@ -96,33 +82,54 @@ func newImagegenEditCommand(services *cliServiceProvider) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "edit",
 		Short: "编辑图片",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			prompt, err := resolveImagegenPrompt(input.Prompt, promptFile)
-			if err != nil {
-				return err
-			}
-			input.Prompt = prompt
-			workspacePath, err := resolveImagegenWorkspacePath(input.WorkspacePath)
-			if err != nil {
-				return err
-			}
-			input.WorkspacePath = workspacePath
-			appServices, err := services.AppServices()
-			if err != nil {
-				return err
-			}
-			result, payload, err := appServices.Imagegen.EditImage(cmd.Context(), input)
-			if err != nil {
-				return err
-			}
-			return emitImagegenResult("edit", result, len(payload))
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runImagegenCommand(cmd, services, "edit", &input.Prompt, promptFile, &input.WorkspacePath,
+				func(service *imagegen.Service) (*imagegen.Result, []byte, error) {
+					return service.EditImage(cmd.Context(), input)
+				},
+			)
 		},
 	}
 	bindImagegenCommonFlags(command, &input.Provider, &input.Model, &input.WorkspacePath, &input.Prompt, &promptFile, &input.Size, &input.Quality, &input.OutputFormat, &input.OutputCompression, &input.FileName)
 	command.Flags().StringVar(&input.ImagePath, "image-path", "", "workspace 内待编辑图片路径")
 	command.Flags().StringVar(&input.MaskPath, "mask-path", "", "workspace 内 mask 图片路径")
-	_ = command.MarkFlagRequired("image-path")
+	markFlagsRequired(command, "image-path")
 	return command
+}
+
+func runImagegenCommand(
+	_ *cobra.Command,
+	services *cliServiceProvider,
+	action string,
+	prompt *string,
+	promptFile string,
+	workspacePath *string,
+	call func(*imagegen.Service) (*imagegen.Result, []byte, error),
+) error {
+	resolvedPrompt, err := resolveImagegenPrompt(*prompt, promptFile)
+	if err != nil {
+		return err
+	}
+	*prompt = resolvedPrompt
+	resolvedWorkspace, err := resolveImagegenWorkspacePath(*workspacePath)
+	if err != nil {
+		return err
+	}
+	*workspacePath = resolvedWorkspace
+	appServices, err := services.AppServices()
+	if err != nil {
+		return err
+	}
+	result, payload, err := call(appServices.Imagegen)
+	if err != nil {
+		return err
+	}
+	return emitJSON(map[string]any{
+		"domain":        "imagegen",
+		"action":        action,
+		"item":          result,
+		"payload_bytes": len(payload),
+	})
 }
 
 func bindImagegenCommonFlags(
@@ -172,13 +179,4 @@ func resolveImagegenWorkspacePath(value string) (string, error) {
 		return filepath.Abs(runtimeWorkspacePath)
 	}
 	return os.Getwd()
-}
-
-func emitImagegenResult(action string, result *imagegen.Result, payloadBytes int) error {
-	return emitJSON(map[string]any{
-		"domain":        "imagegen",
-		"action":        action,
-		"item":          result,
-		"payload_bytes": payloadBytes,
-	})
 }

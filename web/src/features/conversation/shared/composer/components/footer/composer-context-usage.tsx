@@ -215,7 +215,7 @@ export function ComposerContextUsage({
               {projection.grouped ? (
                 <GroupedContextUsage
                   items={projection.items}
-                  title={t("composer.context_window_by_agent")}
+                  title={t("composer.context_window")}
                 />
               ) : summary.categories.length > 0 ? (
                 <DetailedContextUsage

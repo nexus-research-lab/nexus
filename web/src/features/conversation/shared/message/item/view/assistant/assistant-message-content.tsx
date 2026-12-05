@@ -6,7 +6,6 @@
  */
 import { useMemo } from "react";
 import { WorkspaceFileArtifactList } from "../../../blocks/artifact/workspace-file-artifacts";
-import { useWorkspaceFileArtifactsFromContent } from "../../../blocks/artifact/workspace-file-artifact-utils";
 import { AlertTriangle } from "lucide-react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
@@ -14,6 +13,7 @@ import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
 import type {
   ContentBlock,
   ToolUseContent,
+  WorkspaceFileArtifactContent,
 } from "@/types/conversation/message/content";
 import type { TodoItem } from "@/types/conversation/conversation";
 
@@ -79,7 +79,17 @@ export function AssistantMessageContent({
       content,
     };
   }, [direct, process, final]);
-  const artifacts = useWorkspaceFileArtifactsFromContent(filePresentation.content, environment.workspaceAgentId);
+  const artifacts = useMemo(
+    () => [...new Set(filePresentation.content)].filter(
+      (block): block is WorkspaceFileArtifactContent => (
+        block.type === "workspace_file_artifact"
+        && block.role !== "working_file"
+        && (!block.producer_agent_id || block.producer_agent_id === environment.workspaceAgentId)
+        && Boolean(block.path?.trim())
+      ),
+    ),
+    [environment.workspaceAgentId, filePresentation.content],
+  );
   // 尾部活动行只有一个 owner：final 已有可见内容（正文、Widget 等）时它在最底部，过程区让出活动行。
   const finalOwnsTail = final.visible && hasVisibleContent(filePresentation.final.content);
   // 计划清单固定在回复内容最下面，文字（过程叙述与正文）始终在它上方；

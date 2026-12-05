@@ -7,14 +7,14 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {
   ChevronDown,
   History,
   Loader2,
 } from "lucide-react";
 
-import { captureAuthOwnerScopeGeneration, subscribeAuthOwnerScopeGeneration } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { getUiSpinnerClassName } from "@/shared/ui/display/spinner-styles";
@@ -71,7 +71,7 @@ interface RoomHistoryBulkDeleteFailure {
 }
 
 export function RoomHistoryMenu(props: RoomHistoryMenuProps) {
-  const owner = useSyncExternalStore(subscribeAuthOwnerScopeGeneration, captureAuthOwnerScopeGeneration, captureAuthOwnerScopeGeneration);
+  const owner = useAuthOwnerScopeGeneration();
   const roomId = props.conversations[0]?.room_id ?? null;
   return <RoomHistoryMenuContent key={JSON.stringify([owner, roomId])} {...props} />;
 }
@@ -442,7 +442,7 @@ function RoomHistoryMenuContent({
                   variant="text"
                 >
                   {isSelecting
-                    ? t("room.history_cancel_selection")
+                    ? t("common.cancel")
                     : t("room.history_select")}
                 </UiButton>
               ) : <span />}
@@ -488,7 +488,7 @@ function RoomHistoryMenuContent({
             void runItemMutation(target.conversation_id, () => onDeleteConversation(target.conversation_id));
           }
         }}
-        title={t("room.delete_conversation_title")}
+        title={t("room.history_delete")}
         variant="danger"
       />
       <ConfirmDialog

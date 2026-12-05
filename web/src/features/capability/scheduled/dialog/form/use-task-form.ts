@@ -6,78 +6,25 @@ import type {
   PermissionMode,
   ReplyMode,
   TargetType,
-  TaskFormDraft,
   TaskDestinationOption,
   TaskDialogSessionOption,
+  TaskFormDraft,
 } from "../scheduled-task-dialog-types";
 
-function clearExecutionSelection(
-  current: TaskFormDraft,
-  patch: Partial<TaskFormDraft>,
-): TaskFormDraft {
-  return {
-    ...current,
-    ...patch,
-    selectedSessionKey: "",
-  };
-}
-
-export function useTaskForm(
-  initialDraft: TaskFormDraft,
-  onChange: () => void,
-) {
+export function useTaskForm(initialDraft: TaskFormDraft, onChange: () => void) {
   const [draft, setDraft] = useState(initialDraft);
 
-  const hydrate = useCallback((nextDraft: TaskFormDraft) => {
-    setDraft(nextDraft);
-  }, []);
-
-  const setValue = useCallback(<Key extends keyof TaskFormDraft>(
-    key: Key,
-    value: TaskFormDraft[Key],
-  ) => {
-    setDraft((current) => ({ ...current, [key]: value }));
-    onChange();
-  }, [onChange]);
-
-  const setTargetType = useCallback((value: TargetType) => {
-    setDraft((current) => {
-      const targetType = current.executionKind === "script" ? "agent" : value;
-      return clearExecutionSelection(current, {
-        executionMode: targetType === "room" ? "existing" : current.executionMode,
-        permissionMode: targetType !== current.targetType ? "copy" : current.permissionMode,
-        selectedAgentId: targetType === "room" ? "" : current.selectedAgentId,
-        selectedRoomId: targetType === "room" ? current.selectedRoomId : "",
-        targetType,
-        deliveryTargetType: targetType,
-        selectedReplySessionKey: "",
-        selectedDeliveryRoomId: "",
-        selectedDeliveryPresenterAgentId: "",
-      });
-    });
-    onChange();
-  }, [onChange]);
-
-  const setExecutionMode = useCallback((value: ExecutionMode) => {
-    setDraft((current) => {
-      const executionMode = current.targetType === "room" ? "existing" : value;
-      return {
-        ...current,
-        executionMode,
-        replyMode: executionMode === "main" ? "none" : current.replyMode,
-        selectedReplySessionKey: executionMode === "main"
-          ? ""
-          : current.selectedReplySessionKey,
-        selectedSessionKey: executionMode === "existing"
-          ? current.selectedSessionKey
-          : "",
-      };
-    });
+  const hydrate = useCallback((nextDraft: TaskFormDraft) => setDraft(nextDraft), []);
+  const update = useCallback((updater: (current: TaskFormDraft) => TaskFormDraft) => {
+    setDraft(updater);
     onChange();
   }, [onChange]);
 
   // 只选择唯一的合法候选；不覆盖用户选择，不猜测多个聊天的用途。
-  const resolveDefaultSessions = useCallback((execution: TaskDialogSessionOption[], delivery: TaskDialogSessionOption[]) => {
+  const resolveDefaultSessions = useCallback((
+    execution: TaskDialogSessionOption[],
+    delivery: TaskDialogSessionOption[],
+  ) => {
     setDraft((current) => {
       const selectedSessionKey = current.selectedSessionKey
         || (current.executionMode === "existing" && execution.length === 1 && !execution[0].disabled ? execution[0].value : "");
@@ -89,192 +36,131 @@ export function useTaskForm(
         ? matching ? matching.value : delivery.length === 1 && !delivery[0].disabled ? delivery[0].value : ""
         : "");
       return selectedSessionKey === current.selectedSessionKey && selectedReplySessionKey === current.selectedReplySessionKey
-        ? current : { ...current, selectedSessionKey, selectedReplySessionKey };
+        ? current
+        : { ...current, selectedReplySessionKey, selectedSessionKey };
     });
   }, []);
 
-  const setSelectedAgentId = useCallback((value: string) => {
+  const resolveSelectedRoomIds = useCallback((values: { deliveryRoomId?: string; executionRoomId?: string }) => {
     setDraft((current) => {
-      const patch = {
-        permissionMode: value.trim() !== current.selectedAgentId.trim()
-          ? "copy" as const
-          : current.permissionMode,
-        selectedAgentId: value,
-        ...(current.targetType === "agent" && current.deliveryTargetType === "agent" && current.selectedDeliveryAgentId === current.selectedAgentId
-          ? { selectedDeliveryAgentId: value, selectedReplySessionKey: "" } : {}),
-      };
-      return current.targetType === "room"
-        ? { ...current, ...patch }
-        : clearExecutionSelection(current, patch);
+      const selectedDeliveryRoomId = current.selectedDeliveryRoomId || values.deliveryRoomId?.trim() || "";
+      const selectedRoomId = current.selectedRoomId || values.executionRoomId?.trim() || "";
+      return selectedDeliveryRoomId === current.selectedDeliveryRoomId && selectedRoomId === current.selectedRoomId
+        ? current
+        : { ...current, selectedDeliveryRoomId, selectedRoomId };
     });
-    onChange();
-  }, [onChange]);
+  }, []);
 
-  const setSelectedRoomId = useCallback((value: string) => {
-    setDraft((current) => clearExecutionSelection(current, {
-      permissionMode: value.trim() !== current.selectedRoomId.trim()
-        ? "copy"
-        : current.permissionMode,
-      selectedAgentId: "",
-      selectedRoomId: value,
-      ...(current.deliveryTargetType === "room" && current.selectedDeliveryRoomId === current.selectedRoomId
-        ? { selectedDeliveryRoomId: value, selectedReplySessionKey: "", selectedDeliveryPresenterAgentId: "" } : {}),
-    }));
-    onChange();
-  }, [onChange]);
-
-  const setReplyMode = useCallback((value: ReplyMode) => {
-    setDraft((current) => {
-      const replyMode = current.executionMode === "main" ? "none" : value;
-      return {
+  const actions = useMemo(() => {
+    const setField = <Key extends keyof TaskFormDraft>(key: Key, value: TaskFormDraft[Key]) => (
+      update((current) => ({ ...current, [key]: value }))
+    );
+    const resetDelivery = (patch: Partial<TaskFormDraft>) => (
+      update((current) => ({ ...current, ...patch, selectedDeliveryPresenterAgentId: "", selectedReplySessionKey: "" }))
+    );
+    return {
+      resolveSelectedRoomIds,
+      selectDelivery: (option: TaskDestinationOption | null) => update((current) => ({
         ...current,
-        replyMode,
-        selectedReplySessionKey: replyMode === "selected"
-          ? current.selectedReplySessionKey
-          : "",
-        selectedDeliveryPresenterAgentId: replyMode === "selected"
-          ? current.selectedDeliveryPresenterAgentId
-          : "",
-      };
-    });
-    onChange();
-  }, [onChange]);
-
-  const setDeliveryTargetType = useCallback((value: DeliveryTargetType) => {
-    setDraft((current) => ({
-      ...current,
-      deliveryTargetType: value,
-      selectedDeliveryPresenterAgentId: "",
-      selectedReplySessionKey: "",
-    }));
-    onChange();
-  }, [onChange]);
-
-  const setSelectedDeliveryAgentId = useCallback((value: string) => {
-    setDraft((current) => ({
-      ...current,
-      selectedDeliveryAgentId: value,
-      selectedDeliveryPresenterAgentId: "",
-      selectedReplySessionKey: "",
-    }));
-    onChange();
-  }, [onChange]);
-
-  const setSelectedDeliveryRoomId = useCallback((value: string) => {
-    setDraft((current) => ({
-      ...current,
-      selectedDeliveryRoomId: value,
-      selectedDeliveryPresenterAgentId: "",
-      selectedReplySessionKey: "",
-    }));
-    onChange();
-  }, [onChange]);
-
-  const setSelectedSessionKey = useCallback((value: string) => {
-    setDraft((current) => ({
-      ...current,
-      permissionMode: current.targetType === "room" && current.selectedAgentId
-        ? "copy"
-        : current.permissionMode,
-      selectedAgentId: current.targetType === "room" ? "" : current.selectedAgentId,
-      selectedSessionKey: value,
-    }));
-    onChange();
-  }, [onChange]);
-
-  const resolveSelectedRoomIds = useCallback((values: {
-    deliveryRoomId?: string;
-    executionRoomId?: string;
-  }) => {
-    setDraft((current) => {
-      const selectedDeliveryRoomId = current.selectedDeliveryRoomId
-        || values.deliveryRoomId?.trim()
-        || "";
-      const selectedRoomId = current.selectedRoomId
-        || values.executionRoomId?.trim()
-        || "";
-      if (selectedDeliveryRoomId === current.selectedDeliveryRoomId
-        && selectedRoomId === current.selectedRoomId) {
-        return current;
-      }
-      return { ...current, selectedDeliveryRoomId, selectedRoomId };
-    });
-  }, []);
-
-  const selectExecution = useCallback((option: TaskDestinationOption) => {
-    setDraft((current) => ({
-      ...current,
-      targetType: option.targetType,
-      selectedAgentId: option.agentId,
-      selectedRoomId: option.roomId,
-      selectedSessionKey: option.sessionKey,
-      executionMode: option.sessionKey ? "existing" : "temporary",
-      dedicatedSessionKey: "",
-      permissionMode: "copy",
-    }));
-    onChange();
-  }, [onChange]);
-
-  const selectDelivery = useCallback((option: TaskDestinationOption | null) => {
-    setDraft((current) => ({
-      ...current,
-      replyMode: option && current.executionMode !== "main" ? "selected" : "none",
-      deliveryTargetType: option?.targetType ?? "agent",
-      selectedDeliveryAgentId: option?.agentId ?? "",
-      selectedDeliveryRoomId: option?.roomId ?? "",
-      selectedReplySessionKey: current.executionMode === "main" ? "" : option?.sessionKey ?? "",
-      selectedDeliveryPresenterAgentId: "",
-    }));
-    onChange();
-  }, [onChange]);
-
-  const actions = useMemo(() => ({
-    selectExecution,
-    selectDelivery,
-    setDedicatedSessionKey: (value: string) => setValue("dedicatedSessionKey", value),
-    setDeliveryTargetType,
-    setEnabled: (value: boolean) => setValue("enabled", value),
-    setExpiresAt: (value: string) => setValue("expiresAt", value),
-    setExecutionMode,
-    setInstruction: (value: string) => setValue("instruction", value),
-    setPermissionMode: (value: PermissionMode) => setValue("permissionMode", value),
-    setReplyMode,
-    resolveSelectedRoomIds,
-    setSelectedAgentId,
-    setSelectedDeliveryAgentId,
-    setSelectedDeliveryRoomId,
-    setSelectedDeliveryPresenterAgentId: (value: string) => setValue(
-      "selectedDeliveryPresenterAgentId",
-      value,
-    ),
-    setSelectedReplySessionKey: (value: string) => {
-      setDraft((current) => ({
+        deliveryTargetType: option?.targetType ?? "agent",
+        replyMode: option && current.executionMode !== "main" ? "selected" : "none",
+        selectedDeliveryAgentId: option?.agentId ?? "",
+        selectedDeliveryPresenterAgentId: "",
+        selectedDeliveryRoomId: option?.roomId ?? "",
+        selectedReplySessionKey: current.executionMode === "main" ? "" : option?.sessionKey ?? "",
+      })),
+      selectExecution: (option: TaskDestinationOption) => update((current) => ({
+        ...current,
+        dedicatedSessionKey: "",
+        executionMode: option.sessionKey ? "existing" : "temporary",
+        permissionMode: "copy",
+        selectedAgentId: option.agentId,
+        selectedRoomId: option.roomId,
+        selectedSessionKey: option.sessionKey,
+        targetType: option.targetType,
+      })),
+      setDedicatedSessionKey: (value: string) => setField("dedicatedSessionKey", value),
+      setDeliveryTargetType: (value: DeliveryTargetType) => resetDelivery({ deliveryTargetType: value }),
+      setEnabled: (value: boolean) => setField("enabled", value),
+      setExecutionMode: (value: ExecutionMode) => update((current) => {
+        const executionMode = current.targetType === "room" ? "existing" : value;
+        return {
+          ...current,
+          executionMode,
+          replyMode: executionMode === "main" ? "none" : current.replyMode,
+          selectedReplySessionKey: executionMode === "main" ? "" : current.selectedReplySessionKey,
+          selectedSessionKey: executionMode === "existing" ? current.selectedSessionKey : "",
+        };
+      }),
+      setExpiresAt: (value: string) => setField("expiresAt", value),
+      setInstruction: (value: string) => setField("instruction", value),
+      setPermissionMode: (value: PermissionMode) => setField("permissionMode", value),
+      setReplyMode: (value: ReplyMode) => update((current) => {
+        const replyMode = current.executionMode === "main" ? "none" : value;
+        return {
+          ...current,
+          replyMode,
+          selectedDeliveryPresenterAgentId: replyMode === "selected" ? current.selectedDeliveryPresenterAgentId : "",
+          selectedReplySessionKey: replyMode === "selected" ? current.selectedReplySessionKey : "",
+        };
+      }),
+      setSelectedAgentId: (value: string) => update((current) => {
+        const patch: Partial<TaskFormDraft> = {
+          permissionMode: value.trim() !== current.selectedAgentId.trim() ? "copy" : current.permissionMode,
+          selectedAgentId: value,
+          ...(current.targetType === "agent"
+            && current.deliveryTargetType === "agent"
+            && current.selectedDeliveryAgentId === current.selectedAgentId
+            ? { selectedDeliveryAgentId: value, selectedReplySessionKey: "" }
+            : {}),
+        };
+        return current.targetType === "room"
+          ? { ...current, ...patch }
+          : { ...current, ...patch, selectedSessionKey: "" };
+      }),
+      setSelectedDeliveryAgentId: (value: string) => resetDelivery({ selectedDeliveryAgentId: value }),
+      setSelectedDeliveryPresenterAgentId: (value: string) => setField("selectedDeliveryPresenterAgentId", value),
+      setSelectedDeliveryRoomId: (value: string) => resetDelivery({ selectedDeliveryRoomId: value }),
+      setSelectedReplySessionKey: (value: string) => update((current) => ({
         ...current,
         selectedDeliveryPresenterAgentId: "",
         selectedReplySessionKey: value,
-      }));
-      onChange();
-    },
-    setSelectedRoomId,
-    setSelectedSessionKey,
-    setTargetType,
-    setTaskName: (value: string) => setValue("taskName", value),
-  }), [
-    selectExecution,
-    selectDelivery,
-    resolveSelectedRoomIds,
-    setExecutionMode,
-    setDeliveryTargetType,
-    setReplyMode,
-    setSelectedAgentId,
-    setSelectedDeliveryAgentId,
-    setSelectedDeliveryRoomId,
-    setSelectedRoomId,
-    setSelectedSessionKey,
-    setTargetType,
-    setValue,
-    onChange,
-  ]);
+      })),
+      setSelectedRoomId: (value: string) => update((current) => ({
+        ...current,
+        permissionMode: value.trim() !== current.selectedRoomId.trim() ? "copy" : current.permissionMode,
+        selectedAgentId: "",
+        selectedRoomId: value,
+        selectedSessionKey: "",
+        ...(current.deliveryTargetType === "room" && current.selectedDeliveryRoomId === current.selectedRoomId
+          ? { selectedDeliveryPresenterAgentId: "", selectedDeliveryRoomId: value, selectedReplySessionKey: "" }
+          : {}),
+      })),
+      setSelectedSessionKey: (value: string) => update((current) => ({
+        ...current,
+        permissionMode: current.targetType === "room" && current.selectedAgentId ? "copy" : current.permissionMode,
+        selectedAgentId: current.targetType === "room" ? "" : current.selectedAgentId,
+        selectedSessionKey: value,
+      })),
+      setTargetType: (value: TargetType) => update((current) => {
+        const targetType = current.executionKind === "script" ? "agent" : value;
+        return {
+          ...current,
+          deliveryTargetType: targetType,
+          executionMode: targetType === "room" ? "existing" : current.executionMode,
+          permissionMode: targetType !== current.targetType ? "copy" : current.permissionMode,
+          selectedAgentId: targetType === "room" ? "" : current.selectedAgentId,
+          selectedDeliveryPresenterAgentId: "",
+          selectedDeliveryRoomId: "",
+          selectedReplySessionKey: "",
+          selectedRoomId: targetType === "room" ? current.selectedRoomId : "",
+          selectedSessionKey: "",
+          targetType,
+        };
+      }),
+      setTaskName: (value: string) => setField("taskName", value),
+    };
+  }, [resolveSelectedRoomIds, update]);
 
   return { actions, draft, hydrate, resolveDefaultSessions };
 }

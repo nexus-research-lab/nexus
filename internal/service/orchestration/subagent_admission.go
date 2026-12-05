@@ -492,138 +492,97 @@ func (s *Service) ReconcileExpiredSubagents(
 	ctx context.Context,
 	limit int,
 ) (SubagentReconciliationResult, error) {
-	var result SubagentReconciliationResult
 	if limit <= 0 {
-		return result, fmt.Errorf("positive subagent reconciliation limit is required")
+		return SubagentReconciliationResult{}, fmt.Errorf("positive subagent reconciliation limit is required")
 	}
-	repository, ok := s.repository.(subagentReconciliationRepository)
-	if !ok {
-		return result, fmt.Errorf(
-			"orchestration repository does not support durable subagent reconciliation",
-		)
-	}
-	expired, err := repository.ListExpiredSubagentAttempts(ctx, s.now().UTC(), limit)
-	if err != nil {
-		return result, err
-	}
-	result.Scanned = len(expired)
-	for _, candidate := range expired {
-		snapshot, getErr := s.repository.GetSnapshot(ctx, candidate.ExecutionID)
-		if getErr != nil {
-			return result, getErr
-		}
-		current := findAttemptByID(snapshot, candidate.ID)
-		if current == nil ||
-			current.Status != protocol.WorkAttemptStatusRunning ||
-			current.ReconcileAfter == nil ||
-			current.ReconcileAfter.After(s.now().UTC()) {
-			continue
-		}
-		terminal := *current
-		terminal.Status = protocol.WorkAttemptStatusInterrupted
-		terminal.FailureReason =
-			"parent runtime round ended before subagent lifecycle completed"
-		updated, finishErr := s.repository.FinishAttempt(
-			ctx,
-			orchestrationstore.FinishAttemptCommand{
-				ExpectedExecutionVersion: snapshot.Execution.Version,
-				ExpectedAttemptVersion:   current.Version,
-				Attempt:                  terminal,
-				Meta: s.commandMeta(
-					ActorContext{
-						AgentID:        "subagent-reconciler",
-						ActorKind:      protocol.ExecutionActorSystem,
-						RootRoundID:    current.RootRoundID,
-						RuntimeRoundID: current.RuntimeRoundID,
-						AgentRoundID:   current.AgentRoundID,
-					},
-					"subagent-reconcile:"+current.ID,
-					"child-attempt-terminal",
-				),
-			},
-		)
-		if errors.Is(finishErr, orchestrationstore.ErrVersionConflict) ||
-			errors.Is(finishErr, orchestrationstore.ErrInvariant) {
-			result.Deferred++
-			continue
-		}
-		if finishErr != nil {
-			return result, finishErr
-		}
-		s.invalidateSnapshot(ctx, updated)
-		result.Reconciled++
-	}
-	return result, nil
+	return s.reconcileSubagentAttempts(
+		ctx,
+		func(repo subagentReconciliationRepository) ([]protocol.WorkAttempt, error) {
+			return repo.ListExpiredSubagentAttempts(ctx, s.now().UTC(), limit)
+		},
+		func(current *protocol.WorkAttempt) bool {
+			return current.Status == protocol.WorkAttemptStatusRunning &&
+				current.ReconcileAfter != nil &&
+				!current.ReconcileAfter.After(s.now().UTC())
+		},
+		"parent runtime round ended before subagent lifecycle completed",
+		"subagent-reconcile:",
+	)
 }
 
-// ReconcileOrphanedSubagents closes the only child-Attempt class that cannot
-// carry a durable deadline: a previous process observed parent exit but died
-// before that scheduling transaction committed. The immutable process-start
-// cutoff prevents this recovery pass from ever selecting children launched by
-// the current server.
+// ReconcileOrphanedSubagents closes child Attempts whose previous process died
+// before persisting a durable deadline, bounded by the process-start cutoff.
 func (s *Service) ReconcileOrphanedSubagents(
 	ctx context.Context,
 	processStartedAt time.Time,
 	limit int,
 ) (SubagentReconciliationResult, error) {
-	var result SubagentReconciliationResult
 	if processStartedAt.IsZero() || limit <= 0 {
-		return result, fmt.Errorf(
-			"process start and positive subagent reconciliation limit are required",
-		)
+		return SubagentReconciliationResult{}, fmt.Errorf("process start and positive subagent reconciliation limit are required")
 	}
+	cutoff := processStartedAt.UTC()
+	return s.reconcileSubagentAttempts(
+		ctx,
+		func(repo subagentReconciliationRepository) ([]protocol.WorkAttempt, error) {
+			return repo.ListOrphanedSubagentAttempts(ctx, cutoff, limit)
+		},
+		func(current *protocol.WorkAttempt) bool {
+			return current.Status == protocol.WorkAttemptStatusRunning &&
+				current.ExecutorKind == protocol.AttemptExecutorSubagent &&
+				strings.TrimSpace(current.ParentAttemptID) != "" &&
+				current.ReconcileAfter == nil &&
+				current.CreatedAt.Before(cutoff)
+		},
+		"server restarted before parent round exit reconciliation could be persisted",
+		"subagent-orphan-reconcile:",
+	)
+}
+
+func (s *Service) reconcileSubagentAttempts(
+	ctx context.Context,
+	list func(subagentReconciliationRepository) ([]protocol.WorkAttempt, error),
+	eligible func(*protocol.WorkAttempt) bool,
+	failureReason string,
+	commandPrefix string,
+) (SubagentReconciliationResult, error) {
+	var result SubagentReconciliationResult
 	repository, ok := s.repository.(subagentReconciliationRepository)
 	if !ok {
-		return result, fmt.Errorf(
-			"orchestration repository does not support durable subagent reconciliation",
-		)
+		return result, fmt.Errorf("orchestration repository does not support durable subagent reconciliation")
 	}
-	orphans, err := repository.ListOrphanedSubagentAttempts(
-		ctx,
-		processStartedAt.UTC(),
-		limit,
-	)
+	candidates, err := list(repository)
 	if err != nil {
 		return result, err
 	}
-	result.Scanned = len(orphans)
-	for _, candidate := range orphans {
+	result.Scanned = len(candidates)
+	for _, candidate := range candidates {
 		snapshot, getErr := s.repository.GetSnapshot(ctx, candidate.ExecutionID)
 		if getErr != nil {
 			return result, getErr
 		}
 		current := findAttemptByID(snapshot, candidate.ID)
-		if current == nil ||
-			current.Status != protocol.WorkAttemptStatusRunning ||
-			current.ExecutorKind != protocol.AttemptExecutorSubagent ||
-			strings.TrimSpace(current.ParentAttemptID) == "" ||
-			current.ReconcileAfter != nil ||
-			!current.CreatedAt.Before(processStartedAt.UTC()) {
+		if current == nil || !eligible(current) {
 			continue
 		}
 		terminal := *current
 		terminal.Status = protocol.WorkAttemptStatusInterrupted
-		terminal.FailureReason =
-			"server restarted before parent round exit reconciliation could be persisted"
-		updated, finishErr := s.repository.FinishAttempt(
-			ctx,
-			orchestrationstore.FinishAttemptCommand{
-				ExpectedExecutionVersion: snapshot.Execution.Version,
-				ExpectedAttemptVersion:   current.Version,
-				Attempt:                  terminal,
-				Meta: s.commandMeta(
-					ActorContext{
-						AgentID:        "subagent-reconciler",
-						ActorKind:      protocol.ExecutionActorSystem,
-						RootRoundID:    current.RootRoundID,
-						RuntimeRoundID: current.RuntimeRoundID,
-						AgentRoundID:   current.AgentRoundID,
-					},
-					"subagent-orphan-reconcile:"+current.ID,
-					"child-attempt-terminal",
-				),
-			},
-		)
+		terminal.FailureReason = failureReason
+		updated, finishErr := s.repository.FinishAttempt(ctx, orchestrationstore.FinishAttemptCommand{
+			ExpectedExecutionVersion: snapshot.Execution.Version,
+			ExpectedAttemptVersion:   current.Version,
+			Attempt:                  terminal,
+			Meta: s.commandMeta(
+				ActorContext{
+					AgentID:        "subagent-reconciler",
+					ActorKind:      protocol.ExecutionActorSystem,
+					RootRoundID:    current.RootRoundID,
+					RuntimeRoundID: current.RuntimeRoundID,
+					AgentRoundID:   current.AgentRoundID,
+				},
+				commandPrefix+current.ID,
+				"child-attempt-terminal",
+			),
+		})
 		if errors.Is(finishErr, orchestrationstore.ErrVersionConflict) ||
 			errors.Is(finishErr, orchestrationstore.ErrInvariant) {
 			result.Deferred++

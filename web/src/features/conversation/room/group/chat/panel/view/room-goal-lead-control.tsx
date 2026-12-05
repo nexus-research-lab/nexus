@@ -28,7 +28,7 @@ export function RoomGoalLeadControl({
 }: RoomGoalLeadControlProps) {
   const { t } = useI18n();
   const options = includeUnavailableAgentSelection(
-    [{ value: "", label: t("room.goal_lead_label") }, ...buildAgentSelectionOptions(roomMembers, t)],
+    [{ value: "", label: t("execution.dispatch_owner") }, ...buildAgentSelectionOptions(roomMembers, t)],
     agentId,
     t,
   );
@@ -36,7 +36,7 @@ export function RoomGoalLeadControl({
     <UiSelectMenu
       ariaLabel={t("room.switch_agent_current", {
         label: t("room.goal_lead_select"),
-        name: options.find((option) => option.value === agentId)?.label ?? t("room.goal_lead_label"),
+        name: options.find((option) => option.value === agentId)?.label ?? t("execution.dispatch_owner"),
       })}
       className="nexus-chat-composer-goal-lead pointer-events-auto min-w-[5.5rem] max-w-[190px] flex-1"
       disabled={disabled || roomMembers.length === 0}

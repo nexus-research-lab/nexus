@@ -427,7 +427,7 @@ function PrivateSourceEditorDialog({
               onChange={(authType) => updateDraft("authType", authType)}
               options={[
                 { label: t("capability.skill_source_auth_none"), value: "none" },
-                { label: t("capability.skill_source_auth_bearer"), value: "bearer" },
+                { label: t("capability.custom_mcp_auth_bearer"), value: "bearer" },
               ]}
               showLabel
               title={t("capability.skill_source_auth_type")}

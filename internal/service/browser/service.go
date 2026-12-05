@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"sort"
 	"strings"
@@ -792,7 +793,8 @@ func (s *Service) prepareParams(
 	action string,
 	input map[string]any,
 ) (map[string]any, map[string]any, error) {
-	params := cloneMap(input)
+	params := map[string]any{}
+	maps.Copy(params, input)
 	requestedTabRef := textutil.AnyString(params["tab_ref"])
 	for _, key := range []string{
 		"action", "owned", "session", "group_title", "round_id", "tab_id", "tab_ids", "tab_ref", "tab_refs",
@@ -1423,14 +1425,6 @@ func deliverError(waiters []chan commandResponse, err error) {
 	for _, waiter := range waiters {
 		waiter <- commandResponse{err: err}
 	}
-}
-
-func cloneMap(input map[string]any) map[string]any {
-	result := make(map[string]any, len(input))
-	for key, value := range input {
-		result[key] = value
-	}
-	return result
 }
 
 func integerValue(value any) (int64, bool) {

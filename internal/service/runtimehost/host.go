@@ -6,6 +6,7 @@ package runtimehost
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/runtime/clientopts"
 	permissionctx "github.com/nexus-research-lab/nexus/internal/runtime/permission"
 	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
+	conversationsvc "github.com/nexus-research-lab/nexus/internal/service/conversation"
 	orchestrationsvc "github.com/nexus-research-lab/nexus/internal/service/orchestration"
 	orchestrationruntimehook "github.com/nexus-research-lab/nexus/internal/service/orchestration/runtimehook"
 	providercfg "github.com/nexus-research-lab/nexus/internal/service/provider"
@@ -312,4 +314,175 @@ func (h *Host) RecordTrustedQueueAdmission(
 			SessionID:  principal.SessionID,
 		},
 	})
+}
+
+// WiringCheck 描述一条必需依赖的装配断言。
+type WiringCheck struct {
+	Name  string
+	Wired bool
+}
+
+// RequireWiring 统一校验 Host 共享依赖及宿主特有依赖是否已装配。
+func (h *Host) RequireWiring(serviceName string, extra ...WiringCheck) error {
+	checks := []WiringCheck{
+		{"agents", h.Agents != nil},
+		{"runtime", h.Runtime != nil},
+		{"permission", h.Permission != nil},
+		{"providers", h.Providers != nil},
+		{"admission", h.Admission != nil},
+		{"preferences", h.Preferences != nil},
+		{"queue admission store", h.QueueTrust != nil},
+		{"usage recorder", h.Usage != nil},
+		{"quota checker", h.Quota != nil},
+		{"execution context provider", h.ExecutionContext != nil},
+		{"subagent admission provider", h.SubagentAdmission != nil},
+		{"MCP server builder", h.MCPServers != nil},
+		{"configuration runtime environment builder", h.ConfigurationRuntimeEnv != nil},
+		{"Nexus MCP server builder", h.NexusMCP != nil},
+		{"runtime slash expander", h.RuntimeSlashExpander != nil},
+	}
+	checks = append(checks, extra...)
+	var missing []string
+	for _, check := range checks {
+		if !check.Wired {
+			missing = append(missing, check.Name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%s missing dependencies: %s", serviceName, strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// ResolveAgentWorkspaceAttachment 解析并打开指定 Agent workspace 内的附件文件。
+func (h *Host) ResolveAgentWorkspaceAttachment(
+	ctx context.Context,
+	attachment protocol.ChatAttachment,
+) (conversationsvc.ResolvedAttachment, error) {
+	agentValue, err := h.Agents.GetAgent(ctx, strings.TrimSpace(attachment.WorkspaceAgentID))
+	if err != nil {
+		return conversationsvc.ResolvedAttachment{}, err
+	}
+	return conversationsvc.OpenAgentWorkspaceAttachment(ctx, h.Config.WorkspacePath, *agentValue, attachment.WorkspacePath)
+}
+
+// ClaimTrustedQueueAdmission 为已确认归属的用户队列条目领取一次性可信配置受理。
+func (h *Host) ClaimTrustedQueueAdmission(
+	ctx context.Context,
+	location workspacestore.InputQueueLocation,
+	item protocol.InputQueueItem,
+) (queueadmissionstore.Claim, bool, error) {
+	if h.QueueTrust == nil || item.Source != protocol.InputQueueSourceUser {
+		return queueadmissionstore.Claim{}, false, nil
+	}
+	binding, err := queueadmissionstore.NewBinding(location, item)
+	if err != nil {
+		return queueadmissionstore.Claim{}, false, err
+	}
+	return h.QueueTrust.Claim(ctx, binding)
+}
+
+// RevokeTrustedQueueAdmission 吊销用户队列条目的可信配置受理。
+func (h *Host) RevokeTrustedQueueAdmission(
+	ctx context.Context,
+	location workspacestore.InputQueueLocation,
+	item protocol.InputQueueItem,
+) error {
+	if h.QueueTrust == nil || item.Source != protocol.InputQueueSourceUser {
+		return nil
+	}
+	binding, err := queueadmissionstore.NewBinding(location, item)
+	if err != nil {
+		return err
+	}
+	return h.QueueTrust.Revoke(ctx, binding)
+}
+
+// InputQueueItemByID 按 ID 查找队列条目。
+func InputQueueItemByID(items []protocol.InputQueueItem, itemID string) (protocol.InputQueueItem, bool) {
+	itemID = strings.TrimSpace(itemID)
+	for _, item := range items {
+		if strings.TrimSpace(item.ID) == itemID {
+			return item, true
+		}
+	}
+	return protocol.InputQueueItem{}, false
+}
+
+// InputQueueLocationAgentID 从队列位置对应的结构化 session key 中提取 AgentID。
+func InputQueueLocationAgentID(location workspacestore.InputQueueLocation) string {
+	return protocol.ParseSessionKey(location.SessionKey).AgentID
+}
+
+// ValidateInputQueueEnqueue 校验队列入队请求的内容与幂等键。
+func ValidateInputQueueEnqueue(content string, attachments []protocol.ChatAttachment, clientMessageID string) error {
+	if !protocol.HasChatInput(content, attachments) {
+		return errors.New("content is required")
+	}
+	if clientMessageID == "" {
+		return errors.New("client_message_id is required")
+	}
+	return nil
+}
+
+// InFlightGuidanceError 返回已发出引导项被禁止变更时的统一中文提示。
+func InFlightGuidanceError(action string) error {
+	switch action {
+	case "delete":
+		return errors.New("该引导已发送给智能体，不能再删除")
+	case "reorder":
+		return errors.New("已发送给智能体的引导不能重排")
+	default:
+		return errors.New("该引导正在等待智能体确认，不能更改投递方式")
+	}
+}
+
+// ContextWithQueueOwner 在 ctx 尚未携带 principal 时补齐队列归属 owner。
+func ContextWithQueueOwner(ctx context.Context, ownerUserID string) context.Context {
+	ownerUserID = strings.TrimSpace(ownerUserID)
+	if ownerUserID == "" {
+		return ctx
+	}
+	if _, ok := authctx.CurrentUserID(ctx); ok {
+		return ctx
+	}
+	return authctx.WithPrincipal(ctx, &authctx.Principal{
+		UserID: ownerUserID,
+		Role:   authctx.RoleOwner,
+	})
+}
+
+// ContextWithQueuedPrincipalBinding 为已通过可信队列 admission 校验的 dispatch ctx 绑定 principal。
+func ContextWithQueuedPrincipalBinding(ctx context.Context, claim queueadmissionstore.Claim) context.Context {
+	return authctx.WithQueuedHumanPrincipalBinding(ctx, authctx.QueuedHumanPrincipalBinding{
+		UserID:     claim.Principal.UserID,
+		AuthMethod: claim.Principal.AuthMethod,
+		SessionID:  claim.Principal.SessionID,
+	})
+}
+
+// SettleQueueTrustAdmission 按派发结果消费或释放已 claim 的可信队列 admission，并记录失败日志。
+func (h *Host) SettleQueueTrustAdmission(
+	ctx context.Context,
+	scopeLabel string,
+	sessionKey string,
+	itemID string,
+	claim queueadmissionstore.Claim,
+	trusted bool,
+	succeeded bool,
+) {
+	if !trusted || h == nil || h.QueueTrust == nil {
+		return
+	}
+	if succeeded {
+		if err := h.QueueTrust.Consume(ctx, claim); err != nil {
+			h.LoggerFor(ctx).Error("收口 "+scopeLabel+" queue configuration admission 失败",
+				"session_key", sessionKey, "item_id", itemID, "err", err)
+		}
+		return
+	}
+	if err := h.QueueTrust.Release(ctx, claim); err != nil {
+		h.LoggerFor(ctx).Error("释放 "+scopeLabel+" queue configuration admission 失败",
+			"session_key", sessionKey, "item_id", itemID, "err", err)
+	}
 }

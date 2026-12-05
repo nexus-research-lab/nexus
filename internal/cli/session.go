@@ -3,199 +3,72 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/nexus-research-lab/nexus/internal/app"
 	sessionsvc "github.com/nexus-research-lab/nexus/internal/service/session"
 )
 
 func newSessionCommand(services *cliServiceProvider) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "session",
-		Short: "session 领域命令",
-	}
+	command := &cobra.Command{Use: "session", Short: "session 领域命令"}
 
-	command.AddCommand(func() *cobra.Command {
-		var agentID string
-		listCommand := &cobra.Command{
-			Use:   "list",
-			Short: "列出会话",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Core.Session
-				var (
-					items any
-				)
-				if agentID != "" {
-					items, err = service.ListAgentSessions(cmd.Context(), agentID)
-				} else {
-					items, err = service.ListSessions(cmd.Context())
-				}
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "session",
-					"action": "list",
-					"items":  items,
-				})
-			},
-		}
-		listCommand.Flags().StringVar(&agentID, "agent-id", "", "filter by agent id")
-		return listCommand
-	}())
+	var listAgentID string
+	listCmd := itemsCmd(services, "session", "list", "list", "列出会话", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			if listAgentID != "" {
+				return apps.Core.Session.ListAgentSessions(cmd.Context(), listAgentID)
+			}
+			return apps.Core.Session.ListSessions(cmd.Context())
+		},
+	)
+	listCmd.Flags().StringVar(&listAgentID, "agent-id", "", "filter by agent id")
 
-	command.AddCommand(func() *cobra.Command {
-		var sessionKey string
-		getCommand := &cobra.Command{
-			Use:   "get",
-			Short: "读取单个会话",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Core.Session
-				item, err := service.GetSession(cmd.Context(), sessionKey)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "session",
-					"action": "get",
-					"item":   item,
-				})
-			},
-		}
-		getCommand.Flags().StringVar(&sessionKey, "session-key", "", "structured session key")
-		_ = getCommand.MarkFlagRequired("session-key")
-		return getCommand
-	}())
+	var getKey string
+	getCmd := itemCmd(services, "session", "get", "get", "读取单个会话", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Session.GetSession(cmd.Context(), getKey)
+		},
+	)
+	getCmd.Flags().StringVar(&getKey, "session-key", "", "structured session key")
+	markFlagsRequired(getCmd, "session-key")
 
-	command.AddCommand(func() *cobra.Command {
-		var (
-			sessionKey string
-			agentID    string
-			title      string
-		)
-		createCommand := &cobra.Command{
-			Use:   "create",
-			Short: "创建会话",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Core.Session
-				item, err := service.CreateSession(cmd.Context(), sessionsvc.CreateRequest{
-					SessionKey: sessionKey,
-					AgentID:    agentID,
-					Title:      title,
-				})
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "session",
-					"action": "create",
-					"item":   item,
-				})
-			},
-		}
-		createCommand.Flags().StringVar(&sessionKey, "session-key", "", "structured session key")
-		createCommand.Flags().StringVar(&agentID, "agent-id", "", "agent id override")
-		createCommand.Flags().StringVar(&title, "title", "", "session title")
-		_ = createCommand.MarkFlagRequired("session-key")
-		return createCommand
-	}())
+	var createReq sessionsvc.CreateRequest
+	createCmd := itemCmd(services, "session", "create", "create", "创建会话", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Session.CreateSession(cmd.Context(), createReq)
+		},
+	)
+	createCmd.Flags().StringVar(&createReq.SessionKey, "session-key", "", "structured session key")
+	createCmd.Flags().StringVar(&createReq.AgentID, "agent-id", "", "agent id override")
+	createCmd.Flags().StringVar(&createReq.Title, "title", "", "session title")
+	markFlagsRequired(createCmd, "session-key")
 
-	command.AddCommand(func() *cobra.Command {
-		var (
-			sessionKey string
-			title      string
-		)
-		updateCommand := &cobra.Command{
-			Use:   "update",
-			Short: "更新会话标题",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Core.Session
-				item, err := service.UpdateSession(cmd.Context(), sessionKey, sessionsvc.UpdateRequest{
-					Title: &title,
-				})
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "session",
-					"action": "update",
-					"item":   item,
-				})
-			},
-		}
-		updateCommand.Flags().StringVar(&sessionKey, "session-key", "", "structured session key")
-		updateCommand.Flags().StringVar(&title, "title", "", "session title")
-		_ = updateCommand.MarkFlagRequired("session-key")
-		return updateCommand
-	}())
+	var updateKey, updateTitle string
+	updateCmd := itemCmd(services, "session", "update", "update", "更新会话标题", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Session.UpdateSession(cmd.Context(), updateKey, sessionsvc.UpdateRequest{Title: &updateTitle})
+		},
+	)
+	updateCmd.Flags().StringVar(&updateKey, "session-key", "", "structured session key")
+	updateCmd.Flags().StringVar(&updateTitle, "title", "", "session title")
+	markFlagsRequired(updateCmd, "session-key")
 
-	command.AddCommand(func() *cobra.Command {
-		var sessionKey string
-		messagesCommand := &cobra.Command{
-			Use:   "messages",
-			Short: "读取会话消息",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Core.Session
-				items, err := service.GetSessionMessages(cmd.Context(), sessionKey)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "session",
-					"action": "messages",
-					"items":  items,
-				})
-			},
-		}
-		messagesCommand.Flags().StringVar(&sessionKey, "session-key", "", "structured session key")
-		_ = messagesCommand.MarkFlagRequired("session-key")
-		return messagesCommand
-	}())
+	var msgKey string
+	messagesCmd := itemsCmd(services, "session", "messages", "messages", "读取会话消息", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Core.Session.GetSessionMessages(cmd.Context(), msgKey)
+		},
+	)
+	messagesCmd.Flags().StringVar(&msgKey, "session-key", "", "structured session key")
+	markFlagsRequired(messagesCmd, "session-key")
 
-	command.AddCommand(func() *cobra.Command {
-		var sessionKey string
-		deleteCommand := &cobra.Command{
-			Use:   "delete",
-			Short: "删除会话",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Core.Session
-				if err := service.DeleteSession(cmd.Context(), sessionKey); err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "session",
-					"action": "delete",
-					"item": map[string]any{
-						"success": true,
-					},
-				})
-			},
-		}
-		deleteCommand.Flags().StringVar(&sessionKey, "session-key", "", "structured session key")
-		_ = deleteCommand.MarkFlagRequired("session-key")
-		return deleteCommand
-	}())
+	var deleteKey string
+	deleteCmd := successCmd(services, "session", "delete", "delete", "删除会话", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) error {
+			return apps.Core.Session.DeleteSession(cmd.Context(), deleteKey)
+		},
+	)
+	deleteCmd.Flags().StringVar(&deleteKey, "session-key", "", "structured session key")
+	markFlagsRequired(deleteCmd, "session-key")
 
+	command.AddCommand(listCmd, getCmd, createCmd, updateCmd, messagesCmd, deleteCmd)
 	return command
 }

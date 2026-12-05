@@ -125,7 +125,7 @@ export function DeploymentMembersPanel() {
   const matcher = createUiSearchMatcher(query);
   const visibleMembers = members.filter((member) => matcher.matches([member.username, member.display_name]));
   const refreshAction = {
-    label: t("members.refresh"),
+    label: t("common.refresh"),
     icon: <RefreshCw className="h-4 w-4" />,
     pending: busy,
     disabled: busy,
@@ -153,7 +153,7 @@ export function DeploymentMembersPanel() {
       ) : null}
       {visibleMembers.length > 0 ? <section aria-label={t("operations.tabs.deployment_members")} className="min-w-0">
         <div aria-hidden="true" className={cn("hidden items-center gap-4 border-b border-(--divider-subtle-color) px-3 pb-2 @min-[560px]/deployment-users:grid", DIRECTORY_COLUMNS, getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
-          <span>{t("deployment_members.column_user")}</span>
+          <span>{t("capability.pairing_chat_dm")}</span>
           <span>{t("deployment_members.role")}</span>
           <span>{t("members.column_access")}</span>
         </div>
@@ -169,7 +169,7 @@ export function DeploymentMembersPanel() {
             <span className={getUiTypographyClassName({ role: "supporting" })}>{t(`settings.personal.role_${member.role}`)}</span>
             <div className="min-w-0">
               <UiBadge size="xs" tone={member.membership_status === "active" && !member.web_access_disabled ? "default" : "warning"}>
-                {t(member.membership_status !== "active" ? "deployment_members.revoked" : member.web_access_disabled ? "deployment_members.web_disabled" : "deployment_members.web_enabled")}
+                {t(member.membership_status !== "active" ? "capability.pairing_status_disabled" : member.web_access_disabled ? "deployment_members.web_disabled" : "deployment_members.web_enabled")}
               </UiBadge>
             </div>
           </li>)}
@@ -181,16 +181,16 @@ export function DeploymentMembersPanel() {
             <UiDialogHeader title={t("deployment_members.create")} actions={<UiDialogCloseButton disabled={busy} onClose={close} />} />
             <UiDialogBody scrollable className="space-y-4">
               <fieldset disabled={busy} className="grid min-w-0 gap-4">
-                <UiField htmlFor={`${fieldId}-username`} label={t("members.username")} description={t("deployment_members.username_hint")} required>
+                <UiField htmlFor={`${fieldId}-username`} label={t("login.username")} description={t("deployment_members.username_hint")} required>
                   <UiInput ref={usernameInput} id={`${fieldId}-username`} name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} required minLength={3} maxLength={64} pattern="[a-zA-Z0-9_.\-]+" />
                 </UiField>
-                <UiField htmlFor={`${fieldId}-display_name`} label={t("members.display_name")}>
+                <UiField htmlFor={`${fieldId}-display_name`} label={t("capability.pairing_display_name")}>
                   <UiInput id={`${fieldId}-display_name`} name="display_name" autoComplete="off" maxLength={128} />
                 </UiField>
                 <UiField htmlFor={`${fieldId}-password`} label={t("members.password")} description={t("deployment_members.password_hint")} required>
                   <UiInput id={`${fieldId}-password`} name="password" type="password" autoComplete="new-password" required minLength={8} onChange={() => setPasswordMismatch(false)} />
                 </UiField>
-                <UiField htmlFor={`${fieldId}-confirm_password`} label={t("members.confirm_password")} error={passwordMismatch ? t("members.validation_confirm") : undefined} required>
+                <UiField htmlFor={`${fieldId}-confirm_password`} label={t("setup.confirm_password")} error={passwordMismatch ? t("setup.validation_confirm") : undefined} required>
                   <UiInput ref={confirmInput} id={`${fieldId}-confirm_password`} name="confirm_password" type="password" autoComplete="new-password" required minLength={8} onChange={() => setPasswordMismatch(false)} />
                 </UiField>
                 <UiField htmlFor={`${fieldId}-role`} label={t("deployment_members.role")}>

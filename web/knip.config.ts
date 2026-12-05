@@ -14,8 +14,6 @@ const config: KnipConfig = {
     // （如 internal/runtime/permission、internal/protocol codegen、scheduled-task/connector 等 capability API），
     // 作为前端对外露出的 typed surface 刻意保留；当前 FE 未直接消费，不计为死代码。
     "src/types/**/*.ts",
-    // Humation MIT 上游快照保持原样，不按本仓导出规则修改。
-    "src/shared/lib/humation/assets.ts",
   ],
   ignoreDependencies: [
     // eslint flat config 工具链基础包，未被直接 import，作为显式版本约束保留

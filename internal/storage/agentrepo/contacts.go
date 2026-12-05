@@ -6,9 +6,9 @@ package agentrepo
 import (
 	"context"
 	"database/sql"
-	"errors"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
 // ContactPairRecord 表示一次双向联系人写入。
@@ -20,122 +20,65 @@ type ContactPairRecord struct {
 	Alias          string
 }
 
-// ListAgentContacts 返回一个 Agent 的活跃同 owner 联系人。
-func (r *SQLRepository) ListAgentContacts(
-	ctx context.Context,
-	ownerUserID string,
-	ownerAgentID string,
-) ([]protocol.AgentContact, error) {
-	rows, err := r.db.QueryContext(ctx, r.contactSelect()+`
-WHERE owner_agent.owner_user_id = `+r.dialect.Bind(1)+`
-  AND contact_agent.owner_user_id = `+r.dialect.Bind(2)+`
-  AND c.owner_agent_id = `+r.dialect.Bind(3)+`
-  AND contact_agent.status = 'active'
-ORDER BY LOWER(COALESCE(NULLIF(c.alias, ''), NULLIF(p.display_name, ''), contact_agent.name)), c.created_at`,
-		ownerUserID, ownerUserID, ownerAgentID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+const contactSelectSQL = `
+SELECT c.id, c.owner_agent_id, c.contact_agent_id,
+       COALESCE(c.alias, ''), COALESCE(c.direct_room_id, ''),
+       contact_agent.name, COALESCE(p.display_name, ''), COALESCE(contact_agent.avatar, ''),
+       c.created_at, c.updated_at
+FROM contacts c
+JOIN agents owner_agent ON owner_agent.id = c.owner_agent_id
+JOIN agents contact_agent ON contact_agent.id = c.contact_agent_id
+LEFT JOIN profiles p ON p.agent_id = contact_agent.id`
 
-	contacts := make([]protocol.AgentContact, 0)
-	for rows.Next() {
-		item, scanErr := scanAgentContact(rows)
-		if scanErr != nil {
-			return nil, scanErr
-		}
-		contacts = append(contacts, item)
-	}
-	return contacts, rows.Err()
+// ListAgentContacts 返回一个 Agent 的活跃同 owner 联系人。
+func (r *SQLRepository) ListAgentContacts(ctx context.Context, ownerUserID string, ownerAgentID string) ([]protocol.AgentContact, error) {
+	return storage.QueryAll(ctx, r.db, r.dialect, contactSelectSQL+`
+WHERE owner_agent.owner_user_id = ? AND contact_agent.owner_user_id = ?
+  AND c.owner_agent_id = ? AND contact_agent.status = 'active'
+ORDER BY LOWER(COALESCE(NULLIF(c.alias, ''), NULLIF(p.display_name, ''), contact_agent.name)), c.created_at`,
+		scanAgentContact, ownerUserID, ownerUserID, ownerAgentID)
 }
 
 // GetAgentContact 返回一个 Agent 的指定联系人。
-func (r *SQLRepository) GetAgentContact(
-	ctx context.Context,
-	ownerUserID string,
-	ownerAgentID string,
-	contactAgentID string,
-) (*protocol.AgentContact, error) {
-	row := r.db.QueryRowContext(ctx, r.contactSelect()+`
-WHERE owner_agent.owner_user_id = `+r.dialect.Bind(1)+`
-  AND contact_agent.owner_user_id = `+r.dialect.Bind(2)+`
-  AND c.owner_agent_id = `+r.dialect.Bind(3)+`
-  AND c.contact_agent_id = `+r.dialect.Bind(4)+`
-  AND contact_agent.status = 'active'`,
-		ownerUserID, ownerUserID, ownerAgentID, contactAgentID,
-	)
-	item, err := scanAgentContact(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &item, nil
+func (r *SQLRepository) GetAgentContact(ctx context.Context, ownerUserID string, ownerAgentID string, contactAgentID string) (*protocol.AgentContact, error) {
+	return storage.QueryOne(ctx, r.db, r.dialect, contactSelectSQL+`
+WHERE owner_agent.owner_user_id = ? AND contact_agent.owner_user_id = ?
+  AND c.owner_agent_id = ? AND c.contact_agent_id = ? AND contact_agent.status = 'active'`,
+		scanAgentContact, ownerUserID, ownerUserID, ownerAgentID, contactAgentID)
 }
 
 // UpsertAgentContactPair 创建双向联系人；只更新发起方别名。
 func (r *SQLRepository) UpsertAgentContactPair(ctx context.Context, record ContactPairRecord) error {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	if _, err = tx.ExecContext(ctx, `
+	return storage.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.exec(ctx, tx, `
 INSERT INTO contacts (id, owner_agent_id, contact_agent_id, alias)
-VALUES (`+r.dialect.BindList(4)+`)
+VALUES (?, ?, ?, ?)
 ON CONFLICT (owner_agent_id, contact_agent_id) DO UPDATE SET
-    alias = excluded.alias,
-    updated_at = `+r.dialect.CurrentTimestamp(),
-		record.OwnerContactID, record.OwnerAgentID, record.ContactAgentID, nullIfEmpty(record.Alias),
-	); err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, `
-`+r.dialect.InsertIgnoreInto("contacts")+` (id, owner_agent_id, contact_agent_id)
-VALUES (`+r.dialect.BindList(3)+`)`+r.dialect.InsertIgnoreSuffix(),
-		record.PeerContactID, record.ContactAgentID, record.OwnerAgentID,
-	); err != nil {
-		return err
-	}
-	return tx.Commit()
+    alias = excluded.alias, updated_at = `+r.dialect.CurrentTimestamp(),
+			record.OwnerContactID, record.OwnerAgentID, record.ContactAgentID, storage.NullString(record.Alias)); err != nil {
+			return err
+		}
+		return r.exec(ctx, tx, r.dialect.InsertIgnoreInto("contacts")+` (id, owner_agent_id, contact_agent_id) VALUES (?, ?, ?)`+r.dialect.InsertIgnoreSuffix(),
+			record.PeerContactID, record.ContactAgentID, record.OwnerAgentID)
+	})
 }
 
 // DeleteAgentContactPair 删除双向联系人，但保留已经产生的 Room 与消息历史。
-func (r *SQLRepository) DeleteAgentContactPair(
-	ctx context.Context,
-	ownerAgentID string,
-	contactAgentID string,
-) error {
-	_, err := r.db.ExecContext(ctx, `
+func (r *SQLRepository) DeleteAgentContactPair(ctx context.Context, ownerAgentID string, contactAgentID string) error {
+	return r.exec(ctx, r.db, `
 DELETE FROM contacts
-WHERE (owner_agent_id = `+r.dialect.Bind(1)+` AND contact_agent_id = `+r.dialect.Bind(2)+`)
-   OR (owner_agent_id = `+r.dialect.Bind(3)+` AND contact_agent_id = `+r.dialect.Bind(4)+`)`,
-		ownerAgentID, contactAgentID, contactAgentID, ownerAgentID,
-	)
-	return err
+WHERE (owner_agent_id = ? AND contact_agent_id = ?)
+   OR (owner_agent_id = ? AND contact_agent_id = ?)`,
+		ownerAgentID, contactAgentID, contactAgentID, ownerAgentID)
 }
 
 // SetAgentContactDirectRoom 把双向联系人绑定到同一条私域 Room。
-func (r *SQLRepository) SetAgentContactDirectRoom(
-	ctx context.Context,
-	ownerAgentID string,
-	contactAgentID string,
-	roomID string,
-) error {
-	result, err := r.db.ExecContext(ctx, `
-UPDATE contacts
-SET direct_room_id = `+r.dialect.Bind(1)+`, updated_at = `+r.dialect.CurrentTimestamp()+`
-WHERE (owner_agent_id = `+r.dialect.Bind(2)+` AND contact_agent_id = `+r.dialect.Bind(3)+`)
-   OR (owner_agent_id = `+r.dialect.Bind(4)+` AND contact_agent_id = `+r.dialect.Bind(5)+`)`,
-		roomID, ownerAgentID, contactAgentID, contactAgentID, ownerAgentID,
-	)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
+func (r *SQLRepository) SetAgentContactDirectRoom(ctx context.Context, ownerAgentID string, contactAgentID string, roomID string) error {
+	affected, err := r.execAffected(ctx, r.db, `
+UPDATE contacts SET direct_room_id = ?, updated_at = `+r.dialect.CurrentTimestamp()+`
+WHERE (owner_agent_id = ? AND contact_agent_id = ?)
+   OR (owner_agent_id = ? AND contact_agent_id = ?)`,
+		roomID, ownerAgentID, contactAgentID, contactAgentID, ownerAgentID)
 	if err != nil {
 		return err
 	}
@@ -145,23 +88,7 @@ WHERE (owner_agent_id = `+r.dialect.Bind(2)+` AND contact_agent_id = `+r.dialect
 	return nil
 }
 
-func (r *SQLRepository) contactSelect() string {
-	return `
-SELECT c.id, c.owner_agent_id, c.contact_agent_id,
-       COALESCE(c.alias, ''), COALESCE(c.direct_room_id, ''),
-       contact_agent.name, COALESCE(p.display_name, ''), COALESCE(contact_agent.avatar, ''),
-       c.created_at, c.updated_at
-FROM contacts c
-JOIN agents owner_agent ON owner_agent.id = c.owner_agent_id
-JOIN agents contact_agent ON contact_agent.id = c.contact_agent_id
-LEFT JOIN profiles p ON p.agent_id = contact_agent.id`
-}
-
-type contactScanner interface {
-	Scan(...any) error
-}
-
-func scanAgentContact(scanner contactScanner) (protocol.AgentContact, error) {
+func scanAgentContact(scanner storage.RowScanner) (protocol.AgentContact, error) {
 	var item protocol.AgentContact
 	err := scanner.Scan(
 		&item.ID, &item.OwnerAgentID, &item.ContactAgentID,

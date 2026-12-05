@@ -40,7 +40,7 @@ export function WorkGraphDistillationDetail({
   const { t } = useI18n();
   return (
     <CapabilityDetailPage
-      backLabel={t("capability.workgraph_distillations")}
+      backLabel={t("composer.workgraph_picker_title")}
       className="flex min-h-full flex-1 flex-col"
       currentTitle={`/${item.slash_name}`}
       onBack={onBack}

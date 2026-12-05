@@ -61,7 +61,7 @@ function ProjectCreateDialogContent({ onClose, onCreated }: Omit<ProjectCreateDi
           <UiDialogHeader
             appearance="plain"
             onClose={close}
-            title={t("project.create_title")}
+            title={t("project.create")}
             titleId={titleId}
           />
           <UiDialogBody className="min-h-0 space-y-4" scrollable>
@@ -90,7 +90,7 @@ function ProjectCreateDialogContent({ onClose, onCreated }: Omit<ProjectCreateDi
             {form.step === "details" ? (
               <UiButton disabled={form.submitting} onClick={() => form.setStep("work_dir")} size="sm" variant="surface">
                 <ArrowLeft aria-hidden className="h-4 w-4" />
-                {t("project.create_back")}
+                {t("common.back")}
               </UiButton>
             ) : (
               <UiButton onClick={onClose} size="sm" variant="surface">
@@ -99,7 +99,7 @@ function ProjectCreateDialogContent({ onClose, onCreated }: Omit<ProjectCreateDi
             )}
             {form.step === "work_dir" ? (
               <UiButton disabled={!form.canContinue} size="sm" tone="primary" type="submit" variant="solid">
-                {t("project.create_next")}
+                {t("common.next")}
                 <ArrowRight aria-hidden className="h-4 w-4" />
               </UiButton>
             ) : (
@@ -114,7 +114,7 @@ function ProjectCreateDialogContent({ onClose, onCreated }: Omit<ProjectCreateDi
                 <span className="inline-grid items-center justify-items-center">
                   {/* 提交中只隐藏视觉文案、仍保留在可访问树中，避免按钮失去可访问名称。 */}
                   <span className={form.submitting ? "col-start-1 row-start-1 opacity-0" : "col-start-1 row-start-1"}>
-                    {t("project.create_submit")}
+                    {t("capability.scheduled_dialog_create")}
                   </span>
                   {form.submitting ? (
                     <span className="col-start-1 row-start-1 inline-flex items-center justify-center">

@@ -114,7 +114,7 @@ export function useAgentOptionsEditorController({
     labels: {
       failed: t(source.kind === "create"
         ? "agent_options.create_failed"
-        : "agent_options.save_failed"),
+        : "settings.providers.save_failed_title"),
       failures: {
         accepted: {
           impact: t(source.kind === "create" ? "agent_options.create_accepted_impact" : "agent_options.save_accepted_impact"),
@@ -282,7 +282,7 @@ function buildEditorActions({
         mode: source.kind,
         labels: {
           create: t("agent_options.title_create"),
-          error: t("agent_options.save_failed"),
+          error: t("settings.providers.save_failed_title"),
           save: t("agent_options.save_changes"),
           saving: t("common.saving"),
           success: t("agent_options.save_success"),

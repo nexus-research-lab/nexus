@@ -266,7 +266,7 @@ export function useComposerController({
     canCreateGoal: goal.canCreateGoal,
     copy: {
       defaultPlaceholder: defaultPlaceholder ?? t("composer.default_placeholder"),
-      goalConfirm: t("composer.goal_confirm"),
+      goalConfirm: t("composer.start_goal"),
       goalPlaceholder: t("composer.goal_placeholder"),
       sendMessage: t("composer.send_message"),
     },

@@ -12,7 +12,6 @@ import (
 
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
-	orchestrationstore "github.com/nexus-research-lab/nexus/internal/storage/orchestration"
 )
 
 // ExecutionCancellationDelivery 是交给 Room/runtime 数据面的精确中断目标。
@@ -87,68 +86,38 @@ func (s *Service) SetExecutionCancellationConsumer(
 }
 
 // DispatchPendingCancellations claim 并投递一批 Attempt physical cancellations。
-func (s *Service) DispatchPendingCancellations(
-	ctx context.Context,
-	workerID string,
-	limit int,
-) (CancellationDispatchRunResult, error) {
+func (s *Service) DispatchPendingCancellations(ctx context.Context, workerID string, limit int) (CancellationDispatchRunResult, error) {
 	var result CancellationDispatchRunResult
 	repository, ok := s.repository.(cancellationDispatchOutboxRepository)
 	if !ok {
-		return result, errors.New(
-			"orchestration repository does not support cancellation dispatch outbox",
-		)
+		return result, errors.New("orchestration repository does not support cancellation dispatch outbox")
 	}
-	workerID = strings.TrimSpace(workerID)
-	if workerID == "" {
-		return result, errors.New("cancellation dispatch worker id is required")
-	}
-	candidates, err := repository.ListAvailableCancellationDispatches(ctx, limit)
-	if err != nil {
-		return result, err
-	}
-	for _, candidate := range candidates {
-		claimed, claimErr := repository.ClaimCancellationDispatch(
-			ctx,
-			candidate.ID,
-			candidate.Version,
-			workerID,
-			30*time.Second,
-		)
-		if errors.Is(claimErr, orchestrationstore.ErrDispatchLease) {
-			continue
-		}
-		if claimErr != nil {
-			return result, claimErr
-		}
-		if claimed == nil {
-			continue
-		}
-		result.Claimed++
-		// Claim is itself durable and visible in the WorkGraph cancellation state.
-		s.invalidateExecutionID(ctx, candidate.ExecutionID)
-		status, deliveryErr := s.deliverClaimedCancellation(
-			ctx,
-			repository,
-			workerID,
-			claimed,
-		)
-		if deliveryErr != nil {
-			result.Retried++
-			s.invalidateExecutionID(ctx, candidate.ExecutionID)
-			continue
-		}
-		switch status {
-		case protocol.ExecutionCancellationDispatchDelivered:
-			result.Delivered++
-		case protocol.ExecutionCancellationDispatchNotRequired:
-			result.NotRequired++
-		case protocol.ExecutionCancellationDispatchUnsupported:
-			result.Unsupported++
-		}
-		s.invalidateExecutionID(ctx, candidate.ExecutionID)
-	}
-	return result, nil
+	err := drainOutbox(ctx, s, outboxDrainSpec[protocol.ExecutionCancellationDispatch, protocol.ExecutionCancellationDispatchStatus]{
+		workerID:  workerID,
+		workerErr: "cancellation dispatch worker id is required",
+		limit:     limit,
+		list:      repository.ListAvailableCancellationDispatches,
+		idAndVersion: func(item protocol.ExecutionCancellationDispatch) (string, int64, string) {
+			return item.ID, item.Version, item.ExecutionID
+		},
+		claim: repository.ClaimCancellationDispatch,
+		deliver: func(ctx context.Context, claimed *protocol.ExecutionCancellationDispatch) (protocol.ExecutionCancellationDispatchStatus, error) {
+			return s.deliverClaimedCancellation(ctx, repository, strings.TrimSpace(workerID), claimed)
+		},
+		onClaimedCount: func() { result.Claimed++ },
+		onRetry:        func() { result.Retried++ },
+		onOutcome: func(status protocol.ExecutionCancellationDispatchStatus) {
+			switch status {
+			case protocol.ExecutionCancellationDispatchDelivered:
+				result.Delivered++
+			case protocol.ExecutionCancellationDispatchNotRequired:
+				result.NotRequired++
+			case protocol.ExecutionCancellationDispatchUnsupported:
+				result.Unsupported++
+			}
+		},
+	})
+	return result, err
 }
 
 func (s *Service) deliverClaimedCancellation(
@@ -263,26 +232,11 @@ func (s *Service) deliverClaimedCancellation(
 	return resolutionStatus, err
 }
 
-func (s *Service) retryClaimedCancellation(
-	ctx context.Context,
-	repository cancellationDispatchOutboxRepository,
-	workerID string,
-	dispatch *protocol.ExecutionCancellationDispatch,
-	cause error,
-) error {
-	delay := time.Second << min(dispatch.DeliveryAttempts-1, 6)
-	_, retryErr := repository.RetryCancellationDispatch(
-		ctx,
-		dispatch.ID,
-		dispatch.Version,
-		workerID,
-		s.now().UTC().Add(delay),
-		cause.Error(),
-	)
-	if retryErr != nil {
-		return errors.Join(cause, retryErr)
-	}
-	return cause
+func (s *Service) retryClaimedCancellation(ctx context.Context, repository cancellationDispatchOutboxRepository, workerID string, dispatch *protocol.ExecutionCancellationDispatch, cause error) error {
+	return s.retryOutboxError(ctx, dispatch.DeliveryAttempts, cause, func(ctx context.Context, nextAttemptAt time.Time, msg string) error {
+		_, err := repository.RetryCancellationDispatch(ctx, dispatch.ID, dispatch.Version, workerID, nextAttemptAt, msg)
+		return err
+	})
 }
 
 func cancellationBinding(

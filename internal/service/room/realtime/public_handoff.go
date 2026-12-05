@@ -8,11 +8,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"reflect"
-	"time"
-
 	"strings"
+	"time"
 
 	roomdomain "github.com/nexus-research-lab/nexus/internal/chat/room"
 	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
@@ -339,6 +337,15 @@ func (s *Service) detectRoomMentionHandoffs(
 }
 
 func roomMentionTextBlocks(content any) []roomMentionTextBlock {
+	appendBlock := func(result []roomMentionTextBlock, index int, block map[string]any) []roomMentionTextBlock {
+		if strings.TrimSpace(anyString(block["type"])) != "text" {
+			return result
+		}
+		if text := anyString(block["text"]); strings.TrimSpace(text) != "" {
+			result = append(result, roomMentionTextBlock{index: index, text: text})
+		}
+		return result
+	}
 	switch typed := content.(type) {
 	case string:
 		if strings.TrimSpace(typed) == "" {
@@ -348,23 +355,14 @@ func roomMentionTextBlocks(content any) []roomMentionTextBlock {
 	case []map[string]any:
 		result := make([]roomMentionTextBlock, 0, len(typed))
 		for index, block := range typed {
-			if strings.TrimSpace(anyString(block["type"])) != "text" {
-				continue
-			}
-			if text := anyString(block["text"]); strings.TrimSpace(text) != "" {
-				result = append(result, roomMentionTextBlock{index: index, text: text})
-			}
+			result = appendBlock(result, index, block)
 		}
 		return result
 	case []any:
 		result := make([]roomMentionTextBlock, 0, len(typed))
 		for index, value := range typed {
-			block, ok := value.(map[string]any)
-			if !ok || strings.TrimSpace(anyString(block["type"])) != "text" {
-				continue
-			}
-			if text := anyString(block["text"]); strings.TrimSpace(text) != "" {
-				result = append(result, roomMentionTextBlock{index: index, text: text})
+			if block, ok := value.(map[string]any); ok {
+				result = appendBlock(result, index, block)
 			}
 		}
 		return result
@@ -409,25 +407,21 @@ func annotateRoomUserMessage(
 	}
 }
 
-func roomPublicHandoffID(conversationID string, sourceMessageID string, targetAgentID string) string {
-	seed := fmt.Sprintf("%s\x00%s\x00%s", strings.TrimSpace(conversationID), strings.TrimSpace(sourceMessageID), strings.TrimSpace(targetAgentID))
-	digest := sha256.Sum256([]byte(seed))
-	return "rh_" + hex.EncodeToString(digest[:12])
+func hashRoomRealtimeID(prefix string, parts ...string) string {
+	trimmed := make([]string, len(parts))
+	for i, part := range parts {
+		trimmed[i] = strings.TrimSpace(part)
+	}
+	digest := sha256.Sum256([]byte(strings.Join(trimmed, "\x00")))
+	return prefix + hex.EncodeToString(digest[:12])
 }
 
-func roomDirectedGoalHandoffID(
-	conversationID string,
-	sourceMessageID string,
-	targetAgentID string,
-) string {
-	seed := fmt.Sprintf(
-		"directed_goal\x00%s\x00%s\x00%s",
-		strings.TrimSpace(conversationID),
-		strings.TrimSpace(sourceMessageID),
-		strings.TrimSpace(targetAgentID),
-	)
-	digest := sha256.Sum256([]byte(seed))
-	return "rh_" + hex.EncodeToString(digest[:12])
+func roomPublicHandoffID(conversationID, sourceMessageID, targetAgentID string) string {
+	return hashRoomRealtimeID("rh_", conversationID, sourceMessageID, targetAgentID)
+}
+
+func roomDirectedGoalHandoffID(conversationID, sourceMessageID, targetAgentID string) string {
+	return hashRoomRealtimeID("rh_", "directed_goal", conversationID, sourceMessageID, targetAgentID)
 }
 
 func (s *Service) markPublicHandoffTerminal(
@@ -802,15 +796,7 @@ func (s *Service) reconcilePublicHandoff(ctx context.Context, handoff workspaces
 	if err != nil {
 		if errors.Is(err, roomsvc.ErrRoomNotFound) ||
 			errors.Is(err, roomsvc.ErrConversationNotFound) {
-			if markErr := s.publicHandoffs.MarkTerminal(
-				handoff.OwnerUserID,
-				conversationID,
-				handoff.HandoffID,
-				"interrupted",
-			); markErr != nil {
-				return markErr
-			}
-			return s.settleDiscardedGoalHandoff(handoff.OwnerUserID, conversationID, handoff)
+			return s.discardPublicHandoff(handoff.OwnerUserID, conversationID, handoff, "interrupted")
 		}
 		return err
 	}
@@ -819,15 +805,7 @@ func (s *Service) reconcilePublicHandoff(ctx context.Context, handoff workspaces
 	}
 	ownerUserID := strings.TrimSpace(contextValue.Room.OwnerUserID)
 	if !roomdomain.IsMemberAgent(contextValue.Members, handoff.TargetAgentID) {
-		if err := s.publicHandoffs.MarkTerminal(
-			contextValue.Room.OwnerUserID,
-			conversationID,
-			handoff.HandoffID,
-			"error",
-		); err != nil {
-			return err
-		}
-		return s.settleDiscardedGoalHandoff(ownerUserID, conversationID, handoff)
+		return s.discardPublicHandoff(ownerUserID, conversationID, handoff, "error")
 	}
 	if binding := protocol.NormalizeGoalCollaborationBinding(
 		handoff.GoalCollaborationBinding,
@@ -844,15 +822,7 @@ func (s *Service) reconcilePublicHandoff(ctx context.Context, handoff workspaces
 			if err := s.deletePublicHandoffQueueItems(ctx, contextValue, handoff); err != nil {
 				return err
 			}
-			if err := s.publicHandoffs.MarkTerminal(
-				ownerUserID,
-				conversationID,
-				handoff.HandoffID,
-				"interrupted",
-			); err != nil {
-				return err
-			}
-			return s.settleDiscardedGoalHandoff(ownerUserID, conversationID, handoff)
+			return s.discardPublicHandoff(ownerUserID, conversationID, handoff, "interrupted")
 		}
 		if roomPublicHandoffIsTerminal(handoff.Status) {
 			return s.reconcileTerminalRoomGoalHandoff(
@@ -874,18 +844,7 @@ func (s *Service) reconcilePublicHandoff(ctx context.Context, handoff workspaces
 			// 不在这里再创建一条 target round。
 			if s.InputQueue != nil {
 				sessionKey := protocol.BuildRoomSharedSessionKey(conversationID)
-				s.StartSessionBackgroundTask(
-					sessionKey,
-					contextValue.Room.OwnerUserID,
-					func(taskCtx context.Context) {
-						s.dispatchNextInputQueueItem(
-							taskCtx,
-							sessionKey,
-							contextValue.Room.ID,
-							conversationID,
-						)
-					},
-				)
+				s.scheduleRoomInputQueueDispatch(sessionKey, contextValue.Room.OwnerUserID, contextValue.Room.ID, conversationID)
 			}
 			return nil
 		}
@@ -1034,6 +993,18 @@ func (s *Service) reconcilePublicHandoff(ctx context.Context, handoff workspaces
 	)
 }
 
+func (s *Service) discardPublicHandoff(
+	ownerUserID string,
+	conversationID string,
+	handoff workspacestore.RoomPublicHandoff,
+	status string,
+) error {
+	if err := s.publicHandoffs.MarkTerminal(ownerUserID, conversationID, handoff.HandoffID, status); err != nil {
+		return err
+	}
+	return s.settleDiscardedGoalHandoff(ownerUserID, conversationID, handoff)
+}
+
 func (s *Service) settleDiscardedGoalHandoff(
 	ownerUserID string,
 	conversationID string,
@@ -1177,24 +1148,41 @@ func (s *Service) recoverGoalDirectedMessageHandoff(
 	)
 }
 
+func (s *Service) handoffTargetQueueSnapshot(
+	ctx context.Context,
+	contextValue *protocol.ConversationContextAggregate,
+	handoff workspacestore.RoomPublicHandoff,
+) (workspacestore.InputQueueLocation, []protocol.InputQueueItem, bool, error) {
+	if contextValue == nil {
+		return workspacestore.InputQueueLocation{}, nil, false, nil
+	}
+	locations, err := s.roomInputQueueLocationsByAgent(ctx, contextValue)
+	if err != nil {
+		return workspacestore.InputQueueLocation{}, nil, false, err
+	}
+	location, ok := locations[strings.TrimSpace(handoff.TargetAgentID)]
+	if !ok {
+		return workspacestore.InputQueueLocation{}, nil, false, nil
+	}
+	items, err := s.InputQueue.Snapshot(location.Location)
+	if err != nil {
+		return workspacestore.InputQueueLocation{}, nil, false, err
+	}
+	return location.Location, items, true, nil
+}
+
+func queueItemOwnedByHandoff(item protocol.InputQueueItem, handoff workspacestore.RoomPublicHandoff) bool {
+	return strings.TrimSpace(item.HandoffID) == strings.TrimSpace(handoff.HandoffID) ||
+		(strings.TrimSpace(handoff.QueueItemID) != "" && item.ID == handoff.QueueItemID)
+}
+
 func (s *Service) publicHandoffQueueItemPresent(
 	ctx context.Context,
 	contextValue *protocol.ConversationContextAggregate,
 	handoff workspacestore.RoomPublicHandoff,
 ) (bool, error) {
-	if contextValue == nil {
-		return false, nil
-	}
-	locations, err := s.roomInputQueueLocationsByAgent(ctx, contextValue)
-	if err != nil {
-		return false, err
-	}
-	location, ok := locations[strings.TrimSpace(handoff.TargetAgentID)]
-	if !ok {
-		return false, nil
-	}
-	items, err := s.InputQueue.Snapshot(location.Location)
-	if err != nil {
+	location, items, ok, err := s.handoffTargetQueueSnapshot(ctx, contextValue, handoff)
+	if err != nil || !ok {
 		return false, err
 	}
 	structured := handoff.WorkBinding != nil || handoff.ReviewBinding != nil
@@ -1202,54 +1190,36 @@ func (s *Service) publicHandoffQueueItemPresent(
 		protocol.NormalizeGoalCollaborationBinding(handoff.GoalCollaborationBinding) != nil
 	present := false
 	for _, item := range items {
-		if strings.TrimSpace(item.HandoffID) != strings.TrimSpace(handoff.HandoffID) &&
-			(strings.TrimSpace(handoff.QueueItemID) == "" || item.ID != handoff.QueueItemID) {
+		if !queueItemOwnedByHandoff(item, handoff) {
 			continue
 		}
 		if (!structured && !goalDirected) || inputQueueItemMatchesDurableHandoff(item, handoff) {
 			present = true
 			continue
 		}
-		// The durable structured handoff owns this reserved identity. A row
-		// with the same ID but a different capability must not suppress
-		// recovery or be delivered as ordinary conversation.
-		if _, deleteErr := s.InputQueue.Delete(location.Location, item.ID); deleteErr != nil {
+		// 持久 structured handoff 独占该保留身份；同 ID 但能力不匹配的队列项不能抑制恢复或按普通对话派发。
+		if _, deleteErr := s.InputQueue.Delete(location, item.ID); deleteErr != nil {
 			return false, deleteErr
 		}
 	}
 	return present, nil
 }
 
-// deletePublicHandoffQueueItems removes only rows owned by one durable
-// handoff identity. It is used when a Goal revision fence rejects startup
-// recovery, so stale collaboration cannot remain parked in a busy Agent's
-// queue and later reappear after another restart.
+// deletePublicHandoffQueueItems 删除归属于指定持久 handoff 的队列项，防止过期 Goal 协作滞留。
 func (s *Service) deletePublicHandoffQueueItems(
 	ctx context.Context,
 	contextValue *protocol.ConversationContextAggregate,
 	handoff workspacestore.RoomPublicHandoff,
 ) error {
-	if contextValue == nil {
-		return nil
-	}
-	locations, err := s.roomInputQueueLocationsByAgent(ctx, contextValue)
-	if err != nil {
-		return err
-	}
-	location, ok := locations[strings.TrimSpace(handoff.TargetAgentID)]
-	if !ok {
-		return nil
-	}
-	items, err := s.InputQueue.Snapshot(location.Location)
-	if err != nil {
+	location, items, ok, err := s.handoffTargetQueueSnapshot(ctx, contextValue, handoff)
+	if err != nil || !ok {
 		return err
 	}
 	for _, item := range items {
-		if strings.TrimSpace(item.HandoffID) != strings.TrimSpace(handoff.HandoffID) &&
-			(strings.TrimSpace(handoff.QueueItemID) == "" || item.ID != handoff.QueueItemID) {
+		if !queueItemOwnedByHandoff(item, handoff) {
 			continue
 		}
-		if _, err = s.InputQueue.Delete(location.Location, item.ID); err != nil {
+		if _, err = s.InputQueue.Delete(location, item.ID); err != nil {
 			return err
 		}
 	}

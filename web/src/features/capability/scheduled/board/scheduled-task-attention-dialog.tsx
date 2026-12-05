@@ -231,7 +231,7 @@ export function ScheduledTaskAttentionDialog({
                     <dt className={getUiTypographyClassName({
                       role: "caption",
                       tone: "muted",
-                    })}>{t("capability.scheduled_board_capability")}</dt>
+                    })}>{t("room.empty_group_highlight_label")}</dt>
                     <dd className={cn(
                       "min-w-0",
                       getUiTypographyClassName({

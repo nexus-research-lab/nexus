@@ -45,7 +45,7 @@ export function ScheduledTaskPermissionActions({
       tone="danger"
       variant="ghost"
     >
-      {t("capability.scheduled_permission_deny")}
+      {t("composer.permission_deny")}
     </UiButton>
   ) : null;
 
@@ -63,7 +63,7 @@ export function ScheduledTaskPermissionActions({
         variant="surface"
       >
         <RotateCcw className="h-3.5 w-3.5" />
-        {t("capability.scheduled_permission_resume")}
+        {t("execution.retry_confirm_action")}
       </UiButton>
     );
   }
@@ -136,7 +136,7 @@ export function ScheduledTaskPermissionActions({
           size={size}
           variant="surface"
         >
-          {t(compact ? "capability.scheduled_permission_always_short" : "capability.scheduled_permission_always")}
+          {t(compact ? "capability.scheduled_permission_always_short" : "composer.permission_allow_task")}
         </UiButton>
         {denyButton}
       </>

@@ -141,7 +141,7 @@ function SubagentTaskSourceSurface({
     <div
       ref={rootRef}
       role="group"
-      aria-label={t("subagents.panel_title")}
+      aria-label={t("subagents.label")}
       tabIndex={-1}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >

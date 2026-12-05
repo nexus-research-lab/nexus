@@ -78,7 +78,7 @@ export function ComposerLocalDirectories({
         <UiResourceState
           impact={controller.failure.impact}
           primaryAction={{
-            label: t("composer.local_directories_reload"),
+            label: t("workbench.browser_reload"),
             onClick: controller.reload,
           }}
           size="sm"

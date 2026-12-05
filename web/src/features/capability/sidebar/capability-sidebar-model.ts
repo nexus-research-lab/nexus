@@ -31,13 +31,13 @@ const CAPABILITY_SIDEBAR_DEFINITIONS: readonly CapabilitySidebarDefinition[] = [
   {
     icon: Puzzle,
     id: SIDEBAR_CAPABILITY_ITEM_IDS.skills,
-    labelKey: "capability.skills",
+    labelKey: "composer.context_category_skills",
     path: AppRouteBuilders.skills(),
   },
   {
     icon: GitBranchPlus,
     id: SIDEBAR_CAPABILITY_ITEM_IDS.workGraphDistillations,
-    labelKey: "capability.workgraph_distillations",
+    labelKey: "composer.workgraph_picker_title",
     path: AppRouteBuilders.workGraphDistillations(),
   },
   {

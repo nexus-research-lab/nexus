@@ -4,6 +4,7 @@
 package automation
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 
@@ -201,4 +202,16 @@ func (r *Repository) bind(index int) string {
 
 func (r *Repository) bindList(count int) string {
 	return r.dialect.BindList(count)
+}
+
+func (r *Repository) exec(ctx context.Context, executor storage.Executor, query string, args ...any) (sql.Result, error) {
+	return storage.Exec(ctx, executor, r.dialect, query, args...)
+}
+
+func (r *Repository) execAffected(ctx context.Context, executor storage.Executor, query string, args ...any) (int64, error) {
+	return storage.ExecAffected(ctx, executor, r.dialect, query, args...)
+}
+
+func (r *Repository) queryRow(ctx context.Context, queryer storage.Queryer, query string, args ...any) *sql.Row {
+	return queryer.QueryRowContext(ctx, r.dialect.Rebind(query), args...)
 }

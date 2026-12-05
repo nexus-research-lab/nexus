@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
 // Assign 为 Ready Work Item 创建唯一 current Assignment。
@@ -19,23 +20,12 @@ func (r *Repository) Assign(ctx context.Context, command AssignCommand) (*protoc
 	if err := normalizeAssignment(&assignment, r.currentTime()); err != nil {
 		return nil, err
 	}
-	mutation, err := r.beginMutation(
-		ctx, assignment.ExecutionID, command.ExpectedExecutionVersion,
-		command.Meta, protocol.ExecutionEventWorkAssigned,
-	)
-	if err != nil {
-		return nil, err
-	}
-	if mutation.replayed {
-		return r.finishMutation(ctx, mutation, command.Meta, protocol.ExecutionEvent{})
-	}
 	command.Assignment = assignment
-	event, err := r.insertAssignmentChain(ctx, mutation.tx, command)
-	if err != nil {
-		r.abortMutation(mutation)
-		return nil, err
-	}
-	return r.finishMutation(ctx, mutation, command.Meta, event)
+	return r.runMutation(ctx, assignment.ExecutionID, command.ExpectedExecutionVersion, command.Meta, protocol.ExecutionEventWorkAssigned,
+		func(tx *sql.Tx) (protocol.ExecutionEvent, error) {
+			return r.insertAssignmentChain(ctx, tx, command)
+		},
+	)
 }
 
 func (r *Repository) insertAssignmentChain(ctx context.Context, tx *sql.Tx, command AssignCommand) (protocol.ExecutionEvent, error) {
@@ -64,6 +54,10 @@ func (r *Repository) insertAssignmentChain(ctx context.Context, tx *sql.Tx, comm
 			return protocol.ExecutionEvent{}, err
 		}
 	}
+	return assignmentEvent(assignment, dispatch, rootAttempt), nil
+}
+
+func assignmentEvent(assignment protocol.WorkAssignment, dispatch *protocol.ExecutionDispatch, rootAttempt *protocol.WorkAttempt) protocol.ExecutionEvent {
 	event := protocol.ExecutionEvent{
 		EntityType:    protocol.ExecutionEntityAssignment,
 		EntityID:      assignment.ID,
@@ -79,7 +73,7 @@ func (r *Repository) insertAssignmentChain(ctx context.Context, tx *sql.Tx, comm
 	if rootAttempt != nil {
 		event.AttemptID = rootAttempt.ID
 	}
-	return event, nil
+	return event
 }
 
 // Takeover 原子释放 current Assignment，终止其活动投递/执行并创建 replacement。
@@ -92,195 +86,128 @@ func (r *Repository) Takeover(ctx context.Context, command TakeoverCommand) (*pr
 	if command.CurrentAssignmentID == "" || strings.TrimSpace(replacement.TakeoverReason) == "" {
 		return nil, fmt.Errorf("%w: current assignment and takeover reason are required", ErrInvariant)
 	}
-	mutation, err := r.beginMutation(
-		ctx, replacement.ExecutionID, command.ExpectedExecutionVersion,
-		command.Meta, protocol.ExecutionEventWorkTakenOver,
-	)
+	m, err := r.beginMutation(ctx, replacement.ExecutionID, command.ExpectedExecutionVersion, command.Meta, protocol.ExecutionEventWorkTakenOver)
 	if err != nil {
 		return nil, err
 	}
-	if mutation.replayed {
+	defer r.abortMutation(m)
+	if m.replayed {
 		if command.ContinuationInstruction != "" {
 			var q sqlQueryer = r.db
-			if mutation.tx != nil {
-				q = mutation.tx
+			if m.tx != nil {
+				q = m.tx
 			}
 			receipt, readErr := r.findEventByCommand(ctx, q, replacement.ExecutionID, command.Meta.CommandID)
 			if readErr != nil {
-				r.abortMutation(mutation)
 				return nil, readErr
 			}
-			if receipt == nil || receipt.ActorID != command.Meta.ActorID || receipt.ActorKind != command.Meta.ActorKind || receipt.WorkItemID != replacement.WorkItemID || receipt.Payload["continued_attempt_id"] != command.Meta.Payload["continued_attempt_id"] {
-				r.abortMutation(mutation)
+			if receipt == nil || receipt.ActorID != command.Meta.ActorID || receipt.ActorKind != command.Meta.ActorKind ||
+				receipt.WorkItemID != replacement.WorkItemID || receipt.Payload["continued_attempt_id"] != command.Meta.Payload["continued_attempt_id"] {
 				return nil, ErrCommandConflict
 			}
 		}
-		return r.finishMutation(ctx, mutation, command.Meta, protocol.ExecutionEvent{})
+		return r.finishMutation(ctx, m, command.Meta, protocol.ExecutionEvent{})
 	}
-	current, err := r.getAssignment(ctx, mutation.tx, command.CurrentAssignmentID)
+	current, err := r.getAssignment(ctx, m.tx, command.CurrentAssignmentID)
 	if err != nil {
-		r.abortMutation(mutation)
 		return nil, err
 	}
 	if current == nil || current.ExecutionID != replacement.ExecutionID ||
 		current.PlanID != replacement.PlanID || current.WorkItemID != replacement.WorkItemID ||
 		current.SpecID != replacement.SpecID {
-		r.abortMutation(mutation)
 		return nil, fmt.Errorf("%w: replacement is outside current Assignment chain", ErrInvariant)
 	}
 	if err = validateExpectedVersion(command.ExpectedCurrentAssignmentVersion, "expected current Assignment version"); err != nil {
-		r.abortMutation(mutation)
 		return nil, err
 	}
-	if err = r.rejectUnreviewedSubmission(
-		ctx,
-		mutation.tx,
-		replacement.ExecutionID,
-		replacement.WorkItemID,
-		replacement.SpecID,
-	); err != nil {
-		r.abortMutation(mutation)
+	if err = r.rejectUnreviewedSubmission(ctx, m.tx, replacement.ExecutionID, replacement.WorkItemID, replacement.SpecID); err != nil {
 		return nil, err
 	}
-	if err = r.validateAssignmentTarget(ctx, mutation.tx, replacement, false); err != nil {
-		r.abortMutation(mutation)
+	if err = r.validateAssignmentTarget(ctx, m.tx, replacement, false); err != nil {
 		return nil, err
 	}
 	if command.ContinuationInstruction != "" {
 		sourceID, _ := command.Meta.Payload["continued_attempt_id"].(string)
-		source, readErr := r.getAttempt(ctx, mutation.tx, sourceID)
+		source, readErr := r.getAttempt(ctx, m.tx, sourceID)
 		if readErr != nil {
-			r.abortMutation(mutation)
 			return nil, readErr
 		}
-		if source == nil || source.AssignmentID != current.ID || source.ParentAttemptID != "" || (source.Status != protocol.WorkAttemptStatusFailed && source.Status != protocol.WorkAttemptStatusInterrupted && source.Status != protocol.WorkAttemptStatusTimedOut) || replacement.OwnerAgentID != current.OwnerAgentID || replacement.ReturnToAgentID != current.ReturnToAgentID {
-			r.abortMutation(mutation)
+		if source == nil || source.AssignmentID != current.ID || source.ParentAttemptID != "" ||
+			(source.Status != protocol.WorkAttemptStatusFailed && source.Status != protocol.WorkAttemptStatusInterrupted && source.Status != protocol.WorkAttemptStatusTimedOut) ||
+			replacement.OwnerAgentID != current.OwnerAgentID || replacement.ReturnToAgentID != current.ReturnToAgentID {
 			return nil, ErrInvariant
 		}
 		var pending int
-		if err = mutation.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM execution_result_receipts WHERE execution_id=`+r.bind(1)+` AND kind='delivery' AND target_id=`+r.bind(2)+` AND state='pending'`, replacement.ExecutionID, sourceID).Scan(&pending); err != nil {
-			r.abortMutation(mutation)
+		if err = r.queryRow(ctx, m.tx, `SELECT COUNT(*) FROM execution_result_receipts WHERE execution_id = ? AND kind = 'delivery' AND target_id = ? AND state = 'pending'`, replacement.ExecutionID, sourceID).Scan(&pending); err != nil {
 			return nil, err
 		}
 		if pending != 0 {
-			r.abortMutation(mutation)
 			return nil, ErrCompletionBlocked
 		}
 	}
 	now := r.currentTime()
 	cancellationReason := "takeover: " + replacement.TakeoverReason
-	if err = r.enqueueAttemptCancellations(
-		ctx,
-		mutation.tx,
-		cancellationAttemptScope{
-			ExecutionID:  replacement.ExecutionID,
-			AssignmentID: current.ID,
-		},
-		command.Meta.CommandID,
-		cancellationReason,
-		now,
-	); err != nil {
-		r.abortMutation(mutation)
+	if err = r.enqueueAttemptCancellations(ctx, m.tx, cancellationAttemptScope{ExecutionID: replacement.ExecutionID, AssignmentID: current.ID}, command.Meta.CommandID, cancellationReason, now); err != nil {
 		return nil, err
 	}
-	result, err := mutation.tx.ExecContext(ctx, `
+	result, err := r.exec(ctx, m.tx, `
 UPDATE execution_work_assignments
-SET status = 'released',
-    takeover_reason = `+r.bind(1)+`,
-    version = version + 1,
-    released_at = `+r.bind(2)+`
-WHERE assignment_id = `+r.bind(3)+`
-  AND version = `+r.bind(4)+`
-  AND status IN ('assigned', 'active')`,
-		replacement.TakeoverReason, r.timestamp(now), current.ID,
-		command.ExpectedCurrentAssignmentVersion,
+SET status = 'released', takeover_reason = ?, version = version + 1, released_at = ?
+WHERE assignment_id = ? AND version = ? AND status IN ('assigned', 'active')`,
+		replacement.TakeoverReason, r.timestamp(now), current.ID, command.ExpectedCurrentAssignmentVersion,
 	)
 	if err != nil {
-		r.abortMutation(mutation)
 		return nil, err
 	}
 	if err = requireOne(result); err != nil {
-		r.abortMutation(mutation)
 		return nil, err
 	}
-	if _, err = mutation.tx.ExecContext(ctx, `
+	if _, err = r.exec(ctx, m.tx, `
 UPDATE execution_attempts
-SET status = 'interrupted',
-    failure_reason = `+r.bind(1)+`,
-    version = version + 1,
-    finished_at = `+r.bind(2)+`
-WHERE assignment_id = `+r.bind(3)+`
-  AND status IN ('pending', 'running')`,
+SET status = 'interrupted', failure_reason = ?, version = version + 1, finished_at = ?
+WHERE assignment_id = ? AND status IN ('pending', 'running')`,
 		cancellationReason, r.timestamp(now), current.ID,
 	); err != nil {
-		r.abortMutation(mutation)
 		return nil, err
 	}
-	if _, err = mutation.tx.ExecContext(ctx, `
+	if _, err = r.exec(ctx, m.tx, `
 UPDATE execution_dispatches
-SET status = 'cancelled',
-    last_error = `+r.bind(1)+`,
-    version = version + 1,
-    updated_at = `+r.bind(2)+`
-WHERE assignment_id = `+r.bind(3)+`
-  AND status IN ('pending', 'claimed')`,
+SET status = 'cancelled', last_error = ?, version = version + 1, updated_at = ?
+WHERE assignment_id = ? AND status IN ('pending', 'claimed')`,
 		cancellationReason, r.timestamp(now), current.ID,
 	); err != nil {
-		r.abortMutation(mutation)
 		return nil, err
 	}
 	dispatch, err := r.normalizeDispatch(command.Dispatch, replacement, command.Meta, now)
 	if err != nil {
-		r.abortMutation(mutation)
 		return nil, err
 	}
 	rootAttempt, err := normalizeRootAttempt(command.RootAttempt, replacement, dispatch, now)
 	if err != nil {
-		r.abortMutation(mutation)
 		return nil, err
 	}
-	if err = r.insertAssignment(ctx, mutation.tx, replacement); err != nil {
-		r.abortMutation(mutation)
+	if err = r.insertAssignment(ctx, m.tx, replacement); err != nil {
 		return nil, err
 	}
 	if dispatch != nil {
-		if err = r.insertDispatch(ctx, mutation.tx, *dispatch); err != nil {
-			r.abortMutation(mutation)
+		if err = r.insertDispatch(ctx, m.tx, *dispatch); err != nil {
 			return nil, err
 		}
 	}
 	if rootAttempt != nil {
-		if err = r.insertAttempt(ctx, mutation.tx, *rootAttempt); err != nil {
-			r.abortMutation(mutation)
+		if err = r.insertAttempt(ctx, m.tx, *rootAttempt); err != nil {
 			return nil, err
 		}
 	}
 	if command.ContinuationInstruction != "" && dispatch == nil {
 		if rootAttempt == nil {
-			r.abortMutation(mutation)
 			return nil, ErrInvariant
 		}
-		if err = r.insertContinuationPolicy(ctx, mutation.tx, replacement, *rootAttempt, command.ContinuationInstruction); err != nil {
-			r.abortMutation(mutation)
+		if err = r.insertContinuationPolicy(ctx, m.tx, replacement, *rootAttempt, command.ContinuationInstruction); err != nil {
 			return nil, err
 		}
 	}
-	event := protocol.ExecutionEvent{
-		EntityType:    protocol.ExecutionEntityAssignment,
-		EntityID:      replacement.ID,
-		EntityVersion: replacement.Version,
-		PlanID:        replacement.PlanID,
-		WorkItemID:    replacement.WorkItemID,
-		SpecID:        replacement.SpecID,
-		AssignmentID:  replacement.ID,
-	}
-	if dispatch != nil {
-		event.DispatchID = dispatch.ID
-	}
-	if rootAttempt != nil {
-		event.AttemptID = rootAttempt.ID
-	}
-	return r.finishMutation(ctx, mutation, command.Meta, event)
+	return r.finishMutation(ctx, m, command.Meta, assignmentEvent(replacement, dispatch, rootAttempt))
 }
 
 func normalizeAssignment(item *protocol.WorkAssignment, now time.Time) error {
@@ -300,8 +227,7 @@ func normalizeAssignment(item *protocol.WorkAssignment, now time.Time) error {
 		item.ReturnToAgentID == "" {
 		return fmt.Errorf("%w: Assignment chain, owner and return target are required", ErrInvariant)
 	}
-	if item.Strategy != protocol.AssignmentStrategySelf &&
-		item.Strategy != protocol.AssignmentStrategyRoomMember {
+	if item.Strategy != protocol.AssignmentStrategySelf && item.Strategy != protocol.AssignmentStrategyRoomMember {
 		return fmt.Errorf("%w: Assignment strategy %q is invalid", ErrInvariant, item.Strategy)
 	}
 	if item.Status == "" {
@@ -332,13 +258,9 @@ func (r *Repository) validateAssignmentTarget(
 		return fmt.Errorf("%w: Assignment Plan is not active", ErrWorkNotReady)
 	}
 	var membershipCount int
-	if err = tx.QueryRowContext(ctx, `
-SELECT COUNT(1)
-FROM execution_plan_items
-WHERE plan_id = `+r.bind(1)+`
-  AND execution_id = `+r.bind(2)+`
-  AND work_item_id = `+r.bind(3)+`
-  AND spec_id = `+r.bind(4),
+	if err = r.queryRow(ctx, tx, `
+SELECT COUNT(1) FROM execution_plan_items
+WHERE plan_id = ? AND execution_id = ? AND work_item_id = ? AND spec_id = ?`,
 		assignment.PlanID, assignment.ExecutionID, assignment.WorkItemID, assignment.SpecID,
 	).Scan(&membershipCount); err != nil {
 		return err
@@ -355,13 +277,7 @@ WHERE plan_id = `+r.bind(1)+`
 	}
 	if requireNoCurrent {
 		var current int
-		if err = tx.QueryRowContext(ctx, `
-SELECT COUNT(1)
-FROM execution_work_assignments
-WHERE work_item_id = `+r.bind(1)+`
-  AND status IN ('assigned', 'active')`,
-			assignment.WorkItemID,
-		).Scan(&current); err != nil {
+		if err = r.queryRow(ctx, tx, `SELECT COUNT(1) FROM execution_work_assignments WHERE work_item_id = ? AND status IN ('assigned', 'active')`, assignment.WorkItemID).Scan(&current); err != nil {
 			return err
 		}
 		if current != 0 {
@@ -393,8 +309,7 @@ func (r *Repository) normalizeDispatch(
 		item.TargetAgentID = assignment.OwnerAgentID
 	}
 	item.DedupeKey = strings.TrimSpace(item.DedupeKey)
-	if item.ID == "" || item.CommandID == "" || item.DedupeKey == "" ||
-		item.TargetAgentID != assignment.OwnerAgentID {
+	if item.ID == "" || item.CommandID == "" || item.DedupeKey == "" || item.TargetAgentID != assignment.OwnerAgentID {
 		return nil, fmt.Errorf("%w: Dispatch identity, dedupe key and target owner are required", ErrInvariant)
 	}
 	if item.Status == "" {
@@ -461,17 +376,13 @@ func (r *Repository) insertAssignment(ctx context.Context, tx *sql.Tx, item prot
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `
+	_, err = r.exec(ctx, tx, `
 INSERT INTO execution_work_assignments (
     assignment_id, execution_id, plan_id, work_item_id, spec_id,
     owner_agent_id, assigned_by_agent_id, return_to_agent_id, strategy, status,
     assignment_reason, takeover_reason, version, assigned_at,
     activated_at, released_at, completed_at, metadata_json
-) VALUES (`+
-		r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+r.bind(5)+`,`+
-		r.bind(6)+`,`+r.bind(7)+`,`+r.bind(8)+`,`+r.bind(9)+`,`+r.bind(10)+`,`+
-		r.bind(11)+`,`+r.bind(12)+`,`+r.bind(13)+`,`+r.bind(14)+`,`+r.bind(15)+`,`+
-		r.bind(16)+`,`+r.bind(17)+`,`+r.jsonBind(18)+`)`,
+) VALUES (`+storage.Placeholders(17)+`,`+r.jsonPlaceholder()+`)`,
 		item.ID, item.ExecutionID, item.PlanID, item.WorkItemID, item.SpecID,
 		item.OwnerAgentID, nullString(item.AssignedByAgentID), nullString(item.ReturnToAgentID),
 		item.Strategy, item.Status, nullString(item.AssignmentReason), nullString(item.TakeoverReason),
@@ -486,19 +397,14 @@ func (r *Repository) insertDispatch(ctx context.Context, tx *sql.Tx, item protoc
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `
+	_, err = r.exec(ctx, tx, `
 INSERT INTO execution_dispatches (
     dispatch_id, execution_id, plan_id, work_item_id, spec_id, assignment_id,
     command_id, dedupe_key, target_agent_id, kind, status, instruction,
     handoff_id, queue_item_id, delivery_attempts, version, available_at,
     lease_owner, lease_expires_at, created_at, updated_at, claimed_at,
     delivered_at, last_error, metadata_json
-) VALUES (`+
-		r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+r.bind(5)+`,`+
-		r.bind(6)+`,`+r.bind(7)+`,`+r.bind(8)+`,`+r.bind(9)+`,`+r.bind(10)+`,`+
-		r.bind(11)+`,`+r.bind(12)+`,`+r.bind(13)+`,`+r.bind(14)+`,`+r.bind(15)+`,`+
-		r.bind(16)+`,`+r.bind(17)+`,`+r.bind(18)+`,`+r.bind(19)+`,`+r.bind(20)+`,`+
-		r.bind(21)+`,`+r.bind(22)+`,`+r.bind(23)+`,`+r.bind(24)+`,`+r.jsonBind(25)+`)`,
+) VALUES (`+storage.Placeholders(24)+`,`+r.jsonPlaceholder()+`)`,
 		item.ID, item.ExecutionID, item.PlanID, item.WorkItemID, item.SpecID,
 		item.AssignmentID, item.CommandID, item.DedupeKey, item.TargetAgentID,
 		item.Kind, item.Status, item.Instruction, nullString(item.HandoffID),

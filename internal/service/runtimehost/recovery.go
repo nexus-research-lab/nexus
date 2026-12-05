@@ -20,6 +20,23 @@ func WorkRecoveryInstruction(e protocol.Execution, target protocol.ExecutionReco
 	return fmt.Sprintf("The user explicitly requested recovery of Work Item %s, root Attempt %s, in Execution %s. Inspect and reconcile this exact target before continuing or taking it over. Do not resume other stopped work or automatically resume Goal continuation. ", target.WorkItemID, target.AttemptID, e.ID) + ExecutionRecoveryInstruction(e)
 }
 
+// RecoveryInstruction 根据是否指定精确 Work target 返回对应的恢复指令。
+func RecoveryInstruction(e protocol.Execution, target *protocol.ExecutionRecoveryTarget) string {
+	if target != nil {
+		return WorkRecoveryInstruction(e, *target)
+	}
+	return ExecutionRecoveryInstruction(e)
+}
+
+// FindAcceptedWorkRecovery 查找指定队列位置中已受理的 recovery target。
+func (h *Host) FindAcceptedWorkRecovery(location workspacestore.InputQueueLocation, key string) (*protocol.ExecutionRecoveryTarget, error) {
+	item, found, err := h.InputQueue.FindAcceptedEnqueue(location, key)
+	if err != nil || !found {
+		return nil, err
+	}
+	return item.RecoveryTarget, nil
+}
+
 type recoveryExecutionValidator interface {
 	RecoveryExecutionCurrent(context.Context, string, string, string) (bool, error)
 }

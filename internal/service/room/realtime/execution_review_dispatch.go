@@ -15,260 +15,41 @@ import (
 )
 
 type executionReviewTargetAuthorizer interface {
-	AuthorizeRoomReviewReturn(
-		context.Context,
-		orchestrationsvc.ActorContext,
-		*protocol.ExecutionReviewBinding,
-	) error
+	AuthorizeRoomReviewReturn(context.Context, orchestrationsvc.ActorContext, *protocol.ExecutionReviewBinding) error
 }
 
 // DeliverExecutionReviewDispatch 同步接受一个已 claim 的 review-return outbox item。
-func (s *Service) DeliverExecutionReviewDispatch(
-	ctx context.Context,
-	delivery orchestrationsvc.ExecutionReviewDispatchDelivery,
-) (orchestrationsvc.ExecutionReviewDispatchReceipt, error) {
-	var receipt orchestrationsvc.ExecutionReviewDispatchReceipt
+func (s *Service) DeliverExecutionReviewDispatch(ctx context.Context, delivery orchestrationsvc.ExecutionReviewDispatchDelivery) (orchestrationsvc.ExecutionReviewDispatchReceipt, error) {
 	if err := validateExecutionReviewDispatchDelivery(delivery); err != nil {
-		return receipt, err
+		return orchestrationsvc.ExecutionReviewDispatchReceipt{}, err
 	}
-	contextValue, err := s.rooms.GetConversationContextForSystem(
-		ctx,
-		delivery.ConversationID,
-	)
-	if err != nil {
-		return receipt, err
-	}
-	if err = requireGroupRoomContext(contextValue); err != nil {
-		return receipt, err
-	}
-	if err = s.AuthorizeAssignmentTarget(ctx, orchestrationsvc.AssignmentTargetRequest{
-		OwnerUserID:    delivery.OwnerUserID,
-		SessionKey:     delivery.SessionKey,
-		ExecutionID:    delivery.Binding.ExecutionID,
-		RoomID:         delivery.RoomID,
-		ConversationID: delivery.ConversationID,
-		ActorAgentID:   delivery.SourceAgentID,
-		TargetAgentID:  delivery.TargetAgentID,
-		Strategy:       protocol.AssignmentStrategyRoomMember,
-	}); err != nil {
-		return receipt, err
-	}
-	handoffID := "execution_review_dispatch_" + delivery.Binding.ReviewDispatchID
-	content := renderExecutionReviewDispatchInstruction(delivery, s.executionReviewContract)
-	accepted, existingReceipt, err := s.ensureExecutionReviewDispatchHandoff(
-		delivery,
-		handoffID,
-		content,
-	)
-	if err != nil {
-		return receipt, err
-	}
-	if accepted {
-		return existingReceipt, nil
-	}
-	parentRound := &activeRoomRound{
-		SessionKey:         delivery.SessionKey,
-		RoomID:             contextValue.Room.ID,
-		ConversationID:     contextValue.Conversation.ID,
-		CoordinatorAgentID: strings.TrimSpace(delivery.TargetAgentID),
-		RoomType:           contextValue.Room.RoomType,
-		Context:            contextValue,
-		RoundID:            handoffID,
-		RootRoundID:        handoffID,
-		OwnerUserID:        contextValue.Room.OwnerUserID,
-	}
-	if err = s.authorizeManagedExecutionReviewTarget(
-		ctx,
-		parentRound,
-		delivery.TargetAgentID,
-		&delivery.Binding,
-	); err != nil {
-		return receipt, err
-	}
-	return s.enqueueExecutionReviewDispatch(
-		ctx,
-		contextValue,
-		parentRound,
-		delivery,
-		handoffID,
-		content,
-	)
-}
-
-func (s *Service) enqueueExecutionReviewDispatch(
-	ctx context.Context,
-	contextValue *protocol.ConversationContextAggregate,
-	parentRound *activeRoomRound,
-	delivery orchestrationsvc.ExecutionReviewDispatchDelivery,
-	handoffID string,
-	content string,
-) (orchestrationsvc.ExecutionReviewDispatchReceipt, error) {
-	var receipt orchestrationsvc.ExecutionReviewDispatchReceipt
-	if contextValue == nil || parentRound == nil {
-		return receipt, errors.New("durable Room input queue is unavailable")
-	}
-	delivery.TargetAgentID = strings.TrimSpace(delivery.TargetAgentID)
-	delivery.SourceAgentID = strings.TrimSpace(delivery.SourceAgentID)
-	delivery.OwnerUserID = strings.TrimSpace(delivery.OwnerUserID)
-	locations, err := s.roomInputQueueLocationsByAgent(ctx, contextValue)
-	if err != nil {
-		return receipt, err
-	}
-	location, ok := locations[delivery.TargetAgentID]
-	if !ok {
-		return receipt, errors.New(
-			"Execution Review Dispatch target has no durable queue location",
-		)
-	}
-	item := protocol.InputQueueItem{
-		ID:              handoffID,
-		Scope:           protocol.InputQueueScopeRoom,
-		SessionKey:      location.Location.SessionKey,
-		RoomID:          delivery.RoomID,
-		ConversationID:  delivery.ConversationID,
-		AgentID:         delivery.TargetAgentID,
-		SourceAgentID:   delivery.SourceAgentID,
-		SourceMessageID: handoffID,
-		HandoffID:       handoffID,
-		TargetAgentIDs:  []string{delivery.TargetAgentID},
-		Source:          protocol.InputQueueSourceAgentRoomMessage,
-		Content:         content,
-		DeliveryPolicy:  protocol.ChatDeliveryPolicyQueue,
-		OwnerUserID:     delivery.OwnerUserID,
-		RootRoundID:     roomRootRoundID(parentRound),
-		ReviewBinding:   (&delivery.Binding).Clone(),
-	}
-	items, inserted, err := s.InputQueue.EnqueueBounded(
-		location.Location,
-		item,
-		0,
-	)
-	if err != nil {
-		return receipt, err
-	}
-	if !inserted {
-		for _, existing := range items {
-			if existing.ID == handoffID ||
-				strings.TrimSpace(existing.HandoffID) == handoffID {
-				item = existing
-				break
-			}
-		}
-		if !executionReviewBindingEqual(item.ReviewBinding, &delivery.Binding) {
-			return receipt, errors.New(
-				"Execution Review Dispatch queue identity conflicts with durable Room state",
-			)
-		}
-	}
-	if err = s.publicHandoffs.MarkQueued(
-		delivery.OwnerUserID,
-		delivery.ConversationID,
-		handoffID,
-		item.ID,
-	); err != nil {
-		return receipt, err
-	}
-	if err = s.broadcastRoomInputQueueSnapshot(
-		ctx,
-		delivery.SessionKey,
-		contextValue,
-	); err != nil {
-		s.LoggerFor(ctx).Warn(
-			"广播 Execution Review Dispatch 队列快照失败",
-			"review_dispatch_id",
-			delivery.Binding.ReviewDispatchID,
-			"err",
-			err,
-		)
-	}
-	if len(s.findActiveDeliverySlotsByAgent(
-		delivery.SessionKey,
-		delivery.ConversationID,
-		[]string{delivery.TargetAgentID},
-	)) == 0 {
-		s.StartSessionBackgroundTask(
-			delivery.SessionKey,
-			delivery.OwnerUserID,
-			func(taskCtx context.Context) {
-				s.dispatchNextInputQueueItem(
-					taskCtx,
-					delivery.SessionKey,
-					delivery.RoomID,
-					delivery.ConversationID,
-				)
-			},
-		)
-	}
-	return orchestrationsvc.ExecutionReviewDispatchReceipt{
-		HandoffID:   handoffID,
-		QueueItemID: item.ID,
-	}, nil
-}
-
-func (s *Service) ensureExecutionReviewDispatchHandoff(
-	delivery orchestrationsvc.ExecutionReviewDispatchDelivery,
-	handoffID string,
-	content string,
-) (
-	bool,
-	orchestrationsvc.ExecutionReviewDispatchReceipt,
-	error,
-) {
-	var receipt orchestrationsvc.ExecutionReviewDispatchReceipt
 	binding := delivery.Binding
-	handoff, inserted, err := s.publicHandoffs.Detect(
-		delivery.OwnerUserID,
-		workspacestore.RoomPublicHandoff{
-			HandoffID:          handoffID,
-			ConversationID:     delivery.ConversationID,
-			RoomID:             delivery.RoomID,
-			RootRoundID:        handoffID,
-			SourceAgentRoundID: handoffID,
-			SourceMessageID:    handoffID,
-			SourceAgentID:      delivery.SourceAgentID,
-			TargetAgentID:      delivery.TargetAgentID,
-			Content:            content,
-			ReviewBinding:      &binding,
+	handoffID, queueItemID, err := s.deliverRoomExecutionOutbox(ctx, roomExecutionOutboxSpec{
+		ownerUserID: delivery.OwnerUserID, sessionKey: delivery.SessionKey,
+		roomID: delivery.RoomID, conversationID: delivery.ConversationID,
+		executionID: binding.ExecutionID, sourceAgentID: delivery.SourceAgentID,
+		targetAgentID: delivery.TargetAgentID, coordinatorAgentID: delivery.TargetAgentID,
+		handoffID:     "execution_review_dispatch_" + binding.ReviewDispatchID,
+		content:       renderExecutionReviewDispatchInstruction(delivery, s.executionReviewContract),
+		reviewBinding: &binding, logBroadcastFailure: "广播 Execution Review Dispatch 队列快照失败",
+		logDispatchField: "review_dispatch_id", logDispatchID: binding.ReviewDispatchID,
+		missingLocationErr: "Execution Review Dispatch target has no durable queue location",
+		handoffConflictErr: "Execution Review Dispatch handoff identity conflicts with durable Room state",
+		queueConflictErr:   "Execution Review Dispatch queue identity conflicts with durable Room state",
+		handoffMatches: func(h workspacestore.RoomPublicHandoff) bool {
+			return executionReviewBindingEqual(h.ReviewBinding, &binding) && h.WorkBinding == nil
 		},
-	)
-	if err != nil {
-		return false, receipt, err
-	}
-	if !executionReviewBindingEqual(handoff.ReviewBinding, &binding) ||
-		handoff.WorkBinding != nil ||
-		strings.TrimSpace(handoff.SourceAgentID) !=
-			strings.TrimSpace(delivery.SourceAgentID) ||
-		strings.TrimSpace(handoff.TargetAgentID) !=
-			strings.TrimSpace(delivery.TargetAgentID) {
-		return false, receipt, errors.New(
-			"Execution Review Dispatch handoff identity conflicts with durable Room state",
-		)
-	}
-	if inserted || strings.TrimSpace(handoff.Status) == "detected" {
-		if err = s.publicHandoffs.MarkSourceFinished(
-			delivery.OwnerUserID,
-			delivery.ConversationID,
-			handoffID,
-		); err != nil {
-			return false, receipt, err
-		}
-		handoff.Status = "source_finished"
-	}
-	if executionDispatchHandoffAccepted(handoff.Status) {
-		return true, orchestrationsvc.ExecutionReviewDispatchReceipt{
-			HandoffID:   handoffID,
-			QueueItemID: strings.TrimSpace(handoff.QueueItemID),
-		}, nil
-	}
-	return false, receipt, nil
+		queueItemMatches: func(item protocol.InputQueueItem) bool {
+			return executionReviewBindingEqual(item.ReviewBinding, &binding)
+		},
+		authorizeTarget: func(ctx context.Context, parentRound *activeRoomRound) error {
+			return s.authorizeManagedExecutionReviewTarget(ctx, parentRound, delivery.TargetAgentID, &binding)
+		},
+	})
+	return orchestrationsvc.ExecutionReviewDispatchReceipt{HandoffID: handoffID, QueueItemID: queueItemID}, err
 }
 
-func (s *Service) authorizeManagedExecutionReviewTarget(
-	ctx context.Context,
-	roundValue *activeRoomRound,
-	targetAgentID string,
-	binding *protocol.ExecutionReviewBinding,
-) error {
+func (s *Service) authorizeManagedExecutionReviewTarget(ctx context.Context, roundValue *activeRoomRound, targetAgentID string, binding *protocol.ExecutionReviewBinding) error {
 	if s.ExecutionContext == nil || roundValue == nil {
 		return errors.New("managed Execution review admission is unavailable")
 	}
@@ -276,51 +57,29 @@ func (s *Service) authorizeManagedExecutionReviewTarget(
 	if !ok {
 		return errors.New("managed Execution review target admission is unavailable")
 	}
-	return authorizer.AuthorizeRoomReviewReturn(
-		ctx,
-		orchestrationsvc.ActorContext{
-			OwnerUserID:    roundValue.OwnerUserID,
-			SessionKey:     roundValue.SessionKey,
-			ExecutionID:    executionIDFromReviewBinding(binding),
-			ReviewBinding:  binding.Clone(),
-			AgentID:        strings.TrimSpace(targetAgentID),
-			ActorKind:      protocol.ExecutionActorAgent,
-			ScopeKind:      protocol.ExecutionScopeRoom,
-			RoomID:         roundValue.RoomID,
-			ConversationID: roundValue.ConversationID,
-			RootRoundID:    roomRootRoundID(roundValue),
-		},
-		binding,
-	)
+	return authorizer.AuthorizeRoomReviewReturn(ctx, orchestrationsvc.ActorContext{
+		OwnerUserID: roundValue.OwnerUserID, SessionKey: roundValue.SessionKey,
+		ExecutionID: executionIDFromReviewBinding(binding), ReviewBinding: binding.Clone(),
+		AgentID: strings.TrimSpace(targetAgentID), ActorKind: protocol.ExecutionActorAgent,
+		ScopeKind: protocol.ExecutionScopeRoom, RoomID: roundValue.RoomID,
+		ConversationID: roundValue.ConversationID, RootRoundID: roomRootRoundID(roundValue),
+	}, binding)
 }
 
-func validateExecutionReviewDispatchDelivery(
-	delivery orchestrationsvc.ExecutionReviewDispatchDelivery,
-) error {
-	values := map[string]string{
-		"owner_user_id":      delivery.OwnerUserID,
-		"session_key":        delivery.SessionKey,
-		"room_id":            delivery.RoomID,
-		"conversation_id":    delivery.ConversationID,
-		"source_agent_id":    delivery.SourceAgentID,
-		"target_agent_id":    delivery.TargetAgentID,
-		"instruction":        delivery.Instruction,
-		"execution_id":       delivery.Binding.ExecutionID,
-		"plan_id":            delivery.Binding.PlanID,
-		"work_item_id":       delivery.Binding.WorkItemID,
-		"spec_id":            delivery.Binding.SpecID,
-		"assignment_id":      delivery.Binding.AssignmentID,
-		"submission_id":      delivery.Binding.SubmissionID,
-		"review_dispatch_id": delivery.Binding.ReviewDispatchID,
-		"binding_target_id":  delivery.Binding.TargetAgentID,
+func validateExecutionReviewDispatchDelivery(delivery orchestrationsvc.ExecutionReviewDispatchDelivery) error {
+	if err := requireNonEmptyFields(map[string]string{
+		"owner_user_id": delivery.OwnerUserID, "session_key": delivery.SessionKey,
+		"room_id": delivery.RoomID, "conversation_id": delivery.ConversationID,
+		"source_agent_id": delivery.SourceAgentID, "target_agent_id": delivery.TargetAgentID,
+		"instruction": delivery.Instruction, "execution_id": delivery.Binding.ExecutionID,
+		"plan_id": delivery.Binding.PlanID, "work_item_id": delivery.Binding.WorkItemID,
+		"spec_id": delivery.Binding.SpecID, "assignment_id": delivery.Binding.AssignmentID,
+		"submission_id": delivery.Binding.SubmissionID, "review_dispatch_id": delivery.Binding.ReviewDispatchID,
+		"binding_target_id": delivery.Binding.TargetAgentID,
+	}); err != nil {
+		return err
 	}
-	for name, value := range values {
-		if strings.TrimSpace(value) == "" {
-			return fmt.Errorf("%s is required", name)
-		}
-	}
-	if strings.TrimSpace(delivery.TargetAgentID) !=
-		strings.TrimSpace(delivery.Binding.TargetAgentID) {
+	if strings.TrimSpace(delivery.TargetAgentID) != strings.TrimSpace(delivery.Binding.TargetAgentID) {
 		return errors.New("review delivery target conflicts with trusted binding")
 	}
 	return nil
@@ -331,10 +90,7 @@ func (s *Service) SetExecutionReviewContract(schema string) {
 	s.executionReviewContract = schema
 }
 
-func renderExecutionReviewDispatchInstruction(
-	delivery orchestrationsvc.ExecutionReviewDispatchDelivery,
-	reviewContract string,
-) string {
+func renderExecutionReviewDispatchInstruction(delivery orchestrationsvc.ExecutionReviewDispatchDelivery, reviewContract string) string {
 	binding := delivery.Binding
 	instruction := fmt.Sprintf(
 		"[Nexus structured review return]\n"+
@@ -343,15 +99,9 @@ func renderExecutionReviewDispatchInstruction(
 			"target_agent_id: %s\n\n%s\n\n"+
 			"Inspect pending_reviews in nexus_execution_context and call review_work. "+
 			"Do not infer review authority from this text.",
-		binding.ExecutionID,
-		binding.PlanID,
-		binding.WorkItemID,
-		binding.SpecID,
-		binding.AssignmentID,
-		binding.SubmissionID,
-		binding.ReviewDispatchID,
-		binding.TargetAgentID,
-		strings.TrimSpace(delivery.Instruction),
+		binding.ExecutionID, binding.PlanID, binding.WorkItemID, binding.SpecID,
+		binding.AssignmentID, binding.SubmissionID, binding.ReviewDispatchID,
+		binding.TargetAgentID, strings.TrimSpace(delivery.Instruction),
 	)
 	if reviewContract != "" {
 		instruction += "\n\n[review_contract]\nCall nexus.command with domain=execution, action=invoke, operation=review_work and a stable top-level request_id. This is the current input_schema; reuse it without a contract lookup. Authority still comes only from the current trusted ReviewBinding and allowed_actions.\n" + reviewContract
@@ -359,19 +109,14 @@ func renderExecutionReviewDispatchInstruction(
 	return instruction
 }
 
-func executionIDFromReviewBinding(
-	binding *protocol.ExecutionReviewBinding,
-) string {
+func executionIDFromReviewBinding(binding *protocol.ExecutionReviewBinding) string {
 	if binding == nil {
 		return ""
 	}
 	return strings.TrimSpace(binding.ExecutionID)
 }
 
-func executionReviewBindingEqual(
-	left *protocol.ExecutionReviewBinding,
-	right *protocol.ExecutionReviewBinding,
-) bool {
+func executionReviewBindingEqual(left *protocol.ExecutionReviewBinding, right *protocol.ExecutionReviewBinding) bool {
 	if left == nil || right == nil {
 		return left == nil && right == nil
 	}

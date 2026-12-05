@@ -13,19 +13,22 @@ import {
   type PairingView,
   type UpdatePairingPayload,
 } from "@/lib/api/capability/channel-api";
-import { getPairingLabels } from "./pairing-options";
-import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
-import { usePendingCommand } from "@/shared/lib/react/state-hooks";
-import type { Agent } from "@/types/agent/agent";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import type { TranslationKey } from "@/shared/i18n/messages";
+import { usePendingCommand } from "@/shared/lib/react/state-hooks";
+import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
+import type { Agent } from "@/types/agent/agent";
 
 import { notifyCapabilitySummaryMutated } from "../../capability-summary-events";
 import type { ChannelFeedback } from "../channel-model";
 import {
   buildChannelOperationIssue,
+  buildChannelRecoveryFeedback,
   channelOperationNeedsReconciliation,
-  type ChannelOperationIssue,
+  type ChannelMutationOperation,
+  type ChannelMutationRecoveryState,
 } from "../channel-operation-recovery";
+import { useChannelControlRefresh } from "../use-channel-control-refresh";
 import {
   countPairingStatuses,
   filterPairings,
@@ -34,29 +37,14 @@ import {
   pairingSessionKey,
   type PairingFilters,
 } from "./pairing-model";
-import {
-  reconcilePairingIntent,
-  type PairingMutationIntent,
-} from "./pairing-recovery";
-import { useChannelControlRefresh } from "../use-channel-control-refresh";
+import { getPairingLabels } from "./pairing-options";
+import { reconcilePairingIntent, type PairingMutationIntent } from "./pairing-recovery";
 
-const INITIAL_FILTERS: PairingFilters = {
-  agentId: "",
-  channel: "",
-  query: "",
-  status: "",
-};
+const INITIAL_FILTERS: PairingFilters = { agentId: "", channel: "", query: "", status: "" };
 
-// 列表只允许一个写命令在途，避免同一配对被并发覆盖。
 interface PairingPendingAction {
   kind: "delete" | "update";
   pairingId: string;
-}
-
-interface PairingMutationRecovery {
-  check: "failed" | "not_checked" | "unproven";
-  intent: PairingMutationIntent;
-  issue: ChannelOperationIssue;
 }
 
 export function usePairingsController() {
@@ -72,314 +60,197 @@ export function usePairingsController() {
   const [createFailure, setCreateFailure] = useState<ChannelFeedback | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PairingView | null>(null);
   const [feedback, setFeedback] = useState<ChannelFeedback | null>(null);
-  const [recovery, setRecovery] = useState<PairingMutationRecovery | null>(null);
+  const [recovery, setRecovery] = useState<ChannelMutationRecoveryState<PairingMutationIntent> | null>(null);
   const { pendingAction, runCommand } = usePendingCommand<PairingPendingAction>();
 
+  const reportCatalogLoadFailed = useCallback(() => {
+    setFeedback({
+      impact: t("capability.channel_pairing_catalog_load_failed_impact"),
+      nextStep: t("capability.channel_pairing_catalog_load_failed_next_step"),
+      title: t("capability.channel_pairing_catalog_load_failed_title"),
+      tone: "error",
+    });
+  }, [t]);
+
   const readSnapshot = useCallback(async (silent: boolean): Promise<boolean> => {
-    const reportError = !silent;
     const requestId = ++requestIdRef.current;
     setLoading(true);
     try {
-      const [pairingResult, agentResult] = await Promise.allSettled([
-        listPairingsApi(),
-        getAgents(),
-      ]);
-      if (requestId !== requestIdRef.current) {
-        return false;
-      }
+      const [pairingResult, agentResult] = await Promise.allSettled([listPairingsApi(), getAgents()]);
+      if (requestId !== requestIdRef.current) return false;
       if (pairingResult.status === "fulfilled") {
         setItems(pairingResult.value);
         setReadFailed(false);
       } else {
         setReadFailed(true);
       }
-      if (agentResult.status === "fulfilled") {
-        setAgents(agentResult.value);
-      }
-      const complete = pairingResult.status === "fulfilled"
-        && agentResult.status === "fulfilled";
-      if (!complete && reportError) {
-        setFeedback({
-          impact: t("capability.channel_pairing_catalog_load_failed_impact"),
-          nextStep: t("capability.channel_pairing_catalog_load_failed_next_step"),
-          tone: "error",
-          title: t("capability.channel_pairing_catalog_load_failed_title"),
-        });
-      }
+      if (agentResult.status === "fulfilled") setAgents(agentResult.value);
+      const complete = pairingResult.status === "fulfilled" && agentResult.status === "fulfilled";
+      if (!complete && !silent) reportCatalogLoadFailed();
       return complete;
     } catch {
       if (requestId === requestIdRef.current) {
         setReadFailed(true);
-        if (reportError) {
-          setFeedback({
-            impact: t("capability.channel_pairing_catalog_load_failed_impact"),
-            nextStep: t("capability.channel_pairing_catalog_load_failed_next_step"),
-            tone: "error",
-            title: t("capability.channel_pairing_catalog_load_failed_title"),
-          });
-        }
+        if (!silent) reportCatalogLoadFailed();
       }
       return false;
     } finally {
-      if (requestId === requestIdRef.current) {
-        setLoading(false);
-      }
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [t]);
-  const refresh = useChannelControlRefresh(readSnapshot);
+  }, [reportCatalogLoadFailed]);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const refresh = useChannelControlRefresh(readSnapshot);
+  useEffect(() => { void refresh(); }, [refresh]);
 
   const pairingLabels = useMemo(() => getPairingLabels(t), [t]);
-  const visibleItems = useMemo(
-    () => filterPairings(items, filters, pairingLabels),
-    [filters, items, pairingLabels],
-  );
-  const statusScopeItems = useMemo(
-    () => filterPairings(items, { ...filters, status: "" }, pairingLabels),
-    [filters, items, pairingLabels],
-  );
+  const visibleItems = useMemo(() => filterPairings(items, filters, pairingLabels), [filters, items, pairingLabels]);
   const statusCounts = useMemo(
-    () => countPairingStatuses(statusScopeItems),
-    [statusScopeItems],
+    () => countPairingStatuses(filterPairings(items, { ...filters, status: "" }, pairingLabels)),
+    [filters, items, pairingLabels],
   );
-  const pendingItems = useMemo(
-    () => visibleItems.filter((item) => item.status === "pending"),
-    [visibleItems],
-  );
+  const pendingItems = useMemo(() => visibleItems.filter((item) => item.status === "pending"), [visibleItems]);
   const groups = useMemo(
-    () => groupPairings(
-      visibleItems.filter((item) => item.status !== "pending"),
-      agents,
-      { locale, t },
-    ),
+    () => groupPairings(visibleItems.filter((item) => item.status !== "pending"), agents, { locale, t }),
     [agents, locale, t, visibleItems],
   );
 
-  const updatePairing = useCallback(async (
-    item: PairingView,
-    next: UpdatePairingPayload,
+  const settleCommittedRefresh = useCallback(async (
+    successTitle: TranslationKey,
+    successMessage: string,
+    refreshFailedTitle: TranslationKey,
   ) => {
-    if (recovery) {
-      return;
-    }
-    const intent: PairingMutationIntent = {
-      kind: "update",
-      pairingId: item.pairing_id,
-      patch: next,
-    };
+    const refreshed = await refresh(true);
+    setFeedback(refreshed
+      ? { message: successMessage, title: t(successTitle), tone: "success" }
+      : {
+          impact: t("state.committed_refresh_impact"),
+          nextStep: t("state.committed_refresh_next_step"),
+          title: t(refreshFailedTitle),
+          tone: "error",
+        });
+  }, [refresh, t]);
+
+  const handleMutationError = useCallback((
+    error: unknown,
+    operation: ChannelMutationOperation,
+    intent: PairingMutationIntent,
+    setDirectFailure: (next: ChannelFeedback) => void,
+  ) => {
+    const issue = buildChannelOperationIssue(error, operation, t);
+    if (channelOperationNeedsReconciliation(issue)) setRecovery({ check: "not_checked", intent, issue });
+    else setDirectFailure({ ...issue, dismissible: true });
+  }, [t]);
+
+  const updatePairing = useCallback(async (item: PairingView, next: UpdatePairingPayload) => {
+    if (recovery) return;
+    const intent: PairingMutationIntent = { kind: "update", pairingId: item.pairing_id, patch: next };
     await runCommand({ kind: "update", pairingId: item.pairing_id }, async () => {
       try {
         const updated = await updatePairingApi(item.pairing_id, next);
-        notifyCapabilitySummaryMutated({
-          source: "pairings",
-          action: "update",
-          pairing_id: updated.pairing_id,
-        });
-        const refreshed = await refresh(true);
-        setFeedback(refreshed
-          ? {
-              tone: "success",
-              title: t("capability.channel_pairing_updated_title"),
-              message: t("capability.channel_pairing_updated_message", {
-                name: pairingDisplayName(updated, pairingLabels),
-              }),
-            }
-          : {
-              impact: t("state.committed_refresh_impact"),
-              nextStep: t("state.committed_refresh_next_step"),
-              tone: "error",
-              title: t("capability.channel_pairing_updated_refresh_failed_title"),
-            });
+        notifyCapabilitySummaryMutated({ action: "update", pairing_id: updated.pairing_id, source: "pairings" });
+        await settleCommittedRefresh(
+          "capability.channel_pairing_updated_title",
+          t("capability.channel_pairing_updated_message", { name: pairingDisplayName(updated, pairingLabels) }),
+          "capability.channel_pairing_updated_refresh_failed_title",
+        );
       } catch (error) {
-        const issue = buildChannelOperationIssue(error, "pairing_update", t);
-        if (channelOperationNeedsReconciliation(issue)) {
-          setRecovery({ check: "not_checked", intent, issue });
-        } else {
-          setFeedback({ ...issue, dismissible: true });
-        }
+        handleMutationError(error, "pairing_update", intent, setFeedback);
       }
     });
-  }, [pairingLabels, recovery, refresh, runCommand, t]);
+  }, [handleMutationError, pairingLabels, recovery, runCommand, settleCommittedRefresh, t]);
 
   const deletePairing = useCallback(async (item: PairingView) => {
-    if (recovery) {
-      return;
-    }
-    const intent: PairingMutationIntent = {
-      kind: "delete",
-      pairingId: item.pairing_id,
-    };
+    if (recovery) return;
+    const intent: PairingMutationIntent = { kind: "delete", pairingId: item.pairing_id };
     await runCommand({ kind: "delete", pairingId: item.pairing_id }, async () => {
       try {
         await deletePairingApi(item.pairing_id);
-        notifyCapabilitySummaryMutated({
-          source: "pairings",
-          action: "delete",
-          pairing_id: item.pairing_id,
-        });
-        const refreshed = await refresh(true);
-        setFeedback(refreshed
-          ? {
-              tone: "success",
-              title: t("capability.channel_pairing_deleted_title"),
-              message: t("capability.channel_pairing_deleted_message", {
-                name: pairingDisplayName(item, pairingLabels),
-              }),
-            }
-          : {
-              impact: t("state.committed_refresh_impact"),
-              nextStep: t("state.committed_refresh_next_step"),
-              tone: "error",
-              title: t("capability.channel_pairing_deleted_refresh_failed_title"),
-            });
+        notifyCapabilitySummaryMutated({ action: "delete", pairing_id: item.pairing_id, source: "pairings" });
+        await settleCommittedRefresh(
+          "capability.channel_pairing_deleted_title",
+          t("capability.channel_pairing_deleted_message", { name: pairingDisplayName(item, pairingLabels) }),
+          "capability.channel_pairing_deleted_refresh_failed_title",
+        );
       } catch (error) {
-        const issue = buildChannelOperationIssue(error, "pairing_delete", t);
-        if (channelOperationNeedsReconciliation(issue)) {
-          setRecovery({ check: "not_checked", intent, issue });
-        } else {
-          setFeedback({ ...issue, dismissible: true });
-        }
+        handleMutationError(error, "pairing_delete", intent, setFeedback);
       }
     });
-  }, [pairingLabels, recovery, refresh, runCommand, t]);
+  }, [handleMutationError, pairingLabels, recovery, runCommand, settleCommittedRefresh, t]);
 
   const confirmDelete = useCallback(() => {
     const target = deleteTarget;
     setDeleteTarget(null);
-    if (target) {
-      void deletePairing(target);
-    }
+    if (target) void deletePairing(target);
   }, [deletePairing, deleteTarget]);
 
-  const createPairing = useCallback(async (
-    payload: CreatePairingPayload,
-  ): Promise<boolean> => {
-    if (recovery) {
-      return false;
-    }
+  const createPairing = useCallback(async (payload: CreatePairingPayload): Promise<boolean> => {
+    if (recovery) return false;
     setCreateFailure(null);
     const intent: PairingMutationIntent = { kind: "create", payload };
     try {
       const created = await createPairingApi(payload);
-      notifyCapabilitySummaryMutated({
-        source: "pairings",
-        action: "create",
-        pairing_id: created.pairing_id,
-      });
-      const refreshed = await refresh(true);
-      setFeedback(refreshed
-        ? {
-            tone: "success",
-            title: t("capability.channel_pairing_created_title"),
-            message: t("capability.channel_pairing_created_message"),
-          }
-        : {
-            impact: t("state.committed_refresh_impact"),
-            nextStep: t("state.committed_refresh_next_step"),
-            tone: "error",
-            title: t("capability.channel_pairing_created_refresh_failed_title"),
-          });
+      notifyCapabilitySummaryMutated({ action: "create", pairing_id: created.pairing_id, source: "pairings" });
+      await settleCommittedRefresh(
+        "capability.channel_pairing_created_title",
+        t("capability.channel_pairing_created_message"),
+        "capability.channel_pairing_created_refresh_failed_title",
+      );
       return true;
     } catch (error) {
-      const issue = buildChannelOperationIssue(error, "pairing_create", t);
-      if (channelOperationNeedsReconciliation(issue)) {
-        setRecovery({ check: "not_checked", intent, issue });
-      } else {
-        setCreateFailure({ ...issue, dismissible: true });
-      }
+      handleMutationError(error, "pairing_create", intent, setCreateFailure);
       return false;
     }
-  }, [recovery, refresh, t]);
+  }, [handleMutationError, recovery, settleCommittedRefresh, t]);
 
   const copySessionKey = useCallback(async (item: PairingView) => {
-    const key = pairingSessionKey(item);
-    const copied = await copy(key);
+    const copied = await copy(pairingSessionKey(item));
     setFeedback(copied
       ? {
-          tone: "success",
-          title: t("capability.channel_pairing_session_copied_title"),
           message: t("capability.channel_pairing_session_copied_message"),
+          title: t("capability.channel_pairing_session_copied_title"),
+          tone: "success",
         }
       : {
           impact: t("state.local_failure_impact"),
           nextStep: t("state.local_failure_next_step"),
-          tone: "error",
           title: t("capability.channel_pairing_session_copy_failed_title"),
+          tone: "error",
         });
   }, [copy, t]);
 
   const reconcileMutation = useCallback(async () => {
-    if (!recovery) {
-      return;
-    }
+    if (!recovery) return;
     try {
       const latest = await listPairingsApi();
       setItems(latest);
       setReadFailed(false);
-      const outcome = reconcilePairingIntent(recovery.intent, latest);
-      if (outcome !== "applied" && recovery.issue.effect !== "committed") {
-        setRecovery((current) => current
-          ? { ...current, check: "unproven" }
-          : null);
+      if (reconcilePairingIntent(recovery.intent, latest) !== "applied" && recovery.issue.effect !== "committed") {
+        setRecovery((current) => (current ? { ...current, check: "unproven" } : null));
         return;
       }
       const created = recovery.intent.kind === "create";
       setRecovery(null);
-      if (created) {
-        setCreateOpen(false);
-      }
+      if (created) setCreateOpen(false);
       setFeedback({
         message: t("capability.channel_reconcile_success_message"),
         title: t("capability.channel_reconcile_success_title"),
         tone: "success",
       });
     } catch {
-      setRecovery((current) => current
-        ? { ...current, check: "failed" }
-        : null);
+      setRecovery((current) => (current ? { ...current, check: "failed" } : null));
     }
   }, [recovery, t]);
 
-  const recoveryFeedback = useMemo<ChannelFeedback | null>(() => {
-    if (!recovery) {
-      return null;
-    }
-    const failed = recovery.check === "failed";
-    const unproven = recovery.check === "unproven";
-    return {
-      action: {
-        label: unproven
-          ? t("capability.channel_start_new_intent_action")
-          : t("capability.channel_reconcile_action"),
-        onClick: () => {
-          if (unproven) {
-            setRecovery(null);
-          } else {
-            void reconcileMutation();
-          }
-        },
-      },
-      dismissible: false,
-      impact: unproven
-        ? t("capability.channel_reconcile_unproven_impact")
-        : recovery.issue.impact,
-      nextStep: failed
-        ? t("capability.channel_reconcile_failed_next_step")
-        : unproven
-          ? t("capability.channel_reconcile_unproven_next_step")
-          : recovery.issue.nextStep,
-      title: recovery.issue.title,
-      tone: recovery.issue.tone,
-    };
-  }, [reconcileMutation, recovery, t]);
+  const recoveryFeedback = useMemo<ChannelFeedback | null>(() => (
+    recovery
+      ? buildChannelRecoveryFeedback(recovery, t, {
+          onClear: () => setRecovery(null),
+          onReconcile: () => { void reconcileMutation(); },
+        })
+      : null
+  ), [reconcileMutation, recovery, t]);
 
-  const setFilter = useCallback(<Key extends keyof PairingFilters>(
-    key: Key,
-    value: PairingFilters[Key],
-  ) => {
+  const setFilter = useCallback(<Key extends keyof PairingFilters>(key: Key, value: PairingFilters[Key]) => {
     setFilters((current) => ({ ...current, [key]: value }));
   }, []);
   const clearFilters = useCallback(() => setFilters(INITIAL_FILTERS), []);
@@ -405,11 +276,9 @@ export function usePairingsController() {
     closeCreate,
     confirmDelete,
     copySessionKey,
-    createPairing,
-    createRecoveryFeedback: recovery?.intent.kind === "create"
-      ? recoveryFeedback
-      : createFailure,
     createOpen,
+    createPairing,
+    createRecoveryFeedback: recovery?.intent.kind === "create" ? recoveryFeedback : createFailure,
     deleteTarget,
     feedback: recoveryFeedback ?? feedback,
     filters,

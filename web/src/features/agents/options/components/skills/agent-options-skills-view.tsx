@@ -67,7 +67,7 @@ function SkillMutationFailures({
     <UiResourceState
       impact={failure.impact}
       primaryAction={failure.blocksRepeat ? {
-        label: t("state.reload_check"),
+        label: t("common.refresh"),
         onClick: () => void refresh(),
       } : undefined}
       size="sm"

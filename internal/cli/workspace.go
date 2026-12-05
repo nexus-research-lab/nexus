@@ -1,200 +1,73 @@
 package cli
 
 import (
+	"github.com/nexus-research-lab/nexus/internal/app"
 	"github.com/spf13/cobra"
 )
 
 func newWorkspaceCommand(services *cliServiceProvider) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "workspace",
-		Short: "workspace 领域命令",
-	}
+	command := &cobra.Command{Use: "workspace", Short: "workspace 领域命令"}
 
-	command.AddCommand(func() *cobra.Command {
-		var agentID string
-		listCommand := &cobra.Command{
-			Use:   "list",
-			Short: "列出工作区文件",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Workspace
-				items, err := service.ListFiles(cmd.Context(), agentID)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "workspace",
-					"action": "list",
-					"items":  items,
-				})
-			},
-		}
-		listCommand.Flags().StringVar(&agentID, "agent-id", "", "agent id")
-		_ = listCommand.MarkFlagRequired("agent-id")
-		return listCommand
-	}())
+	var listAgentID string
+	listCmd := itemsCmd(services, "workspace", "list", "list", "列出工作区文件", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Workspace.ListFiles(cmd.Context(), listAgentID)
+		},
+	)
+	listCmd.Flags().StringVar(&listAgentID, "agent-id", "", "agent id")
+	markFlagsRequired(listCmd, "agent-id")
 
-	command.AddCommand(func() *cobra.Command {
-		var agentID string
-		var path string
-		getCommand := &cobra.Command{
-			Use:   "get",
-			Short: "读取工作区文件",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Workspace
-				item, err := service.GetFile(cmd.Context(), agentID, path)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "workspace",
-					"action": "get",
-					"item":   item,
-				})
-			},
-		}
-		getCommand.Flags().StringVar(&agentID, "agent-id", "", "agent id")
-		getCommand.Flags().StringVar(&path, "path", "", "relative path")
-		_ = getCommand.MarkFlagRequired("agent-id")
-		_ = getCommand.MarkFlagRequired("path")
-		return getCommand
-	}())
+	var getAgentID, getPath string
+	getCmd := itemCmd(services, "workspace", "get", "get", "读取工作区文件", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Workspace.GetFile(cmd.Context(), getAgentID, getPath)
+		},
+	)
+	bindWorkspacePathFlags(getCmd, &getAgentID, &getPath)
 
-	command.AddCommand(func() *cobra.Command {
-		var agentID string
-		var path string
-		var content string
-		updateCommand := &cobra.Command{
-			Use:   "update",
-			Short: "更新工作区文件",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Workspace
-				item, err := service.UpdateFile(cmd.Context(), agentID, path, content)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "workspace",
-					"action": "update",
-					"item":   item,
-				})
-			},
-		}
-		updateCommand.Flags().StringVar(&agentID, "agent-id", "", "agent id")
-		updateCommand.Flags().StringVar(&path, "path", "", "relative path")
-		updateCommand.Flags().StringVar(&content, "content", "", "file content")
-		_ = updateCommand.MarkFlagRequired("agent-id")
-		_ = updateCommand.MarkFlagRequired("path")
-		return updateCommand
-	}())
+	var updateAgentID, updatePath, updateContent string
+	updateCmd := itemCmd(services, "workspace", "update", "update", "更新工作区文件", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Workspace.UpdateFile(cmd.Context(), updateAgentID, updatePath, updateContent)
+		},
+	)
+	bindWorkspacePathFlags(updateCmd, &updateAgentID, &updatePath)
+	updateCmd.Flags().StringVar(&updateContent, "content", "", "file content")
 
-	command.AddCommand(func() *cobra.Command {
-		var agentID string
-		var path string
-		var entryType string
-		var content string
-		createCommand := &cobra.Command{
-			Use:   "create",
-			Short: "创建工作区条目",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Workspace
-				item, err := service.CreateEntry(cmd.Context(), agentID, path, entryType, content)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "workspace",
-					"action": "create",
-					"item":   item,
-				})
-			},
-		}
-		createCommand.Flags().StringVar(&agentID, "agent-id", "", "agent id")
-		createCommand.Flags().StringVar(&path, "path", "", "relative path")
-		createCommand.Flags().StringVar(&entryType, "type", "file", "file or directory")
-		createCommand.Flags().StringVar(&content, "content", "", "file content")
-		_ = createCommand.MarkFlagRequired("agent-id")
-		_ = createCommand.MarkFlagRequired("path")
-		return createCommand
-	}())
+	var createAgentID, createPath, createType, createContent string
+	createCmd := itemCmd(services, "workspace", "create", "create", "创建工作区条目", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Workspace.CreateEntry(cmd.Context(), createAgentID, createPath, createType, createContent)
+		},
+	)
+	bindWorkspacePathFlags(createCmd, &createAgentID, &createPath)
+	createCmd.Flags().StringVar(&createType, "type", "file", "file or directory")
+	createCmd.Flags().StringVar(&createContent, "content", "", "file content")
 
-	command.AddCommand(func() *cobra.Command {
-		var agentID string
-		var path string
-		var newPath string
-		renameCommand := &cobra.Command{
-			Use:   "rename",
-			Short: "重命名工作区条目",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Workspace
-				item, err := service.RenameEntry(cmd.Context(), agentID, path, newPath)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "workspace",
-					"action": "rename",
-					"item":   item,
-				})
-			},
-		}
-		renameCommand.Flags().StringVar(&agentID, "agent-id", "", "agent id")
-		renameCommand.Flags().StringVar(&path, "path", "", "relative path")
-		renameCommand.Flags().StringVar(&newPath, "new-path", "", "new relative path")
-		_ = renameCommand.MarkFlagRequired("agent-id")
-		_ = renameCommand.MarkFlagRequired("path")
-		_ = renameCommand.MarkFlagRequired("new-path")
-		return renameCommand
-	}())
+	var renameAgentID, renamePath, newPath string
+	renameCmd := itemCmd(services, "workspace", "rename", "rename", "重命名工作区条目", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Workspace.RenameEntry(cmd.Context(), renameAgentID, renamePath, newPath)
+		},
+	)
+	bindWorkspacePathFlags(renameCmd, &renameAgentID, &renamePath)
+	renameCmd.Flags().StringVar(&newPath, "new-path", "", "new relative path")
+	markFlagsRequired(renameCmd, "new-path")
 
-	command.AddCommand(func() *cobra.Command {
-		var agentID string
-		var path string
-		deleteCommand := &cobra.Command{
-			Use:   "delete",
-			Short: "删除工作区条目",
-			RunE: func(cmd *cobra.Command, args []string) error {
-				appServices, err := services.AppServices()
-				if err != nil {
-					return err
-				}
-				service := appServices.Workspace
-				item, err := service.DeleteEntry(cmd.Context(), agentID, path)
-				if err != nil {
-					return err
-				}
-				return emitJSON(map[string]any{
-					"domain": "workspace",
-					"action": "delete",
-					"item":   item,
-				})
-			},
-		}
-		deleteCommand.Flags().StringVar(&agentID, "agent-id", "", "agent id")
-		deleteCommand.Flags().StringVar(&path, "path", "", "relative path")
-		_ = deleteCommand.MarkFlagRequired("agent-id")
-		_ = deleteCommand.MarkFlagRequired("path")
-		return deleteCommand
-	}())
+	var deleteAgentID, deletePath string
+	deleteCmd := itemCmd(services, "workspace", "delete", "delete", "删除工作区条目", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Workspace.DeleteEntry(cmd.Context(), deleteAgentID, deletePath)
+		},
+	)
+	bindWorkspacePathFlags(deleteCmd, &deleteAgentID, &deletePath)
 
+	command.AddCommand(listCmd, getCmd, updateCmd, createCmd, renameCmd, deleteCmd)
 	return command
+}
+
+func bindWorkspacePathFlags(command *cobra.Command, agentID *string, path *string) {
+	command.Flags().StringVar(agentID, "agent-id", "", "agent id")
+	command.Flags().StringVar(path, "path", "", "relative path")
+	markFlagsRequired(command, "agent-id", "path")
 }

@@ -14,24 +14,14 @@ import (
 )
 
 // lockRoomForMutation 通过无语义 UPDATE 在 SQLite/PostgreSQL 上统一先取得 Room 写锁。
-func (r *SQLRepository) lockRoomForMutation(
-	ctx context.Context,
-	tx *sql.Tx,
-	ownerUserID string,
-	roomID string,
-) (*protocol.RoomRecord, error) {
+func (r *SQLRepository) lockRoomForMutation(ctx context.Context, tx *sql.Tx, ownerUserID string, roomID string) (*protocol.RoomRecord, error) {
 	if err := storage.LockRoomForMutation(ctx, tx, r.dialect, ownerUserID, roomID); err != nil {
 		return nil, err
 	}
 	return r.loadRoom(ctx, tx, ownerUserID, roomID)
 }
 
-func (r *SQLRepository) getLockedRoomAggregate(
-	ctx context.Context,
-	tx *sql.Tx,
-	ownerUserID string,
-	roomID string,
-) (*protocol.RoomAggregate, error) {
+func (r *SQLRepository) getLockedRoomAggregate(ctx context.Context, tx *sql.Tx, ownerUserID string, roomID string) (*protocol.RoomAggregate, error) {
 	roomValue, err := r.lockRoomForMutation(ctx, tx, ownerUserID, roomID)
 	if err != nil || roomValue == nil {
 		return nil, err
@@ -40,10 +30,7 @@ func (r *SQLRepository) getLockedRoomAggregate(
 	if err != nil {
 		return nil, err
 	}
-	return &protocol.RoomAggregate{
-		Room:    *roomValue,
-		Members: members,
-	}, nil
+	return &protocol.RoomAggregate{Room: *roomValue, Members: members}, nil
 }
 
 func validateExpectedConfigurationVersion(roomValue protocol.RoomRecord, expectedVersion *int64) error {
@@ -53,24 +40,11 @@ func validateExpectedConfigurationVersion(roomValue protocol.RoomRecord, expecte
 	return ErrConfigurationVersionConflict
 }
 
-func (r *SQLRepository) advanceRoomConfigurationVersion(
-	ctx context.Context,
-	tx *sql.Tx,
-	ownerUserID string,
-	roomID string,
-) error {
-	result, err := tx.ExecContext(ctx, `
+func (r *SQLRepository) advanceRoomConfigurationVersion(ctx context.Context, tx *sql.Tx, ownerUserID string, roomID string) error {
+	affected, err := r.execAffected(ctx, tx, `
 UPDATE rooms
-SET configuration_version = configuration_version + 1,
-    updated_at = `+r.dialect.CurrentTimestamp()+`
-WHERE id = `+r.dialect.Bind(1)+` AND owner_user_id = `+r.dialect.Bind(2),
-		roomID,
-		ownerUserID,
-	)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
+SET configuration_version = configuration_version + 1, updated_at = `+r.dialect.CurrentTimestamp()+`
+WHERE id = ? AND owner_user_id = ?`, roomID, ownerUserID)
 	if err != nil {
 		return err
 	}
@@ -80,12 +54,7 @@ WHERE id = `+r.dialect.Bind(1)+` AND owner_user_id = `+r.dialect.Bind(2),
 	return nil
 }
 
-func (r *SQLRepository) validateLockedRoomHostPatch(
-	ctx context.Context,
-	tx *sql.Tx,
-	roomValue protocol.RoomRecord,
-	patch UpdateRoomPatch,
-) error {
+func (r *SQLRepository) validateLockedRoomHostPatch(ctx context.Context, tx *sql.Tx, roomValue protocol.RoomRecord, patch UpdateRoomPatch) error {
 	nextHostAgentID := roomValue.HostAgentID
 	if patch.HostAgentID != nil {
 		nextHostAgentID = strings.TrimSpace(*patch.HostAgentID)
@@ -105,15 +74,11 @@ func (r *SQLRepository) validateLockedRoomHostPatch(
 	}
 
 	var isMember bool
-	err := tx.QueryRowContext(ctx, `
+	if err := r.queryRow(ctx, tx, `
 SELECT EXISTS (
-    SELECT 1
-    FROM members
-    WHERE room_id = `+r.dialect.Bind(1)+`
-      AND member_type = 'agent'
-      AND member_agent_id = `+r.dialect.Bind(2)+`
-)`, roomValue.ID, nextHostAgentID).Scan(&isMember)
-	if err != nil {
+    SELECT 1 FROM members
+    WHERE room_id = ? AND member_type = 'agent' AND member_agent_id = ?
+)`, roomValue.ID, nextHostAgentID).Scan(&isMember); err != nil {
 		return err
 	}
 	if !isMember {
@@ -122,33 +87,22 @@ SELECT EXISTS (
 	return nil
 }
 
-func (r *SQLRepository) lookupConversationRoomID(
-	ctx context.Context,
-	tx *sql.Tx,
-	conversationID string,
-) (string, error) {
+func (r *SQLRepository) lookupConversationRoomID(ctx context.Context, tx *sql.Tx, conversationID string) (string, error) {
 	var roomID string
-	err := tx.QueryRowContext(ctx, `
-SELECT room_id
-FROM conversations
-WHERE id = `+r.dialect.Bind(1), conversationID).Scan(&roomID)
+	err := r.queryRow(ctx, tx, `SELECT room_id FROM conversations WHERE id = ?`, conversationID).Scan(&roomID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	return roomID, err
 }
 
-func (r *SQLRepository) lookupSessionRoomID(
-	ctx context.Context,
-	tx *sql.Tx,
-	sessionID string,
-) (string, error) {
+func (r *SQLRepository) lookupSessionRoomID(ctx context.Context, tx *sql.Tx, sessionID string) (string, error) {
 	var roomID string
-	err := tx.QueryRowContext(ctx, `
+	err := r.queryRow(ctx, tx, `
 SELECT c.room_id
 FROM sessions s
 JOIN conversations c ON c.id = s.conversation_id
-WHERE s.id = `+r.dialect.Bind(1), sessionID).Scan(&roomID)
+WHERE s.id = ?`, sessionID).Scan(&roomID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

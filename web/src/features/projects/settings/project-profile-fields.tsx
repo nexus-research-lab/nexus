@@ -43,7 +43,7 @@ export function ProjectProfileFields({
           {workDir}
         </p>
       ) : null}
-      <UiField htmlFor={nameId} label={t("project.name_label")} required>
+      <UiField htmlFor={nameId} label={t("capability.custom_mcp_name")} required>
         <ProjectNameInput disabled={disabled} id={nameId} onChange={onNameChange} value={name} />
       </UiField>
       <ProjectInstructionsField disabled={disabled} onChange={onInstructionsChange} rows={6} value={instructions} />

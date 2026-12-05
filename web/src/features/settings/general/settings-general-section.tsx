@@ -29,7 +29,7 @@ const SETTINGS_SECTION_TITLES: Record<GeneralSettingsSectionKey, TranslationKey>
   appearance: "settings.general.section_appearance",
   general: "settings.general.section_general",
   permissions: "settings.general.section_permissions",
-  workspace: "settings.general.section_workspace",
+  workspace: "settings.navigation.workspace",
 };
 
 export function SettingsGeneralSection({

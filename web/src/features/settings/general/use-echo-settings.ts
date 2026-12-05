@@ -124,7 +124,7 @@ export function useEchoSettings({
       pendingRef.current = null;
       setWritable(true);
       onAggregateSnapshot(base.version, saved);
-      setFeedback(successFeedback(purpose, t));
+      setFeedback(purpose === "reapply" ? echoFeedback("echo_reapplied", t, "success") : null);
       return saved;
     } catch (error) {
       if (!isSaveCurrent(ticket)) {
@@ -142,18 +142,18 @@ export function useEchoSettings({
         setEnabled(desired);
         setWritable(false);
         setFeedback(failure.code === "echo.version_conflict"
-          ? echoConflict(t)
+          ? echoFeedback("echo_conflict", t, "warning")
           : failure.effect === "committed"
-            ? echoCommittedNeedsCheck(t)
+            ? echoFeedback("echo_committed_needs_check", t, "warning")
             : failure.effect === "not_applied"
-              ? echoRecoveryNotApplied(t)
-              : echoUnknown(t));
+              ? echoFeedback("echo_recovery_not_applied", t, "error")
+              : echoFeedback("echo_unknown", t, "warning"));
         setCheckReady(true);
       } else {
         pendingRef.current = null;
         setEnabled(base.enabled);
         setWritable(true);
-        setFeedback(echoNotApplied(t));
+        setFeedback(echoFeedback("echo_not_applied", t, "error"));
         setCheckReady(false);
       }
       return null;
@@ -195,19 +195,19 @@ export function useEchoSettings({
           pendingRef.current = null;
           setWritable(true);
           setCheckReady(false);
-          setFeedback(echoCommitted(t));
+          setFeedback(echoFeedback("echo_committed", t, "success"));
           return;
         }
         setEnabled(pending.desired);
         setComparisonReady(true);
         setCheckReady(false);
-        setFeedback(echoDifference(t));
+        setFeedback(echoFeedback("echo_difference", t, "warning"));
       })
       .catch(() => {
         if (!isCheckCurrent(ticket)) {
           return;
         }
-        setFeedback(echoCheckFailure(pendingRef.current !== null, t));
+        setFeedback(echoFeedback(pendingRef.current !== null ? "echo_check_failure_pending" : "echo_load_failure", t, "error"));
         setCheckReady(true);
         setWritable(pendingRef.current === null && authoritativeRef.current !== null);
       })
@@ -267,7 +267,7 @@ type EchoFeedbackPrefix =
   | "echo_recovery_not_applied"
   | "echo_unknown";
 
-function feedback(
+function echoFeedback(
   prefix: EchoFeedbackPrefix,
   t: Translate,
   tone: EchoSettingsFeedback["tone"],
@@ -284,28 +284,4 @@ function feedback(
     impact: t(`settings.general.${prefix}_impact`),
     tone,
   };
-}
-
-const echoConflict = (t: Translate) =>
-  feedback("echo_conflict", t, "warning");
-const echoUnknown = (t: Translate) =>
-  feedback("echo_unknown", t, "warning");
-const echoNotApplied = (t: Translate) =>
-  feedback("echo_not_applied", t, "error");
-const echoCommitted = (t: Translate) =>
-  feedback("echo_committed", t, "success");
-const echoCommittedNeedsCheck = (t: Translate) =>
-  feedback("echo_committed_needs_check", t, "warning");
-const echoRecoveryNotApplied = (t: Translate) =>
-  feedback("echo_recovery_not_applied", t, "error");
-const echoDifference = (t: Translate) =>
-  feedback("echo_difference", t, "warning");
-const echoCheckFailure = (hasPending: boolean, t: Translate) =>
-  feedback(hasPending ? "echo_check_failure_pending" : "echo_load_failure", t, "error");
-
-function successFeedback(
-  purpose: RecoveryPurpose,
-  t: Translate,
-): EchoSettingsFeedback | null {
-  return purpose === "reapply" ? feedback("echo_reapplied", t, "success") : null;
 }

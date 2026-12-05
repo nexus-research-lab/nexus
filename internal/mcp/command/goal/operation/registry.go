@@ -6,6 +6,7 @@ package operation
 import (
 	command "github.com/nexus-research-lab/nexus/internal/mcp/command"
 	"github.com/nexus-research-lab/nexus/internal/mcp/command/goal/contract"
+	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 )
 
 // BuildAll 汇集 Codex Goal 对齐的模型可见工具。
@@ -28,35 +29,10 @@ const (
 )
 
 func objectSchema(properties map[string]any, required ...string) map[string]any {
-	if properties == nil {
-		properties = map[string]any{}
-	}
-	return map[string]any{
-		"type":                 "object",
-		"properties":           properties,
-		"additionalProperties": false,
-		"required":             append([]string{}, required...),
-	}
+	return sdktool.ObjectSchema(properties, required...)
 }
-
-func stringProperty(description string) map[string]any {
-	return map[string]any{
-		"type":        "string",
-		"description": description,
-	}
-}
-
-func integerProperty(description string) map[string]any {
-	return map[string]any{
-		"type":        "integer",
-		"description": description,
-	}
-}
-
+func stringProperty(description string) map[string]any  { return sdktool.StringProp(description) }
+func integerProperty(description string) map[string]any { return sdktool.IntProp(description) }
 func enumStringProperty(description string, values ...string) map[string]any {
-	return map[string]any{
-		"type":        "string",
-		"description": description,
-		"enum":        values,
-	}
+	return sdktool.EnumProp(description, values...)
 }

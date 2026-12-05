@@ -42,5 +42,5 @@ it("hides unavailable/empty scopes and keeps a failed empty read recoverable wit
   rendered.rerender(view(controller({ directories: [], failure: { blocksMutation: false, impact: "Read failed", message: "hidden", nextStep: "reload" } })));
   expect(screen.getByText("Read failed")).toBeTruthy();
   expect(screen.queryByRole("group")).toBeNull();
-  expect(screen.getByRole("button", { name: "composer.local_directories_reload" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "workbench.browser_reload" })).toBeTruthy();
 });

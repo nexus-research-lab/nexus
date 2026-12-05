@@ -5,7 +5,6 @@ package orchestration
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -46,12 +45,9 @@ func (s *Service) populateRuntimeGraphContext(
 	options.RuntimeGraphRelation = "current_execution"
 }
 
-func renderRuntimeGraphFacts(
-	output *strings.Builder,
-	options ExecutionContextOptions,
-) {
+func renderRuntimeGraphFacts(w xmlWriter, options ExecutionContextOptions) {
 	if options.RuntimeGraphUnavailable {
-		output.WriteString("\n  <runtime_facts available=\"false\" reason=\"projection_unavailable\" />")
+		w.empty(2, "runtime_facts", xa("available", "false"), xa("reason", "projection_unavailable"))
 		return
 	}
 	if options.RuntimeGraph == nil {
@@ -62,15 +58,12 @@ func renderRuntimeGraphFacts(
 	visibleNodes := make([]protocol.ExecutionRuntimeNodeRun, 0)
 	visibleNodeByID := make(map[string]protocol.ExecutionRuntimeNodeRun)
 	for _, node := range graph.Nodes {
-		// Runtime facts can contain unaccepted intermediate output. Even a
-		// coordinator receives detailed runtime facts only for its own Agent;
-		// cross-Agent responsibility remains in the managed graph digest.
+		// Runtime facts 包含未验收的中间输出，即便 coordinator 也只看到本 Agent 的细节。
 		if actorAgentID == "" || strings.TrimSpace(node.AgentID) != actorAgentID {
 			continue
 		}
 		// nexus.command 的结果已经由权威 context/outcome 投影，不能再递归带回模型。
-		if node.Kind == protocol.ExecutionRuntimeNodeTool &&
-			runtimeGraphIsCommandTransport(node) {
+		if node.Kind == protocol.ExecutionRuntimeNodeTool && runtimeGraphIsCommandTransport(node) {
 			continue
 		}
 		visibleNodes = append(visibleNodes, node)
@@ -82,13 +75,13 @@ func renderRuntimeGraphFacts(
 		}
 		return strings.Compare(right.ID, left.ID)
 	})
-	nodeTotal := graph.NodeTotal
-	if nodeTotal == 0 {
-		nodeTotal = len(graph.Nodes)
+	nodeTotal := max(graph.NodeTotal, len(graph.Nodes))
+	if graph.NodeTotal > 0 {
+		nodeTotal = graph.NodeTotal
 	}
-	edgeTotal := graph.EdgeTotal
-	if edgeTotal == 0 {
-		edgeTotal = len(graph.Edges)
+	edgeTotal := max(graph.EdgeTotal, len(graph.Edges))
+	if graph.EdgeTotal > 0 {
+		edgeTotal = graph.EdgeTotal
 	}
 	active := make([]protocol.ExecutionRuntimeNodeRun, 0)
 	attention := make([]protocol.ExecutionRuntimeNodeRun, 0)
@@ -106,72 +99,52 @@ func renderRuntimeGraphFacts(
 		}
 	}
 	var facts strings.Builder
-	renderRuntimeFactNodes(&facts, "active_nodes", active)
-	renderRuntimeFactNodes(&facts, "attention_nodes", attention)
-	renderRuntimeFactArtifacts(&facts, visibleNodes)
-	renderRuntimeFactControlEdges(&facts, graph.Edges, visibleNodeByID)
+	fw := xmlWriter{sb: &facts}
+	renderRuntimeFactNodes(fw, "active_nodes", active)
+	renderRuntimeFactNodes(fw, "attention_nodes", attention)
+	renderRuntimeFactArtifacts(fw, visibleNodes)
+	renderRuntimeFactControlEdges(fw, graph.Edges, visibleNodeByID)
 	if facts.Len() == 0 {
 		return
 	}
-	fmt.Fprintf(
-		output,
-		"\n  <runtime_facts available=\"true\" mode=\"observed_facts_only\" relation=\"%s\" graph_id=\"%s\" partial=\"%t\" node_total=\"%d\" edge_total=\"%d\" visible_node_total=\"%d\">",
-		xmlValue(options.RuntimeGraphRelation),
-		xmlValue(graph.GraphID),
-		graph.NodesTruncated || graph.EdgesTruncated,
-		nodeTotal,
-		edgeTotal,
-		len(visibleNodes),
-	)
-	output.WriteString(facts.String())
-	output.WriteString("\n  </runtime_facts>")
+	w.block(2, "runtime_facts", []xmlAttr{
+		xa("available", "true"),
+		xa("mode", "observed_facts_only"),
+		xa("relation", options.RuntimeGraphRelation),
+		xa("graph_id", graph.GraphID),
+		xab("partial", graph.NodesTruncated || graph.EdgesTruncated),
+		xai("node_total", int64(nodeTotal)),
+		xai("edge_total", int64(edgeTotal)),
+		xai("visible_node_total", int64(len(visibleNodes))),
+	}, func() { w.sb.WriteString(facts.String()) })
 }
 
-func renderRuntimeFactNodes(
-	output *strings.Builder,
-	container string,
-	nodes []protocol.ExecutionRuntimeNodeRun,
-) {
+func renderRuntimeFactNodes(w xmlWriter, container string, nodes []protocol.ExecutionRuntimeNodeRun) {
 	if len(nodes) == 0 {
 		return
 	}
-	limit := min(len(nodes), runtimeContextFactLimit)
-	fmt.Fprintf(output, "\n    <%s", container)
-	if len(nodes) > limit {
-		fmt.Fprintf(output, " truncated=\"true\" total=\"%d\"", len(nodes))
-	}
-	output.WriteString(">")
-	for _, node := range nodes[:limit] {
-		fmt.Fprintf(
-			output,
-			"\n      <node id=\"%s\" kind=\"%s\" subject_id=\"%s\" name=\"%s\" status=\"%s\" updated_at=\"%s\">",
-			xmlValue(node.ID),
-			xmlValue(string(node.Kind)),
-			xmlValue(node.SubjectID),
-			xmlValue(node.Name),
-			xmlValue(string(node.Status)),
-			xmlValue(node.UpdatedAt.UTC().Format(time.RFC3339Nano)),
-		)
-		if strings.TrimSpace(node.ResultSummary) != "" {
-			writeXMLTextElement(output, 8, "result_summary", node.ResultSummary)
+	w.boundedBlock(4, container, len(nodes), runtimeContextFactLimit, func() {
+		for _, node := range nodes[:min(len(nodes), runtimeContextFactLimit)] {
+			w.block(6, "node", []xmlAttr{
+				xa("id", node.ID),
+				xa("kind", string(node.Kind)),
+				xa("subject_id", node.SubjectID),
+				xa("name", node.Name),
+				xa("status", string(node.Status)),
+				xa("updated_at", node.UpdatedAt.UTC().Format(time.RFC3339Nano)),
+			}, func() {
+				if strings.TrimSpace(node.ResultSummary) != "" {
+					w.text(8, "result_summary", node.ResultSummary)
+				}
+				if strings.TrimSpace(node.ErrorSummary) != "" || strings.TrimSpace(node.ErrorCode) != "" {
+					w.text(8, "error", node.ErrorSummary, xa("code", node.ErrorCode))
+				}
+			})
 		}
-		if strings.TrimSpace(node.ErrorSummary) != "" || strings.TrimSpace(node.ErrorCode) != "" {
-			fmt.Fprintf(
-				output,
-				"\n        <error code=\"%s\">%s</error>",
-				xmlValue(node.ErrorCode),
-				xmlValue(node.ErrorSummary),
-			)
-		}
-		output.WriteString("\n      </node>")
-	}
-	fmt.Fprintf(output, "\n    </%s>", container)
+	})
 }
 
-func renderRuntimeFactArtifacts(
-	output *strings.Builder,
-	nodes []protocol.ExecutionRuntimeNodeRun,
-) {
+func renderRuntimeFactArtifacts(w xmlWriter, nodes []protocol.ExecutionRuntimeNodeRun) {
 	type runtimeArtifactFact struct {
 		nodeID   string
 		artifact protocol.WorkspaceFileArtifactBlock
@@ -197,40 +170,32 @@ func renderRuntimeFactArtifacts(
 	if len(facts) == 0 {
 		return
 	}
-	limit := min(len(facts), runtimeContextFactLimit)
-	output.WriteString("\n    <artifacts")
-	if len(facts) > limit {
-		fmt.Fprintf(output, " truncated=\"true\" total=\"%d\"", len(facts))
-	}
-	output.WriteString(">")
-	for _, fact := range facts[:limit] {
-		fmt.Fprintf(
-			output,
-			"\n      <artifact node_id=\"%s\" tool_use_id=\"%s\" path=\"%s\" kind=\"%s\" />",
-			xmlValue(fact.nodeID),
-			xmlValue(fact.artifact.SourceToolUseID),
-			xmlValue(fact.artifact.Path),
-			xmlValue(fact.artifact.ArtifactKind),
-		)
-	}
-	output.WriteString("\n    </artifacts>")
+	w.boundedBlock(4, "artifacts", len(facts), runtimeContextFactLimit, func() {
+		for _, fact := range facts[:min(len(facts), runtimeContextFactLimit)] {
+			w.empty(6, "artifact",
+				xa("node_id", fact.nodeID),
+				xa("tool_use_id", fact.artifact.SourceToolUseID),
+				xa("path", fact.artifact.Path),
+				xa("kind", fact.artifact.ArtifactKind),
+			)
+		}
+	})
 }
 
 func renderRuntimeFactControlEdges(
-	output *strings.Builder,
+	w xmlWriter,
 	edges []protocol.ExecutionRuntimeEdgeRun,
 	visibleNodeByID map[string]protocol.ExecutionRuntimeNodeRun,
 ) {
 	controlEdges := make([]protocol.ExecutionRuntimeEdgeRun, 0)
 	for _, edge := range edges {
-		if edge.Kind != protocol.ExecutionRuntimeEdgeRetry &&
-			edge.Kind != protocol.ExecutionRuntimeEdgeLoopBack {
+		if edge.Kind != protocol.ExecutionRuntimeEdgeRetry && edge.Kind != protocol.ExecutionRuntimeEdgeLoopBack {
 			continue
 		}
-		if _, visible := visibleNodeByID[edge.SourceNodeID]; !visible {
+		if _, ok := visibleNodeByID[edge.SourceNodeID]; !ok {
 			continue
 		}
-		if _, visible := visibleNodeByID[edge.TargetNodeID]; !visible {
+		if _, ok := visibleNodeByID[edge.TargetNodeID]; !ok {
 			continue
 		}
 		controlEdges = append(controlEdges, edge)
@@ -244,26 +209,19 @@ func renderRuntimeFactControlEdges(
 		}
 		return strings.Compare(right.ID, left.ID)
 	})
-	limit := min(len(controlEdges), runtimeContextFactLimit)
-	output.WriteString("\n    <control_edges")
-	if len(controlEdges) > limit {
-		fmt.Fprintf(output, " truncated=\"true\" total=\"%d\"", len(controlEdges))
-	}
-	output.WriteString(">")
-	for _, edge := range controlEdges[:limit] {
-		source := visibleNodeByID[edge.SourceNodeID]
-		target := visibleNodeByID[edge.TargetNodeID]
-		fmt.Fprintf(
-			output,
-			"\n      <edge id=\"%s\" kind=\"%s\" source_node_id=\"%s\" source_subject_id=\"%s\" target_node_id=\"%s\" target_subject_id=\"%s\" observed_at=\"%s\" />",
-			xmlValue(edge.ID),
-			xmlValue(string(edge.Kind)),
-			xmlValue(edge.SourceNodeID),
-			xmlValue(source.SubjectID),
-			xmlValue(edge.TargetNodeID),
-			xmlValue(target.SubjectID),
-			xmlValue(edge.CreatedAt.UTC().Format(time.RFC3339Nano)),
-		)
-	}
-	output.WriteString("\n    </control_edges>")
+	w.boundedBlock(4, "control_edges", len(controlEdges), runtimeContextFactLimit, func() {
+		for _, edge := range controlEdges[:min(len(controlEdges), runtimeContextFactLimit)] {
+			source := visibleNodeByID[edge.SourceNodeID]
+			target := visibleNodeByID[edge.TargetNodeID]
+			w.empty(6, "edge",
+				xa("id", edge.ID),
+				xa("kind", string(edge.Kind)),
+				xa("source_node_id", edge.SourceNodeID),
+				xa("source_subject_id", source.SubjectID),
+				xa("target_node_id", edge.TargetNodeID),
+				xa("target_subject_id", target.SubjectID),
+				xa("observed_at", edge.CreatedAt.UTC().Format(time.RFC3339Nano)),
+			)
+		}
+	})
 }

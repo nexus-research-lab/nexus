@@ -18,7 +18,7 @@ export function getProjectStateBadge(project: Project): ProjectStateBadge | null
     return { labelKey: "project.state_work_dir_missing", tone: "danger" };
   }
   if (project.status === "paused") {
-    return { labelKey: "project.state_paused", tone: "warning" };
+    return { labelKey: "team.agent_paused", tone: "warning" };
   }
   if (project.status === "archived") {
     return { labelKey: "project.state_archived", tone: "default" };

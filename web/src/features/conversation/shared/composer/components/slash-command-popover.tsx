@@ -153,9 +153,9 @@ export const SlashCommandPopover = memo(function SlashCommandPopover({
   }
 
   const ariaLabel = mode === "skills"
-    ? t("composer.skills_picker_title")
+    ? t("composer.context_category_skills")
     : mode === "models"
-      ? t("composer.models_picker_title")
+      ? t("settings.providers.models")
       : t("composer.slash_commands");
 
   return createPortal(
@@ -173,7 +173,7 @@ export const SlashCommandPopover = memo(function SlashCommandPopover({
           inputRef={skillSearchRef}
           onChange={onSkillQueryChange}
           onKeyDown={onSkillQueryKeyDown}
-          placeholder={t("composer.skills_search_placeholder")}
+          placeholder={t("capability.skills_search_catalog")}
           value={skillQuery}
         />
       ) : mode === "models" ? (

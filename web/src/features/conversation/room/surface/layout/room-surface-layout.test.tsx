@@ -173,10 +173,10 @@ it.each([
   expect(screen.getByText(MESSAGES.en[impact])).toBeTruthy();
   expect(document.body.textContent).not.toContain("private-diagnostic-id");
   expect(reliability.refresh).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: MESSAGES.en["state.reload_check"] }));
+  await user.click(screen.getByRole("button", { name: MESSAGES.en["common.refresh"] }));
   expect(reliability.refresh).toHaveBeenCalledOnce();
   rendered.rerender(view({ ...props, externalSessionsReliability: { ...reliability, isLoading: true } }));
-  expect(screen.getByRole("button", { name: MESSAGES.en["state.reload_check"] }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: MESSAGES.en["common.refresh"] }).hasAttribute("disabled")).toBe(true);
   rendered.rerender(view(props));
   expect(screen.queryByText(MESSAGES.en[impact])).toBeNull();
   expect(screen.getByLabelText("Chat draft")).toBe(chat);

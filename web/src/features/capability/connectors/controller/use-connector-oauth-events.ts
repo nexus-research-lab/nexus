@@ -68,7 +68,7 @@ export function useConnectorOauthEvents({
     }
     reportFeedback({
       action: {
-        label: t("capability.connector_reconcile_action"),
+        label: t("common.refresh"),
         onClick: () => {
           void reconcileOauthState(connectorId, committed);
         },
@@ -118,13 +118,13 @@ export function useConnectorOauthEvents({
     }
     reportFeedback({
       action: {
-        label: t("capability.connector_reconcile_action"),
+        label: t("common.refresh"),
         onClick: () => {
           void reconcileOauthState(connectorId);
         },
       },
       impact: t("capability.connector_auth_unknown_impact"),
-      message: t("capability.connector_oauth_unknown_message"),
+      message: t("capability.oauth_callback.unknown_fallback"),
       nextStep: t("capability.connector_auth_unknown_next_step"),
       persistent: true,
       ...(connectorId ? { reconciliationConnectorId: connectorId } : {}),

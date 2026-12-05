@@ -5,12 +5,11 @@
 package thread
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"strings"
 
 	command "github.com/nexus-research-lab/nexus/internal/mcp/command"
+	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	threadsvc "github.com/nexus-research-lab/nexus/internal/service/thread"
 )
@@ -284,40 +283,13 @@ func (r registry) closeThread(ctx context.Context, threadID string, outcome prot
 }
 
 func objectSchema(properties map[string]any, required ...string) map[string]any {
-	return map[string]any{
-		"type":                 "object",
-		"properties":           properties,
-		"additionalProperties": false,
-		"required":             append([]string{}, required...),
-	}
+	return sdktool.ObjectSchema(properties, required...)
 }
 
 func decodeInput(input map[string]any, target any) error {
-	payload, err := json.Marshal(input)
-	if err != nil {
-		return err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	return decoder.Decode(target)
+	return sdktool.DecodeInput(input, target)
 }
 
-func structured(data map[string]any) command.Result {
-	payload, _ := json.Marshal(data)
-	return command.Result{
-		Content:           []map[string]any{{"type": "text", "text": string(payload)}},
-		StructuredContent: data,
-	}
-}
-
-func applied(data map[string]any) command.Result {
-	data["outcome"] = string(protocol.MutationResultApplied)
-	return structured(data)
-}
-
-func rejected(err error) command.Result {
-	data := map[string]any{"outcome": string(protocol.MutationResultRejected), "message": err.Error()}
-	result := structured(data)
-	result.IsError = true
-	return result
-}
+func structured(data map[string]any) command.Result { return command.StructuredResult(data) }
+func applied(data map[string]any) command.Result    { return command.AppliedResult(data) }
+func rejected(err error) command.Result             { return command.RejectedResult(err) }

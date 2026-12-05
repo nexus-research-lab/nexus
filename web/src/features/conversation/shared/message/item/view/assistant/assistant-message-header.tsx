@@ -103,7 +103,7 @@ function AssistantEchoBadge({ visible }: { visible: boolean }) {
   return (
     <UiBadge shape="pill" size="xs">
       <RadioTower className="h-2.5 w-2.5" />
-      {t("message.echo")}
+      {t("settings.general.echo_title")}
     </UiBadge>
   );
 }

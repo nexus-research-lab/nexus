@@ -266,6 +266,33 @@ func (s *RoomPublicHandoffStore) CancelForSource(
 	sourceAgentRoundID string,
 	status string,
 ) error {
+	sourceAgentRoundID = strings.TrimSpace(sourceAgentRoundID)
+	return s.cancelMatching(ownerUserID, conversationID, status, func(value RoomPublicHandoff) bool {
+		return strings.TrimSpace(value.SourceAgentRoundID) == sourceAgentRoundID &&
+			roomPublicHandoffCanCancelSource(value)
+	})
+}
+
+// CancelForRoot 收口 root 下尚未完成的 handoff，供用户停止整轮时传播取消。
+func (s *RoomPublicHandoffStore) CancelForRoot(
+	ownerUserID string,
+	conversationID string,
+	rootRoundID string,
+	status string,
+) error {
+	rootRoundID = strings.TrimSpace(rootRoundID)
+	return s.cancelMatching(ownerUserID, conversationID, status, func(value RoomPublicHandoff) bool {
+		return strings.TrimSpace(value.RootRoundID) == rootRoundID &&
+			roomPublicHandoffCanCancelRoot(value)
+	})
+}
+
+func (s *RoomPublicHandoffStore) cancelMatching(
+	ownerUserID string,
+	conversationID string,
+	status string,
+	match func(RoomPublicHandoff) bool,
+) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	all, err := s.replayLocked(ownerUserID, conversationID)
@@ -274,8 +301,7 @@ func (s *RoomPublicHandoffStore) CancelForSource(
 	}
 	status = normalizeRoomPublicHandoffTerminalStatus(status)
 	for _, value := range all {
-		if strings.TrimSpace(value.SourceAgentRoundID) != strings.TrimSpace(sourceAgentRoundID) ||
-			!roomPublicHandoffCanCancelSource(value) {
+		if !match(value) {
 			continue
 		}
 		value.Status = status
@@ -304,17 +330,11 @@ func (s *RoomPublicHandoffStore) ListRoot(
 	rootRoundID = strings.TrimSpace(rootRoundID)
 	result := make([]RoomPublicHandoff, 0)
 	for _, value := range all {
-		if strings.TrimSpace(value.RootRoundID) != rootRoundID {
-			continue
+		if strings.TrimSpace(value.RootRoundID) == rootRoundID {
+			result = append(result, value)
 		}
-		result = append(result, value)
 	}
-	sort.SliceStable(result, func(i int, j int) bool {
-		if result[i].CreatedAt != result[j].CreatedAt {
-			return result[i].CreatedAt < result[j].CreatedAt
-		}
-		return result[i].HandoffID < result[j].HandoffID
-	})
+	sortRoomPublicHandoffs(result)
 	return result, nil
 }
 
@@ -334,35 +354,6 @@ func (s *RoomPublicHandoffStore) Get(
 	return value, ok, nil
 }
 
-// CancelForRoot 收口 root 下尚未完成的 handoff，供用户停止整轮时传播取消。
-func (s *RoomPublicHandoffStore) CancelForRoot(
-	ownerUserID string,
-	conversationID string,
-	rootRoundID string,
-	status string,
-) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	all, err := s.replayLocked(ownerUserID, conversationID)
-	if err != nil {
-		return err
-	}
-	status = normalizeRoomPublicHandoffTerminalStatus(status)
-	rootRoundID = strings.TrimSpace(rootRoundID)
-	for _, value := range all {
-		if strings.TrimSpace(value.RootRoundID) != rootRoundID || !roomPublicHandoffCanCancelRoot(value) {
-			continue
-		}
-		value.Status = status
-		value.ClaimedAt = 0
-		value.UpdatedAt = time.Now().UnixMilli()
-		if err := s.appendLocked(ownerUserID, conversationID, roomPublicHandoffActionCancelled, value); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // Pending 返回需要恢复或观察的 handoff。queued 仍然返回，调用方需要先确认
 // 对应 InputQueue item 是否还在；若队列项已丢失，才能把它重新交给实时派发。
 func (s *RoomPublicHandoffStore) Pending(ownerUserID string, conversationID string) ([]RoomPublicHandoff, error) {
@@ -379,12 +370,7 @@ func (s *RoomPublicHandoffStore) Pending(ownerUserID string, conversationID stri
 			result = append(result, value)
 		}
 	}
-	sort.SliceStable(result, func(i int, j int) bool {
-		if result[i].CreatedAt != result[j].CreatedAt {
-			return result[i].CreatedAt < result[j].CreatedAt
-		}
-		return result[i].HandoffID < result[j].HandoffID
-	})
+	sortRoomPublicHandoffs(result)
 	return result, nil
 }
 
@@ -398,59 +384,26 @@ func (s *RoomPublicHandoffStore) PendingAll() ([]RoomPublicHandoff, error) {
 	}
 	now := time.Now().UnixMilli()
 	result := make([]RoomPublicHandoff, 0)
-	for _, ownerPathSegment := range owners {
-		roomRootPath := s.paths.RoomConversationRoot(ownerPathSegment)
-		root, openErr := s.files.openRoomRoot(ownerPathSegment, false)
-		if errors.Is(openErr, os.ErrNotExist) {
-			continue
-		}
-		if openErr != nil {
-			return nil, openErr
-		}
-		entries, readDirErr := fs.ReadDir(root.FS(), ".")
-		_ = root.Close()
-		if readDirErr != nil {
-			return nil, readDirErr
-		}
-		for _, entry := range entries {
-			if !entry.IsDir() {
+	err = walkRoomConversationJSONL(s.paths, s.files, owners, "public_handoffs.jsonl", func(ownerPathSegment, convDirName string, rows []map[string]any) (bool, error) {
+		for _, value := range replayRoomPublicHandoffRows(rows) {
+			if filepath.Base(s.paths.RoomConversationDir(ownerPathSegment, value.ConversationID)) != convDirName {
 				continue
 			}
-			rows, readErr := s.files.readRoomJSONL(
-				ownerPathSegment,
-				filepath.Join(roomRootPath, entry.Name(), "public_handoffs.jsonl"),
-			)
-			if errors.Is(readErr, os.ErrNotExist) {
+			recoveredOwnerUserID, ok := roomLedgerOwnerUserID(ownerPathSegment, value.OwnerUserID)
+			if !ok {
 				continue
 			}
-			if readErr != nil {
-				return nil, readErr
-			}
-			all := replayRoomPublicHandoffRows(rows)
-			for _, value := range all {
-				if filepath.Base(s.paths.RoomConversationDir(ownerPathSegment, value.ConversationID)) != entry.Name() {
-					continue
-				}
-				recoveredOwnerUserID, ok := roomLedgerOwnerUserID(
-					ownerPathSegment,
-					value.OwnerUserID,
-				)
-				if !ok {
-					continue
-				}
-				value.OwnerUserID = recoveredOwnerUserID
-				if roomPublicHandoffIsStartupPending(value, now) {
-					result = append(result, value)
-				}
+			value.OwnerUserID = recoveredOwnerUserID
+			if roomPublicHandoffIsStartupPending(value, now) {
+				result = append(result, value)
 			}
 		}
-	}
-	sort.SliceStable(result, func(i int, j int) bool {
-		if result[i].CreatedAt != result[j].CreatedAt {
-			return result[i].CreatedAt < result[j].CreatedAt
-		}
-		return result[i].HandoffID < result[j].HandoffID
+		return false, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	sortRoomPublicHandoffs(result)
 	return result, nil
 }
 
@@ -465,69 +418,36 @@ func (s *RoomPublicHandoffStore) LegacyUnattributedTerminalRootsAll() ([][]RoomP
 		return nil, err
 	}
 	result := make([][]RoomPublicHandoff, 0)
-	for _, ownerPathSegment := range owners {
-		roomRootPath := s.paths.RoomConversationRoot(ownerPathSegment)
-		root, openErr := s.files.openRoomRoot(ownerPathSegment, false)
-		if errors.Is(openErr, os.ErrNotExist) {
-			continue
-		}
-		if openErr != nil {
-			return nil, openErr
-		}
-		entries, readDirErr := fs.ReadDir(root.FS(), ".")
-		_ = root.Close()
-		if readDirErr != nil {
-			return nil, readDirErr
-		}
-		for _, entry := range entries {
-			if !entry.IsDir() {
+	err = walkRoomConversationJSONL(s.paths, s.files, owners, "public_handoffs.jsonl", func(ownerPathSegment, convDirName string, rows []map[string]any) (bool, error) {
+		grouped := make(map[string][]RoomPublicHandoff)
+		for _, value := range replayRoomPublicHandoffRows(rows) {
+			if filepath.Base(s.paths.RoomConversationDir(ownerPathSegment, value.ConversationID)) != convDirName ||
+				protocol.NormalizeGoalCollaborationBinding(value.GoalCollaborationBinding) != nil ||
+				strings.TrimSpace(value.RootRoundID) == "" {
 				continue
 			}
-			rows, readErr := s.files.readRoomJSONL(
-				ownerPathSegment,
-				filepath.Join(roomRootPath, entry.Name(), "public_handoffs.jsonl"),
-			)
-			if errors.Is(readErr, os.ErrNotExist) {
+			recoveredOwnerUserID, ok := roomLedgerOwnerUserID(ownerPathSegment, value.OwnerUserID)
+			if !ok {
 				continue
 			}
-			if readErr != nil {
-				return nil, readErr
-			}
-			grouped := make(map[string][]RoomPublicHandoff)
-			for _, value := range replayRoomPublicHandoffRows(rows) {
-				if filepath.Base(s.paths.RoomConversationDir(ownerPathSegment, value.ConversationID)) != entry.Name() ||
-					protocol.NormalizeGoalCollaborationBinding(value.GoalCollaborationBinding) != nil ||
-					strings.TrimSpace(value.RootRoundID) == "" {
-					continue
-				}
-				recoveredOwnerUserID, ok := roomLedgerOwnerUserID(
-					ownerPathSegment,
-					value.OwnerUserID,
-				)
-				if !ok {
-					continue
-				}
-				value.OwnerUserID = recoveredOwnerUserID
-				key := value.OwnerUserID + "\x00" + value.ConversationID + "\x00" + value.RootRoundID
-				grouped[key] = append(grouped[key], value)
-			}
-			for _, candidates := range grouped {
-				if !roomPublicHandoffRootIsTerminal(candidates) {
-					continue
-				}
-				sort.SliceStable(candidates, func(i int, j int) bool {
-					if candidates[i].CreatedAt != candidates[j].CreatedAt {
-						return candidates[i].CreatedAt < candidates[j].CreatedAt
-					}
-					return candidates[i].HandoffID < candidates[j].HandoffID
-				})
-				result = append(result, candidates)
-			}
+			value.OwnerUserID = recoveredOwnerUserID
+			key := value.OwnerUserID + "\x00" + value.ConversationID + "\x00" + value.RootRoundID
+			grouped[key] = append(grouped[key], value)
 		}
+		for _, candidates := range grouped {
+			if !roomPublicHandoffRootIsTerminal(candidates) {
+				continue
+			}
+			sortRoomPublicHandoffs(candidates)
+			result = append(result, candidates)
+		}
+		return false, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sort.SliceStable(result, func(i int, j int) bool {
-		left := result[i][0]
-		right := result[j][0]
+		left, right := result[i][0], result[j][0]
 		if left.CreatedAt != right.CreatedAt {
 			return left.CreatedAt < right.CreatedAt
 		}
@@ -537,6 +457,60 @@ func (s *RoomPublicHandoffStore) LegacyUnattributedTerminalRootsAll() ([][]RoomP
 		return left.RootRoundID < right.RootRoundID
 	})
 	return result, nil
+}
+
+func sortRoomPublicHandoffs(items []RoomPublicHandoff) {
+	sort.SliceStable(items, func(i int, j int) bool {
+		if items[i].CreatedAt != items[j].CreatedAt {
+			return items[i].CreatedAt < items[j].CreatedAt
+		}
+		return items[i].HandoffID < items[j].HandoffID
+	})
+}
+
+// walkRoomConversationJSONL 遍历指定 owner 目录集合下各 Room 会话目录中的目标 JSONL 文件。
+func walkRoomConversationJSONL(
+	paths *Store,
+	files *SessionFileStore,
+	ownerSegments []string,
+	fileName string,
+	visit func(ownerPathSegment, convDirName string, rows []map[string]any) (stop bool, err error),
+) error {
+	for _, ownerPathSegment := range ownerSegments {
+		roomRootPath := paths.RoomConversationRoot(ownerPathSegment)
+		root, openErr := files.openRoomRoot(ownerPathSegment, false)
+		if errors.Is(openErr, os.ErrNotExist) {
+			continue
+		}
+		if openErr != nil {
+			return openErr
+		}
+		entries, readDirErr := fs.ReadDir(root.FS(), ".")
+		_ = root.Close()
+		if readDirErr != nil {
+			return readDirErr
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+			rows, readErr := files.readRoomJSONL(ownerPathSegment, filepath.Join(roomRootPath, entry.Name(), fileName))
+			if errors.Is(readErr, os.ErrNotExist) {
+				continue
+			}
+			if readErr != nil {
+				return readErr
+			}
+			stop, err := visit(ownerPathSegment, entry.Name(), rows)
+			if err != nil {
+				return err
+			}
+			if stop {
+				return nil
+			}
+		}
+	}
+	return nil
 }
 
 func roomPublicHandoffRootIsTerminal(items []RoomPublicHandoff) bool {
@@ -690,46 +664,20 @@ func (s *RoomPublicHandoffStore) GoalCollaborationInFlightAll(
 	if ownerPathSegment == "" {
 		return false, nil
 	}
-	roomRootPath := s.paths.RoomConversationRoot(ownerPathSegment)
-	root, err := s.files.openRoomRoot(ownerPathSegment, false)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	entries, err := fs.ReadDir(root.FS(), ".")
-	_ = root.Close()
-	if err != nil {
-		return false, err
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		rows, readErr := s.files.readRoomJSONL(
-			ownerPathSegment,
-			filepath.Join(roomRootPath, entry.Name(), "public_handoffs.jsonl"),
-		)
-		if errors.Is(readErr, os.ErrNotExist) {
-			continue
-		}
-		if readErr != nil {
-			return false, readErr
-		}
+	inFlight := false
+	err := walkRoomConversationJSONL(s.paths, s.files, []string{ownerPathSegment}, "public_handoffs.jsonl", func(_, _ string, rows []map[string]any) (bool, error) {
 		for _, value := range replayRoomPublicHandoffRows(rows) {
-			candidate := protocol.NormalizeGoalCollaborationBinding(
-				value.GoalCollaborationBinding,
-			)
+			candidate := protocol.NormalizeGoalCollaborationBinding(value.GoalCollaborationBinding)
 			if candidate != nil && *candidate == *bindingValue &&
 				(roomPublicHandoffCanTerminal(value) ||
-					(roomPublicHandoffIsTerminal(value.Status) &&
-						roomPublicHandoffNeedsGoalHandback(value))) {
+					(roomPublicHandoffIsTerminal(value.Status) && roomPublicHandoffNeedsGoalHandback(value))) {
+				inFlight = true
 				return true, nil
 			}
 		}
-	}
-	return false, nil
+		return false, nil
+	})
+	return inFlight, err
 }
 
 func roomPublicHandoffIsPending(value RoomPublicHandoff, now int64) bool {

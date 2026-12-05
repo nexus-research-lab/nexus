@@ -314,7 +314,7 @@ func (h *Handlers) HandleDeleteProviderConfig(writer http.ResponseWriter, reques
 		h.writeProviderPreconditionFailure(writer, request, err)
 		return
 	}
-	input := providercfg.DeleteInput{Force: parseBoolQuery(request.URL.Query().Get("force"))}
+	input := providercfg.DeleteInput{Force: handlershared.ParseBoolQuery(request.URL.Query().Get("force"))}
 	var result *providercfg.DeleteResult
 	if expectedVersion == nil {
 		result, err = h.providers.Delete(request.Context(), provider, input)
@@ -333,15 +333,6 @@ func (h *Handlers) currentPreferences(request *http.Request) (preferencessvc.Pre
 		return preferencessvc.DefaultPreferences(), nil
 	}
 	return h.prefs.Get(request.Context(), authsvc.OwnerUserID(request.Context()))
-}
-
-func parseBoolQuery(value string) bool {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "1", "true", "yes", "y", "on":
-		return true
-	default:
-		return false
-	}
 }
 
 func providerRequestInvalidFailure(operation string) handlershared.FailureSpec {

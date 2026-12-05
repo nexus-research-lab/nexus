@@ -6,7 +6,6 @@ package orchestration
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -16,14 +15,8 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
-type sqlQueryer interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
-
-type sqlExecutor interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}
+type sqlQueryer = storage.Queryer
+type sqlExecutor = storage.Executor
 
 // Repository 封装 Execution Orchestration 的跨方言 SQL 事务。
 type Repository struct {
@@ -52,6 +45,26 @@ func (r *Repository) bind(index int) string {
 
 func (r *Repository) jsonBind(index int) string {
 	return r.dialect.JSONValue(index)
+}
+
+func (r *Repository) jsonPlaceholder() string {
+	return r.dialect.JSONPlaceholder()
+}
+
+func (r *Repository) exec(ctx context.Context, executor sqlExecutor, query string, args ...any) (sql.Result, error) {
+	return storage.Exec(ctx, executor, r.dialect, query, args...)
+}
+
+func (r *Repository) execAffected(ctx context.Context, executor sqlExecutor, query string, args ...any) (int64, error) {
+	return storage.ExecAffected(ctx, executor, r.dialect, query, args...)
+}
+
+func (r *Repository) query(ctx context.Context, queryer sqlQueryer, query string, args ...any) (*sql.Rows, error) {
+	return queryer.QueryContext(ctx, r.dialect.Rebind(query), args...)
+}
+
+func (r *Repository) queryRow(ctx context.Context, queryer sqlQueryer, query string, args ...any) *sql.Row {
+	return queryer.QueryRowContext(ctx, r.dialect.Rebind(query), args...)
 }
 
 func (r *Repository) timestamp(value time.Time) any {
@@ -178,6 +191,31 @@ WHERE execution_id = `+r.bind(2)+`
 	return value, nil
 }
 
+// runMutation 在统一事务与自动回滚边界内执行 Execution 变更并写入审计事件。
+func (r *Repository) runMutation(
+	ctx context.Context,
+	executionID string,
+	expectedVersion int64,
+	meta CommandMeta,
+	eventType protocol.ExecutionEventType,
+	fn func(tx *sql.Tx) (protocol.ExecutionEvent, error),
+	reopenCompleted ...bool,
+) (*protocol.ExecutionSnapshot, error) {
+	m, err := r.beginMutation(ctx, executionID, expectedVersion, meta, eventType, reopenCompleted...)
+	if err != nil {
+		return nil, err
+	}
+	defer r.abortMutation(m)
+	if m.replayed {
+		return r.finishMutation(ctx, m, meta, protocol.ExecutionEvent{})
+	}
+	event, err := fn(m.tx)
+	if err != nil {
+		return nil, err
+	}
+	return r.finishMutation(ctx, m, meta, event)
+}
+
 func (r *Repository) finishMutation(
 	ctx context.Context,
 	value *mutation,
@@ -187,23 +225,25 @@ func (r *Repository) finishMutation(
 	if value.replayed {
 		if value.tx != nil {
 			_ = value.tx.Rollback()
+			value.tx = nil
 		}
 		return r.GetSnapshot(ctx, value.executionID)
 	}
 	event = r.commandEvent(value.executionID, value.eventType, meta, event)
 	if err := r.insertEvent(ctx, value.tx, event); err != nil {
-		_ = value.tx.Rollback()
+		r.abortMutation(value)
 		return nil, err
 	}
 	if event.Type == protocol.ExecutionEventAcceptanceRecorded || event.Type == protocol.ExecutionEventStatusChanged {
-		if _, err := value.tx.ExecContext(ctx, `UPDATE execution_dispatch_policies SET next_attempt_at=`+r.bind(1)+` WHERE execution_id=`+r.bind(2)+` AND state IN ('pending','assigned')`, r.timestamp(r.currentTime()), value.executionID); err != nil {
-			_ = value.tx.Rollback()
+		if _, err := r.exec(ctx, value.tx, `UPDATE execution_dispatch_policies SET next_attempt_at=? WHERE execution_id=? AND state IN ('pending','assigned')`, r.timestamp(r.currentTime()), value.executionID); err != nil {
+			r.abortMutation(value)
 			return nil, err
 		}
 	}
 	if err := value.tx.Commit(); err != nil {
 		return nil, err
 	}
+	value.tx = nil
 	return r.GetSnapshot(ctx, value.executionID)
 }
 
@@ -231,6 +271,7 @@ func (r *Repository) commandEvent(
 func (r *Repository) abortMutation(value *mutation) {
 	if value != nil && value.tx != nil {
 		_ = value.tx.Rollback()
+		value.tx = nil
 	}
 }
 
@@ -247,27 +288,17 @@ func (r *Repository) insertEvent(
 	if err != nil {
 		return fmt.Errorf("marshal execution event payload: %w", err)
 	}
-	if err = tx.QueryRowContext(ctx, `
-SELECT COALESCE(MAX(sequence), 0) + 1
-FROM execution_events
-WHERE execution_id = `+r.bind(1),
-		event.ExecutionID,
-	).Scan(&event.Sequence); err != nil {
+	if err = r.queryRow(ctx, tx, `SELECT COALESCE(MAX(sequence), 0) + 1 FROM execution_events WHERE execution_id = ?`, event.ExecutionID).Scan(&event.Sequence); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `
+	_, err = r.exec(ctx, tx, `
 INSERT INTO execution_events (
     event_id, execution_id, sequence, command_id, event_type,
     entity_type, entity_id, entity_version, actor_kind, actor_id,
     goal_id, plan_id, work_item_id, spec_id, assignment_id,
     dispatch_id, attempt_id, submission_id, review_dispatch_id, acceptance_id,
     root_round_id, runtime_round_id, agent_round_id, payload_json, created_at
-) VALUES (`+
-		r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+r.bind(5)+`,`+
-		r.bind(6)+`,`+r.bind(7)+`,`+r.bind(8)+`,`+r.bind(9)+`,`+r.bind(10)+`,`+
-		r.bind(11)+`,`+r.bind(12)+`,`+r.bind(13)+`,`+r.bind(14)+`,`+r.bind(15)+`,`+
-		r.bind(16)+`,`+r.bind(17)+`,`+r.bind(18)+`,`+r.bind(19)+`,`+r.bind(20)+`,`+
-		r.bind(21)+`,`+r.bind(22)+`,`+r.bind(23)+`,`+r.jsonBind(24)+`,`+r.bind(25)+`)`,
+) VALUES (`+storage.Placeholders(23)+`,`+r.jsonPlaceholder()+`,?)`,
 		event.ID, event.ExecutionID, event.Sequence, event.CommandID, event.Type,
 		event.EntityType, event.EntityID, event.EntityVersion, event.ActorKind, nullString(event.ActorID),
 		nullString(event.GoalID), nullString(event.PlanID), nullString(event.WorkItemID), nullString(event.SpecID),
@@ -284,18 +315,8 @@ func (r *Repository) findEventByCommand(
 	executionID string,
 	commandID string,
 ) (*protocol.ExecutionEvent, error) {
-	row := queryer.QueryRowContext(ctx, eventSelect(r.dialect.JSONText("payload_json"))+`
-WHERE execution_id = `+r.bind(1)+`
-  AND command_id = `+r.bind(2),
-		executionID,
-		commandID,
+	return storage.QueryOne(ctx, queryer, r.dialect,
+		eventSelect(r.dialect.JSONText("payload_json"))+` WHERE execution_id = ? AND command_id = ?`,
+		scanEvent, executionID, commandID,
 	)
-	event, err := scanEvent(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &event, nil
 }

@@ -145,8 +145,8 @@ export function sourceGroupSummaryLabel(
   localization: Pick<I18nContextValue, "t">,
 ): string {
   const labels: Record<string, string> = {
-    disabled: localization.t("capability.skills_external_source_disabled"),
-    error: localization.t("capability.skills_external_source_failed"),
+    disabled: localization.t("capability.pairing_status_disabled"),
+    error: localization.t("subagents.status_failed"),
     ok: localization.t("capability.skills_external_source_result_count", {
       count: group.items.length,
     }),

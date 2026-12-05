@@ -7,11 +7,6 @@ import type {
   ScheduledTaskSessionTarget,
 } from "@/types/capability/scheduled-task/task";
 
-import type {
-  TaskDialogSessionOption,
-  TaskFormDraft,
-  TaskScheduleDraft,
-} from "../scheduled-task-dialog-types";
 import {
   buildDailyCronExpression,
   buildMonthlyCronExpression,
@@ -19,6 +14,11 @@ import {
   toIntervalSeconds,
   zonedDateTimeToEpochMs,
 } from "../schedule/task-schedule-time";
+import type {
+  TaskDialogSessionOption,
+  TaskFormDraft,
+  TaskScheduleDraft,
+} from "../scheduled-task-dialog-types";
 
 type Translate = I18nContextValue["t"];
 
@@ -31,176 +31,95 @@ export interface TaskDialogSubmitContext {
   selectedSession: TaskDialogSessionOption | null;
 }
 
-type Validator = (
-  context: TaskDialogSubmitContext,
-  t: Translate,
-) => string | null;
+const resolveExecutionRoomAgentId = (c: TaskDialogSubmitContext) => (
+  c.form.selectedAgentId.trim() || c.defaultExecutionRoomAgentId.trim()
+);
+const resolveDeliveryRoomAgentId = (c: TaskDialogSubmitContext) => (
+  c.form.selectedDeliveryPresenterAgentId.trim() || c.defaultDeliveryRoomAgentId.trim()
+);
+const resolveTimezone = (schedule: TaskScheduleDraft) => schedule.timezone.trim() || "Asia/Shanghai";
 
-function validateBasics(
-  { form }: TaskDialogSubmitContext,
-  t: Translate,
-): string | null {
-  if (!form.instruction.trim()) {
-    return t("capability.scheduled_dialog_validation_instruction");
-  }
-  return null;
-}
-
-function validateTarget(
-  { form }: TaskDialogSubmitContext,
-  t: Translate,
-): string | null {
-  if (form.executionKind === "script" || form.targetType === "agent") {
-    return form.selectedAgentId.trim()
-      ? null
-      : t("capability.scheduled_dialog_validation_agent");
-  }
-  return form.selectedRoomId.trim()
-    ? null
-    : t("capability.scheduled_dialog_validation_room");
-}
-
-function validateExecution(
-  context: TaskDialogSubmitContext,
-  t: Translate,
-): string | null {
-  const { form, selectedSession } = context;
-  if (form.executionKind === "script") {
-    return null;
-  }
-  if (form.targetType === "room" && !selectedSession) {
-    return t("capability.scheduled_dialog_validation_session");
-  }
-  if (form.targetType === "room" && !resolveExecutionRoomAgentId(context)) {
-    return t("capability.scheduled_dialog_validation_member");
-  }
-  if (form.executionMode === "existing" && !selectedSession) {
-    return t("capability.scheduled_dialog_validation_session");
-  }
-  if (form.executionMode === "dedicated" && !form.dedicatedSessionKey.trim()) {
-    return t("capability.scheduled_dialog_validation_dedicated");
-  }
-  return null;
-}
-
-function validateSchedule(
-  { schedule }: TaskDialogSubmitContext,
-  t: Translate,
-): string | null {
+export function buildSchedule(schedule: TaskScheduleDraft, t: Translate): ScheduledTaskSchedule {
+  const timezone = resolveTimezone(schedule);
   if (schedule.kind === "every") {
-    return toIntervalSeconds(schedule.everyValue, schedule.everyUnit) === null
-      ? t("capability.scheduled_dialog_validation_interval")
-      : null;
+    const intervalSeconds = toIntervalSeconds(schedule.everyValue, schedule.everyUnit);
+    if (intervalSeconds === null) throw new Error(t("capability.scheduled_dialog_validation_interval"));
+    return { interval_seconds: intervalSeconds, kind: "every", timezone };
   }
   if (schedule.kind === "cron") {
-    if (schedule.selectedWeekdays.length === 0) {
-      return t("capability.scheduled_dialog_validation_weekday");
-    }
-    return buildDailyCronExpression(
-      schedule.dailyTime,
-      schedule.selectedWeekdays,
-    ) ? null : t("capability.scheduled_dialog_validation_daily_time");
+    if (schedule.selectedWeekdays.length === 0) throw new Error(t("capability.scheduled_dialog_validation_weekday"));
+    const cronExpression = buildDailyCronExpression(schedule.dailyTime, schedule.selectedWeekdays);
+    if (!cronExpression) throw new Error(t("capability.scheduled_dialog_validation_daily_time"));
+    return { cron_expression: cronExpression, kind: "cron", timezone };
   }
   if (schedule.kind === "monthly") {
-    return buildMonthlyCronExpression(
-      schedule.dailyTime,
-      schedule.monthlyDay,
-    ) ? null : t("capability.scheduled_dialog_validation_monthly");
+    const cronExpression = buildMonthlyCronExpression(schedule.dailyTime, schedule.monthlyDay);
+    if (!cronExpression) throw new Error(t("capability.scheduled_dialog_validation_monthly"));
+    return { cron_expression: cronExpression, kind: "cron", timezone };
   }
   if (schedule.kind === "custom") {
-    return isStandardCronExpression(schedule.cronExpression)
-      ? null
-      : t("capability.scheduled_dialog_validation_cron");
+    const cronExpression = schedule.cronExpression.trim();
+    if (!isStandardCronExpression(cronExpression)) throw new Error(t("capability.scheduled_dialog_validation_cron"));
+    return { cron_expression: cronExpression, kind: "cron", timezone };
   }
-  const runAtEpoch = zonedDateTimeToEpochMs(
-    schedule.runAt,
-    schedule.timezone.trim() || "Asia/Shanghai",
-  );
-  if (runAtEpoch === null) {
-    return t("capability.scheduled_dialog_validation_run_at");
-  }
-  return runAtEpoch > Date.now()
-    ? null
-    : t("capability.scheduled_dialog_validation_run_at_future");
+  return { kind: "at", run_at: schedule.runAt.trim(), timezone };
 }
 
-function validateExpiration(
-  { form, schedule }: TaskDialogSubmitContext,
-  t: Translate,
-): string | null {
-  if (!form.expiresAt.trim()) {
-    return null;
+export function getTaskDialogValidationError(context: TaskDialogSubmitContext, t: Translate): string | null {
+  const { form, schedule, selectedReplySession, selectedSession } = context;
+  if (!form.instruction.trim()) return t("capability.scheduled_dialog_validation_instruction");
+  if (form.executionKind === "script" || form.targetType === "agent") {
+    if (!form.selectedAgentId.trim()) return t("capability.scheduled_dialog_validation_agent");
+  } else if (!form.selectedRoomId.trim()) {
+    return t("capability.scheduled_dialog_validation_room");
   }
-  const expiresAt = zonedDateTimeToEpochMs(
-    form.expiresAt,
-    schedule.timezone.trim() || "Asia/Shanghai",
-  );
-  if (expiresAt === null) {
-    return t("capability.scheduled_dialog_validation_expiration");
+  if (form.executionKind !== "script") {
+    if ((form.targetType === "room" || form.executionMode === "existing") && !selectedSession) {
+      return t("capability.scheduled_dialog_validation_session");
+    }
+    if (form.targetType === "room" && !resolveExecutionRoomAgentId(context)) {
+      return t("capability.scheduled_dialog_validation_member");
+    }
+    if (form.executionMode === "dedicated" && !form.dedicatedSessionKey.trim()) {
+      return t("capability.scheduled_dialog_validation_dedicated");
+    }
   }
-  return expiresAt > Date.now()
-    ? null
-    : t("capability.scheduled_dialog_validation_expiration_future");
-}
-
-function validateDelivery(
-  context: TaskDialogSubmitContext,
-  t: Translate,
-): string | null {
-  const { form, selectedReplySession } = context;
-  if (form.executionKind === "script") {
-    return null;
+  if (schedule.kind === "at") {
+    const runAtEpoch = zonedDateTimeToEpochMs(schedule.runAt, resolveTimezone(schedule));
+    if (runAtEpoch === null) return t("capability.scheduled_dialog_validation_run_at");
+    if (runAtEpoch <= Date.now()) return t("capability.scheduled_dialog_validation_run_at_future");
+  } else {
+    try {
+      buildSchedule(schedule, t);
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
   }
+  if (form.expiresAt.trim()) {
+    const expiresAt = zonedDateTimeToEpochMs(form.expiresAt, resolveTimezone(schedule));
+    if (expiresAt === null) return t("capability.scheduled_dialog_validation_expiration");
+    if (expiresAt <= Date.now()) return t("capability.scheduled_dialog_validation_expiration_future");
+  }
+  if (form.executionKind === "script") return null;
   if (form.executionMode === "main" && form.replyMode !== "none") {
     return t("capability.scheduled_dialog_validation_main_delivery");
   }
-  if (form.replyMode === "selected" && !selectedReplySession) {
-    return t("capability.scheduled_dialog_validation_reply_session");
-  }
-  if (form.replyMode === "selected"
-    && form.deliveryTargetType === "agent"
-    && !form.selectedDeliveryAgentId.trim()) {
-    return t("capability.scheduled_dialog_validation_delivery_agent");
-  }
-  if (form.replyMode === "selected"
-    && form.deliveryTargetType === "room"
-    && !form.selectedDeliveryRoomId.trim()) {
-    return t("capability.scheduled_dialog_validation_delivery_room");
-  }
-  if (form.replyMode === "selected"
-    && form.deliveryTargetType === "room"
-    && !resolveDeliveryRoomAgentId(context)) {
-    return t("capability.scheduled_dialog_validation_delivery_room_agent");
-  }
-  return null;
-}
-
-const VALIDATORS: Validator[] = [
-  validateBasics,
-  validateTarget,
-  validateExecution,
-  validateSchedule,
-  validateExpiration,
-  validateDelivery,
-];
-
-export function getTaskDialogValidationError(
-  context: TaskDialogSubmitContext,
-  t: Translate,
-): string | null {
-  for (const validate of VALIDATORS) {
-    const error = validate(context, t);
-    if (error) {
-      return error;
+  if (form.replyMode === "selected") {
+    if (!selectedReplySession) return t("capability.scheduled_dialog_validation_reply_session");
+    if (form.deliveryTargetType === "agent" && !form.selectedDeliveryAgentId.trim()) {
+      return t("capability.scheduled_dialog_validation_delivery_agent");
+    }
+    if (form.deliveryTargetType === "room" && !form.selectedDeliveryRoomId.trim()) {
+      return t("capability.scheduled_dialog_validation_delivery_room");
+    }
+    if (form.deliveryTargetType === "room" && !resolveDeliveryRoomAgentId(context)) {
+      return t("capability.scheduled_dialog_validation_delivery_room_agent");
     }
   }
   return null;
 }
 
-function buildSessionTarget(
-  context: TaskDialogSubmitContext,
-  t: Translate,
-): ScheduledTaskSessionTarget {
+function buildSessionTarget(context: TaskDialogSubmitContext, t: Translate): ScheduledTaskSessionTarget {
   const { form, selectedSession } = context;
   if (form.targetType === "room" || form.executionMode === "existing") {
     if (!selectedSession) {
@@ -208,51 +127,21 @@ function buildSessionTarget(
         ? "capability.scheduled_dialog_validation_member"
         : "capability.scheduled_dialog_validation_session"));
     }
-    return {
-      bound_session_key: selectedSession.sessionKey,
-      kind: "bound",
-    };
+    return { bound_session_key: selectedSession.sessionKey, kind: "bound" };
   }
   if (form.executionMode === "dedicated") {
-    return {
-      kind: "named",
-      named_session_key: form.dedicatedSessionKey.trim(),
-    };
+    return { kind: "named", named_session_key: form.dedicatedSessionKey.trim() };
   }
-  return {
-    kind: form.executionMode === "main" ? "main" : "isolated",
-  };
+  return { kind: form.executionMode === "main" ? "main" : "isolated" };
 }
 
-function buildDelivery(
-  context: TaskDialogSubmitContext,
-  t: Translate,
-): ScheduledTaskDeliveryTarget {
+function buildDelivery(context: TaskDialogSubmitContext, t: Translate): ScheduledTaskDeliveryTarget {
   const { form, selectedReplySession } = context;
-  if (form.replyMode === "none" || form.executionMode === "main") {
-    return { mode: "none" };
-  }
-  if (!selectedReplySession) {
-    throw new Error(t("capability.scheduled_dialog_validation_reply_session"));
-  }
-  return buildSessionDelivery(
-    selectedReplySession.sessionKey,
-    form.deliveryTargetType === "room"
-      ? resolveDeliveryRoomAgentId(context)
-      : "",
-  );
-}
-
-function buildSessionDelivery(
-  sessionKey: string,
-  roomAgentId: string,
-): ScheduledTaskDeliveryTarget {
-  if (isExternalSessionChannel(null, sessionKey)) {
-    return {
-      mode: "last",
-      session_key: sessionKey,
-    };
-  }
+  if (form.replyMode === "none" || form.executionMode === "main") return { mode: "none" };
+  if (!selectedReplySession) throw new Error(t("capability.scheduled_dialog_validation_reply_session"));
+  const sessionKey = selectedReplySession.sessionKey;
+  if (isExternalSessionChannel(null, sessionKey)) return { mode: "last", session_key: sessionKey };
+  const roomAgentId = form.deliveryTargetType === "room" ? resolveDeliveryRoomAgentId(context) : "";
   return {
     agent_id: roomAgentId || undefined,
     channel: sessionKey.includes(":internal:") ? "internal" : "websocket",
@@ -262,118 +151,30 @@ function buildSessionDelivery(
   };
 }
 
-export function buildSchedule(
-  schedule: TaskScheduleDraft,
-  t: Translate,
-): ScheduledTaskSchedule {
-  const timezone = schedule.timezone.trim() || "Asia/Shanghai";
-  if (schedule.kind === "every") {
-    const intervalSeconds = toIntervalSeconds(
-      schedule.everyValue,
-      schedule.everyUnit,
-    );
-    if (intervalSeconds === null) {
-      throw new Error(t("capability.scheduled_dialog_validation_interval"));
-    }
-    return { interval_seconds: intervalSeconds, kind: "every", timezone };
+export function buildScheduledTaskPayload(context: TaskDialogSubmitContext, t: Translate): CreateScheduledTaskParams {
+  const { form, schedule } = context;
+  let expiresAt: string | undefined;
+  if (form.expiresAt.trim()) {
+    const epochMs = zonedDateTimeToEpochMs(form.expiresAt, resolveTimezone(schedule));
+    if (epochMs === null) throw new Error(t("capability.scheduled_dialog_validation_expiration"));
+    expiresAt = new Date(epochMs).toISOString();
   }
-  if (schedule.kind === "cron") {
-    const cronExpression = buildDailyCronExpression(
-      schedule.dailyTime,
-      schedule.selectedWeekdays,
-    );
-    if (!cronExpression) {
-      throw new Error(t("capability.scheduled_dialog_validation_daily_time"));
-    }
-    return { cron_expression: cronExpression, kind: "cron", timezone };
-  }
-  if (schedule.kind === "monthly") {
-    const cronExpression = buildMonthlyCronExpression(
-      schedule.dailyTime,
-      schedule.monthlyDay,
-    );
-    if (!cronExpression) {
-      throw new Error(t("capability.scheduled_dialog_validation_monthly"));
-    }
-    return { cron_expression: cronExpression, kind: "cron", timezone };
-  }
-  if (schedule.kind === "custom") {
-    const cronExpression = schedule.cronExpression.trim();
-    if (!isStandardCronExpression(cronExpression)) {
-      throw new Error(t("capability.scheduled_dialog_validation_cron"));
-    }
-    return { cron_expression: cronExpression, kind: "cron", timezone };
-  }
-  return { kind: "at", run_at: schedule.runAt.trim(), timezone };
-}
-
-function buildExpiresAt(
-  form: TaskFormDraft,
-  schedule: TaskScheduleDraft,
-  t: Translate,
-): string | undefined {
-  if (!form.expiresAt.trim()) {
-    return undefined;
-  }
-  const epochMs = zonedDateTimeToEpochMs(
-    form.expiresAt,
-    schedule.timezone.trim() || "Asia/Shanghai",
-  );
-  if (epochMs === null) {
-    throw new Error(t("capability.scheduled_dialog_validation_expiration"));
-  }
-  return new Date(epochMs).toISOString();
-}
-
-function resolveAgentId(
-  context: TaskDialogSubmitContext,
-  t: Translate,
-): string {
-  const { form } = context;
-  if (form.executionKind === "script" || form.targetType === "agent") {
-    return form.selectedAgentId.trim();
-  }
-  const agentId = resolveExecutionRoomAgentId(context);
-  if (!agentId) {
+  const agentId = form.executionKind === "script" || form.targetType === "agent"
+    ? form.selectedAgentId.trim()
+    : resolveExecutionRoomAgentId(context);
+  if (form.executionKind !== "script" && form.targetType === "room" && !agentId) {
     throw new Error(t("capability.scheduled_dialog_validation_member"));
   }
-  return agentId;
-}
-
-function resolveExecutionRoomAgentId(
-  context: TaskDialogSubmitContext,
-): string {
-  return context.form.selectedAgentId.trim()
-    || context.defaultExecutionRoomAgentId.trim();
-}
-
-function resolveDeliveryRoomAgentId(
-  context: TaskDialogSubmitContext,
-): string {
-  return context.form.selectedDeliveryPresenterAgentId.trim()
-    || context.defaultDeliveryRoomAgentId.trim();
-}
-
-export function buildScheduledTaskPayload(
-  context: TaskDialogSubmitContext,
-  t: Translate,
-): CreateScheduledTaskParams {
-  const { form, schedule } = context;
-  const common = {
-    agent_id: resolveAgentId(context, t),
+  return {
+    agent_id: agentId,
+    delivery: buildDelivery(context, t),
     enabled: form.enabled,
-    expires_at: buildExpiresAt(form, schedule, t),
+    execution_kind: "agent",
+    expires_at: expiresAt,
     instruction: form.instruction.trim(),
     name: form.taskName.trim() || form.instruction.trim().replace(/\s+/g, " ").slice(0, 40),
-    permission_mode: form.permissionMode === "copy"
-      ? undefined
-      : form.permissionMode,
+    permission_mode: form.permissionMode === "copy" ? undefined : form.permissionMode,
     schedule: buildSchedule(schedule, t),
-  };
-  return {
-    ...common,
-    delivery: buildDelivery(context, t),
-    execution_kind: "agent",
     session_target: buildSessionTarget(context, t),
   };
 }

@@ -22,6 +22,7 @@ import {
   type MutationFailureEffect,
 } from "@/lib/error-message";
 import { useI18n } from "@/shared/i18n/i18n-context";
+import type { TranslationKey } from "@/shared/i18n/messages";
 import { UiButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import {
@@ -367,57 +368,38 @@ export function ProviderCCSwitchDialog({
 
 function CCSwitchFailureState({ failure }: { failure: CCSwitchFailure }) {
   const { t } = useI18n();
-  if (failure.kind === "read") {
-    return (
-      <UiResourceState
-        className="m-5 min-h-0 py-5"
-        impact={t("settings.providers.ccswitch_detect_failed_impact")}
-        nextStep={t("settings.providers.ccswitch_detect_failed_next_step")}
-        size="sm"
-        state="error"
-        title={t("settings.providers.ccswitch_detect_failed")}
-        urgency="polite"
-        variant="card"
-      />
-    );
-  }
-  if (failure.kind === "committed_refresh") {
-    return (
-      <UiResourceState
-        className="m-5 min-h-0 py-5"
-        impact={t("settings.providers.ccswitch_refresh_after_sync_failed_impact")}
-        nextStep={t("settings.providers.ccswitch_refresh_after_sync_failed_next_step")}
-        size="sm"
-        state="error"
-        title={t("settings.providers.ccswitch_refresh_after_sync_failed_title")}
-        urgency="polite"
-        variant="card"
-      />
-    );
-  }
-
-  const notApplied = failure.effect === "not_applied";
-  const pending = failure.effect === "accepted" || failure.effect === "committed";
+  const [titleKey, impactKey, nextStepKey]: readonly [TranslationKey, TranslationKey, TranslationKey] = failure.kind === "read"
+    ? [
+        "settings.providers.ccswitch_detect_failed",
+        "settings.providers.ccswitch_detect_failed_impact",
+        "settings.providers.ccswitch_detect_failed_next_step",
+      ]
+    : failure.kind === "committed_refresh"
+      ? [
+          "settings.providers.ccswitch_refresh_after_sync_failed_title",
+          "settings.providers.ccswitch_refresh_after_sync_failed_impact",
+          "settings.providers.ccswitch_refresh_after_sync_failed_next_step",
+        ]
+      : (() => {
+          const stem = failure.effect === "not_applied"
+            ? "not_applied"
+            : failure.effect === "accepted" || failure.effect === "committed"
+              ? "pending"
+              : "unknown";
+          return [
+            `settings.providers.ccswitch_sync_${stem}_title` as TranslationKey,
+            `settings.providers.ccswitch_sync_${stem}_impact` as TranslationKey,
+            `settings.providers.ccswitch_sync_${stem}_next_step` as TranslationKey,
+          ];
+        })();
   return (
     <UiResourceState
       className="m-5 min-h-0 py-5"
-      impact={t(notApplied
-        ? "settings.providers.ccswitch_sync_not_applied_impact"
-        : pending
-          ? "settings.providers.ccswitch_sync_pending_impact"
-          : "settings.providers.ccswitch_sync_unknown_impact")}
-      nextStep={t(notApplied
-        ? "settings.providers.ccswitch_sync_not_applied_next_step"
-        : pending
-          ? "settings.providers.ccswitch_sync_pending_next_step"
-          : "settings.providers.ccswitch_sync_unknown_next_step")}
+      impact={t(impactKey)}
+      nextStep={t(nextStepKey)}
       size="sm"
       state="error"
-      title={t(notApplied
-        ? "settings.providers.ccswitch_sync_not_applied_title"
-        : pending
-          ? "settings.providers.ccswitch_sync_pending_title"
-          : "settings.providers.ccswitch_sync_unknown_title")}
+      title={t(titleKey)}
       urgency="polite"
       variant="card"
     />

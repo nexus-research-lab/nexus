@@ -57,7 +57,7 @@ export function TeamCapabilityNotice({ className }: { className?: string }) {
           {pending ? (
             <LoaderCircle aria-hidden="true" className={getUiSpinnerClassName({ size: "xs" })} />
           ) : null}
-          <span>{t("sidebar.retry")}</span>
+          <span>{t("state.retry")}</span>
         </button>
         <button
           aria-label={t("common.close")}

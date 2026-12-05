@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
 	"github.com/nexus-research-lab/nexus/internal/message"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
@@ -96,6 +95,75 @@ func (c *sessionDeliveryChannel) SendAgentDeliveryMessage(
 	return channelcontract.NewDeliveryResult(normalized, receipt), err
 }
 
+func (c *sessionDeliveryChannel) resolveAgentDeliveryTarget(ctx context.Context, agentID string) (string, string, error) {
+	if c.agents == nil {
+		return "", "", errors.New("session delivery 缺少 agent 解析器")
+	}
+	agentValue, err := c.agents.GetAgent(ctx, agentID)
+	if err != nil {
+		return "", "", err
+	}
+	workspacePath := strings.TrimSpace(agentValue.WorkspacePath)
+	if workspacePath == "" {
+		return "", "", fmt.Errorf("delivery target agent has no workspace path: %s", agentID)
+	}
+	ownerUserID, err := automationDeliveryOwner(ctx, agentValue)
+	return ownerUserID, workspacePath, err
+}
+
+func buildDeliveryMessagePair(
+	sessionKey, agentID, roundID, assistantID, resultID, sessionID, text string,
+	now time.Time,
+	metadata map[string]any,
+	includeStopReason bool,
+) (protocol.Message, protocol.Message) {
+	assistantMessage := protocol.Message{
+		"message_id":  assistantID,
+		"session_key": sessionKey,
+		"agent_id":    agentID,
+		"round_id":    roundID,
+		"session_id":  sessionID,
+		"role":        "assistant",
+		"timestamp":   now.UnixMilli(),
+		"content":     []map[string]any{{"type": "text", "text": strings.TrimSpace(text)}},
+		"is_complete": true,
+	}
+	if includeStopReason {
+		assistantMessage["stop_reason"] = "end_turn"
+	}
+	resultMessage := protocol.NewHostResultMessage(resultID, sessionKey, agentID, roundID, "success", text, false)
+	resultMessage["session_id"] = sessionID
+	resultMessage["parent_id"] = assistantID
+	resultMessage["timestamp"] = now.UnixMilli()
+	resultMessage["usage"] = map[string]any{}
+	resultMessage["total_cost_usd"] = 0.0
+	if metadata != nil {
+		assistantMessage["metadata"] = metadata
+		resultMessage["metadata"] = metadata
+	}
+	return assistantMessage, resultMessage
+}
+
+func (c *sessionDeliveryChannel) appendDeliveryPairAndRefresh(
+	ownerUserID, workspacePath string,
+	sessionValue protocol.Session,
+	assistantMessage, resultMessage protocol.Message,
+	refresh bool,
+) error {
+	history := c.history.ForOwner(ownerUserID)
+	if err := history.AppendOverlayMessage(workspacePath, sessionValue.SessionKey, assistantMessage); err != nil {
+		return err
+	}
+	if err := history.AppendOverlayMessage(workspacePath, sessionValue.SessionKey, resultMessage); err != nil {
+		return err
+	}
+	if refresh {
+		_, err := c.refreshAutomationSession(ownerUserID, workspacePath, sessionValue, assistantMessage, 1)
+		return err
+	}
+	return nil
+}
+
 // sendAgentSessionDeliveryText 追加 assistant 正文与内部 result overlay，
 // 对外统一只广播挂载 result_summary 的 assistant。
 func (c *sessionDeliveryChannel) sendAgentSessionDeliveryText(
@@ -104,90 +172,43 @@ func (c *sessionDeliveryChannel) sendAgentSessionDeliveryText(
 	sessionKey string,
 	text string,
 ) (*channelmessage.Receipt, error) {
-	if c.agents == nil {
-		return nil, errors.New("session delivery 缺少 agent 解析器")
-	}
-
-	agentValue, err := c.agents.GetAgent(ctx, parsed.AgentID)
+	ownerUserID, workspacePath, err := c.resolveAgentDeliveryTarget(ctx, parsed.AgentID)
 	if err != nil {
 		return nil, err
 	}
-	workspacePath := strings.TrimSpace(agentValue.WorkspacePath)
-	if workspacePath == "" {
-		return nil, fmt.Errorf("delivery target agent has no workspace path: %s", parsed.AgentID)
-	}
-	ownerUserID := strings.TrimSpace(agentValue.OwnerUserID)
-	authOwnerUserID := authctx.OwnerUserID(ctx)
-	if ownerUserID != "" && authOwnerUserID != "" && ownerUserID != authOwnerUserID {
-		return nil, fmt.Errorf(
-			"delivery target agent owner mismatch: agent=%s principal=%s",
-			ownerUserID,
-			authOwnerUserID,
-		)
-	}
-	if ownerUserID == "" {
-		ownerUserID = authOwnerUserID
-	}
-	if ownerUserID == "" {
-		return nil, fmt.Errorf("delivery target agent has no owner: %s", parsed.AgentID)
-	}
-
 	now := time.Now().UTC()
-	sessionValue, err := c.ensureSession(ctx, ownerUserID, workspacePath, parsed, sessionKey, now)
+	sessionValue, err := c.ensureTargetSession(ctx, ownerUserID, workspacePath, parsed, sessionKey, now, false)
 	if err != nil {
 		return nil, err
 	}
-
 	roundID := c.idFactory("delivery_round")
-	assistantMessage := protocol.Message{
-		"message_id":  c.idFactory("assistant"),
-		"session_key": sessionKey,
-		"agent_id":    parsed.AgentID,
-		"round_id":    roundID,
-		"session_id":  textutil.PointerValue(sessionValue.SessionID),
-		"role":        "assistant",
-		"timestamp":   now.UnixMilli(),
-		"content": []map[string]any{
-			{
-				"type": "text",
-				"text": strings.TrimSpace(text),
-			},
-		},
-		"is_complete": true,
-	}
-	resultMessage := protocol.NewHostResultMessage(c.idFactory("result"), sessionKey, parsed.AgentID, roundID, "success", text, false)
-	resultMessage["session_id"] = textutil.PointerValue(sessionValue.SessionID)
-	resultMessage["parent_id"] = assistantMessage["message_id"]
-	resultMessage["timestamp"] = now.UnixMilli()
-	resultMessage["usage"] = map[string]any{}
-	resultMessage["total_cost_usd"] = 0.0
-
-	if delivery, tracked := imProjectionMetadata(ctx); tracked {
+	assistantID := c.idFactory("assistant")
+	resultID := c.idFactory("result")
+	var metadata map[string]any
+	delivery, tracked := imProjectionMetadata(ctx)
+	if tracked {
 		roundID = "im_delivery_round_" + delivery.ID
-		assistantMessage["round_id"] = roundID
-		assistantMessage["message_id"] = "im_delivery_assistant_" + delivery.ID
-		resultMessage["round_id"] = roundID
-		resultMessage["message_id"] = "im_delivery_result_" + delivery.ID
-		resultMessage["parent_id"] = assistantMessage["message_id"]
-		assistantMessage["metadata"] = map[string]any{"source": "im_delivery", "delivery_id": delivery.ID}
-		history := c.history.ForOwner(ownerUserID)
-		exists, readErr := automationMessageExists(history, workspacePath, *sessionValue, stringValue(assistantMessage["message_id"]))
+		assistantID = "im_delivery_assistant_" + delivery.ID
+		resultID = "im_delivery_result_" + delivery.ID
+		metadata = map[string]any{"source": "im_delivery", "delivery_id": delivery.ID}
+	}
+	assistantMessage, resultMessage := buildDeliveryMessagePair(
+		sessionKey, parsed.AgentID, roundID, assistantID, resultID,
+		textutil.PointerValue(sessionValue.SessionID), text, now, nil, false,
+	)
+	if tracked {
+		assistantMessage["metadata"] = metadata
+		exists, readErr := automationMessageExists(c.history.ForOwner(ownerUserID), workspacePath, *sessionValue, assistantID)
 		if readErr != nil {
 			return nil, readErr
 		}
 		if !exists {
-			if err = history.AppendOverlayMessage(workspacePath, sessionKey, assistantMessage); err != nil {
-				return nil, err
-			}
-			if err = history.AppendOverlayMessage(workspacePath, sessionKey, resultMessage); err != nil {
-				return nil, err
-			}
-			if _, err = c.refreshAutomationSession(ownerUserID, workspacePath, *sessionValue, assistantMessage, 1); err != nil {
+			if err = c.appendDeliveryPairAndRefresh(ownerUserID, workspacePath, *sessionValue, assistantMessage, resultMessage, true); err != nil {
 				return nil, err
 			}
 			c.broadcastMessage(ctx, sessionKey, parsed.AgentID, message.ProjectResultMessage(assistantMessage, resultMessage))
 		}
-		return automationProjectionReceipt(c.channelType, sessionKey, parsed.ThreadID, stringValue(assistantMessage["message_id"])), nil
+		return automationProjectionReceipt(c.channelType, sessionKey, parsed.ThreadID, assistantID), nil
 	}
 	updated, err := c.persistMessage(ownerUserID, workspacePath, *sessionValue, assistantMessage)
 	if err != nil {
@@ -196,25 +217,18 @@ func (c *sessionDeliveryChannel) sendAgentSessionDeliveryText(
 	if _, err = c.persistMessage(ownerUserID, workspacePath, updated, resultMessage); err != nil {
 		return nil, err
 	}
-
 	c.broadcastMessage(ctx, sessionKey, parsed.AgentID, message.ProjectResultMessage(assistantMessage, resultMessage))
-	return channelmessage.NewReceipt(channelmessage.ReceiptParams{
-		Channel:  c.channelType,
-		Target:   sessionKey,
-		ThreadID: parsed.ThreadID,
-		Parts: []channelmessage.ReceiptPart{
-			channelmessage.TextPart(stringValue(assistantMessage["message_id"])),
-		},
-	}), nil
+	return automationProjectionReceipt(c.channelType, sessionKey, parsed.ThreadID, assistantID), nil
 }
 
-func (c *sessionDeliveryChannel) ensureSession(
+func (c *sessionDeliveryChannel) ensureTargetSession(
 	ctx context.Context,
 	ownerUserID string,
 	workspacePath string,
 	parsed protocol.SessionKey,
 	sessionKey string,
 	now time.Time,
+	allowAnyChannelAutomationInbox bool,
 ) (*protocol.Session, error) {
 	files := c.files.ForOwner(ownerUserID)
 	sessionValue, foundPath, err := files.FindSession([]string{workspacePath}, sessionKey)
@@ -225,20 +239,18 @@ func (c *sessionDeliveryChannel) ensureSession(
 		return sessionValue, nil
 	}
 	resolved, err := c.materializeDeliverySession(ctx, files, workspacePath, parsed, sessionKey)
-	if err != nil {
-		return nil, err
+	if err != nil || resolved != nil {
+		return resolved, err
 	}
-	if resolved != nil {
-		return resolved, nil
-	}
-	if c.channelType != ChannelTypeInternal ||
-		protocol.NormalizeStoredChannelType(parsed.Channel) != protocol.SessionChannelInternalSegment ||
-		strings.TrimSpace(parsed.Ref) != protocol.AutomationInboxSessionRef {
+	isAutomationInbox := protocol.NormalizeStoredChannelType(parsed.Channel) == protocol.SessionChannelInternalSegment &&
+		strings.TrimSpace(parsed.Ref) == protocol.AutomationInboxSessionRef
+	if !isAutomationInbox || (!allowAnyChannelAutomationInbox && c.channelType != ChannelTypeInternal) {
+		if allowAnyChannelAutomationInbox {
+			return nil, fmt.Errorf("%s delivery target session is not available: %s", protocol.NormalizeStoredChannelType(parsed.Channel), sessionKey)
+		}
 		return nil, fmt.Errorf("delivery target session is not available: %s", sessionKey)
 	}
-
-	// 普通内部/网页投递只接受已存在的真实 Session；仅为旧版明确的
-	// automation-inbox 保留延迟创建兼容。
+	// 只有旧版明确的 automation-inbox 可以在投递时补建；新任务和其他目标必须绑定已经存在的真实 Session。
 	session := protocol.Session{
 		SessionKey:   sessionKey,
 		AgentID:      parsed.AgentID,
@@ -248,18 +260,12 @@ func (c *sessionDeliveryChannel) ensureSession(
 		CreatedAt:    now,
 		LastActivity: now,
 		Title:        internalSessionTitle(parsed),
-		Options: map[string]any{
-			"created_by": "automation_delivery",
-			"ref":        parsed.Ref,
-		},
-		IsActive: false,
+		Options:      map[string]any{"created_by": "automation_delivery", "ref": parsed.Ref},
+		IsActive:     false,
 	}
 	created, err := files.UpsertSession(workspacePath, session)
-	if err != nil {
-		return nil, err
-	}
-	if created == nil {
-		return &session, nil
+	if err != nil || created == nil {
+		return &session, err
 	}
 	return created, nil
 }

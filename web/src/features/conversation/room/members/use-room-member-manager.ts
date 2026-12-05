@@ -2,19 +2,14 @@
 // OUTPUT: 单飞加载和临时弹窗状态；切 Room/owner 或卸载后丢弃迟到打开。
 // POS: Room 成员入口共用生命周期；不写成员，不取消/重放目录请求。
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef} from "react";
 
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { useResettableState } from "@/shared/lib/react/state-hooks";
 
 export function useRoomMemberManager(roomId: string | null, prepareCatalog: () => Promise<void>) {
-  const ownerGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration, captureAuthOwnerScopeGeneration, captureAuthOwnerScopeGeneration,
-  );
+  const ownerGeneration = useAuthOwnerScopeGeneration();
   const scopeKey = JSON.stringify([ownerGeneration, roomId]);
   const scope = useMemo(() => ({ scopeKey }), [scopeKey]);
   const scopeRef = useRef(scope);

@@ -124,7 +124,7 @@ export function useComposerLocalDirectories(sessionKey?: string) {
       const result = await chooseDesktopDirectory(
         directories.at(-1) ?? "",
         t("composer.local_directory_picker_title"),
-        t("composer.local_directory_picker_prompt"),
+        t("settings.providers.add"),
       );
       selectedPath = result.cancelled ? "" : result.path?.trim() ?? "";
     } catch (pickerError) {

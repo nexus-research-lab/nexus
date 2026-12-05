@@ -113,16 +113,12 @@ func validateEmotionChange(request ChangeRequest) error {
 func (s *Service) executeEmotionChange(ctx context.Context, actor *resolvedActor, request ChangeRequest, stateVersion int64) (any, error) {
 	switch request.Operation {
 	case "set_base":
-		if stateVersion <= 0 {
-			return nil, errors.New("Emotion 更新缺少 state_version；请重新 plan")
-		}
-		var input emotionBaseInput
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[emotionBaseInput](request, stateVersion, "Emotion 更新", "state_version")
+		if err != nil {
 			return nil, err
 		}
 		view, err := s.agents.SetAgentRuntimeEmotionBaseAtVersion(
-			ctx,
-			actor.AgentID,
+			ctx, actor.AgentID,
 			agentsvc.RuntimeEmotionBaseUpdate{
 				Mood: input.Mood, Energy: input.Energy,
 				Valence: input.Valence, Description: input.Description,
@@ -131,20 +127,19 @@ func (s *Service) executeEmotionChange(ctx context.Context, actor *resolvedActor
 		)
 		return safeEmotionView(view), err
 	case "set_context":
-		if stateVersion <= 0 {
-			return nil, errors.New("Emotion 更新缺少 state_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Emotion 更新", "state_version"); err != nil {
+			return nil, err
 		}
 		contextID, err := trustedEmotionContextID(actor)
 		if err != nil {
 			return nil, err
 		}
-		var input emotionContextInput
-		if err = request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeApplied[emotionContextInput](request)
+		if err != nil {
 			return nil, err
 		}
 		view, err := s.agents.SetAgentRuntimeEmotionContextAtVersion(
-			ctx,
-			actor.AgentID,
+			ctx, actor.AgentID,
 			agentsvc.RuntimeEmotionContextUpdate{
 				ContextID: contextID, Mood: input.Mood,
 				Valence: input.Valence, Trigger: input.Trigger,
@@ -153,19 +148,14 @@ func (s *Service) executeEmotionChange(ctx context.Context, actor *resolvedActor
 		)
 		return safeEmotionView(view), err
 	case "clear_context":
-		if stateVersion <= 0 {
-			return nil, errors.New("Emotion 更新缺少 state_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Emotion 更新", "state_version"); err != nil {
+			return nil, err
 		}
 		contextID, err := trustedEmotionContextID(actor)
 		if err != nil {
 			return nil, err
 		}
-		view, err := s.agents.ClearAgentRuntimeEmotionContextAtVersion(
-			ctx,
-			actor.AgentID,
-			contextID,
-			stateVersion,
-		)
+		view, err := s.agents.ClearAgentRuntimeEmotionContextAtVersion(ctx, actor.AgentID, contextID, stateVersion)
 		return safeEmotionView(view), err
 	default:
 		return nil, unsupportedChange(request)

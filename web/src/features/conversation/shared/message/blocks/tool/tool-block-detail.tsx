@@ -50,7 +50,7 @@ export function ToolBlockResult({
               })}
             </span>
             <UiButton onClick={detail.retry} size="xs" variant="text">
-              {t("message.tool_detail_retry")}
+              {t("state.retry")}
             </UiButton>
           </div>
         ) : null}
@@ -126,7 +126,7 @@ function ToolResultContentView({
           })}
         </span>
         <UiButton onClick={onRetry} size="xs" variant="text">
-          {t("message.tool_detail_retry")}
+          {t("state.retry")}
         </UiButton>
       </div>
     );

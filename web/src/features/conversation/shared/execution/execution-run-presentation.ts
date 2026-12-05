@@ -10,11 +10,11 @@ type ExecutionTimeLocale = Pick<I18nContextValue, "locale" | "t">;
 
 
 const RUN_STATUS_LABEL_KEY: Record<ExecutionAttemptView["status"], TranslationKey> = {
-  cancelled: "execution.attempt_cancelled",
-  failed: "execution.attempt_failed",
-  interrupted: "execution.attempt_interrupted",
+  cancelled: "execution.status_cancelled",
+  failed: "subagents.status_failed",
+  interrupted: "team.node_job_cancelled",
   pending: "execution.attempt_pending",
-  running: "execution.attempt_running",
+  running: "execution.status_active",
   succeeded: "execution.attempt_succeeded",
   timed_out: "execution.attempt_timed_out",
 };

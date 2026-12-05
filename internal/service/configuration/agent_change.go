@@ -35,14 +35,12 @@ func validateAgentsChange(request ChangeRequest) error {
 		}
 		return nil
 	case "update":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
 		var input agentUpdatePatch
-		if err := request.decodeInput(&input); err != nil {
+		if err := request.requireTargetAndDecode(&input); err != nil {
 			return err
 		}
-		if len(input.Options) > 0 && string(input.Options) != "null" {
+		optionsPresent := jsonFieldProvided(input.Options)
+		if optionsPresent {
 			if err := rejectScopedSkillOptionFields(input.Options, ""); err != nil {
 				return err
 			}
@@ -54,7 +52,6 @@ func validateAgentsChange(request ChangeRequest) error {
 				return err
 			}
 		}
-		optionsPresent := len(input.Options) > 0 && string(input.Options) != "null"
 		if input.Name == nil && !optionsPresent && input.Avatar == nil &&
 			input.Description == nil && input.VibeTags == nil {
 			return errors.New("agents.update 至少要提供一个待修改字段")
@@ -97,25 +94,21 @@ func validateAgentsChange(request ChangeRequest) error {
 func (s *Service) executeAgentsChange(ctx context.Context, actor *resolvedActor, request ChangeRequest, stateVersion int64) (any, error) {
 	switch request.Operation {
 	case "create":
-		var input protocol.CreateRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeApplied[protocol.CreateRequest](request)
+		if err != nil {
 			return nil, err
 		}
 		return s.agents.CreateAgent(ctx, input)
 	case "update":
-		var input agentUpdatePatch
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[agentUpdatePatch](request, stateVersion, "Agent 更新", "runtime_version")
+		if err != nil {
 			return nil, err
 		}
 		serviceInput, err := s.agentUpdateInput(ctx, request.Target, input)
 		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Agent 更新缺少 runtime_version；请重新 plan")
-		}
-		serviceInput.ExpectedRuntimeVersion = &stateVersion
-		updated, err := s.agents.UpdateAgent(ctx, request.Target, serviceInput)
+		updated, err := s.updateAgentAtVersionAndNotify(ctx, request.Target, serviceInput, stateVersion, false)
 		if err != nil {
 			return nil, err
 		}
@@ -127,58 +120,54 @@ func (s *Service) executeAgentsChange(ctx context.Context, actor *resolvedActor,
 		s.notifyAgentChanged(ctx, updated.AgentID)
 		return updated, nil
 	case "update_self_profile":
-		var input agentSelfProfilePatch
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[agentSelfProfilePatch](request, stateVersion, "Agent 自有资料更新", "runtime_version")
+		if err != nil {
 			return nil, err
 		}
-		serviceInput := protocol.UpdateRequest{
+		return s.updateAgentAtVersionAndNotify(ctx, actor.AgentID, protocol.UpdateRequest{
 			Name: input.Name, Avatar: input.Avatar, Description: input.Description, VibeTags: input.VibeTags,
-		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Agent 自有资料更新缺少 runtime_version；请重新 plan")
-		}
-		serviceInput.ExpectedRuntimeVersion = &stateVersion
-		updated, err := s.agents.UpdateAgent(ctx, actor.AgentID, serviceInput)
-		if err == nil {
-			s.notifyAgentChanged(ctx, actor.AgentID)
-		}
-		return updated, err
+		}, stateVersion, true)
 	case "update_self_runtime":
-		var input agentSelfRuntimePatch
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[agentSelfRuntimePatch](request, stateVersion, "Agent 自有 runtime 更新", "runtime_version")
+		if err != nil {
 			return nil, err
 		}
 		serviceInput, err := s.agentSelfRuntimeUpdateInput(ctx, actor.AgentID, input)
 		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Agent 自有 runtime 更新缺少 runtime_version；请重新 plan")
-		}
-		serviceInput.ExpectedRuntimeVersion = &stateVersion
-		updated, err := s.agents.UpdateAgent(ctx, actor.AgentID, serviceInput)
-		if err == nil {
-			s.notifyAgentChanged(ctx, actor.AgentID)
-		}
-		return updated, err
+		return s.updateAgentAtVersionAndNotify(ctx, actor.AgentID, serviceInput, stateVersion, true)
 	case "delete":
 		if request.Target == actor.AgentID {
 			return nil, errors.New("主智能体不能通过配置控制面删除自己")
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Agent 删除缺少 runtime_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Agent 删除", "runtime_version"); err != nil {
+			return nil, err
 		}
 		err := s.agents.DeleteAgentAtVersion(ctx, request.Target, stateVersion)
-		if err == nil || agentsvc.AgentDeletionCommitted(err) {
+		committed := err == nil || agentsvc.AgentDeletionCommitted(err)
+		if committed {
 			s.notifyAgentDeleted(ctx, request.Target)
 		}
-		return map[string]any{
-			"agent_id": request.Target,
-			"deleted":  err == nil || agentsvc.AgentDeletionCommitted(err),
-		}, err
+		return map[string]any{"agent_id": request.Target, "deleted": committed}, err
 	default:
 		return nil, unsupportedChange(request)
 	}
+}
+
+func (s *Service) updateAgentAtVersionAndNotify(
+	ctx context.Context,
+	agentID string,
+	input protocol.UpdateRequest,
+	stateVersion int64,
+	notify bool,
+) (*protocol.Agent, error) {
+	input.ExpectedRuntimeVersion = &stateVersion
+	updated, err := s.agents.UpdateAgent(ctx, agentID, input)
+	if err == nil && notify {
+		s.notifyAgentChanged(ctx, agentID)
+	}
+	return updated, err
 }
 
 func (s *Service) hotReloadPermissionMode(ctx context.Context, agent *protocol.Agent) error {

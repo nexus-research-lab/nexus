@@ -5,11 +5,18 @@ package provider
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
+
+const providerModelSelectSQL = `SELECT
+    id, provider_id, model_id, display_name, category, enabled, is_default,
+    capabilities_auto_json, capabilities_override_json, context_window,
+    max_output_tokens, provider_options_json, last_seen_at, created_at, updated_at
+FROM provider_models`
 
 func (r *Repository) ListModelsByProviderID(ctx context.Context, providerID string) ([]ModelEntity, error) {
 	models, err := r.ListModelsByProviderIDs(ctx, []string{providerID})
@@ -26,76 +33,25 @@ func (r *Repository) ListModelsByProviderIDs(ctx context.Context, providerIDs []
 	if len(ids) == 0 {
 		return result, nil
 	}
-	placeholders := make([]string, 0, len(ids))
 	args := make([]any, 0, len(ids))
-	for index, id := range ids {
-		placeholders = append(placeholders, r.bind(index+1))
+	for _, id := range ids {
 		args = append(args, id)
 	}
-	rows, err := r.db.QueryContext(ctx, `
-	SELECT
-	    id,
-	    provider_id,
-	    model_id,
-		    display_name,
-		    category,
-		    enabled,
-		    is_default,
-		    capabilities_auto_json,
-	    capabilities_override_json,
-	    context_window,
-	    max_output_tokens,
-	    provider_options_json,
-	    last_seen_at,
-	    created_at,
-	    updated_at
-	FROM provider_models
-	WHERE provider_id IN (`+strings.Join(placeholders, ", ")+`)
-	ORDER BY provider_id, enabled DESC, is_default DESC, display_name ASC, model_id ASC`, args...)
+	items, err := storage.QueryAll(ctx, r.db, r.dialect, providerModelSelectSQL+`
+WHERE provider_id IN (`+storage.Placeholders(len(ids))+`)
+ORDER BY provider_id, enabled DESC, is_default DESC, display_name ASC, model_id ASC`, scanModelEntity, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		item, scanErr := scanModelEntity(rows)
-		if scanErr != nil {
-			return nil, scanErr
-		}
+	for _, item := range items {
 		result[item.ProviderID] = append(result[item.ProviderID], item)
 	}
-	return result, rows.Err()
+	return result, nil
 }
 
 func (r *Repository) GetModel(ctx context.Context, providerID string, modelID string) (*ModelEntity, error) {
-	row := r.db.QueryRowContext(ctx, `
-	SELECT
-	    id,
-	    provider_id,
-	    model_id,
-		    display_name,
-		    category,
-		    enabled,
-		    is_default,
-		    capabilities_auto_json,
-	    capabilities_override_json,
-	    context_window,
-	    max_output_tokens,
-	    provider_options_json,
-	    last_seen_at,
-	    created_at,
-	    updated_at
-	FROM provider_models
-	WHERE provider_id = `+r.bind(1)+` AND model_id = `+r.bind(2)+`
-	LIMIT 1`, strings.TrimSpace(providerID), strings.TrimSpace(modelID))
-	item, err := scanModelEntity(row)
-	if err == sql.ErrNoRows {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &item, nil
+	return storage.QueryOne(ctx, r.db, r.dialect, providerModelSelectSQL+`
+WHERE provider_id = ? AND model_id = ? LIMIT 1`, scanModelEntity, strings.TrimSpace(providerID), strings.TrimSpace(modelID))
 }
 
 func (r *Repository) UpsertModels(ctx context.Context, items []ModelEntity) error {
@@ -108,34 +64,13 @@ func (r *Repository) UpsertModels(ctx context.Context, items []ModelEntity) erro
 			return errors.New("一次模型写入只能属于一个 Provider")
 		}
 	}
-	version, err := r.configurationVersionByID(ctx, providerID)
-	if err != nil {
-		return err
-	}
-	_, err = r.WithProviderMutation(ctx, providerID, version, func(mutation *Mutation) error {
-		return mutation.UpsertModels(ctx, items)
-	})
-	return err
+	return r.withLatestProviderMutation(ctx, providerID, func(m *Mutation) error { return m.UpsertModels(ctx, items) })
 }
 
 func (r *Repository) UpdateModel(ctx context.Context, item ModelEntity) error {
-	version, err := r.configurationVersionByID(ctx, item.ProviderID)
-	if err != nil {
-		return err
-	}
-	_, err = r.WithProviderMutation(ctx, item.ProviderID, version, func(mutation *Mutation) error {
-		return mutation.UpdateModel(ctx, item)
-	})
-	return err
+	return r.withLatestProviderMutation(ctx, item.ProviderID, func(m *Mutation) error { return m.UpdateModel(ctx, item) })
 }
 
-func (r *Repository) UpdateDefaultModel(ctx context.Context, providerID string, modelID string, updatedAt time.Time) error {
-	version, err := r.configurationVersionByID(ctx, providerID)
-	if err != nil {
-		return err
-	}
-	_, err = r.WithProviderMutation(ctx, providerID, version, func(mutation *Mutation) error {
-		return mutation.UpdateDefaultModel(ctx, modelID, updatedAt)
-	})
-	return err
+func (r *Repository) UpdateDefaultModel(ctx context.Context, providerID, modelID string, updatedAt time.Time) error {
+	return r.withLatestProviderMutation(ctx, providerID, func(m *Mutation) error { return m.UpdateDefaultModel(ctx, modelID, updatedAt) })
 }

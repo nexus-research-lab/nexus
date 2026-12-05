@@ -226,7 +226,7 @@ export function SharedWorkspaceAdminPanel() {
           title={t("settings.shared_workspaces.title")}
           actions={<UiButton disabled={refreshDisabled} onClick={() => void controller.refreshSharedWorkspaces()} size="sm" variant="text">
             <RefreshCw className={viewModel.loading ? getUiSpinnerClassName({ size: "sm" }) : "h-3.5 w-3.5"} />
-            {t("settings.shared_workspaces.refresh")}
+            {t("common.refresh")}
           </UiButton>}
         />
         <div className={`${SETTINGS_CONTENT_BODY_CLASS_NAME} grid gap-4`}>

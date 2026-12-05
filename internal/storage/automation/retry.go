@@ -3,8 +3,9 @@ package automation
 import (
 	"context"
 	"database/sql"
-	"strings"
 	"time"
+
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
 const (
@@ -12,35 +13,25 @@ const (
 	automationWriteRetryDelay    = 50 * time.Millisecond
 )
 
+func retrySQLite[T any](ctx context.Context, r *Repository, fn func() (T, error)) (T, error) {
+	return storage.WithSQLiteRetryValue(ctx, r.dialect, automationWriteRetryAttempts, automationWriteRetryDelay, fn)
+}
+
 func (r *Repository) execWithRetry(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if r.isPostgres {
-		return r.db.ExecContext(ctx, query, args...)
+	rebound := r.dialect.Rebind(query)
+	return retrySQLite(ctx, r, func() (sql.Result, error) {
+		return r.db.ExecContext(ctx, rebound, args...)
+	})
+}
+
+func (r *Repository) execAffectedWithRetry(ctx context.Context, query string, args ...any) (int64, error) {
+	result, err := r.execWithRetry(ctx, query, args...)
+	if err != nil {
+		return 0, err
 	}
-	var lastErr error
-	for attempt := 0; attempt < automationWriteRetryAttempts; attempt++ {
-		result, err := r.db.ExecContext(ctx, query, args...)
-		if err == nil {
-			return result, nil
-		}
-		if !isSQLiteLockedError(err) || attempt == automationWriteRetryAttempts-1 {
-			return nil, err
-		}
-		lastErr = err
-		delay := automationWriteRetryDelay * time.Duration(attempt+1)
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, ctx.Err()
-		case <-timer.C:
-		}
-	}
-	return nil, lastErr
+	return result.RowsAffected()
 }
 
 func isSQLiteLockedError(err error) bool {
-	if err == nil {
-		return false
-	}
-	return strings.Contains(strings.ToLower(err.Error()), "database is locked")
+	return storage.IsSQLiteLockedError(err)
 }

@@ -58,7 +58,7 @@ export function SubscriptionAdminPanel({ view }: SubscriptionAdminPanelProps) {
                   nextStep: controller.feedback.nextStep,
                   action: controller.feedback.recoveryAction === "refresh"
                     ? {
-                        label: t("settings.subscription.refresh"),
+                        label: t("common.refresh"),
                         onClick: () => {
                           void controller.refreshOverview();
                         },

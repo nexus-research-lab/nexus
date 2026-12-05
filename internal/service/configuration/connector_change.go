@@ -5,7 +5,6 @@ package configuration
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	connectorsvc "github.com/nexus-research-lab/nexus/internal/service/connectors"
@@ -14,17 +13,11 @@ import (
 func validateConnectorsChange(request ChangeRequest) error {
 	switch request.Operation {
 	case "connect":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&connectorCredentials{})
+		return request.requireTargetAndDecode(&connectorCredentials{})
 	case "disconnect", "delete_oauth_client":
 		return request.requireTarget()
 	case "save_oauth_client":
-		if err := request.requireTarget(); err != nil {
-			return err
-		}
-		return request.decodeInput(&connectorsvc.OAuthClientConfigRequest{})
+		return request.requireTargetAndDecode(&connectorsvc.OAuthClientConfigRequest{})
 	default:
 		return unsupportedChange(request)
 	}
@@ -33,50 +26,27 @@ func validateConnectorsChange(request ChangeRequest) error {
 func (s *Service) executeConnectorsChange(ctx context.Context, actor *resolvedActor, request ChangeRequest, stateVersion int64) (any, error) {
 	switch request.Operation {
 	case "connect":
-		var input connectorCredentials
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[connectorCredentials](request, stateVersion, "Connector 连接", "configuration_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Connector 连接缺少 configuration_version；请重新 plan")
-		}
-		return s.connectors.ConnectAtVersion(
-			ctx,
-			actor.OwnerUserID,
-			request.Target,
-			input.Credentials,
-			stateVersion,
-		)
+		return s.connectors.ConnectAtVersion(ctx, actor.OwnerUserID, request.Target, input.Credentials, stateVersion)
 	case "disconnect":
-		if stateVersion <= 0 {
-			return nil, errors.New("Connector 断开缺少 configuration_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Connector 断开", "configuration_version"); err != nil {
+			return nil, err
 		}
 		return s.connectors.DisconnectAtVersion(ctx, actor.OwnerUserID, request.Target, stateVersion)
 	case "save_oauth_client":
-		var input connectorsvc.OAuthClientConfigRequest
-		if err := request.decodeAppliedInput(&input); err != nil {
+		input, err := decodeAppliedAtVersion[connectorsvc.OAuthClientConfigRequest](request, stateVersion, "Connector OAuth 配置", "configuration_version")
+		if err != nil {
 			return nil, err
 		}
-		if stateVersion <= 0 {
-			return nil, errors.New("Connector OAuth 配置缺少 configuration_version；请重新 plan")
-		}
-		return s.connectors.SaveOAuthClientConfigAtVersion(
-			ctx,
-			actor.OwnerUserID,
-			request.Target,
-			input,
-			stateVersion,
-		)
+		return s.connectors.SaveOAuthClientConfigAtVersion(ctx, actor.OwnerUserID, request.Target, input, stateVersion)
 	case "delete_oauth_client":
-		if stateVersion <= 0 {
-			return nil, errors.New("Connector OAuth 删除缺少 configuration_version；请重新 plan")
+		if err := requireStateVersion(stateVersion, "Connector OAuth 删除", "configuration_version"); err != nil {
+			return nil, err
 		}
-		return s.connectors.DeleteOAuthClientConfigAtVersion(
-			ctx,
-			actor.OwnerUserID,
-			request.Target,
-			stateVersion,
-		)
+		return s.connectors.DeleteOAuthClientConfigAtVersion(ctx, actor.OwnerUserID, request.Target, stateVersion)
 	default:
 		return nil, unsupportedChange(request)
 	}

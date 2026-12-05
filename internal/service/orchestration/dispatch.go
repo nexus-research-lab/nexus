@@ -534,11 +534,7 @@ func authorizeBoundRoomAttempt(
 
 // DispatchPending claims and delivers a bounded batch. A Room acceptance ACK means
 // the work is either represented by a new slot or durably queued for that target.
-func (s *Service) DispatchPending(
-	ctx context.Context,
-	workerID string,
-	limit int,
-) (DispatchRunResult, error) {
+func (s *Service) DispatchPending(ctx context.Context, workerID string, limit int) (DispatchRunResult, error) {
 	var result DispatchRunResult
 	repository, ok := s.repository.(dispatchOutboxRepository)
 	if !ok {
@@ -547,50 +543,29 @@ func (s *Service) DispatchPending(
 	if s.dispatchConsumer == nil {
 		return result, errors.New("execution dispatch consumer is unavailable")
 	}
-	workerID = strings.TrimSpace(workerID)
-	if workerID == "" {
-		return result, errors.New("dispatch worker id is required")
-	}
-	candidates, err := repository.ListAvailableRoomDispatches(ctx, limit)
-	if err != nil {
-		return result, err
-	}
-	for _, candidate := range candidates {
-		claimed, claimErr := repository.ClaimDispatch(
-			ctx,
-			candidate.ID,
-			candidate.Version,
-			workerID,
-			30*time.Second,
-		)
-		if errors.Is(claimErr, orchestrationstore.ErrDispatchLease) {
-			continue
-		}
-		if claimErr != nil {
-			return result, claimErr
-		}
-		result.Claimed++
-		// Claim is itself durable and visible in the WorkGraph dispatch state.
-		s.invalidateExecutionID(ctx, candidate.ExecutionID)
-		delivered, deliveryErr := s.deliverClaimedDispatch(
-			ctx,
-			repository,
-			workerID,
-			claimed,
-		)
-		if deliveryErr != nil {
-			result.Retried++
-			s.invalidateExecutionID(ctx, candidate.ExecutionID)
-			continue
-		}
-		if delivered {
-			result.Delivered++
-		} else {
-			result.Cancelled++
-		}
-		s.invalidateExecutionID(ctx, candidate.ExecutionID)
-	}
-	return result, nil
+	err := drainOutbox(ctx, s, outboxDrainSpec[protocol.ExecutionDispatch, bool]{
+		workerID:  workerID,
+		workerErr: "dispatch worker id is required",
+		limit:     limit,
+		list:      repository.ListAvailableRoomDispatches,
+		idAndVersion: func(item protocol.ExecutionDispatch) (string, int64, string) {
+			return item.ID, item.Version, item.ExecutionID
+		},
+		claim: repository.ClaimDispatch,
+		deliver: func(ctx context.Context, claimed *protocol.ExecutionDispatch) (bool, error) {
+			return s.deliverClaimedDispatch(ctx, repository, strings.TrimSpace(workerID), claimed)
+		},
+		onClaimedCount: func() { result.Claimed++ },
+		onRetry:        func() { result.Retried++ },
+		onOutcome: func(delivered bool) {
+			if delivered {
+				result.Delivered++
+			} else {
+				result.Cancelled++
+			}
+		},
+	})
+	return result, err
 }
 
 func (s *Service) deliverClaimedDispatch(
@@ -829,26 +804,11 @@ func executionDispatchWorkContract(
 	return result, nil
 }
 
-func (s *Service) retryClaimedDispatch(
-	ctx context.Context,
-	repository dispatchOutboxRepository,
-	workerID string,
-	dispatch *protocol.ExecutionDispatch,
-	cause error,
-) error {
-	delay := time.Second << min(dispatch.DeliveryAttempts-1, 6)
-	_, retryErr := repository.RetryDispatch(
-		ctx,
-		dispatch.ID,
-		dispatch.Version,
-		workerID,
-		s.now().UTC().Add(delay),
-		cause.Error(),
-	)
-	if retryErr != nil {
-		return errors.Join(cause, retryErr)
-	}
-	return cause
+func (s *Service) retryClaimedDispatch(ctx context.Context, repository dispatchOutboxRepository, workerID string, dispatch *protocol.ExecutionDispatch, cause error) error {
+	return s.retryOutboxError(ctx, dispatch.DeliveryAttempts, cause, func(ctx context.Context, nextAttemptAt time.Time, msg string) error {
+		_, err := repository.RetryDispatch(ctx, dispatch.ID, dispatch.Version, workerID, nextAttemptAt, msg)
+		return err
+	})
 }
 
 func (s *Service) cancelClaimedDispatch(

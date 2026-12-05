@@ -110,7 +110,7 @@ const GUIDE_CENTER_DEFINITIONS: readonly GuideCenterDefinition[] = [
     icon: MessageSquare,
     id: ROOM_CONVERSATION_TOUR_ID,
     section: "basics",
-    titleKey: "room.tour_group_intro_title",
+    titleKey: "room.empty_group_tag",
   },
   {
     actionLabelKey: "common.view_guide",
@@ -167,7 +167,7 @@ const GUIDE_CENTER_DEFINITIONS: readonly GuideCenterDefinition[] = [
     icon: Cable,
     id: GUIDE_CENTER_ADVANCED_ITEM_IDS.connectors,
     section: "advanced",
-    titleKey: "guide_center.connectors_title",
+    titleKey: "capability.connectors",
   },
   {
     actionLabelKey: "guide_center.open_feature",

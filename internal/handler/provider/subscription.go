@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	handlershared "github.com/nexus-research-lab/nexus/internal/handler/shared"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	providercfg "github.com/nexus-research-lab/nexus/internal/service/provider"
 )
@@ -177,7 +178,7 @@ func (h *Handlers) HandleDeleteSubscriptionProviderConfig(writer http.ResponseWr
 		return
 	}
 	result, err := h.providers.DeletePublic(request.Context(), chi.URLParam(request, "provider"), providercfg.DeleteInput{
-		Force: parseBoolQuery(request.URL.Query().Get("force")),
+		Force: handlershared.ParseBoolQuery(request.URL.Query().Get("force")),
 	})
 	if err != nil {
 		h.writeProviderMutationFailure(writer, request, "delete", err)

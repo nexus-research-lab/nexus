@@ -37,7 +37,7 @@ export function ReadResourceReliabilityNotice({
     <UiInlineNotice
       action={{
         icon: <RefreshCw />,
-        label: t("state.reload_check"),
+        label: t("common.refresh"),
         onClick: onRefresh,
         pending: isRefreshing,
       }}

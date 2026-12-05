@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
 // WritePlan 原子创建或激活 immutable Plan revision；replacement 默认拒绝 current
@@ -37,126 +38,108 @@ func (r *Repository) WritePlan(ctx context.Context, command WritePlanCommand) (*
 	if plan.Status == protocol.PlanRevisionStatusActive {
 		eventType = protocol.ExecutionEventPlanActivated
 	}
-	mutation, err := r.beginMutation(
-		ctx, plan.ExecutionID, command.ExpectedExecutionVersion, command.Meta, eventType,
-	)
-	if err != nil {
-		return nil, err
-	}
-	if mutation.replayed {
-		return r.finishMutation(ctx, mutation, command.Meta, protocol.ExecutionEvent{})
-	}
-	existing, err := r.getPlan(ctx, mutation.tx, plan.ID)
-	if err != nil {
-		r.abortMutation(mutation)
-		return nil, err
-	}
-	if existing != nil {
-		if err = r.activateProposedPlan(ctx, mutation.tx, command, *existing); err != nil {
-			r.abortMutation(mutation)
-			return nil, err
-		}
-		return r.finishMutation(ctx, mutation, command.Meta, protocol.ExecutionEvent{
-			EntityType:    protocol.ExecutionEntityPlan,
-			EntityID:      plan.ID,
-			EntityVersion: command.ExpectedPlanVersion + 1,
-			PlanID:        plan.ID,
-		})
-	}
-	if command.ExpectedPlanVersion != 0 {
-		r.abortMutation(mutation)
-		return nil, ErrVersionConflict
-	}
-	normalized, dependencies, err := normalizeAndValidatePlan(plan, command.WorkItems, command.Dependencies, r.currentTime())
-	if err != nil {
-		r.abortMutation(mutation)
-		return nil, err
-	}
-	active, err := r.getActivePlan(ctx, mutation.tx, plan.ExecutionID)
-	if err != nil {
-		r.abortMutation(mutation)
-		return nil, err
-	}
-	if err = validatePlanBase(ctx, r, mutation.tx, plan, active); err != nil {
-		r.abortMutation(mutation)
-		return nil, err
-	}
-	now := r.currentTime()
-	plan.Version = 1
-	plan.CreatedAt = timeOr(plan.CreatedAt, now)
-	if plan.Status == protocol.PlanRevisionStatusActive {
-		activatedAt := now
-		plan.ActivatedAt = &activatedAt
-		if active != nil {
-			if err = r.replaceActivePlan(
-				ctx,
-				mutation.tx,
-				*active,
-				plan,
-				command.SupersedeActiveWork,
-				command.Meta.CommandID,
-				now,
-			); err != nil {
-				r.abortMutation(mutation)
-				return nil, err
+	return r.runMutation(ctx, plan.ExecutionID, command.ExpectedExecutionVersion, command.Meta, eventType,
+		func(tx *sql.Tx) (protocol.ExecutionEvent, error) {
+			existing, err := r.getPlan(ctx, tx, plan.ID)
+			if err != nil {
+				return protocol.ExecutionEvent{}, err
 			}
+			if existing != nil {
+				if err = r.activateProposedPlan(ctx, tx, command, *existing); err != nil {
+					return protocol.ExecutionEvent{}, err
+				}
+				return protocol.ExecutionEvent{
+					EntityType:    protocol.ExecutionEntityPlan,
+					EntityID:      plan.ID,
+					EntityVersion: command.ExpectedPlanVersion + 1,
+					PlanID:        plan.ID,
+				}, nil
+			}
+			if command.ExpectedPlanVersion != 0 {
+				return protocol.ExecutionEvent{}, ErrVersionConflict
+			}
+			normalized, dependencies, err := normalizeAndValidatePlan(plan, command.WorkItems, command.Dependencies, r.currentTime())
+			if err != nil {
+				return protocol.ExecutionEvent{}, err
+			}
+			active, err := r.getActivePlan(ctx, tx, plan.ExecutionID)
+			if err != nil {
+				return protocol.ExecutionEvent{}, err
+			}
+			if err = validatePlanBase(ctx, r, tx, plan, active); err != nil {
+				return protocol.ExecutionEvent{}, err
+			}
+			now := r.currentTime()
+			plan.Version = 1
+			plan.CreatedAt = timeOr(plan.CreatedAt, now)
+			activate := plan.Status == protocol.PlanRevisionStatusActive
+			if activate {
+				activatedAt := now
+				plan.ActivatedAt = &activatedAt
+				if active != nil {
+					if err = r.replaceActivePlan(ctx, tx, *active, plan, command.SupersedeActiveWork, command.Meta.CommandID, now); err != nil {
+						return protocol.ExecutionEvent{}, err
+					}
+				}
+			}
+			if err = r.persistPlanGraph(ctx, tx, plan, normalized, dependencies, activate); err != nil {
+				return protocol.ExecutionEvent{}, err
+			}
+			return protocol.ExecutionEvent{
+				EntityType:    protocol.ExecutionEntityPlan,
+				EntityID:      plan.ID,
+				EntityVersion: plan.Version,
+				PlanID:        plan.ID,
+			}, nil
+		},
+	)
+}
+
+func (r *Repository) persistPlanGraph(
+	ctx context.Context,
+	tx *sql.Tx,
+	plan protocol.ExecutionPlanRevision,
+	workItems []PlanWorkItem,
+	dependencies []protocol.ExecutionPlanDependency,
+	activate bool,
+) error {
+	if err := r.insertPlan(ctx, tx, plan); err != nil {
+		return err
+	}
+	for _, work := range workItems {
+		if err := r.ensureWorkItem(ctx, tx, work.WorkItem); err != nil {
+			return err
+		}
+		if err := r.ensureSpec(ctx, tx, work.Spec); err != nil {
+			return err
 		}
 	}
-	if err = r.insertPlan(ctx, mutation.tx, plan); err != nil {
-		r.abortMutation(mutation)
-		return nil, err
-	}
-	for _, work := range normalized {
-		if err = r.ensureWorkItem(ctx, mutation.tx, work.WorkItem); err != nil {
-			r.abortMutation(mutation)
-			return nil, err
-		}
-		if err = r.ensureSpec(ctx, mutation.tx, work.Spec); err != nil {
-			r.abortMutation(mutation)
-			return nil, err
-		}
-	}
-	for _, work := range parentFirst(normalized) {
-		if err = r.insertPlanItem(ctx, mutation.tx, work.Item); err != nil {
-			r.abortMutation(mutation)
-			return nil, err
+	for _, work := range parentFirst(workItems) {
+		if err := r.insertPlanItem(ctx, tx, work.Item); err != nil {
+			return err
 		}
 	}
 	for _, dependency := range dependencies {
-		if err = r.insertDependency(ctx, mutation.tx, dependency); err != nil {
-			r.abortMutation(mutation)
-			return nil, err
+		if err := r.insertDependency(ctx, tx, dependency); err != nil {
+			return err
 		}
 	}
-	for _, work := range normalized {
+	for _, work := range workItems {
 		for _, claim := range work.OutputClaims {
-			if err = r.insertClaim(ctx, mutation.tx, claim); err != nil {
-				r.abortMutation(mutation)
-				return nil, err
+			if err := r.insertClaim(ctx, tx, claim); err != nil {
+				return err
 			}
 		}
 	}
-	for _, work := range normalized {
-		activate := plan.Status == protocol.PlanRevisionStatusActive
-		if err = r.ensureState(ctx, mutation.tx, work, activate); err != nil {
-			r.abortMutation(mutation)
-			return nil, err
+	for _, work := range workItems {
+		if err := r.ensureState(ctx, tx, work, activate); err != nil {
+			return err
 		}
 	}
-	return r.finishMutation(ctx, mutation, command.Meta, protocol.ExecutionEvent{
-		EntityType:    protocol.ExecutionEntityPlan,
-		EntityID:      plan.ID,
-		EntityVersion: plan.Version,
-		PlanID:        plan.ID,
-	})
+	return nil
 }
 
-func (r *Repository) activateProposedPlan(
-	ctx context.Context,
-	tx *sql.Tx,
-	command WritePlanCommand,
-	existing protocol.ExecutionPlanRevision,
-) error {
+func (r *Repository) activateProposedPlan(ctx context.Context, tx *sql.Tx, command WritePlanCommand, existing protocol.ExecutionPlanRevision) error {
 	if command.Plan.Status != protocol.PlanRevisionStatusActive ||
 		existing.Status != protocol.PlanRevisionStatusProposed ||
 		existing.ExecutionID != command.ExecutionID {
@@ -165,9 +148,7 @@ func (r *Repository) activateProposedPlan(
 	if err := validateExpectedVersion(command.ExpectedPlanVersion, "expected plan version"); err != nil {
 		return err
 	}
-	normalized, dependencies, err := normalizeAndValidatePlan(
-		command.Plan, command.WorkItems, command.Dependencies, r.currentTime(),
-	)
+	normalized, dependencies, err := normalizeAndValidatePlan(command.Plan, command.WorkItems, command.Dependencies, r.currentTime())
 	if err != nil {
 		return err
 	}
@@ -183,27 +164,14 @@ func (r *Repository) activateProposedPlan(
 	}
 	now := r.currentTime()
 	if active != nil && active.ID != existing.ID {
-		if err = r.replaceActivePlan(
-			ctx,
-			tx,
-			*active,
-			existing,
-			command.SupersedeActiveWork,
-			command.Meta.CommandID,
-			now,
-		); err != nil {
+		if err = r.replaceActivePlan(ctx, tx, *active, existing, command.SupersedeActiveWork, command.Meta.CommandID, now); err != nil {
 			return err
 		}
 	}
-	result, err := tx.ExecContext(ctx, `
+	result, err := r.exec(ctx, tx, `
 UPDATE execution_plan_revisions
-SET status = 'active',
-    version = version + 1,
-    activated_at = `+r.bind(1)+`
-WHERE plan_id = `+r.bind(2)+`
-  AND execution_id = `+r.bind(3)+`
-  AND status = 'proposed'
-  AND version = `+r.bind(4),
+SET status = 'active', version = version + 1, activated_at = ?
+WHERE plan_id = ? AND execution_id = ? AND status = 'proposed' AND version = ?`,
 		r.timestamp(now), existing.ID, existing.ExecutionID, command.ExpectedPlanVersion,
 	)
 	if err != nil {
@@ -220,13 +188,7 @@ WHERE plan_id = `+r.bind(2)+`
 	return nil
 }
 
-func validatePlanBase(
-	ctx context.Context,
-	r *Repository,
-	tx *sql.Tx,
-	plan protocol.ExecutionPlanRevision,
-	active *protocol.ExecutionPlanRevision,
-) error {
+func validatePlanBase(ctx context.Context, r *Repository, tx *sql.Tx, plan protocol.ExecutionPlanRevision, active *protocol.ExecutionPlanRevision) error {
 	if active != nil && active.ID != plan.ID {
 		if plan.BasePlanID != active.ID {
 			return fmt.Errorf("%w: plan base %q does not match active plan %q", ErrInvariant, plan.BasePlanID, active.ID)
@@ -246,20 +208,10 @@ func validatePlanBase(
 	return nil
 }
 
-func (r *Repository) supersedePlan(
-	ctx context.Context,
-	tx *sql.Tx,
-	plan protocol.ExecutionPlanRevision,
-	now time.Time,
-) error {
-	result, err := tx.ExecContext(ctx, `
-UPDATE execution_plan_revisions
-SET status = 'superseded',
-    version = version + 1,
-    superseded_at = `+r.bind(1)+`
-WHERE plan_id = `+r.bind(2)+`
-  AND status = 'active'
-  AND version = `+r.bind(3),
+func (r *Repository) supersedePlan(ctx context.Context, tx *sql.Tx, plan protocol.ExecutionPlanRevision, now time.Time) error {
+	result, err := r.exec(ctx, tx, `
+UPDATE execution_plan_revisions SET status = 'superseded', version = version + 1, superseded_at = ?
+WHERE plan_id = ? AND status = 'active' AND version = ?`,
 		r.timestamp(now), plan.ID, plan.Version,
 	)
 	if err != nil {
@@ -278,14 +230,10 @@ func (r *Repository) replaceActivePlan(
 	now time.Time,
 ) error {
 	var unreviewed int
-	if err := tx.QueryRowContext(ctx, `
-SELECT COUNT(1)
-FROM execution_submissions submission
-LEFT JOIN execution_acceptances acceptance
-  ON acceptance.submission_id = submission.submission_id
-WHERE submission.plan_id = `+r.bind(1)+`
-  AND `+activeSubmissionSQL("submission")+`
-  AND acceptance.acceptance_id IS NULL`,
+	if err := r.queryRow(ctx, tx, `
+SELECT COUNT(1) FROM execution_submissions submission
+LEFT JOIN execution_acceptances acceptance ON acceptance.submission_id = submission.submission_id
+WHERE submission.plan_id = ? AND `+activeSubmissionSQL("submission")+` AND acceptance.acceptance_id IS NULL`,
 		active.ID,
 	).Scan(&unreviewed); err != nil {
 		return err
@@ -294,13 +242,7 @@ WHERE submission.plan_id = `+r.bind(1)+`
 		return fmt.Errorf("%w: active Plan has unreviewed Submission", ErrInvariant)
 	}
 	var currentAssignments int
-	if err := tx.QueryRowContext(ctx, `
-SELECT COUNT(1)
-FROM execution_work_assignments
-WHERE plan_id = `+r.bind(1)+`
-  AND status IN ('assigned', 'active')`,
-		active.ID,
-	).Scan(&currentAssignments); err != nil {
+	if err := r.queryRow(ctx, tx, `SELECT COUNT(1) FROM execution_work_assignments WHERE plan_id = ? AND status IN ('assigned', 'active')`, active.ID).Scan(&currentAssignments); err != nil {
 		return err
 	}
 	if currentAssignments != 0 && !supersedeActiveWork {
@@ -310,77 +252,36 @@ WHERE plan_id = `+r.bind(1)+`
 		if strings.TrimSpace(replacement.RevisionReason) == "" {
 			return fmt.Errorf("%w: revision reason is required to supersede active work", ErrInvariant)
 		}
-		if err := r.releasePlanWork(
-			ctx,
-			tx,
-			active.ExecutionID,
-			active.ID,
-			commandID,
-			strings.TrimSpace(replacement.RevisionReason),
-			now,
-		); err != nil {
+		if err := r.releasePlanWork(ctx, tx, active.ExecutionID, active.ID, commandID, strings.TrimSpace(replacement.RevisionReason), now); err != nil {
 			return err
 		}
 	}
 	return r.supersedePlan(ctx, tx, active, now)
 }
 
-func (r *Repository) releasePlanWork(
-	ctx context.Context,
-	tx *sql.Tx,
-	executionID string,
-	planID string,
-	commandID string,
-	revisionReason string,
-	now time.Time,
-) error {
+func (r *Repository) releasePlanWork(ctx context.Context, tx *sql.Tx, executionID, planID, commandID, revisionReason string, now time.Time) error {
 	reason := "plan superseded: " + revisionReason
-	if err := r.enqueueAttemptCancellations(
-		ctx,
-		tx,
-		cancellationAttemptScope{
-			ExecutionID: executionID,
-			PlanID:      planID,
-		},
-		commandID,
-		reason,
-		now,
-	); err != nil {
+	if err := r.enqueueAttemptCancellations(ctx, tx, cancellationAttemptScope{ExecutionID: executionID, PlanID: planID}, commandID, reason, now); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
-UPDATE execution_attempts
-SET status = 'interrupted',
-    failure_reason = `+r.bind(1)+`,
-    version = version + 1,
-    finished_at = `+r.bind(2)+`
-WHERE plan_id = `+r.bind(3)+`
-  AND status IN ('pending', 'running')`,
+	if _, err := r.exec(ctx, tx, `
+UPDATE execution_attempts SET status = 'interrupted', failure_reason = ?, version = version + 1, finished_at = ?
+WHERE plan_id = ? AND status IN ('pending', 'running')`,
 		reason, r.timestamp(now), planID,
 	); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
+	if _, err := r.exec(ctx, tx, `
 UPDATE execution_dispatches
-SET status = 'cancelled',
-    last_error = `+r.bind(1)+`,
-    version = version + 1,
-    updated_at = `+r.bind(2)+`,
-    lease_owner = NULL,
-    lease_expires_at = NULL
-WHERE plan_id = `+r.bind(3)+`
-  AND status IN ('pending', 'claimed', 'failed')`,
+SET status = 'cancelled', last_error = ?, version = version + 1, updated_at = ?, lease_owner = NULL, lease_expires_at = NULL
+WHERE plan_id = ? AND status IN ('pending', 'claimed', 'failed')`,
 		reason, r.timestamp(now), planID,
 	); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `
-UPDATE execution_work_assignments
-SET status = 'released',
-    version = version + 1,
-    released_at = `+r.bind(1)+`
-WHERE plan_id = `+r.bind(2)+`
-  AND status IN ('assigned', 'active')`,
+	_, err := r.exec(ctx, tx, `
+UPDATE execution_work_assignments SET status = 'released', version = version + 1, released_at = ?
+WHERE plan_id = ? AND status IN ('assigned', 'active')`,
 		r.timestamp(now), planID,
 	)
 	return err
@@ -402,18 +303,15 @@ func normalizeAndValidatePlan(
 	byID := make(map[string]int, len(source))
 	for index := range source {
 		work := source[index]
-		for _, collection := range []struct {
+		for _, c := range []struct {
 			field string
 			count int
 		}{
-			{field: "acceptance_criteria", count: len(work.Spec.AcceptanceCriteria)},
-			{field: "input_refs", count: len(work.Spec.InputRefs)},
-			{field: "output_scopes", count: len(work.OutputClaims)},
+			{"acceptance_criteria", len(work.Spec.AcceptanceCriteria)},
+			{"input_refs", len(work.Spec.InputRefs)},
+			{"output_scopes", len(work.OutputClaims)},
 		} {
-			if err := protocol.ValidateExecutionProjectionLimit(
-				collection.field,
-				collection.count,
-			); err != nil {
+			if err := protocol.ValidateExecutionProjectionLimit(c.field, c.count); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -455,20 +353,11 @@ func normalizeAndValidatePlan(
 			claim.WorkItemID = work.WorkItem.ID
 			claim.SpecID = work.Spec.ID
 			claim.CreatedAt = timeOr(claim.CreatedAt, now)
-			normalized, err := protocol.NormalizeWorkOutputScope(protocol.WorkOutputScope{
-				Scope: claim.Scope,
-				Mode:  claim.Mode,
-			})
+			normalized, err := protocol.NormalizeWorkOutputScope(protocol.WorkOutputScope{Scope: claim.Scope, Mode: claim.Mode})
 			if err != nil {
-				return nil, nil, fmt.Errorf(
-					"%w: invalid output claim for %q: %v",
-					ErrInvariant,
-					work.WorkItem.ID,
-					err,
-				)
+				return nil, nil, fmt.Errorf("%w: invalid output claim for %q: %v", ErrInvariant, work.WorkItem.ID, err)
 			}
-			claim.Scope = normalized.Scope
-			claim.Mode = normalized.Mode
+			claim.Scope, claim.Mode = normalized.Scope, normalized.Mode
 		}
 		items[index] = work
 	}
@@ -493,10 +382,7 @@ func normalizeAndValidatePlan(
 	for _, dependency := range dependencies {
 		workItemID := strings.TrimSpace(dependency.WorkItemID)
 		directDependencyCounts[workItemID]++
-		if err := protocol.ValidateExecutionProjectionLimit(
-			"depends_on",
-			directDependencyCounts[workItemID],
-		); err != nil {
+		if err := protocol.ValidateExecutionProjectionLimit("depends_on", directDependencyCounts[workItemID]); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -511,8 +397,7 @@ func normalizeAndValidatePlan(
 		if _, exists := byID[dependency.WorkItemID]; !exists {
 			return nil, nil, fmt.Errorf("%w: dependency target %q is outside Plan", ErrInvariant, dependency.WorkItemID)
 		}
-		if _, exists := byID[dependency.DependsOnWorkItemID]; !exists ||
-			dependency.WorkItemID == dependency.DependsOnWorkItemID {
+		if _, exists := byID[dependency.DependsOnWorkItemID]; !exists || dependency.WorkItemID == dependency.DependsOnWorkItemID {
 			return nil, nil, fmt.Errorf("%w: dependency source %q is invalid", ErrInvariant, dependency.DependsOnWorkItemID)
 		}
 		if dependency.Kind == "" {
@@ -576,10 +461,7 @@ func validateDependencyCycles(nodes map[string]int, edges map[string][]string) e
 	return nil
 }
 
-func validateOutputClaims(
-	items []PlanWorkItem,
-	dependencies []protocol.ExecutionPlanDependency,
-) error {
+func validateOutputClaims(items []PlanWorkItem, dependencies []protocol.ExecutionPlanDependency) error {
 	type claimOwner struct {
 		workItemID string
 		scope      protocol.WorkOutputScope
@@ -587,20 +469,15 @@ func validateOutputClaims(
 	hardDependencies := make(map[string][]string, len(items))
 	for _, dependency := range dependencies {
 		if dependency.Kind == protocol.WorkDependencyHard {
-			hardDependencies[dependency.WorkItemID] = append(
-				hardDependencies[dependency.WorkItemID],
-				dependency.DependsOnWorkItemID,
-			)
+			hardDependencies[dependency.WorkItemID] = append(hardDependencies[dependency.WorkItemID], dependency.DependsOnWorkItemID)
 		}
 	}
 	claims := make([]claimOwner, 0)
 	seen := make(map[string]struct{})
 	for _, work := range items {
 		for _, claim := range work.OutputClaims {
-			comparisonKey, err := protocol.WorkOutputScopeComparisonKey(protocol.WorkOutputScope{
-				Scope: claim.Scope,
-				Mode:  claim.Mode,
-			})
+			scope := protocol.WorkOutputScope{Scope: claim.Scope, Mode: claim.Mode}
+			comparisonKey, err := protocol.WorkOutputScopeComparisonKey(scope)
 			if err != nil {
 				return fmt.Errorf("%w: invalid output claim %q: %v", ErrInvariant, claim.Scope, err)
 			}
@@ -609,29 +486,16 @@ func validateOutputClaims(
 				return fmt.Errorf("%w: duplicate output claim %q", ErrInvariant, claim.Scope)
 			}
 			seen[key] = struct{}{}
-			scope := protocol.WorkOutputScope{Scope: claim.Scope, Mode: claim.Mode}
 			for _, existing := range claims {
 				if existing.workItemID == work.WorkItem.ID {
 					continue
 				}
-				conflict, err := protocol.WorkOutputClaimsConflict(
-					work.WorkItem.ID,
-					scope,
-					existing.workItemID,
-					existing.scope,
-					hardDependencies,
-				)
+				conflict, err := protocol.WorkOutputClaimsConflict(work.WorkItem.ID, scope, existing.workItemID, existing.scope, hardDependencies)
 				if err != nil {
 					return fmt.Errorf("%w: invalid output claim %q: %v", ErrInvariant, claim.Scope, err)
 				}
 				if conflict {
-					return fmt.Errorf(
-						"%w: output %q conflicts between Work Items %q and %q",
-						ErrInvariant,
-						claim.Scope,
-						existing.workItemID,
-						work.WorkItem.ID,
-					)
+					return fmt.Errorf("%w: output %q conflicts between Work Items %q and %q", ErrInvariant, claim.Scope, existing.workItemID, work.WorkItem.ID)
 				}
 			}
 			claims = append(claims, claimOwner{workItemID: work.WorkItem.ID, scope: scope})
@@ -675,15 +539,12 @@ func (r *Repository) insertPlan(ctx context.Context, tx *sql.Tx, plan protocol.E
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `
+	_, err = r.exec(ctx, tx, `
 INSERT INTO execution_plan_revisions (
     plan_id, execution_id, revision, status, base_plan_id,
     created_by_agent_id, revision_reason, version, created_at,
     activated_at, superseded_at, metadata_json
-) VALUES (`+
-		r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+r.bind(5)+`,`+
-		r.bind(6)+`,`+r.bind(7)+`,`+r.bind(8)+`,`+r.bind(9)+`,`+r.bind(10)+`,`+
-		r.bind(11)+`,`+r.jsonBind(12)+`)`,
+) VALUES (`+storage.Placeholders(11)+`,`+r.jsonPlaceholder()+`)`,
 		plan.ID, plan.ExecutionID, plan.Revision, plan.Status, nullString(plan.BasePlanID),
 		nullString(plan.CreatedByAgentID), nullString(plan.RevisionReason), plan.Version,
 		r.timestamp(plan.CreatedAt), nullTime(plan.ActivatedAt), nullTime(plan.SupersededAt), metadataJSON,
@@ -695,16 +556,18 @@ INSERT INTO execution_plan_revisions (
 }
 
 func (r *Repository) ensureWorkItem(ctx context.Context, tx *sql.Tx, item protocol.WorkItem) error {
-	existing, err := scanWorkItem(tx.QueryRowContext(ctx, r.workItemSelect("")+`
-FROM execution_work_items WHERE work_item_id = `+r.bind(1), item.ID))
-	if err == nil {
-		wantMetadata, marshalErr := marshalMap(item.Metadata)
-		if marshalErr != nil {
-			return marshalErr
+	existing, err := storage.QueryOne(ctx, tx, r.dialect, r.workItemSelect("")+` FROM execution_work_items WHERE work_item_id = ?`, scanWorkItem, item.ID)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
+		wantMetadata, err := marshalMap(item.Metadata)
+		if err != nil {
+			return err
 		}
-		gotMetadata, marshalErr := marshalMap(existing.Metadata)
-		if marshalErr != nil {
-			return marshalErr
+		gotMetadata, err := marshalMap(existing.Metadata)
+		if err != nil {
+			return err
 		}
 		if existing.ExecutionID != item.ExecutionID || existing.LogicalKey != item.LogicalKey ||
 			existing.Kind != item.Kind || gotMetadata != wantMetadata {
@@ -712,26 +575,24 @@ FROM execution_work_items WHERE work_item_id = `+r.bind(1), item.ID))
 		}
 		return nil
 	}
-	if err != sql.ErrNoRows {
-		return err
-	}
 	metadataJSON, err := marshalMap(item.Metadata)
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `
-INSERT INTO execution_work_items (
-    work_item_id, execution_id, logical_key, kind, created_at, metadata_json
-) VALUES (`+r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+r.bind(5)+`,`+r.jsonBind(6)+`)`,
+	_, err = r.exec(ctx, tx, `
+INSERT INTO execution_work_items (work_item_id, execution_id, logical_key, kind, created_at, metadata_json)
+VALUES (`+storage.Placeholders(5)+`,`+r.jsonPlaceholder()+`)`,
 		item.ID, item.ExecutionID, item.LogicalKey, item.Kind, r.timestamp(item.CreatedAt), metadataJSON,
 	)
 	return err
 }
 
 func (r *Repository) ensureSpec(ctx context.Context, tx *sql.Tx, spec protocol.WorkItemSpec) error {
-	existing, err := scanSpec(tx.QueryRowContext(ctx, r.specSelect("")+`
-FROM execution_work_item_specs WHERE spec_id = `+r.bind(1), spec.ID))
-	if err == nil {
+	existing, err := storage.QueryOne(ctx, tx, r.dialect, r.specSelect("")+` FROM execution_work_item_specs WHERE spec_id = ?`, scanSpec, spec.ID)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
 		if existing.ExecutionID != spec.ExecutionID || existing.WorkItemID != spec.WorkItemID ||
 			existing.Version != spec.Version || existing.SpecHash != spec.SpecHash ||
 			existing.Subject != spec.Subject || existing.Objective != spec.Objective ||
@@ -739,9 +600,6 @@ FROM execution_work_item_specs WHERE spec_id = `+r.bind(1), spec.ID))
 			return fmt.Errorf("%w: immutable Work Item spec %q differs", ErrInvariant, spec.ID)
 		}
 		return nil
-	}
-	if err != sql.ErrNoRows {
-		return err
 	}
 	criteriaJSON, err := marshalSlice(spec.AcceptanceCriteria)
 	if err != nil {
@@ -755,15 +613,12 @@ FROM execution_work_item_specs WHERE spec_id = `+r.bind(1), spec.ID))
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `
+	_, err = r.exec(ctx, tx, `
 INSERT INTO execution_work_item_specs (
     spec_id, work_item_id, execution_id, spec_version, subject,
     objective, deliverable, acceptance_criteria_json, input_refs_json,
     spec_hash, created_by_agent_id, created_at, metadata_json
-) VALUES (`+
-		r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+r.bind(5)+`,`+
-		r.bind(6)+`,`+r.bind(7)+`,`+r.jsonBind(8)+`,`+r.jsonBind(9)+`,`+
-		r.bind(10)+`,`+r.bind(11)+`,`+r.bind(12)+`,`+r.jsonBind(13)+`)`,
+) VALUES (`+storage.Placeholders(7)+`,`+r.jsonPlaceholder()+`,`+r.jsonPlaceholder()+`,?,?,?,`+r.jsonPlaceholder()+`)`,
 		spec.ID, spec.WorkItemID, spec.ExecutionID, spec.Version, spec.Subject,
 		spec.Objective, spec.Deliverable, criteriaJSON, inputRefsJSON, spec.SpecHash,
 		nullString(spec.CreatedByAgentID), r.timestamp(spec.CreatedAt), metadataJSON,
@@ -772,13 +627,11 @@ INSERT INTO execution_work_item_specs (
 }
 
 func (r *Repository) insertPlanItem(ctx context.Context, tx *sql.Tx, item protocol.ExecutionPlanItem) error {
-	_, err := tx.ExecContext(ctx, `
+	_, err := r.exec(ctx, tx, `
 INSERT INTO execution_plan_items (
     plan_id, execution_id, work_item_id, spec_id, parent_work_item_id,
     is_required, is_terminal, position, created_at
-) VALUES (`+
-		r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+r.bind(5)+`,`+
-		r.bind(6)+`,`+r.bind(7)+`,`+r.bind(8)+`,`+r.bind(9)+`)`,
+) VALUES (`+storage.Placeholders(9)+`)`,
 		item.PlanID, item.ExecutionID, item.WorkItemID, item.SpecID,
 		nullString(item.ParentWorkItemID), item.Required, item.Terminal,
 		item.Position, r.timestamp(item.CreatedAt),
@@ -787,24 +640,19 @@ INSERT INTO execution_plan_items (
 }
 
 func (r *Repository) insertDependency(ctx context.Context, tx *sql.Tx, item protocol.ExecutionPlanDependency) error {
-	_, err := tx.ExecContext(ctx, `
-INSERT INTO execution_plan_dependencies (
-    plan_id, execution_id, work_item_id, depends_on_work_item_id,
-    dependency_kind, created_at
-) VALUES (`+r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+r.bind(5)+`,`+r.bind(6)+`)`,
-		item.PlanID, item.ExecutionID, item.WorkItemID, item.DependsOnWorkItemID,
-		item.Kind, r.timestamp(item.CreatedAt),
+	_, err := r.exec(ctx, tx, `
+INSERT INTO execution_plan_dependencies (plan_id, execution_id, work_item_id, depends_on_work_item_id, dependency_kind, created_at)
+VALUES (`+storage.Placeholders(6)+`)`,
+		item.PlanID, item.ExecutionID, item.WorkItemID, item.DependsOnWorkItemID, item.Kind, r.timestamp(item.CreatedAt),
 	)
 	return err
 }
 
 func (r *Repository) insertClaim(ctx context.Context, tx *sql.Tx, item protocol.ExecutionPlanOutputClaim) error {
-	_, err := tx.ExecContext(ctx, `
-INSERT INTO execution_plan_output_claims (
-    plan_id, execution_id, work_item_id, spec_id, claim_key, mode, created_at
-) VALUES (`+r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+r.bind(5)+`,`+r.bind(6)+`,`+r.bind(7)+`)`,
-		item.PlanID, item.ExecutionID, item.WorkItemID, item.SpecID,
-		item.Scope, item.Mode, r.timestamp(item.CreatedAt),
+	_, err := r.exec(ctx, tx, `
+INSERT INTO execution_plan_output_claims (plan_id, execution_id, work_item_id, spec_id, claim_key, mode, created_at)
+VALUES (`+storage.Placeholders(7)+`)`,
+		item.PlanID, item.ExecutionID, item.WorkItemID, item.SpecID, item.Scope, item.Mode, r.timestamp(item.CreatedAt),
 	)
 	return err
 }
@@ -815,17 +663,15 @@ func (r *Repository) ensureState(ctx context.Context, tx *sql.Tx, work PlanWorkI
 		return err
 	}
 	if existing == nil {
-		metadataJSON, marshalErr := marshalMap(work.State.Metadata)
-		if marshalErr != nil {
-			return marshalErr
+		metadataJSON, err := marshalMap(work.State.Metadata)
+		if err != nil {
+			return err
 		}
-		_, err = tx.ExecContext(ctx, `
+		_, err = r.exec(ctx, tx, `
 INSERT INTO execution_work_item_states (
     work_item_id, execution_id, current_spec_id, status,
     block_reason, needed_input, version, updated_at, metadata_json
-) VALUES (`+
-			r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+r.bind(5)+`,`+
-			r.bind(6)+`,`+r.bind(7)+`,`+r.bind(8)+`,`+r.jsonBind(9)+`)`,
+) VALUES (`+storage.Placeholders(8)+`,`+r.jsonPlaceholder()+`)`,
 			work.State.WorkItemID, work.State.ExecutionID, work.State.CurrentSpecID,
 			work.State.Status, nullString(work.State.BlockReason), nullString(work.State.NeededInput),
 			work.State.Version, r.timestamp(work.State.UpdatedAt), metadataJSON,
@@ -841,25 +687,17 @@ INSERT INTO execution_work_item_states (
 	blockReason := strings.TrimSpace(work.State.BlockReason)
 	neededInput := strings.TrimSpace(work.State.NeededInput)
 	if work.State.Status != protocol.WorkItemStatusWaitingInput {
-		blockReason = ""
-		neededInput = ""
+		blockReason, neededInput = "", ""
 	}
 	metadataJSON, err := marshalMap(work.State.Metadata)
 	if err != nil {
 		return err
 	}
-	result, err := tx.ExecContext(ctx, `
+	result, err := r.exec(ctx, tx, `
 UPDATE execution_work_item_states
-SET current_spec_id = `+r.bind(1)+`,
-    status = `+r.bind(2)+`,
-    block_reason = `+r.bind(3)+`,
-    needed_input = `+r.bind(4)+`,
-    metadata_json = `+r.jsonBind(5)+`,
-    version = version + 1,
-    updated_at = `+r.bind(6)+`
-WHERE work_item_id = `+r.bind(7)+`
-  AND execution_id = `+r.bind(8)+`
-  AND version = `+r.bind(9),
+SET current_spec_id = ?, status = ?, block_reason = ?, needed_input = ?,
+    metadata_json = `+r.jsonPlaceholder()+`, version = version + 1, updated_at = ?
+WHERE work_item_id = ? AND execution_id = ? AND version = ?`,
 		work.Spec.ID, work.State.Status, nullString(blockReason), nullString(neededInput),
 		metadataJSON, r.timestamp(r.currentTime()), work.WorkItem.ID,
 		work.WorkItem.ExecutionID, work.ExpectedStateVersion,
@@ -870,13 +708,7 @@ WHERE work_item_id = `+r.bind(7)+`
 	return requireOne(result)
 }
 
-func (r *Repository) validatePersistedPlanGraph(
-	ctx context.Context,
-	tx *sql.Tx,
-	planID string,
-	work []PlanWorkItem,
-	dependencies []protocol.ExecutionPlanDependency,
-) error {
+func (r *Repository) validatePersistedPlanGraph(ctx context.Context, tx *sql.Tx, planID string, work []PlanWorkItem, dependencies []protocol.ExecutionPlanDependency) error {
 	items, err := r.listPlanItems(ctx, tx, planID)
 	if err != nil {
 		return err

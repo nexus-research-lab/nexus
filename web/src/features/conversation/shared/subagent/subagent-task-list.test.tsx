@@ -39,9 +39,9 @@ describe("SubagentTaskList", () => {
     const task = { ...ACTIVE_TASK, name: " ", description: " ", agent_type: " " };
     const view = (locale: "en" | "zh") => <I18N_CONTEXT.Provider value={{ locale, setLocale: vi.fn(), t: (key) => MESSAGES[locale][key] }}><SubagentTaskList data={null} error={null} isLoading={false} onClose={vi.fn()} onRefresh={vi.fn()} onSelectTask={vi.fn()} tasks={[task]} /></I18N_CONTEXT.Provider>;
     const { rerender } = render(view("zh"));
-    expect(screen.getByRole("button", { name: new RegExp(MESSAGES.zh["agent.subagent_name_fallback"]) })).toBeTruthy();
+    expect(screen.getByRole("button", { name: new RegExp(MESSAGES.zh["execution.attempt_subagent"]) })).toBeTruthy();
     rerender(view("en"));
-    expect(screen.getByRole("button", { name: new RegExp(MESSAGES.en["agent.subagent_name_fallback"]) })).toBeTruthy();
+    expect(screen.getByRole("button", { name: new RegExp(MESSAGES.en["execution.attempt_subagent"]) })).toBeTruthy();
   });
 });
 

@@ -21,8 +21,8 @@ import { notifyCapabilitySummaryMutated } from "../../capability-summary-events"
 import { isChannelPlanned } from "../channel-model";
 import {
   buildChannelOperationIssue,
-  channelOperationNeedsReconciliation,
-  type ChannelOperationIssue,
+  buildChannelRecoveryFeedback,
+  type ChannelMutationRecoveryState,
 } from "../channel-operation-recovery";
 import {
   buildDiscordOauthUrl,
@@ -47,12 +47,6 @@ interface UseChannelConnectionOptions {
   onSaved: (item: ChannelConfigView, announce?: boolean) => void;
 }
 
-interface ChannelConnectionRecovery {
-  check: "failed" | "not_checked" | "unproven";
-  intent: ChannelConnectionIntent;
-  issue: ChannelOperationIssue;
-}
-
 export function useChannelConnectionController({
   agents,
   item,
@@ -62,62 +56,39 @@ export function useChannelConnectionController({
 }: UseChannelConnectionOptions) {
   const { locale, t } = useI18n();
   const [currentItem, setCurrentItem] = useState(item);
-  const [draft, setDraft] = useState(() => createChannelDraft(
-    item,
-    agents[0]?.agent_id || "",
-  ));
-  const [pendingDelete, setPendingDelete] =
-    useState<PendingChannelDelete | null>(null);
+  const [draft, setDraft] = useState(() => createChannelDraft(item, agents[0]?.agent_id || ""));
+  const [pendingDelete, setPendingDelete] = useState<PendingChannelDelete | null>(null);
   const [recovery, setRecovery] =
-    useState<ChannelConnectionRecovery | null>(null);
+    useState<ChannelMutationRecoveryState<ChannelConnectionIntent> | null>(null);
   const { pendingAction, runCommand } = usePendingCommand<ChannelPendingAction>();
 
-  const personalWeixin = isPersonalWeixinChannel(
-    currentItem.channel_type,
-  );
+  const personalWeixin = isPersonalWeixinChannel(currentItem.channel_type);
   const supportsQRCode = currentItem.supports_qr_code;
   const planned = isChannelPlanned(currentItem);
-  const updateField = useCallback((
-    field: ChannelCredentialField,
-    value: string,
-  ) => {
+  const updateField = useCallback((field: ChannelCredentialField, value: string) => {
     setDraft((current) => field.secret
-      ? {
-          ...current,
-          credentials: { ...current.credentials, [field.key]: value },
-        }
-      : {
-          ...current,
-          config: { ...current.config, [field.key]: value },
-        });
+      ? { ...current, credentials: { ...current.credentials, [field.key]: value } }
+      : { ...current, config: { ...current.config, [field.key]: value } });
   }, []);
 
   const refreshCurrentChannel = useCallback(async () => {
     const items = await listChannelsApi(locale);
-    const updated = items.find(
-      (value) => value.channel_type === currentItem.channel_type,
-    );
-    if (updated) {
-      setCurrentItem(updated);
-      // A completed QR registration may replace the public App ID/Bot ID while
-      // secret fields stay write-only. Reset the editable draft to the
-      // canonical server snapshot so the old identifier cannot remain visible
-      // and be submitted on the next save.
-      setDraft(createChannelDraft(updated, agents[0]?.agent_id || ""));
-      onSaved(updated, false);
-      return;
-    }
-    throw new Error("channel snapshot is unavailable");
+    const updated = items.find((value) => value.channel_type === currentItem.channel_type);
+    if (!updated) throw new Error("channel snapshot is unavailable");
+    setCurrentItem(updated);
+    // Reset draft to canonical snapshot so rotated/registered public IDs cannot stay stale.
+    setDraft(createChannelDraft(updated, agents[0]?.agent_id || ""));
+    onSaved(updated, false);
   }, [agents, currentItem.channel_type, locale, onSaved]);
 
   const {
     loading: loginLoading,
+    mutationBlocked: loginMutationBlocked,
+    recoveryNotice: loginRecoveryNotice,
     running: loginPolling,
     startLogin,
     submitVerifyCode,
     view: loginView,
-    mutationBlocked: loginMutationBlocked,
-    recoveryNotice: loginRecoveryNotice,
   } = useChannelLoginController({
     channelType: currentItem.channel_type,
     enabled: supportsQRCode,
@@ -126,170 +97,89 @@ export function useChannelConnectionController({
     runCommand,
   });
   const loginRunning = loginPolling || loginView?.status === "verify_code_required";
-  const hasManualCredentials = hasCompleteManualChannelCredentials(
-    currentItem.channel_type,
-    draft,
-  );
-  const offersQRCode = shouldStartChannelQRCodeLogin(
-    currentItem,
-    hasManualCredentials,
-  );
-  // Keep an explicit QR entry point available even when credentials already
-  // exist. Replacing a Feishu/DingTalk/WeCom app must not require saving a
-  // half-cleared credential draft first; that used to leave a stale App ID in
-  // the form and fail before the provider QR flow could start.
+  const hasManualCredentials = hasCompleteManualChannelCredentials(currentItem.channel_type, draft);
+  const offersQRCode = shouldStartChannelQRCodeLogin(currentItem, hasManualCredentials);
   const showsQRCode = supportsQRCode || loginView !== null;
 
   const saveChannel = useCallback(async () => {
-    if (!draft.agentId || planned || recovery || loginMutationBlocked || loginRunning) {
-      return false;
-    }
+    if (!draft.agentId || planned || recovery || loginMutationBlocked || loginRunning) return false;
     const intent: ChannelConnectionIntent = {
       agentId: draft.agentId,
       baseHadCredentials: currentItem.has_credentials,
       channelType: currentItem.channel_type,
       kind: "save",
       publicConfig: { ...draft.config },
-      wroteSecrets: Object.values(draft.credentials).some(
-        (value) => value.trim() !== "",
-      ),
+      wroteSecrets: Object.values(draft.credentials).some((value) => value.trim() !== ""),
     };
     const result = await runCommand({ kind: "save" }, async () => {
       try {
-        const saved = await upsertChannelConfigApi(currentItem.channel_type, {
-          agent_id: draft.agentId,
-          config: draft.config,
-          credentials: draft.credentials,
-        }, locale);
-        setCurrentItem(saved);
-        const shouldStartLogin = shouldStartChannelQRCodeLogin(
-          saved,
-          hasManualCredentials,
+        const saved = await upsertChannelConfigApi(
+          currentItem.channel_type,
+          { agent_id: draft.agentId, config: draft.config, credentials: draft.credentials },
+          locale,
         );
+        setCurrentItem(saved);
+        const shouldStartLogin = shouldStartChannelQRCodeLogin(saved, hasManualCredentials);
         onSaved(saved, !shouldStartLogin);
-        if (shouldStartLogin) {
-          await startLogin();
-        } else {
-          onClose();
-        }
+        if (shouldStartLogin) await startLogin();
+        else onClose();
         return true;
       } catch (error) {
-        const issue = buildChannelOperationIssue(error, "channel_save", t);
-        setRecovery({ check: "not_checked", intent, issue });
+        setRecovery({ check: "not_checked", intent, issue: buildChannelOperationIssue(error, "channel_save", t) });
         return false;
       }
     });
     return result ?? false;
   }, [
-    currentItem.has_credentials,
-    currentItem.channel_type,
-    draft,
-    hasManualCredentials,
-    locale,
-    onClose,
-    onSaved,
-    planned,
-    recovery,
-    loginMutationBlocked,
-    loginRunning,
-    runCommand,
-    startLogin,
-    t,
+    currentItem.channel_type, currentItem.has_credentials, draft, hasManualCredentials,
+    locale, loginMutationBlocked, loginRunning, onClose, onSaved, planned, recovery, runCommand, startLogin, t,
   ]);
 
   const deleteChannel = useCallback(async () => {
-    if (!currentItem.configured || planned || recovery || loginMutationBlocked) {
-      return;
-    }
-    const intent: ChannelConnectionIntent = {
-      channelType: currentItem.channel_type,
-      kind: "delete-channel",
-    };
+    if (!currentItem.configured || planned || recovery || loginMutationBlocked) return;
+    const intent: ChannelConnectionIntent = { channelType: currentItem.channel_type, kind: "delete-channel" };
     await runCommand({ kind: "delete-channel" }, async () => {
       try {
         await deleteChannelConfigApi(currentItem.channel_type);
-        notifyCapabilitySummaryMutated({
-          source: "channels",
-          action: "delete",
-          channel_type: currentItem.channel_type,
-        });
+        notifyCapabilitySummaryMutated({ action: "delete", channel_type: currentItem.channel_type, source: "channels" });
         await onDeleted(currentItem);
         onClose();
       } catch (error) {
-        const issue = buildChannelOperationIssue(error, "channel_delete", t);
-        setRecovery({ check: "not_checked", intent, issue });
+        setRecovery({ check: "not_checked", intent, issue: buildChannelOperationIssue(error, "channel_delete", t) });
       }
     });
-  }, [
-    currentItem,
-    loginMutationBlocked,
-    onClose,
-    onDeleted,
-    planned,
-    recovery,
-    runCommand,
-    t,
-  ]);
+  }, [currentItem, loginMutationBlocked, onClose, onDeleted, planned, recovery, runCommand, t]);
 
   const deleteAccount = useCallback(async (account: ChannelAccountView) => {
-    if (!account.account_id || recovery || loginMutationBlocked) {
-      return;
-    }
+    if (!account.account_id || recovery || loginMutationBlocked) return;
     const intent: ChannelConnectionIntent = {
       accountId: account.account_id,
       channelType: currentItem.channel_type,
       kind: "delete-account",
     };
-    await runCommand({
-      kind: "delete-account",
-      accountId: account.account_id,
-    }, async () => {
+    await runCommand({ accountId: account.account_id, kind: "delete-account" }, async () => {
       try {
-        const updated = await deleteChannelAccountApi(
-          currentItem.channel_type,
-          account.account_id,
-          locale,
-        );
+        const updated = await deleteChannelAccountApi(currentItem.channel_type, account.account_id, locale);
         setCurrentItem(updated);
-        notifyCapabilitySummaryMutated({
-          source: "channels",
-          action: "delete_account",
-          channel_type: currentItem.channel_type,
-        });
+        notifyCapabilitySummaryMutated({ action: "delete_account", channel_type: currentItem.channel_type, source: "channels" });
         onSaved(updated, false);
       } catch (error) {
-        const issue = buildChannelOperationIssue(error, "account_delete", t);
-        setRecovery({ check: "not_checked", intent, issue });
+        setRecovery({ check: "not_checked", intent, issue: buildChannelOperationIssue(error, "account_delete", t) });
       }
     });
-  }, [
-    currentItem.channel_type,
-    locale,
-    loginMutationBlocked,
-    onSaved,
-    recovery,
-    runCommand,
-    t,
-  ]);
+  }, [currentItem.channel_type, locale, loginMutationBlocked, onSaved, recovery, runCommand, t]);
 
   const reconcileConnection = useCallback(async () => {
-    if (!recovery) {
-      return;
-    }
+    if (!recovery) return;
     try {
       const items = await listChannelsApi(locale);
-      const updated = items.find(
-        (value) => value.channel_type === recovery.intent.channelType,
-      );
+      const updated = items.find((value) => value.channel_type === recovery.intent.channelType);
       if (updated) {
         setCurrentItem(updated);
         onSaved(updated, false);
       }
-      const observed = reconcileChannelConnectionIntent(recovery.intent, items);
-      if (observed !== "applied" && recovery.issue.effect !== "committed") {
-        setRecovery((current) => current
-          ? { ...current, check: "unproven" }
-          : null);
+      if (reconcileChannelConnectionIntent(recovery.intent, items) !== "applied" && recovery.issue.effect !== "committed") {
+        setRecovery((current) => (current ? { ...current, check: "unproven" } : null));
         return;
       }
       setRecovery(null);
@@ -298,119 +188,62 @@ export function useChannelConnectionController({
         onClose();
       }
     } catch {
-      setRecovery((current) => current
-        ? { ...current, check: "failed" }
-        : null);
+      setRecovery((current) => (current ? { ...current, check: "failed" } : null));
     }
   }, [currentItem, locale, onClose, onDeleted, onSaved, recovery]);
 
   const connectionRecoveryNotice = useMemo<FeedbackBannerProps | null>(() => {
-    if (!recovery) {
-      return null;
-    }
-    const needsReconciliation = channelOperationNeedsReconciliation(
-      recovery.issue,
-    );
-    const unproven = recovery.check === "unproven";
-    const base = {
-      impact: unproven
-        ? t("capability.channel_reconcile_unproven_impact")
-        : recovery.issue.impact,
-      title: recovery.issue.title,
-      tone: recovery.issue.tone,
-    } as const;
-    if (!needsReconciliation) {
-      return {
-        ...base,
-        action: {
-          label: t("capability.channel_continue_action"),
-          onClick: () => setRecovery(null),
-        },
-      };
-    }
-    return {
-      ...base,
-      action: {
-        label: unproven
-          ? t("capability.channel_start_new_intent_action")
-          : t("capability.channel_reconcile_action"),
-        onClick: () => {
-          if (unproven) {
-            setRecovery(null);
-          } else {
-            void reconcileConnection();
-          }
-        },
-      },
-    };
+    if (!recovery) return null;
+    const { action, impact, title, tone } = buildChannelRecoveryFeedback(recovery, t, {
+      onClear: () => setRecovery(null),
+      onReconcile: () => { void reconcileConnection(); },
+    });
+    return { action, impact, title, tone };
   }, [reconcileConnection, recovery, t]);
 
   const confirmDelete = useCallback(() => {
     const target = pendingDelete;
     setPendingDelete(null);
-    if (target?.kind === "channel") {
-      void deleteChannel();
-    }
-    if (target?.kind === "account") {
-      void deleteAccount(target.account);
-    }
+    if (target?.kind === "channel") void deleteChannel();
+    else if (target?.kind === "account") void deleteAccount(target.account);
   }, [deleteAccount, deleteChannel, pendingDelete]);
 
-  const deletingAccountId = pendingAction?.kind === "delete-account"
-    ? pendingAction.accountId
-    : "";
-  const closeBlocked = pendingAction !== null
-    || recovery !== null
-    || loginMutationBlocked;
+  const closeBlocked = pendingAction !== null || recovery !== null || loginMutationBlocked;
   const busy = closeBlocked || loginRecoveryNotice !== null;
-  const close = useCallback(() => {
-    if (!closeBlocked) {
-      onClose();
-    }
-  }, [closeBlocked, onClose]);
 
   return {
     busy,
-    close,
+    close: useCallback(() => { if (!closeBlocked) onClose(); }, [closeBlocked, onClose]),
     closeBlocked,
-    connectionRecoveryNotice,
     confirmDelete,
+    connectionRecoveryNotice,
     currentItem,
     deleting: pendingAction?.kind === "delete-channel",
-    deletingAccountId,
-    discordOauthUrl: currentItem.channel_type === "discord"
-      ? buildDiscordOauthUrl(draft.config)
-      : "",
+    deletingAccountId: pendingAction?.kind === "delete-account" ? pendingAction.accountId : "",
+    discordOauthUrl: currentItem.channel_type === "discord" ? buildDiscordOauthUrl(draft.config) : "",
     draft,
     loginLoading,
-    loginRunning,
-    loginView,
     loginMutationBlocked,
     loginRecoveryNotice,
+    loginRunning,
+    loginView,
+    offersQRCode,
     pendingDelete,
+    personalWeixin,
     planned,
     requestDeleteAccount: (account: ChannelAccountView) => {
-      if (account.account_id && !busy) {
-        setPendingDelete({ kind: "account", account });
-      }
+      if (account.account_id && !busy) setPendingDelete({ account, kind: "account" });
     },
     requestDeleteChannel: () => {
-      if (currentItem.configured && !planned && !busy) {
-        setPendingDelete({ kind: "channel" });
-      }
+      if (currentItem.configured && !planned && !busy) setPendingDelete({ kind: "channel" });
     },
     saveChannel,
     saving: pendingAction?.kind === "save",
-    setAgentId: (agentId: string) => setDraft((current) => ({
-      ...current,
-      agentId,
-    })),
+    setAgentId: (agentId: string) => setDraft((current) => ({ ...current, agentId })),
     setPendingDelete,
     showsQRCode,
     startLogin,
     submitVerifyCode,
-    personalWeixin,
-    offersQRCode,
     supportsQRCode,
     updateField,
   };

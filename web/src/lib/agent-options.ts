@@ -24,8 +24,6 @@ export const AGENT_PERMISSION_MODES = [
   },
 ] as const;
 
-export type AgentPermissionMode = (typeof AGENT_PERMISSION_MODES)[number]["value"];
-
 export const DEFAULT_AGENT_ALLOWED_TOOLS: readonly string[] = [];
 
 // 历史持久化值只在编辑入口清洗，内部草稿不继续传播已退休工具名。

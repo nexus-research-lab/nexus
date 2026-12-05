@@ -42,11 +42,7 @@ func (h *Handlers) HandleCancelDelivery(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	result, err := h.relay.CancelPendingDelivery(r.Context(), token, roomID, id)
-	if err != nil {
-		h.writeRelayError(w, r, err, true)
-		return
-	}
-	h.api.WriteSuccess(w, result)
+	h.writeRelayResult(w, r, result, err, true)
 }
 
 // HandleCommands 只发布跨节点可分发的产品提示命令，不暴露宿主管理与私人 Skill 目录。
@@ -222,11 +218,7 @@ func (h *Handlers) HandleListRooms(writer http.ResponseWriter, request *http.Req
 		return
 	}
 	result, err := h.relay.ListRooms(request.Context(), token)
-	if err != nil {
-		h.writeRelayError(writer, request, err, false)
-		return
-	}
-	h.api.WriteSuccess(writer, result)
+	h.writeRelayResult(writer, request, result, err, false)
 }
 
 // HandleCreateRoom 显式创建在线 Room；创建者由 Relay 设为唯一真人群主。
@@ -253,25 +245,7 @@ func (h *Handlers) HandleCreateRoom(writer http.ResponseWriter, request *http.Re
 	if input.DirectUserID != "" {
 		memberIDs = append(memberIDs, input.DirectUserID)
 	}
-	if err := h.tokens.VerifyOrganizationMembers(
-		request.Context(), authsvc.PrincipalFromContext(request.Context()), memberIDs,
-	); err != nil {
-		if errors.Is(err, authsvc.ErrOrganizationMemberInvalid) {
-			h.api.WriteError(writer, request, http.StatusForbidden, handlershared.FailureSpec{
-				Code:     "team.organization_member_required",
-				Category: protocol.FailureCategoryAuthorization,
-				Effect:   protocol.FailureEffectNotApplied,
-				Detail:   "只能邀请当前组织的成员",
-			})
-			return
-		}
-		h.api.WriteError(writer, request, http.StatusBadGateway, handlershared.FailureSpec{
-			Code:     "team.organization_check_failed",
-			Category: protocol.FailureCategoryUnavailable,
-			Effect:   protocol.FailureEffectNotApplied,
-			Detail:   "暂时无法确认群聊成员的组织归属",
-			Cause:    err,
-		})
+	if !h.verifyOrganizationMembers(writer, request, memberIDs, "暂时无法确认群聊成员的组织归属") {
 		return
 	}
 	if len(input.AgentIDs) > 0 {
@@ -280,11 +254,7 @@ func (h *Handlers) HandleCreateRoom(writer http.ResponseWriter, request *http.Re
 		}
 	}
 	result, err := h.relay.CreateRoom(request.Context(), token, idempotencyKey, input)
-	if err != nil {
-		h.writeRelayError(writer, request, err, true)
-		return
-	}
-	h.api.WriteSuccess(writer, result)
+	h.writeRelayResult(writer, request, result, err, true)
 }
 
 // HandlePostMessage 向 Team Conversation 幂等提交一条真人消息。
@@ -309,11 +279,7 @@ func (h *Handlers) HandlePostMessage(writer http.ResponseWriter, request *http.R
 		return
 	}
 	result, err := h.relay.PostMessage(request.Context(), token, conversationID, idempotencyKey, input)
-	if err != nil {
-		h.writeRelayError(writer, request, err, true)
-		return
-	}
-	h.api.WriteSuccess(writer, result)
+	h.writeRelayResult(writer, request, result, err, true)
 }
 
 // HandleSnapshot 读取一页固定上界的 Team Conversation 快照。
@@ -330,11 +296,7 @@ func (h *Handlers) HandleSnapshot(writer http.ResponseWriter, request *http.Requ
 		return
 	}
 	result, err := h.relay.Snapshot(request.Context(), token, conversationID, options)
-	if err != nil {
-		h.writeRelayError(writer, request, err, false)
-		return
-	}
-	h.api.WriteSuccess(writer, result)
+	h.writeRelayResult(writer, request, result, err, false)
 }
 
 // HandleDifference 读取一页连续 Team sync event。
@@ -351,11 +313,7 @@ func (h *Handlers) HandleDifference(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	result, err := h.relay.Difference(request.Context(), token, streamID, options)
-	if err != nil {
-		h.writeRelayError(writer, request, err, false)
-		return
-	}
-	h.api.WriteSuccess(writer, result)
+	h.writeRelayResult(writer, request, result, err, false)
 }
 
 func (h *Handlers) noStore(writer http.ResponseWriter) {
@@ -442,6 +400,57 @@ func (h *Handlers) writeRelayError(
 	h.api.WriteError(writer, request, status, failure)
 }
 
+func (h *Handlers) writeRelayResult(writer http.ResponseWriter, request *http.Request, result any, err error, mutation bool) {
+	if err != nil {
+		h.writeRelayError(writer, request, err, mutation)
+		return
+	}
+	h.api.WriteSuccess(writer, result)
+}
+
+func (h *Handlers) verifyOrganizationMembers(writer http.ResponseWriter, request *http.Request, userIDs []string, unavailableDetail string) bool {
+	err := h.tokens.VerifyOrganizationMembers(request.Context(), authsvc.PrincipalFromContext(request.Context()), userIDs)
+	if err == nil {
+		return true
+	}
+	if errors.Is(err, authsvc.ErrOrganizationMemberInvalid) {
+		h.api.WriteError(writer, request, http.StatusForbidden, handlershared.FailureSpec{
+			Code: "team.organization_member_required", Category: protocol.FailureCategoryAuthorization,
+			Effect: protocol.FailureEffectNotApplied, Detail: "只能邀请当前组织的成员",
+		})
+		return false
+	}
+	h.api.WriteError(writer, request, http.StatusBadGateway, handlershared.FailureSpec{
+		Code: "team.organization_check_failed", Category: protocol.FailureCategoryUnavailable,
+		Effect: protocol.FailureEffectNotApplied, Detail: unavailableDetail, Cause: err,
+	})
+	return false
+}
+
+type relayCodeMapping struct {
+	status     int
+	code       string
+	category   protocol.FailureCategory
+	notApplied bool
+	detail     string
+}
+
+var relayCodeMappings = map[string]relayCodeMapping{
+	"request_invalid":                {http.StatusBadRequest, "team.request_invalid", protocol.FailureCategoryValidation, true, "团队请求无效"},
+	"message_too_large":              {http.StatusRequestEntityTooLarge, "team.message_too_large", protocol.FailureCategoryValidation, true, "消息正文超过大小限制"},
+	"idempotency_key_required":       {http.StatusBadRequest, "team.idempotency_key_required", protocol.FailureCategoryValidation, true, "消息请求缺少有效的幂等标识"},
+	"resource_not_found":             {http.StatusNotFound, "team.resource_not_found", protocol.FailureCategoryNotFound, true, "团队资源不存在"},
+	"idempotency_conflict":           {http.StatusConflict, "team.idempotency_conflict", protocol.FailureCategoryConflict, true, "幂等标识已用于不同的消息"},
+	"membership_version_conflict":    {http.StatusConflict, "team.membership_version_conflict", protocol.FailureCategoryConflict, true, "群成员已经变化，请重新加载"},
+	"configuration_version_conflict": {http.StatusConflict, "team.configuration_version_conflict", protocol.FailureCategoryConflict, true, "群配置已经变化，请重新加载"},
+	"member_state_conflict":          {http.StatusConflict, "team.member_state_conflict", protocol.FailureCategoryConflict, true, "当前成员状态不允许此操作"},
+	"room_operation_forbidden":       {http.StatusForbidden, "team.room_operation_forbidden", protocol.FailureCategoryAuthorization, true, "当前成员无权执行此操作"},
+	"cursor_ahead":                   {http.StatusConflict, "team.cursor_ahead", protocol.FailureCategoryConflict, false, "同步位置超过服务端水位"},
+	"full_snapshot_required":         {http.StatusConflict, "team.full_snapshot_required", protocol.FailureCategoryConflict, false, "增量历史已裁剪，请重新获取快照"},
+	"principal_invalid":              {http.StatusBadGateway, "team.identity_rejected", protocol.FailureCategoryUnavailable, true, "团队身份暂时无法验证"},
+	"relay_unavailable":              {http.StatusServiceUnavailable, "team.unavailable", protocol.FailureCategoryUnavailable, false, "团队服务暂时不可用"},
+}
+
 func relayFailure(err error, mutation bool) (int, handlershared.FailureSpec) {
 	spec := handlershared.FailureSpec{
 		Code:     "team.upstream_failed",
@@ -454,7 +463,6 @@ func relayFailure(err error, mutation bool) (int, handlershared.FailureSpec) {
 	if !errors.As(err, &remote) {
 		return http.StatusBadGateway, spec
 	}
-
 	if remote.StatusCode == http.StatusTooManyRequests {
 		spec.Code = "team.rate_limited"
 		spec.Category = protocol.FailureCategoryRateLimited
@@ -467,82 +475,14 @@ func relayFailure(err error, mutation bool) (int, handlershared.FailureSpec) {
 		}
 		return http.StatusTooManyRequests, spec
 	}
-	switch remote.Code {
-	case "request_invalid":
-		spec.Code = "team.request_invalid"
-		spec.Category = protocol.FailureCategoryValidation
-		spec.Effect = requestEffect(mutation, true)
-		spec.Detail = "团队请求无效"
-		return http.StatusBadRequest, spec
-	case "message_too_large":
-		spec.Code = "team.message_too_large"
-		spec.Category = protocol.FailureCategoryValidation
-		spec.Effect = requestEffect(mutation, true)
-		spec.Detail = "消息正文超过大小限制"
-		return http.StatusRequestEntityTooLarge, spec
-	case "idempotency_key_required":
-		spec.Code = "team.idempotency_key_required"
-		spec.Category = protocol.FailureCategoryValidation
-		spec.Effect = requestEffect(mutation, true)
-		spec.Detail = "消息请求缺少有效的幂等标识"
-		return http.StatusBadRequest, spec
-	case "resource_not_found":
-		spec.Code = "team.resource_not_found"
-		spec.Category = protocol.FailureCategoryNotFound
-		spec.Effect = requestEffect(mutation, true)
-		spec.Detail = "团队资源不存在"
-		return http.StatusNotFound, spec
-	case "idempotency_conflict":
-		spec.Code = "team.idempotency_conflict"
-		spec.Category = protocol.FailureCategoryConflict
-		spec.Effect = requestEffect(mutation, true)
-		spec.Detail = "幂等标识已用于不同的消息"
-		return http.StatusConflict, spec
-	case "membership_version_conflict":
-		spec.Code = "team.membership_version_conflict"
-		spec.Category = protocol.FailureCategoryConflict
-		spec.Effect = requestEffect(mutation, true)
-		spec.Detail = "群成员已经变化，请重新加载"
-		return http.StatusConflict, spec
-	case "configuration_version_conflict":
-		spec.Code = "team.configuration_version_conflict"
-		spec.Category = protocol.FailureCategoryConflict
-		spec.Effect = requestEffect(mutation, true)
-		spec.Detail = "群配置已经变化，请重新加载"
-		return http.StatusConflict, spec
-	case "member_state_conflict":
-		spec.Code = "team.member_state_conflict"
-		spec.Category = protocol.FailureCategoryConflict
-		spec.Effect = requestEffect(mutation, true)
-		spec.Detail = "当前成员状态不允许此操作"
-		return http.StatusConflict, spec
-	case "room_operation_forbidden":
-		spec.Code = "team.room_operation_forbidden"
-		spec.Category = protocol.FailureCategoryAuthorization
-		spec.Effect = requestEffect(mutation, true)
-		spec.Detail = "当前成员无权执行此操作"
-		return http.StatusForbidden, spec
-	case "cursor_ahead":
-		spec.Code = "team.cursor_ahead"
-		spec.Category = protocol.FailureCategoryConflict
-		spec.Detail = "同步位置超过服务端水位"
-		return http.StatusConflict, spec
-	case "full_snapshot_required":
-		spec.Code = "team.full_snapshot_required"
-		spec.Category = protocol.FailureCategoryConflict
-		spec.Detail = "增量历史已裁剪，请重新获取快照"
-		return http.StatusConflict, spec
-	case "principal_invalid":
-		spec.Code = "team.identity_rejected"
-		spec.Effect = requestEffect(mutation, true)
-		spec.Detail = "团队身份暂时无法验证"
-		return http.StatusBadGateway, spec
-	case "relay_unavailable":
-		spec.Code = "team.unavailable"
-		return http.StatusServiceUnavailable, spec
-	default:
-		return http.StatusBadGateway, spec
+	if mapped, ok := relayCodeMappings[remote.Code]; ok {
+		spec.Code = mapped.code
+		spec.Category = mapped.category
+		spec.Effect = requestEffect(mutation, mapped.notApplied)
+		spec.Detail = mapped.detail
+		return mapped.status, spec
 	}
+	return http.StatusBadGateway, spec
 }
 
 func requestEffect(mutation bool, notApplied bool) protocol.FailureEffect {
@@ -713,9 +653,5 @@ func (h *Handlers) HandleMarkRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.relay.MarkRead(r.Context(), token, roomID, input)
-	if err != nil {
-		h.writeRelayError(w, r, err, true)
-		return
-	}
-	h.api.WriteSuccess(w, result)
+	h.writeRelayResult(w, r, result, err, true)
 }

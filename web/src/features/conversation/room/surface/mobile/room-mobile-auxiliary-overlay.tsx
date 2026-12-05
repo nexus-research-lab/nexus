@@ -55,7 +55,7 @@ export function RoomMobileAuxiliaryOverlay({
   }
 
   const title = activeTab === "workspace"
-    ? t("room.workspace")
+    ? t("login.intro_workspace_title")
     : t("room.workgraph");
 
   return (

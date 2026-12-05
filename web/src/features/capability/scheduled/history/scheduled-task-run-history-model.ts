@@ -23,7 +23,7 @@ type RunStatusDefinition = Omit<RunStatusMeta, "label"> & { label: TranslationKe
 
 const RUN_STATUS_META: Record<ScheduledTaskRunLedgerStatus, RunStatusDefinition> = {
   cancelled: { label: "capability.scheduled_history_run_cancelled", tone: "idle" },
-  failed: { label: "capability.scheduled_history_run_failed", tone: "default" },
+  failed: { label: "subagents.status_failed", tone: "default" },
   pending: { label: "capability.scheduled_history_run_pending", tone: "default" },
   running: { label: "capability.scheduled_history_run_running", tone: "running" },
   skipped: { label: "capability.scheduled_history_run_skipped", tone: "idle" },
@@ -50,11 +50,11 @@ export function formatDuration(
   }
   const diffSeconds = Math.max(0, Math.round((finishedAt - startedAt) / 1000));
   if (diffSeconds < 60) {
-    return t("capability.scheduled_history_duration_seconds", { seconds: diffSeconds });
+    return t("execution.duration_seconds", { seconds: diffSeconds });
   }
   const minutes = Math.floor(diffSeconds / 60);
   const seconds = diffSeconds % 60;
-  return t("capability.scheduled_history_duration_minutes", { minutes, seconds });
+  return t("execution.duration_minutes", { minutes, seconds });
 }
 
 export function getStatusMeta(status: ScheduledTaskRunLedgerStatus, t: Translate): RunStatusMeta {
@@ -84,15 +84,15 @@ export function getTaskStatusMeta(task: ScheduledTaskItem, t: Translate): RunSta
     return { label: t("capability.scheduled_history_deletion_review"), tone: "idle" };
   }
   if (task.deletion_state?.trim()) {
-    return { label: t("capability.scheduled_history_deleting"), tone: "idle" };
+    return { label: t("capability.skills_detail_deleting"), tone: "idle" };
   }
   if (task.running) {
     return { label: t("capability.scheduled_history_task_running"), tone: "running" };
   }
   if (task.enabled) {
-    return { label: t("capability.scheduled_history_task_enabled"), tone: "active" };
+    return { label: t("agent_options.skills.enabled_section"), tone: "active" };
   }
-  return { label: t("capability.scheduled_history_task_paused"), tone: "idle" };
+  return { label: t("team.agent_paused"), tone: "idle" };
 }
 
 export function artifactFileName(path: string): string {
@@ -154,7 +154,7 @@ function buildRetryAction({
       ? deletionActionLabel(task, t)
       : t(isRetryUnconfirmed
         ? "capability.scheduled_history_retry_unconfirmed"
-        : isRetrying ? "capability.scheduled_history_retry_busy" : "capability.scheduled_history_retry"),
+        : isRetrying ? "capability.scheduled_history_retry_busy" : "message.rerun"),
     title: taskDeleting
       ? task.deletion_state?.trim() === "review_required"
         ? t("capability.scheduled_history_retry_deletion_review")

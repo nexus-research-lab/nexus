@@ -87,38 +87,39 @@ func (s *Service) UpdateAtVersion(
 	return s.updateAtVersion(ctx, provider, input, &expectedVersion)
 }
 
+func (s *Service) loadManagedVisibleProvider(ctx context.Context, provider string) (string, *providerstore.Entity, error) {
+	normalizedProvider, err := normalizeProviderReference(provider, false)
+	if err != nil {
+		return "", nil, invalidInputError(err)
+	}
+	current, err := s.repository.GetVisibleByProvider(ctx, ownerUserIDFromContext(ctx), normalizedProvider)
+	if err != nil {
+		return "", nil, mutationNotAppliedError(err)
+	}
+	if current == nil {
+		return "", nil, fmt.Errorf("%w: %s", ErrProviderNotFound, normalizedProvider)
+	}
+	if err = s.requireProviderManagement(ctx, *current); err != nil {
+		return "", nil, err
+	}
+	return normalizedProvider, current, nil
+}
+
 func (s *Service) updateAtVersion(
 	ctx context.Context,
 	provider string,
 	input UpdateInput,
 	expectedVersion *int64,
 ) (*Record, error) {
-	normalizedProvider, err := normalizeProviderReference(provider, false)
+	normalizedProvider, current, err := s.loadManagedVisibleProvider(ctx, provider)
 	if err != nil {
-		return nil, invalidInputError(err)
-	}
-	current, err := s.repository.GetVisibleByProvider(ctx, ownerUserIDFromContext(ctx), normalizedProvider)
-	if err != nil {
-		return nil, mutationNotAppliedError(err)
-	}
-	if current == nil {
-		return nil, fmt.Errorf("%w: %s", ErrProviderNotFound, normalizedProvider)
-	}
-	if err = s.requireProviderManagement(ctx, *current); err != nil {
 		return nil, err
 	}
 	version := current.ConfigurationVersion
 	if expectedVersion != nil {
 		version = *expectedVersion
 	}
-	return s.updateProviderAtVersion(
-		ctx,
-		normalizedProvider,
-		*current,
-		input,
-		version,
-		false,
-	)
+	return s.updateProviderAtVersion(ctx, normalizedProvider, *current, input, version, false)
 }
 
 // PatchAtVersion 在 expectedVersion 对应的最新持久状态上合并 Provider patch。
@@ -128,28 +129,11 @@ func (s *Service) PatchAtVersion(
 	input PatchInput,
 	expectedVersion int64,
 ) (*Record, error) {
-	normalizedProvider, err := normalizeProviderReference(provider, false)
+	normalizedProvider, current, err := s.loadManagedVisibleProvider(ctx, provider)
 	if err != nil {
-		return nil, invalidInputError(err)
-	}
-	current, err := s.repository.GetVisibleByProvider(ctx, ownerUserIDFromContext(ctx), normalizedProvider)
-	if err != nil {
-		return nil, mutationNotAppliedError(err)
-	}
-	if current == nil {
-		return nil, fmt.Errorf("%w: %s", ErrProviderNotFound, normalizedProvider)
-	}
-	if err = s.requireProviderManagement(ctx, *current); err != nil {
 		return nil, err
 	}
-	return s.updateProviderAtVersion(
-		ctx,
-		normalizedProvider,
-		*current,
-		updateInputFromPatch(*current, input),
-		expectedVersion,
-		false,
-	)
+	return s.updateProviderAtVersion(ctx, normalizedProvider, *current, updateInputFromPatch(*current, input), expectedVersion, false)
 }
 
 func (s *Service) updateProviderAtVersion(
@@ -205,21 +189,7 @@ func (s *Service) UpdatePublic(ctx context.Context, provider string, input Updat
 
 // Delete 删除 Provider 配置；强制删除会保留显式绑定，并让运行时暂时回退到用户默认模型。
 func (s *Service) Delete(ctx context.Context, provider string, input DeleteInput) (*DeleteResult, error) {
-	normalizedProvider, err := normalizeProviderReference(provider, false)
-	if err != nil {
-		return nil, invalidInputError(err)
-	}
-	current, err := s.repository.GetVisibleByProvider(ctx, ownerUserIDFromContext(ctx), normalizedProvider)
-	if err != nil {
-		return nil, mutationNotAppliedError(err)
-	}
-	if current == nil {
-		return nil, fmt.Errorf("%w: %s", ErrProviderNotFound, normalizedProvider)
-	}
-	if err = s.requireProviderManagement(ctx, *current); err != nil {
-		return nil, err
-	}
-	return s.deleteProviderAtVersion(ctx, normalizedProvider, *current, input, current.ConfigurationVersion)
+	return s.deleteAtVersion(ctx, provider, input, nil)
 }
 
 // DeleteAtVersion 以 Provider configuration_version CAS 执行删除与 Agent 重分配。
@@ -229,21 +199,24 @@ func (s *Service) DeleteAtVersion(
 	input DeleteInput,
 	expectedVersion int64,
 ) (*DeleteResult, error) {
-	normalizedProvider, err := normalizeProviderReference(provider, false)
+	return s.deleteAtVersion(ctx, provider, input, &expectedVersion)
+}
+
+func (s *Service) deleteAtVersion(
+	ctx context.Context,
+	provider string,
+	input DeleteInput,
+	expectedVersion *int64,
+) (*DeleteResult, error) {
+	normalizedProvider, current, err := s.loadManagedVisibleProvider(ctx, provider)
 	if err != nil {
-		return nil, invalidInputError(err)
-	}
-	current, err := s.repository.GetVisibleByProvider(ctx, ownerUserIDFromContext(ctx), normalizedProvider)
-	if err != nil {
-		return nil, mutationNotAppliedError(err)
-	}
-	if current == nil {
-		return nil, fmt.Errorf("%w: %s", ErrProviderNotFound, normalizedProvider)
-	}
-	if err = s.requireProviderManagement(ctx, *current); err != nil {
 		return nil, err
 	}
-	return s.deleteProviderAtVersion(ctx, normalizedProvider, *current, input, expectedVersion)
+	version := current.ConfigurationVersion
+	if expectedVersion != nil {
+		version = *expectedVersion
+	}
+	return s.deleteProviderAtVersion(ctx, normalizedProvider, *current, input, version)
 }
 
 // DeletePublic 删除订阅运营使用的公共 Provider 配置。

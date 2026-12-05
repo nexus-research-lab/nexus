@@ -4,6 +4,7 @@
  * POS: workspace 修改恢复的纯模型；不发送请求，也不把传输失败解释为未执行。
  */
 
+import { encodeIntentKey } from "@/shared/lib/recovery/mutation-recovery";
 import type {
   WorkspaceEntryMutationResponse,
   WorkspaceEntryRenameResponse,
@@ -69,10 +70,6 @@ export interface WorkspaceUploadOutcome {
   status: WorkspaceUploadOutcomeStatus;
 }
 
-function lockSegment(value: string): string {
-  return `${value.length}:${value}`;
-}
-
 /**
  * 锁只覆盖同一 Agent 下的同一条副作用意图。长度前缀避免路径和分隔符碰撞；
  * 这个键只留在当前页面内，不进入业务协议、持久化或授权判断。
@@ -80,17 +77,13 @@ function lockSegment(value: string): string {
 export function getWorkspaceMutationIntentKey(
   intent: WorkspaceMutationIntent,
 ): string {
-  const segments = [intent.agentId, intent.command];
+  const segments: Array<string | number> = [intent.agentId, intent.command];
   switch (intent.command) {
     case "create":
       segments.push(intent.entryType, intent.path);
       break;
     case "rename":
-      segments.push(
-        intent.isDirectory ? "directory" : "file",
-        intent.path,
-        intent.newPath,
-      );
+      segments.push(intent.isDirectory ? "directory" : "file", intent.path, intent.newPath);
       break;
     case "delete":
       segments.push(intent.path);
@@ -99,13 +92,13 @@ export function getWorkspaceMutationIntentKey(
       segments.push(
         intent.targetDirectory ?? "",
         intent.file.name,
-        String(intent.file.size),
-        String(intent.file.lastModified),
+        intent.file.size,
+        intent.file.lastModified,
         intent.file.type,
       );
       break;
   }
-  return segments.map(lockSegment).join("|");
+  return encodeIntentKey(segments);
 }
 
 function containsWorkspacePath(

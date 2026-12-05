@@ -43,7 +43,7 @@ func (h *Handlers) HandleConversationMessages(writer http.ResponseWriter, reques
 }
 
 func conversationMessagePageRequest(request *http.Request) (sessionpkg.MessagePageRequest, error) {
-	limit, err := positiveQueryInt(request, "limit")
+	limit, err := positiveQueryInt64(request, "limit")
 	if err != nil {
 		return sessionpkg.MessagePageRequest{}, err
 	}
@@ -51,29 +51,17 @@ func conversationMessagePageRequest(request *http.Request) (sessionpkg.MessagePa
 	if err != nil {
 		return sessionpkg.MessagePageRequest{}, err
 	}
-	aroundLimit, err := positiveQueryInt(request, "around_limit")
+	aroundLimit, err := positiveQueryInt64(request, "around_limit")
 	if err != nil {
 		return sessionpkg.MessagePageRequest{}, err
 	}
 	return sessionpkg.MessagePageRequest{
-		Limit:                limit,
+		Limit:                int(limit),
 		BeforeRoundID:        strings.TrimSpace(request.URL.Query().Get("before_round_id")),
 		BeforeRoundTimestamp: beforeRoundTimestamp,
 		AroundRoundID:        strings.TrimSpace(request.URL.Query().Get("around_round_id")),
-		AroundLimit:          aroundLimit,
+		AroundLimit:          int(aroundLimit),
 	}, nil
-}
-
-func positiveQueryInt(request *http.Request, name string) (int, error) {
-	raw := strings.TrimSpace(request.URL.Query().Get(name))
-	if raw == "" {
-		return 0, nil
-	}
-	value, err := strconv.Atoi(raw)
-	if err != nil || value <= 0 {
-		return 0, errors.New(name + " 参数错误")
-	}
-	return value, nil
 }
 
 func positiveQueryInt64(request *http.Request, name string) (int64, error) {
@@ -177,20 +165,7 @@ func (h *Handlers) HandleCreateConversation(writer http.ResponseWriter, request 
 		return
 	}
 	item, err := h.roomService.CreateConversation(request.Context(), chi.URLParam(request, "room_id"), payload)
-	if errors.Is(err, roompkg.ErrRoomNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if errors.Is(err, roompkg.ErrMainAgentSingleConversation) {
-		h.api.WriteFailure(writer, http.StatusConflict, err.Error())
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, true) {
 		return
 	}
 	h.broadcastRoomResync(request.Context(), item.Room.ID, item.Conversation.ID, "conversation_created")
@@ -209,24 +184,7 @@ func (h *Handlers) HandleForkConversation(writer http.ResponseWriter, request *h
 		chi.URLParam(request, "conversation_id"),
 		payload,
 	)
-	if errors.Is(err, roompkg.ErrRoomNotFound) || errors.Is(err, roompkg.ErrConversationNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if errors.Is(err, roompkg.ErrConversationForkUnsupported) {
-		h.api.WriteFailure(writer, http.StatusUnprocessableEntity, err.Error())
-		return
-	}
-	if errors.Is(err, roompkg.ErrMainAgentSingleConversation) {
-		h.api.WriteFailure(writer, http.StatusConflict, err.Error())
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, true) {
 		return
 	}
 	h.broadcastRoomResync(request.Context(), item.Room.ID, item.Conversation.ID, "conversation_forked")
@@ -245,16 +203,7 @@ func (h *Handlers) HandleUpdateConversation(writer http.ResponseWriter, request 
 		chi.URLParam(request, "conversation_id"),
 		payload,
 	)
-	if errors.Is(err, roompkg.ErrRoomNotFound) || errors.Is(err, roompkg.ErrConversationNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, true) {
 		return
 	}
 	h.broadcastRoomResync(request.Context(), item.Room.ID, item.Conversation.ID, "conversation_updated")
@@ -269,16 +218,7 @@ func (h *Handlers) HandleDeleteConversation(writer http.ResponseWriter, request 
 		_ = h.roomRealtime.InterruptConversation(request.Context(), conversationID, "对话已删除")
 	}
 	item, err := h.roomService.DeleteConversation(request.Context(), roomID, conversationID)
-	if errors.Is(err, roompkg.ErrRoomNotFound) || errors.Is(err, roompkg.ErrConversationNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		if handlershared.IsClientMessageError(err) {
-			h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-			return
-		}
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, err, true) {
 		return
 	}
 	h.broadcastRoomResync(request.Context(), roomID, conversationID, "conversation_deleted")
@@ -292,13 +232,7 @@ func (h *Handlers) HandleCloseConversationRuntime(writer http.ResponseWriter, re
 	if h.roomRealtime != nil {
 		_ = h.roomRealtime.InterruptConversation(request.Context(), conversationID, "对话标签页已关闭")
 	}
-	err := h.roomService.CloseConversationRuntime(request.Context(), roomID, conversationID)
-	if errors.Is(err, roompkg.ErrRoomNotFound) || errors.Is(err, roompkg.ErrConversationNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeRoomError(writer, h.roomService.CloseConversationRuntime(request.Context(), roomID, conversationID), false) {
 		return
 	}
 	h.api.WriteSuccess(writer, map[string]bool{"closed": true})

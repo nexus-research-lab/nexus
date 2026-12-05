@@ -254,7 +254,7 @@ describe("selectProviderSetup", () => {
     }));
     expect(selectProviderSetup(configured)).toMatchObject({
       apiKeyRequired: false,
-      submitLabelKey: "onboarding.provider_setup_provider_continue",
+      submitLabelKey: "composer.continue",
       usesBuiltinEndpoint: true,
     });
   });

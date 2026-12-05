@@ -20,19 +20,13 @@ import {
   updateSingleSkillApi,
 } from "@/lib/api/capability/skill-api";
 import { ApiRequestError } from "@/lib/api/core/http-error";
-import {
-  projectMutationFailure,
-  type MutationFailureEffect,
-} from "@/lib/error-message";
+import { projectMutationFailure, type MutationFailureEffect } from "@/lib/error-message";
 import { useI18n } from "@/shared/i18n/i18n-context";
-import type {
-  ExternalSkillSearchItem,
-  SkillDetail,
-  SkillInfo,
-} from "@/types/capability/skill";
+import type { TranslationKey } from "@/shared/i18n/messages";
+import type { ExternalSkillSearchItem, SkillDetail, SkillInfo } from "@/types/capability/skill";
 
-import { formatDeployFailureMessage } from "./skill-deploy-failures";
 import { externalSkillKey } from "../external/external-skill-model";
+import { formatDeployFailureMessage } from "./skill-deploy-failures";
 import {
   type SkillImportDialogMode,
   type SkillMarketplaceFeedbackActions,
@@ -44,10 +38,7 @@ import {
   skillOperationTargetName,
   type SkillOperationIntent,
 } from "./skill-operation-recovery";
-import {
-  buildSkillUpdateCheckNotice,
-  type SkillUpdateCheckNotice,
-} from "./skill-update-check-model";
+import { buildSkillUpdateCheckNotice, type SkillUpdateCheckNotice } from "./skill-update-check-model";
 
 const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const UPDATE_CHECK_MESSAGE_TTL_MS = 5000;
@@ -116,15 +107,11 @@ async function readSkillTarget(
   skillName: string,
 ): Promise<{ detail: SkillDetail | null; readable: true } | { readable: false }> {
   try {
-    return {
-      detail: await getSkillDetailApi(skillName),
-      readable: true,
-    };
+    return { detail: await getSkillDetailApi(skillName), readable: true };
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 404) {
-      return { detail: null, readable: true };
-    }
-    return { readable: false };
+    return error instanceof ApiRequestError && error.status === 404
+      ? { detail: null, readable: true }
+      : { readable: false };
   }
 }
 
@@ -139,26 +126,19 @@ export function useSkillOperations({
   const [updateCheckMode, setUpdateCheckMode] = useState<"auto" | "manual" | null>(null);
   const checkingUpdates = updateCheckMode !== null;
   const checkingUpdatesManual = updateCheckMode === "manual";
-  const [checkUpdateNotice, setCheckUpdateNotice] =
-    useState<SkillUpdateCheckNotice | null>(null);
-  const [lastUpdateCheckedAt, setLastUpdateCheckedAt] = useState<number | null>(
-    readLastUpdateCheckTime,
-  );
+  const [checkUpdateNotice, setCheckUpdateNotice] = useState<SkillUpdateCheckNotice | null>(null);
+  const [lastUpdateCheckedAt, setLastUpdateCheckedAt] = useState<number | null>(readLastUpdateCheckTime);
   const [importing, setImporting] = useState(false);
-  const [importDialogMode, setImportDialogMode] =
-    useState<SkillImportDialogMode | null>(null);
-  const [busySkillNames, setBusySkillNames] =
-    useState<ReadonlySet<string>>(() => new Set());
-  const [busyExternalKeys, setBusyExternalKeys] =
-    useState<ReadonlySet<string>>(() => new Set());
+  const [importDialogMode, setImportDialogMode] = useState<SkillImportDialogMode | null>(null);
+  const [busySkillNames, setBusySkillNames] = useState<ReadonlySet<string>>(() => new Set());
+  const [busyExternalKeys, setBusyExternalKeys] = useState<ReadonlySet<string>>(() => new Set());
+
   const checkingRef = useRef(false);
   const importingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeIntentKeysRef = useRef(new Set<string>());
   const pendingRecoveriesRef = useRef(new Map<string, PendingSkillRecovery>());
-  const reconcileRecoveryRef = useRef<(
-    key: string,
-  ) => Promise<RecoveryResult>>(async () => "stale");
+  const reconcileRecoveryRef = useRef<(key: string) => Promise<RecoveryResult>>(async () => "stale");
 
   const recordUpdateCheck = useCallback(() => {
     const checkedAt = Date.now();
@@ -172,18 +152,12 @@ export function useSkillOperations({
 
   const operationLabel = useCallback((intent: SkillOperationIntent): string => {
     switch (intent.kind) {
-      case "check_updates":
-        return t("capability.skill_operation_check_updates");
-      case "delete":
-        return t("capability.skill_operation_delete", { name: intent.skillName });
-      case "update":
-        return t("capability.skill_operation_update", { name: intent.skillName });
-      case "import_local":
-        return t("capability.skill_operation_import_local", { name: intent.fileName });
-      case "import_git":
-        return t("capability.skill_operation_import_git");
-      case "import_external":
-        return t("capability.skill_operation_import_external", { name: intent.skillName });
+      case "check_updates": return t("capability.skill_operation_check_updates");
+      case "delete": return t("capability.skill_operation_delete", { name: intent.skillName });
+      case "update": return t("capability.skill_operation_update", { name: intent.skillName });
+      case "import_local": return t("capability.skill_operation_import_local", { name: intent.fileName });
+      case "import_git": return t("capability.skill_operation_import_git");
+      case "import_external": return t("capability.skill_operation_import_local", { name: intent.skillName });
     }
   }, [t]);
 
@@ -193,42 +167,57 @@ export function useSkillOperations({
     }
   }, []);
 
-  const reportCommittedRefreshFailure = useCallback((
-    recovery: PendingSkillRecovery,
+  const reportPersistentWarning = useCallback((
+    titleKey: TranslationKey,
+    impactKey: TranslationKey,
+    nextStepKey: TranslationKey,
+    options: {
+      actionLabel?: TranslationKey;
+      message?: string;
+      onAction?: () => void;
+      pending?: boolean;
+    } = {},
   ) => {
-    const operation = operationLabel(recovery.intent);
     feedback.report({
-      action: {
-        label: t("capability.skill_operation_refresh_action"),
-        onClick: () => {
-          void reconcileRecoveryRef.current(recovery.key);
-        },
-      },
-      impact: t("capability.skill_operation_committed_impact"),
-      message: t("capability.skill_operation_committed_message", { operation }),
-      nextStep: t("capability.skill_operation_committed_next_step"),
-      pending: false,
+      action: options.actionLabel && options.onAction
+        ? { label: t(options.actionLabel), onClick: options.onAction }
+        : undefined,
+      impact: t(impactKey),
+      message: options.message,
+      nextStep: t(nextStepKey),
+      pending: options.pending ?? false,
       persistent: true,
-      title: t("capability.skill_operation_committed_title"),
+      title: t(titleKey),
       tone: "warning",
     });
-  }, [feedback, operationLabel, t]);
+  }, [feedback, t]);
 
-  const reconcileRecovery = useCallback(async (
-    recoveryKey: string,
-  ): Promise<RecoveryResult> => {
+  const reportCommittedRefreshFailure = useCallback((recovery: PendingSkillRecovery) => {
+    reportPersistentWarning(
+      "capability.skill_operation_committed_title",
+      "capability.skill_operation_committed_impact",
+      "capability.skill_operation_committed_next_step",
+      {
+        actionLabel: "common.refresh",
+        message: t("capability.skill_operation_committed_message", { operation: operationLabel(recovery.intent) }),
+        onAction: () => { void reconcileRecoveryRef.current(recovery.key); },
+      },
+    );
+  }, [operationLabel, reportPersistentWarning, t]);
+
+  const reconcileRecovery = useCallback(async (recoveryKey: string): Promise<RecoveryResult> => {
     const recovery = pendingRecoveriesRef.current.get(recoveryKey);
     if (!recovery) return "stale";
     const operation = operationLabel(recovery.intent);
-    feedback.report({
-      impact: t("capability.skill_operation_checking_impact"),
-      message: t("capability.skill_operation_checking_message", { operation }),
-      nextStep: t("capability.skill_operation_checking_next_step"),
-      pending: true,
-      persistent: true,
-      title: t("capability.skill_operation_checking_title"),
-      tone: "warning",
-    });
+    reportPersistentWarning(
+      "capability.skill_operation_checking_title",
+      "capability.skill_operation_checking_impact",
+      "capability.skill_operation_checking_next_step",
+      {
+        message: t("capability.skill_operation_checking_message", { operation }),
+        pending: true,
+      },
+    );
 
     let catalogRefreshed = false;
     try {
@@ -236,9 +225,7 @@ export function useSkillOperations({
     } catch {
       // 只读刷新异常仍按刷新失败处理；不能回到 mutation 路径。
     }
-    if (pendingRecoveriesRef.current.get(recoveryKey) !== recovery) {
-      return "stale";
-    }
+    if (pendingRecoveriesRef.current.get(recoveryKey) !== recovery) return "stale";
     if (recovery.effect === "committed") {
       if (catalogRefreshed) {
         removeRecovery(recovery);
@@ -253,9 +240,7 @@ export function useSkillOperations({
     const target = targetName
       ? await readSkillTarget(targetName)
       : { readable: true as const, detail: null };
-    if (pendingRecoveriesRef.current.get(recoveryKey) !== recovery) {
-      return "stale";
-    }
+    if (pendingRecoveriesRef.current.get(recoveryKey) !== recovery) return "stale";
     const outcome = target.readable
       ? reconcileSkillOperation(recovery.intent, target.detail)
       : "unproven";
@@ -271,69 +256,46 @@ export function useSkillOperations({
       return "applied";
     }
 
+    const recheckAction = () => { void reconcileRecoveryRef.current(recovery.key); };
     if (!catalogRefreshed || !target.readable) {
-      feedback.report({
-        action: {
-          label: t("capability.skill_operation_recheck_action"),
-          onClick: () => {
-            void reconcileRecoveryRef.current(recovery.key);
-          },
+      reportPersistentWarning(
+        "capability.skill_operation_unknown_title",
+        "capability.skill_operation_unknown_impact",
+        "capability.skill_operation_reconcile_failed_next_step",
+        {
+          actionLabel: "capability.skill_operation_recheck_action",
+          message: t("capability.skill_operation_reconcile_failed_message", { operation }),
+          onAction: recheckAction,
         },
-        impact: t("capability.skill_operation_unknown_impact"),
-        message: t("capability.skill_operation_reconcile_failed_message", {
-          operation,
-        }),
-        nextStep: t("capability.skill_operation_reconcile_failed_next_step"),
-        pending: false,
-        persistent: true,
-        title: t("capability.skill_operation_unknown_title"),
-        tone: "warning",
-      });
+      );
       return "failed";
     }
-
     if (recovery.effect === "accepted") {
-      feedback.report({
-        action: {
-          label: t("capability.skill_operation_recheck_action"),
-          onClick: () => {
-            void reconcileRecoveryRef.current(recovery.key);
-          },
+      reportPersistentWarning(
+        "capability.skill_operation_accepted_title",
+        "capability.skill_operation_accepted_impact",
+        "capability.skill_operation_accepted_next_step",
+        {
+          actionLabel: "capability.skill_operation_recheck_action",
+          onAction: recheckAction,
         },
-        impact: t("capability.skill_operation_accepted_impact"),
-        nextStep: t("capability.skill_operation_accepted_next_step"),
-        pending: false,
-        persistent: true,
-        title: t("capability.skill_operation_accepted_title"),
-        tone: "warning",
-      });
+      );
       return "unproven";
     }
-
-    feedback.report({
-      action: {
-        label: t("capability.skill_operation_new_intent_action"),
-        onClick: () => {
+    reportPersistentWarning(
+      "capability.skill_operation_unknown_title",
+      "capability.skill_operation_unknown_impact",
+      "capability.skill_operation_unknown_next_step",
+      {
+        actionLabel: "capability.connector_new_intent_action",
+        onAction: () => {
           removeRecovery(recovery);
           feedback.clear();
         },
       },
-      impact: t("capability.skill_operation_unknown_impact"),
-      nextStep: t("capability.skill_operation_unknown_next_step"),
-      pending: false,
-      persistent: true,
-      title: t("capability.skill_operation_unknown_title"),
-      tone: "warning",
-    });
+    );
     return "unproven";
-  }, [
-    feedback,
-    operationLabel,
-    refreshCatalog,
-    removeRecovery,
-    reportCommittedRefreshFailure,
-    t,
-  ]);
+  }, [feedback, operationLabel, refreshCatalog, removeRecovery, reportCommittedRefreshFailure, reportPersistentWarning, t]);
 
   useEffect(() => {
     reconcileRecoveryRef.current = reconcileRecovery;
@@ -362,12 +324,10 @@ export function useSkillOperations({
         const failure = projectMutationFailure(error, failureFallback);
         if (failure.effect === "not_applied") {
           feedback.report({
-            impact: t("capability.skill_operation_not_applied_impact"),
+            impact: t("subagents.action_not_applied_impact"),
             nextStep: t("capability.skill_operation_not_applied_next_step"),
             pending: false,
-            title: t("capability.skill_operation_not_applied_title", {
-              operation: operationLabel(intent),
-            }),
+            title: t("capability.skill_operation_not_applied_title", { operation: operationLabel(intent) }),
             tone: "error",
           });
           return false;
@@ -381,9 +341,7 @@ export function useSkillOperations({
           presentSuccess: presentCommitted,
         };
         pendingRecoveriesRef.current.set(key, recovery);
-        if (failure.effect === "committed") {
-          applyCommittedUI(recovery);
-        }
+        if (failure.effect === "committed") applyCommittedUI(recovery);
         const recoveryResult = await reconcileRecovery(recovery.key);
         return failure.effect === "committed" || recoveryResult === "applied";
       }
@@ -420,19 +378,10 @@ export function useSkillOperations({
         onResponse: (result) => {
           responseReceived = true;
           recordUpdateCheck();
-          setCheckUpdateNotice(buildSkillUpdateCheckNotice(
-            result.available_skills.length,
-            result.failures,
-            manual,
-          ));
+          setCheckUpdateNotice(buildSkillUpdateCheckNotice(result.available_skills.length, result.failures, manual));
         },
-        presentCommitted: () => feedback.success(
-          t("capability.skill_operation_check_updates_complete"),
-        ),
-        presentSuccess: () => {
-          // 详细结果由紧邻更新列表的 notice 展示，不再叠加第二条成功反馈。
-          feedback.clear();
-        },
+        presentCommitted: () => feedback.success(t("capability.skill_operation_check_updates_complete")),
+        presentSuccess: () => { feedback.clear(); },
       });
     } finally {
       if (!manual && !responseReceived) recordUpdateCheck();
@@ -442,172 +391,128 @@ export function useSkillOperations({
   }, [executeMutation, feedback, recordUpdateCheck, t]);
 
   useEffect(() => {
-    const now = Date.now();
-    if (lastUpdateCheckedAt && now - lastUpdateCheckedAt < UPDATE_CHECK_INTERVAL_MS) return;
+    if (lastUpdateCheckedAt && Date.now() - lastUpdateCheckedAt < UPDATE_CHECK_INTERVAL_MS) return;
     void runUpdateCheck(false);
   }, [lastUpdateCheckedAt, runUpdateCheck]);
 
   useEffect(() => {
     if (!checkUpdateNotice || checkingUpdates || updateAvailableCount > 0) return;
-    const timer = window.setTimeout(
-      () => setCheckUpdateNotice(null),
-      UPDATE_CHECK_MESSAGE_TTL_MS,
-    );
+    const timer = window.setTimeout(() => setCheckUpdateNotice(null), UPDATE_CHECK_MESSAGE_TTL_MS);
     return () => window.clearTimeout(timer);
   }, [checkUpdateNotice, checkingUpdates, updateAvailableCount]);
 
-  const updateSkill = useCallback(async (skillName: string) => {
-    const baseline = catalogSkills.find((skill) => skill.name === skillName);
-    const intent: SkillOperationIntent = {
-      baselineHasUpdate: baseline?.has_update === true,
-      kind: "update",
-      skillName,
-    };
-    if (activeIntentKeysRef.current.has(skillOperationIntentKey(intent))) return false;
-    feedback.clear();
-    setBusyKey(setBusySkillNames, skillName, true);
+  const runBusyKeyMutation = useCallback(async <T,>(
+    setter: Dispatch<SetStateAction<ReadonlySet<string>>>,
+    busyKey: string,
+    startNotice: string | null,
+    options: ExecuteSkillMutationOptions<T>,
+  ): Promise<boolean> => {
+    if (activeIntentKeysRef.current.has(skillOperationIntentKey(options.intent))) return false;
+    if (startNotice) feedback.start(startNotice);
+    else feedback.clear();
+    setBusyKey(setter, busyKey, true);
     try {
-      return await executeMutation({
-        failureFallback: t("capability.skills_update_failed"),
-        intent,
-        mutate: () => updateSingleSkillApi(skillName),
-        presentCommitted: () => feedback.success(
-          t("capability.skills_updated", { name: skillName }),
-        ),
-        presentSuccess: (detail) => {
-          const warning = formatDeployFailureMessage(
-            skillName,
-            detail.deploy_failures,
-            { locale, t },
-          );
-          if (warning) feedback.warning(warning);
-          else feedback.success(t("capability.skills_updated", { name: skillName }));
-        },
-      });
+      return await executeMutation(options);
     } finally {
-      setBusyKey(setBusySkillNames, skillName, false);
+      setBusyKey(setter, busyKey, false);
     }
-  }, [catalogSkills, executeMutation, feedback, locale, t]);
+  }, [executeMutation, feedback]);
 
-  const deleteSkill = useCallback(async (skill: SkillInfo) => {
-    const intent: SkillOperationIntent = {
-      kind: "delete",
-      skillName: skill.name,
-    };
-    if (activeIntentKeysRef.current.has(skillOperationIntentKey(intent))) return false;
-    feedback.clear();
-    setBusyKey(setBusySkillNames, skill.name, true);
-    const presentSuccess = () => feedback.success(t("capability.skills_removed", {
-      name: skill.title || skill.name,
-    }));
-    try {
-      return await executeMutation({
-        failureFallback: t("capability.skills_delete_failed"),
-        intent,
-        mutate: () => deleteSkillApi(skill.name),
-        presentCommitted: presentSuccess,
-        presentSuccess,
-      });
-    } finally {
-      setBusyKey(setBusySkillNames, skill.name, false);
-    }
-  }, [executeMutation, feedback, t]);
-
-  const importLocal = useCallback(async (file: File) => {
+  const runImport = useCallback(async <T,>(
+    startNotice: string,
+    options: ExecuteSkillMutationOptions<T>,
+  ) => {
     if (importingRef.current) return;
     importingRef.current = true;
     setImporting(true);
-    feedback.start(t("capability.skills_importing_file", { name: file.name }));
-    const presentSuccess = () => feedback.success(
-      t("capability.skills_imported_file", { name: file.name }),
-    );
+    feedback.start(startNotice);
     try {
-      await executeMutation({
-        failureFallback: t("capability.skills_import_failed"),
-        intent: {
-          fileLastModified: file.lastModified,
-          fileName: file.name,
-          fileSize: file.size,
-          fileType: file.type,
-          kind: "import_local",
-        },
-        mutate: () => importLocalSkillApi(file),
-        onCommitted: () => setImportDialogMode(null),
-        presentCommitted: presentSuccess,
-        presentSuccess,
-      });
+      await executeMutation({ ...options, onCommitted: () => setImportDialogMode(null) });
     } finally {
       importingRef.current = false;
       setImporting(false);
     }
-  }, [executeMutation, feedback, t]);
+  }, [executeMutation, feedback]);
 
-  const importGit = useCallback(async (
-    url: string,
-    branch?: string,
-    path?: string,
-  ) => {
+  const updateSkill = useCallback((skillName: string) => {
+    const baseline = catalogSkills.find((skill) => skill.name === skillName);
+    return runBusyKeyMutation(setBusySkillNames, skillName, null, {
+      failureFallback: t("capability.skills_update_failed"),
+      intent: { baselineHasUpdate: baseline?.has_update === true, kind: "update", skillName },
+      mutate: () => updateSingleSkillApi(skillName),
+      presentCommitted: () => feedback.success(t("capability.skills_updated", { name: skillName })),
+      presentSuccess: (detail) => {
+        const warning = formatDeployFailureMessage(skillName, detail.deploy_failures, { locale, t });
+        if (warning) feedback.warning(warning);
+        else feedback.success(t("capability.skills_updated", { name: skillName }));
+      },
+    });
+  }, [catalogSkills, feedback, locale, runBusyKeyMutation, t]);
+
+  const deleteSkill = useCallback((skill: SkillInfo) => {
+    const presentSuccess = () => feedback.success(t("capability.skills_removed", { name: skill.title || skill.name }));
+    return runBusyKeyMutation(setBusySkillNames, skill.name, null, {
+      failureFallback: t("capability.skills_delete_failed"),
+      intent: { kind: "delete", skillName: skill.name },
+      mutate: () => deleteSkillApi(skill.name),
+      presentCommitted: presentSuccess,
+      presentSuccess,
+    });
+  }, [feedback, runBusyKeyMutation, t]);
+
+  const importLocal = useCallback((file: File) => {
+    const presentSuccess = () => feedback.success(t("capability.skills_imported_file", { name: file.name }));
+    return runImport(t("capability.skills_importing_file", { name: file.name }), {
+      failureFallback: t("capability.skills_import_failed"),
+      intent: {
+        fileLastModified: file.lastModified,
+        fileName: file.name,
+        fileSize: file.size,
+        fileType: file.type,
+        kind: "import_local",
+      },
+      mutate: () => importLocalSkillApi(file),
+      presentCommitted: presentSuccess,
+      presentSuccess,
+    });
+  }, [feedback, runImport, t]);
+
+  const importGit = useCallback((url: string, branch?: string, path?: string) => {
     const normalizedUrl = url.trim();
-    if (!normalizedUrl || importingRef.current) return;
+    if (!normalizedUrl) return Promise.resolve();
     const normalizedBranch = branch?.trim() || "";
     const normalizedPath = path?.trim() || "";
-    importingRef.current = true;
-    setImporting(true);
-    feedback.start(t("capability.skills_git_importing"));
     const presentSuccess = () => feedback.success(t("capability.skills_git_imported"));
-    try {
-      await executeMutation({
-        failureFallback: t("capability.skills_git_import_failed"),
-        intent: {
-          branch: normalizedBranch,
-          kind: "import_git",
-          path: normalizedPath,
-          url: normalizedUrl,
-        },
-        mutate: () => importGitSkillApi(
-          normalizedUrl,
-          normalizedBranch || undefined,
-          normalizedPath || undefined,
-        ),
-        onCommitted: () => setImportDialogMode(null),
-        presentCommitted: presentSuccess,
-        presentSuccess,
-      });
-    } finally {
-      importingRef.current = false;
-      setImporting(false);
-    }
-  }, [executeMutation, feedback, t]);
+    return runImport(t("capability.skills_git_importing"), {
+      failureFallback: t("capability.skills_git_import_failed"),
+      intent: { branch: normalizedBranch, kind: "import_git", path: normalizedPath, url: normalizedUrl },
+      mutate: () => importGitSkillApi(normalizedUrl, normalizedBranch || undefined, normalizedPath || undefined),
+      presentCommitted: presentSuccess,
+      presentSuccess,
+    });
+  }, [feedback, runImport, t]);
 
   const importExternal = useCallback(async (item: ExternalSkillSearchItem) => {
-    const key = externalSkillKey(item);
-    const intent: SkillOperationIntent = {
-      kind: "import_external",
-      skillName: item.skill_slug,
-      sourceKey: item.source_key || item.package_spec,
-      sourceRef: item.package_spec,
-    };
-    if (activeIntentKeysRef.current.has(skillOperationIntentKey(intent))) return;
-    setBusyKey(setBusyExternalKeys, key, true);
-    feedback.start(t("capability.skills_importing_file", {
-      name: item.skill_slug,
-    }));
-    const presentSuccess = () => feedback.success(
-      t("capability.skills_imported_file", { name: item.skill_slug }),
-    );
-    try {
-      await executeMutation({
+    const presentSuccess = () => feedback.success(t("capability.skills_imported_file", { name: item.skill_slug }));
+    await runBusyKeyMutation(
+      setBusyExternalKeys,
+      externalSkillKey(item),
+      t("capability.skills_importing_file", { name: item.skill_slug }),
+      {
         failureFallback: t("capability.skills_external_import_failed"),
-        intent,
+        intent: {
+          kind: "import_external",
+          skillName: item.skill_slug,
+          sourceKey: item.source_key || item.package_spec,
+          sourceRef: item.package_spec,
+        },
         mutate: () => importExternalSkillApi(item),
         onCommitted: closeExternalPreview,
         presentCommitted: presentSuccess,
         presentSuccess,
-      });
-    } finally {
-      setBusyKey(setBusyExternalKeys, key, false);
-    }
-  }, [closeExternalPreview, executeMutation, feedback, t]);
+      },
+    );
+  }, [closeExternalPreview, feedback, runBusyKeyMutation, t]);
 
   return {
     busyExternalKeys,

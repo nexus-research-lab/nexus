@@ -5,6 +5,7 @@ package session
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"strings"
 
@@ -35,16 +36,9 @@ func (s *Service) GetSessionMessages(ctx context.Context, rawSessionKey string) 
 		return s.refreshGoalCompletionReceipts(ctx, items), nil
 	}
 
-	workspacePaths, err := s.resolveWorkspacePaths(ctx, parsed.AgentID)
+	sessionValue, workspacePath, err := s.loadAgentHistorySession(ctx, parsed, sessionKey)
 	if err != nil {
 		return nil, err
-	}
-	sessionValue, workspacePath, err := s.loadHistorySession(ctx, workspacePaths, parsed, sessionKey)
-	if err != nil {
-		return nil, err
-	}
-	if sessionValue == nil {
-		return nil, ErrSessionNotFound
 	}
 	items, err := s.ownerHistory(ctx).ReadMessages(
 		workspacePath,
@@ -70,53 +64,36 @@ func (s *Service) GetSessionMessagesPage(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	query := workspacestore.HistoryPageQuery{
+		Limit:                request.Limit,
+		BeforeRoundID:        request.BeforeRoundID,
+		BeforeRoundTimestamp: request.BeforeRoundTimestamp,
+		AroundRoundID:        request.AroundRoundID,
+		AroundLimit:          request.AroundLimit,
+	}
+	var page protocol.MessagePage
 	if parsed.Kind == protocol.SessionKeyKindRoom {
-		page, err := s.roomHistory.ReadMessagesPageContext(
+		page, err = s.roomHistory.ReadMessagesPageContext(
 			ctx,
 			authctx.OwnerUserID(ctx),
 			parsed.ConversationID,
 			s.activeRoundIDs(sessionKey),
-			workspacestore.HistoryPageQuery{
-				Limit:                request.Limit,
-				BeforeRoundID:        request.BeforeRoundID,
-				BeforeRoundTimestamp: request.BeforeRoundTimestamp,
-				AroundRoundID:        request.AroundRoundID,
-				AroundLimit:          request.AroundLimit,
-			},
+			query,
 		)
-		if err != nil {
-			return nil, err
+	} else {
+		var sessionValue *protocol.Session
+		var workspacePath string
+		sessionValue, workspacePath, err = s.loadAgentHistorySession(ctx, parsed, sessionKey)
+		if err == nil {
+			page, err = s.ownerHistory(ctx).ReadMessagesPageContext(
+				ctx,
+				workspacePath,
+				*sessionValue,
+				s.activeRoundIDs(sessionKey),
+				query,
+			)
 		}
-		page.Items = s.refreshGoalCompletionReceipts(ctx, page.Items)
-		page.Items = attachMessageDetailSessionKey(page.Items, sessionKey)
-		s.backfillReplyPreview(ctx, sessionKey, page.Items)
-		return &page, nil
 	}
-
-	workspacePaths, err := s.resolveWorkspacePaths(ctx, parsed.AgentID)
-	if err != nil {
-		return nil, err
-	}
-	sessionValue, workspacePath, err := s.loadHistorySession(ctx, workspacePaths, parsed, sessionKey)
-	if err != nil {
-		return nil, err
-	}
-	if sessionValue == nil {
-		return nil, ErrSessionNotFound
-	}
-	page, err := s.ownerHistory(ctx).ReadMessagesPageContext(
-		ctx,
-		workspacePath,
-		*sessionValue,
-		s.activeRoundIDs(sessionKey),
-		workspacestore.HistoryPageQuery{
-			Limit:                request.Limit,
-			BeforeRoundID:        request.BeforeRoundID,
-			BeforeRoundTimestamp: request.BeforeRoundTimestamp,
-			AroundRoundID:        request.AroundRoundID,
-			AroundLimit:          request.AroundLimit,
-		},
-	)
 	if err != nil {
 		return nil, err
 	}
@@ -141,35 +118,13 @@ func (s *Service) GetSessionMessageDetail(
 	}
 	var detail workspacestore.HistoryMessageDetail
 	if parsed.Kind == protocol.SessionKeyKindRoom {
-		detail, err = s.roomHistory.ReadMessageDetailContext(
-			ctx,
-			authctx.OwnerUserID(ctx),
-			parsed.ConversationID,
-			ref,
-		)
+		detail, err = s.roomHistory.ReadMessageDetailContext(ctx, authctx.OwnerUserID(ctx), parsed.ConversationID, ref)
 	} else {
-		var workspacePaths []string
-		workspacePaths, err = s.resolveWorkspacePaths(ctx, parsed.AgentID)
+		var sessionValue *protocol.Session
+		var workspacePath string
+		sessionValue, workspacePath, err = s.loadAgentHistorySession(ctx, parsed, sessionKey)
 		if err == nil {
-			var sessionValue *protocol.Session
-			var workspacePath string
-			sessionValue, workspacePath, err = s.loadHistorySession(
-				ctx,
-				workspacePaths,
-				parsed,
-				sessionKey,
-			)
-			if err == nil && sessionValue == nil {
-				err = ErrSessionNotFound
-			}
-			if err == nil {
-				detail, err = s.ownerHistory(ctx).ReadMessageDetailContext(
-					ctx,
-					workspacePath,
-					*sessionValue,
-					ref,
-				)
-			}
+			detail, err = s.ownerHistory(ctx).ReadMessageDetailContext(ctx, workspacePath, *sessionValue, ref)
 		}
 	}
 	if err != nil {
@@ -232,7 +187,7 @@ func attachMessageDetailSessionKeyValue(value any, sessionKey string) (any, bool
 		result := typed
 		changed := false
 		if ref := strings.TrimSpace(historyDetailString(typed["detail_ref"])); ref != "" {
-			result = cloneStringAnyMap(typed)
+			result = maps.Clone(typed)
 			result["detail_session_key"] = sessionKey
 			changed = true
 		}
@@ -242,7 +197,7 @@ func attachMessageDetailSessionKeyValue(value any, sessionKey string) (any, bool
 				continue
 			}
 			if !changed {
-				result = cloneStringAnyMap(typed)
+				result = maps.Clone(typed)
 				changed = true
 			}
 			result[key] = projected
@@ -251,14 +206,6 @@ func attachMessageDetailSessionKeyValue(value any, sessionKey string) (any, bool
 	default:
 		return value, false
 	}
-}
-
-func cloneStringAnyMap(value map[string]any) map[string]any {
-	result := make(map[string]any, len(value)+1)
-	for key, item := range value {
-		result[key] = item
-	}
-	return result
 }
 
 func historyDetailString(value any) string {
@@ -331,16 +278,9 @@ func (s *Service) GetSessionRoundIndex(ctx context.Context, rawSessionKey string
 		return &index, nil
 	}
 
-	workspacePaths, err := s.resolveWorkspacePaths(ctx, parsed.AgentID)
+	sessionValue, workspacePath, err := s.loadAgentHistorySession(ctx, parsed, sessionKey)
 	if err != nil {
 		return nil, err
-	}
-	sessionValue, workspacePath, err := s.loadHistorySession(ctx, workspacePaths, parsed, sessionKey)
-	if err != nil {
-		return nil, err
-	}
-	if sessionValue == nil {
-		return nil, ErrSessionNotFound
 	}
 	index, err := s.ownerHistory(ctx).ReadRoundIndexPageContext(
 		ctx,
@@ -352,6 +292,25 @@ func (s *Service) GetSessionRoundIndex(ctx context.Context, rawSessionKey string
 		return nil, err
 	}
 	return &index, nil
+}
+
+func (s *Service) loadAgentHistorySession(
+	ctx context.Context,
+	parsed protocol.SessionKey,
+	sessionKey string,
+) (*protocol.Session, string, error) {
+	workspacePaths, err := s.resolveWorkspacePaths(ctx, parsed.AgentID)
+	if err != nil {
+		return nil, "", err
+	}
+	sessionValue, workspacePath, err := s.loadHistorySession(ctx, workspacePaths, parsed, sessionKey)
+	if err != nil {
+		return nil, "", err
+	}
+	if sessionValue == nil {
+		return nil, "", ErrSessionNotFound
+	}
+	return sessionValue, workspacePath, nil
 }
 
 func (s *Service) loadHistorySession(

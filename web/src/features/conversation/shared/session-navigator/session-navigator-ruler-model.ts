@@ -86,7 +86,7 @@ export function formatSpeakerSummary(
   agentNameMap?: Record<string, string>,
 ): string {
   const speakers = item.hasUserMessage
-    ? [t("room.session_navigator_user")]
+    ? [t("capability.pairing_chat_dm")]
     : [];
   speakers.push(
     ...item.agentIds.map(

@@ -5,6 +5,7 @@
  */
 
 import { setUserPreferences } from "@/config/runtime-options";
+import { isValidConfigurationVersion } from "@/entities/provider/provider-core";
 import { invalidateProviderAvailability } from "@/hooks/capability/use-provider-availability";
 import { getUserPreferencesApi, updateUserPreferencesApi } from "@/lib/api/settings/preferences-api";
 import type {
@@ -151,11 +152,7 @@ export function storeJournalBeforeEffect(
   return true;
 }
 
-export function validConfigurationVersion(value: unknown): value is number {
-  return typeof value === "number"
-    && Number.isSafeInteger(value)
-    && value > 0;
-}
+export const validConfigurationVersion = isValidConfigurationVersion;
 
 export function failureKindForUnknownStage(
   stage: ProviderSetupJournal["stage"],

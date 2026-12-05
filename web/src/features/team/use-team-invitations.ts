@@ -2,7 +2,7 @@
 // OUTPUT: 当前用户的待处理邀请、单飞处理状态和刷新动作。
 // POS: 聊天目录在线邀请资源；接受成功后通知 Room 目录刷新。
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState} from "react";
 
 import {
   listTeamInvitations,
@@ -11,11 +11,8 @@ import {
   type TeamRoomRecovery,
   type TeamRoomInvitation,
 } from "@/lib/api/conversation/team-api";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { hasTeamAccess, useAuth } from "@/shared/auth/auth-context";
 import { generateUuid } from "@/shared/lib/uuid";
 import { useTeamRefresh } from "./use-team-refresh";
@@ -24,11 +21,7 @@ import { isTeamCommandUnapplied } from "./team-command-outcome";
 export function useTeamInvitations(onAccepted: () => void, available = true) {
   const { status } = useAuth();
   const enabled = available && hasTeamAccess(status);
-  const generation = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const generation = useAuthOwnerScopeGeneration();
   const scope = enabled ? JSON.stringify([generation, status?.organization_id, status?.control_user_id ?? status?.user_id]) : null;
   const currentScope = useRef(scope);
   currentScope.current = scope;

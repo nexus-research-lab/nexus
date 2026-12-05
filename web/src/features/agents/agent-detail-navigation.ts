@@ -7,9 +7,9 @@ import type { TranslationKey } from "@/shared/i18n/messages";
 
 export const AGENT_DETAIL_TABS = [
   { key: "identity", labelKey: "agent_options.nav.identity" },
-  { key: "skills", labelKey: "agent_options.nav.skills" },
+  { key: "skills", labelKey: "composer.context_category_skills" },
   { key: "memory", labelKey: "agent_options.nav.memory" },
-  { key: "advanced", labelKey: "agent_options.nav.tools" },
+  { key: "advanced", labelKey: "capability.custom_mcp_tools" },
   { key: "private_domain", labelKey: "agent_options.nav.contact" },
 ] as const satisfies ReadonlyArray<{
   key: string;

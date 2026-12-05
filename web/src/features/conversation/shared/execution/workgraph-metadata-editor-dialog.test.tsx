@@ -78,7 +78,7 @@ describe("WorkGraph editor version ordering", () => {
     await user.click(screen.getByRole("button", { name: "Chat snapshot" }));
     expect(apply.disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "v2" }).disabled).toBe(true);
-    await user.click(screen.getByRole("button", { name: "execution.workflow_editor_refresh_action" }));
+    await user.click(screen.getByRole("button", { name: "common.refresh" }));
     expect(apply.disabled).toBe(false);
     expect(mocks.apply).not.toHaveBeenCalled();
   });
@@ -90,7 +90,7 @@ describe("WorkGraph editor version ordering", () => {
     const { user, apply } = await openEditor();
     await user.click(apply);
     mocks.get.mockResolvedValueOnce(editor(2));
-    await user.click(screen.getByRole("button", { name: "execution.workflow_editor_refresh_action" }));
+    await user.click(screen.getByRole("button", { name: "common.refresh" }));
     expect(mocks.apply).toHaveBeenCalledTimes(1);
     await user.click(apply);
     expect(mocks.apply).toHaveBeenNthCalledWith(2, "session-a", "editor-a", 2, 2);

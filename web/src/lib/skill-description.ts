@@ -37,7 +37,7 @@ const NEXUS_SKILL_TITLE_KEY_BY_NAME = {
   "execution-orchestrator": "capability.skill_title.execution_orchestrator",
   "goal-manager": "capability.skill_title.goal_manager",
   "ima-skill": "capability.skill_title.ima",
-  imagegen: "capability.skill_title.imagegen",
+  imagegen: "settings.providers.kind_image_generation",
   "nexus-configuration": "capability.skill_title.nexus_configuration",
   "nexus-product-guide": "capability.skill_title.nexus_product_guide",
   pdf: "capability.skill_title.pdf",
@@ -104,7 +104,7 @@ const SKILL_CATEGORY_LABEL_KEYS = {
   presentation: "capability.skill_category.presentation",
   "programming-development": "capability.skill_category.programming_development",
   "research-analysis": "capability.skill_category.research_analysis",
-  "system-builtins": "capability.skill_category.system_builtins",
+  "system-builtins": "capability.skills_source.system",
 } as const satisfies Readonly<Record<string, TranslationKey>>;
 
 type LocalizedSkillCategoryKey = keyof typeof SKILL_CATEGORY_LABEL_KEYS;

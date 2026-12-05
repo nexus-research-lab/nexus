@@ -22,7 +22,7 @@ export function ResidentThreadsEntry({ onOpen }: { onOpen: () => void }) {
   const { t } = useI18n();
   const activity = useMainThreadsActivity();
   const label = activity === "waiting"
-    ? `${t("thread.open_panel")} · ${t("thread.status_waiting_on_you")}`
+    ? `${t("thread.open_panel")} · ${t("home.launch.status_waiting")}`
     : activity === "working"
     ? `${t("thread.open_panel")} · ${t("thread.status_working")}`
     : t("thread.open_panel");

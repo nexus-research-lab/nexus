@@ -84,7 +84,7 @@ export function ChannelConnectionFields({
         />
       ) : null}
 
-      <UiField htmlFor={`${fieldId}-agent`} label={t("capability.channel_agent_label")} required>
+      <UiField htmlFor={`${fieldId}-agent`} label={t("capability.pairing_agent")} required>
         <UiSelectMenu
           ariaLabel={t("capability.channel_agent_select")}
           disabled={controller.busy}

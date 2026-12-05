@@ -18,9 +18,3 @@ export function getExternalSessionKeyFromConversationId(
   }
   return normalized.slice(EXTERNAL_SESSION_CONVERSATION_PREFIX.length).trim() || null;
 }
-
-export function isExternalSessionConversationId(
-  conversationId?: string | null,
-): boolean {
-  return getExternalSessionKeyFromConversationId(conversationId) !== null;
-}

@@ -192,7 +192,7 @@ function PasswordSubmitActions({
         {isSubmitting ? (
           <Loader2 className={getUiSpinnerClassName({ size: "sm" })} />
         ) : null}
-        {isSubmitting ? t("common.saving") : t("settings.personal.change_password")}
+        {isSubmitting ? t("common.saving") : t("settings.personal.password_title")}
       </UiButton>
     </div>
   );

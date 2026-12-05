@@ -86,11 +86,11 @@ const GOAL_ACTION_PRESENTATION: Record<
     tone: "danger",
   },
   edit: { Icon: Pencil, labelKey: "common.edit" },
-  pause: { Icon: Pause, labelKey: "goal.action_pause" },
+  pause: { Icon: Pause, labelKey: "project.pause" },
   refresh: { Icon: RefreshCw, labelKey: "common.refresh" },
   resume: {
     Icon: Play,
-    labelKey: "goal.action_resume",
+    labelKey: "composer.continue",
     tone: "primary",
   },
 };

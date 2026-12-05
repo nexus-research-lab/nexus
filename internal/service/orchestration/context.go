@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,12 +47,132 @@ type ExecutionContextOptions struct {
 	AwaitingHumanByAttempt map[string][]PendingHumanInteraction
 }
 
+// xmlAttr 与 xmlWriter 把确定性 XML 拼装收口到统一出口，确保所有标签与属性转义一致。
+type xmlAttr struct {
+	key string
+	val string
+	raw bool
+}
+
+func xa(key, val string) xmlAttr { return xmlAttr{key: key, val: val} }
+func xai(key string, val int64) xmlAttr {
+	return xmlAttr{key: key, val: strconv.FormatInt(val, 10), raw: true}
+}
+func xab(key string, val bool) xmlAttr {
+	return xmlAttr{key: key, val: strconv.FormatBool(val), raw: true}
+}
+func xaIf(cond bool, key, val string) xmlAttr {
+	if !cond {
+		return xmlAttr{}
+	}
+	return xa(key, val)
+}
+func xaiIf(cond bool, key string, val int64) xmlAttr {
+	if !cond {
+		return xmlAttr{}
+	}
+	return xai(key, val)
+}
+func xabIf(cond bool, key string, val bool) xmlAttr {
+	if !cond {
+		return xmlAttr{}
+	}
+	return xab(key, val)
+}
+
+type xmlWriter struct {
+	sb *strings.Builder
+}
+
+func (w xmlWriter) writeTag(newline bool, indent int, tag string, selfClose bool, attrs ...xmlAttr) {
+	if newline {
+		w.sb.WriteByte('\n')
+		for range indent {
+			w.sb.WriteByte(' ')
+		}
+	}
+	w.sb.WriteByte('<')
+	w.sb.WriteString(tag)
+	for _, a := range attrs {
+		if a.key == "" {
+			continue
+		}
+		w.sb.WriteByte(' ')
+		w.sb.WriteString(a.key)
+		w.sb.WriteString(`="`)
+		if a.raw {
+			w.sb.WriteString(a.val)
+		} else {
+			w.sb.WriteString(xmlValue(a.val))
+		}
+		w.sb.WriteByte('"')
+	}
+	if selfClose {
+		w.sb.WriteString(" />")
+	} else {
+		w.sb.WriteByte('>')
+	}
+}
+
+func (w xmlWriter) rootOpen(tag string, attrs ...xmlAttr)  { w.writeTag(false, 0, tag, false, attrs...) }
+func (w xmlWriter) rootEmpty(tag string, attrs ...xmlAttr) { w.writeTag(false, 0, tag, true, attrs...) }
+func (w xmlWriter) open(indent int, tag string, attrs ...xmlAttr) {
+	w.writeTag(true, indent, tag, false, attrs...)
+}
+func (w xmlWriter) empty(indent int, tag string, attrs ...xmlAttr) {
+	w.writeTag(true, indent, tag, true, attrs...)
+}
+func (w xmlWriter) close(indent int, tag string) {
+	w.sb.WriteByte('\n')
+	for range indent {
+		w.sb.WriteByte(' ')
+	}
+	w.sb.WriteString("</")
+	w.sb.WriteString(tag)
+	w.sb.WriteByte('>')
+}
+
+func (w xmlWriter) text(indent int, tag, val string, attrs ...xmlAttr) {
+	w.writeTag(true, indent, tag, false, attrs...)
+	w.sb.WriteString(xmlValue(val))
+	w.sb.WriteString("</")
+	w.sb.WriteString(tag)
+	w.sb.WriteByte('>')
+}
+
+func (w xmlWriter) block(indent int, tag string, attrs []xmlAttr, body func()) {
+	w.open(indent, tag, attrs...)
+	body()
+	w.close(indent, tag)
+}
+
+func (w xmlWriter) boundedBlock(indent int, tag string, total, limit int, body func()) {
+	truncated := total > limit
+	w.open(indent, tag, xabIf(truncated, "truncated", true), xaiIf(truncated, "total", int64(total)))
+	body()
+	w.close(indent, tag)
+}
+
+func (w xmlWriter) stringListWithTotal(indent int, container, item string, values []string, total int) {
+	w.boundedBlock(indent, container, total, protocol.ExecutionProjectionCollectionLimit, func() {
+		for _, value := range projectionStrings(values) {
+			w.text(indent+2, item, value)
+		}
+	})
+}
+
+func (w xmlWriter) stringList(indent int, container, item string, values []string) {
+	w.stringListWithTotal(indent, container, item, values, len(values))
+}
+
+func (w xmlWriter) sortedUniqueStringList(indent int, container, item string, values []string) {
+	w.stringListWithTotal(indent, container, item, sortedUniqueValues(values), len(values))
+}
+
 // RenderUnmanagedExecutionContext 投影没有权威 WorkGraph 的普通轮状态。
 func RenderUnmanagedExecutionContext(options ExecutionContextOptions) string {
 	role := options.Role
-	if role != ExecutionActorCoordinator &&
-		role != ExecutionActorMember &&
-		role != ExecutionActorSubagent {
+	if role != ExecutionActorCoordinator && role != ExecutionActorMember && role != ExecutionActorSubagent {
 		if options.ScopeKind == protocol.ExecutionScopeDM {
 			role = ExecutionActorCoordinator
 		} else {
@@ -64,10 +185,7 @@ func RenderUnmanagedExecutionContext(options ExecutionContextOptions) string {
 // RenderConversationExecutionContext 明确当前 Room round 只属于对话平面。
 // Room 中可以同时存在后台 Execution，但没有 trusted binding 的参与者不能
 // 因看到聊天内容或裸 @ 而获得 Work Item、Submission 或 Acceptance 权限。
-func RenderConversationExecutionContext(
-	snapshot *protocol.ExecutionSnapshot,
-	options ExecutionContextOptions,
-) string {
+func RenderConversationExecutionContext(snapshot *protocol.ExecutionSnapshot, options ExecutionContextOptions) string {
 	if snapshot == nil || strings.TrimSpace(snapshot.Execution.ID) == "" {
 		return RenderUnmanagedExecutionContext(options)
 	}
@@ -78,26 +196,15 @@ func RenderConversationExecutionContext(
 	return renderRoundContext("conversation", role, "background", options.PlanMode)
 }
 
-func renderRoundContext(
-	lane string,
-	role ExecutionActorRole,
-	execution string,
-	planOnly bool,
-) string {
+func renderRoundContext(lane string, role ExecutionActorRole, execution string, planOnly bool) string {
 	var output strings.Builder
-	fmt.Fprintf(
-		&output,
-		`<nexus_round lane="%s" role="%s"`,
-		xmlValue(lane),
-		xmlValue(string(role)),
+	w := xmlWriter{sb: &output}
+	w.rootEmpty("nexus_round",
+		xa("lane", lane),
+		xa("role", string(role)),
+		xaIf(execution != "", "execution", execution),
+		xabIf(planOnly, "plan_only", true),
 	)
-	if execution != "" {
-		fmt.Fprintf(&output, ` execution="%s"`, xmlValue(execution))
-	}
-	if planOnly {
-		output.WriteString(` plan_only="true"`)
-	}
-	output.WriteString(" />")
 	return output.String()
 }
 
@@ -110,95 +217,49 @@ func RenderExecutionContext(snapshot *protocol.ExecutionSnapshot, options Execut
 	role := normalizeExecutionActorRole(snapshot.Execution, options)
 
 	var output strings.Builder
-	fmt.Fprintf(
-		&output,
-		`<nexus_execution_context execution_version="%d">`,
-		snapshot.Execution.Version,
-	)
-	fmt.Fprintf(
-		&output,
-		"\n  <scope type=\"%s\" session_key=\"%s\" />",
-		xmlValue(string(snapshot.Execution.ScopeKind)),
-		xmlValue(snapshot.Execution.SessionKey),
-	)
-	fmt.Fprintf(
-		&output,
-		"\n  <actor agent_id=\"%s\" role=\"%s\" />",
-		xmlValue(options.ActorAgentID),
-		xmlValue(string(role)),
-	)
-	fmt.Fprintf(
-		&output,
-		"\n  <lane type=\"%s\" />",
-		xmlValue(executionContextLane(role, options)),
-	)
+	w := xmlWriter{sb: &output}
+	w.rootOpen("nexus_execution_context", xai("execution_version", snapshot.Execution.Version))
+	w.empty(2, "scope", xa("type", string(snapshot.Execution.ScopeKind)), xa("session_key", snapshot.Execution.SessionKey))
+	w.empty(2, "actor", xa("agent_id", options.ActorAgentID), xa("role", string(role)))
+	w.empty(2, "lane", xa("type", executionContextLane(role, options)))
 	renderDispatchPolicies(&output, snapshot)
 	renderWorkCheckpoints(&output, snapshot)
-	fmt.Fprintf(&output, "\n  <mode plan_only=\"%t\" />", options.PlanMode)
+	w.empty(2, "mode", xab("plan_only", options.PlanMode))
 	if strings.TrimSpace(snapshot.Execution.GoalID) != "" {
-		fmt.Fprintf(
-			&output,
-			"\n  <goal id=\"%s\" objective_revision=\"%d\" />",
-			xmlValue(snapshot.Execution.GoalID),
-			snapshot.Execution.GoalObjectiveRevision,
-		)
+		w.empty(2, "goal", xa("id", snapshot.Execution.GoalID), xai("objective_revision", snapshot.Execution.GoalObjectiveRevision))
 	}
-	fmt.Fprintf(
-		&output,
-		"\n  <execution id=\"%s\" status=\"%s\"",
-		xmlValue(snapshot.Execution.ID),
-		xmlValue(string(snapshot.Execution.Status)),
-	)
+	execAttrs := []xmlAttr{xa("id", snapshot.Execution.ID), xa("status", string(snapshot.Execution.Status))}
 	if snapshot.Plan != nil {
-		fmt.Fprintf(
-			&output,
-			" plan_id=\"%s\" plan_revision=\"%d\"",
-			xmlValue(snapshot.Plan.ID),
-			snapshot.Plan.Revision,
-		)
+		execAttrs = append(execAttrs, xa("plan_id", snapshot.Plan.ID), xai("plan_revision", int64(snapshot.Plan.Revision)))
 	}
-	output.WriteString(">")
-	writeXMLTextElement(&output, 4, "objective", snapshot.Execution.Objective)
-	renderStringListAtIndentWithTotal(
-		&output,
-		4,
-		"completion_criteria",
-		"criterion",
-		normalizeNonEmptyValues(snapshot.Execution.CompletionCriteria),
-		len(snapshot.Execution.CompletionCriteria),
-	)
-	output.WriteString("\n  </execution>")
+	w.block(2, "execution", execAttrs, func() {
+		w.text(4, "objective", snapshot.Execution.Objective)
+		w.stringListWithTotal(4, "completion_criteria", "criterion",
+			normalizeNonEmptyValues(snapshot.Execution.CompletionCriteria), len(snapshot.Execution.CompletionCriteria))
+	})
 
-	renderExecutionGraphDigest(
-		&output,
-		snapshot,
-		role,
-		options.ActorAgentID,
-		options.ObserveOnly,
-	)
-	renderRuntimeGraphFacts(&output, options)
+	renderExecutionGraphDigest(w, snapshot, role, options.ActorAgentID, options.ObserveOnly)
+	renderRuntimeGraphFacts(w, options)
 	subagentEligible := false
 	if !options.ObserveOnly {
-		renderAssignedWork(&output, view, options.ActorAgentID)
-		renderActiveAssignments(&output, view, role, options.AwaitingHumanByAttempt)
-		renderReadyWork(&output, view, role)
-		renderPendingReviews(&output, view, role, options.ActorAgentID)
-		renderResumableWork(&output, view, role, options.ActorAgentID)
-		renderPlanRevisionBoundary(&output, view, role, options)
-		renderExecutionTransitionBoundary(&output, snapshot, role, options)
-		renderGoalPromotionBoundary(&output, snapshot, options)
-		subagentEligible = renderSubagentAdmissionBoundary(&output, snapshot, options)
+		renderAssignedWork(w, view, options.ActorAgentID)
+		renderActiveAssignments(w, view, role, options.AwaitingHumanByAttempt)
+		renderReadyWork(w, view, role)
+		renderPendingReviews(w, view, role, options.ActorAgentID)
+		renderResumableWork(w, view, role, options.ActorAgentID)
+		renderPlanRevisionBoundary(w, view, role, options)
+		renderExecutionTransitionBoundary(w, snapshot, role, options)
+		renderGoalPromotionBoundary(w, snapshot, options)
+		subagentEligible = renderSubagentAdmissionBoundary(w, snapshot, options)
 	} else {
-		writeXMLTextElement(
-			&output,
-			2,
-			"boundary",
-			"shared Room WorkGraph observation only; this view grants no assignment, review, submission, plan mutation, or coordination capability",
-		)
+		w.text(2, "boundary",
+			"shared Room WorkGraph observation only; this view grants no assignment, review, submission, plan mutation, or coordination capability")
 	}
-	renderActionBoundary(&output, view, role, options, subagentEligible)
-	renderCompletionBlockers(&output, snapshot.CompletionBlockers)
-	output.WriteString("\n</nexus_execution_context>")
+	renderActionBoundary(w, view, role, options, subagentEligible)
+	blockers := slices.Clone(snapshot.CompletionBlockers)
+	slices.Sort(blockers)
+	w.stringList(2, "completion_blockers", "blocker", blockers)
+	w.close(0, "nexus_execution_context")
 	return output.String()
 }
 
@@ -212,7 +273,7 @@ type executionGraphDigestEdge struct {
 // 它不是写入协议：模型仍只能通过 typed Execution tools 修改状态，UI Mermaid
 // 等可视化也必须从同一 snapshot 单向派生。
 func renderExecutionGraphDigest(
-	output *strings.Builder,
+	w xmlWriter,
 	snapshot *protocol.ExecutionSnapshot,
 	role ExecutionActorRole,
 	actorAgentID string,
@@ -222,15 +283,11 @@ func renderExecutionGraphDigest(
 	if projected == nil || projected.Plan == nil || len(projected.WorkItems) == 0 {
 		return
 	}
-	itemsByID := make(
-		map[string]protocol.ExecutionWorkItemView,
-		len(projected.WorkItems),
-	)
+	itemsByID := make(map[string]protocol.ExecutionWorkItemView, len(projected.WorkItems))
 	included := make(map[string]bool, len(projected.WorkItems))
 	for _, item := range projected.WorkItems {
 		itemsByID[item.ID] = item
-		if role == ExecutionActorCoordinator || observeOnly ||
-			executionGraphItemBelongsToActor(item, actorAgentID) {
+		if role == ExecutionActorCoordinator || observeOnly || executionGraphItemBelongsToActor(item, actorAgentID) {
 			included[item.ID] = true
 		}
 	}
@@ -253,102 +310,59 @@ func renderExecutionGraphDigest(
 		return
 	}
 
-	fmt.Fprintf(
-		output,
-		"\n  <graph_digest notation=\"nexus-dag-v1\" scope=\"%s\" plan_revision=\"%d\">",
-		scope,
-		projected.Plan.Revision,
-	)
-	output.WriteString("\n    <nodes>")
-	logicalKeys := make(map[string]string, len(included))
-	for _, item := range projected.WorkItems {
-		if !included[item.ID] {
-			continue
-		}
-		logicalKeys[item.ID] = item.LogicalKey
-		fmt.Fprintf(
-			output,
-			"\n      <node key=\"%s\" subject=\"%s\" kind=\"%s\" status=\"%s\"",
-			xmlValue(item.LogicalKey),
-			xmlValue(item.Subject),
-			xmlValue(string(item.Kind)),
-			xmlValue(string(item.Status)),
-		)
-		if item.Required {
-			output.WriteString(` required="true"`)
-		}
-		if item.Terminal {
-			output.WriteString(` terminal="true"`)
-		}
-		if item.OwnerAgentID != "" &&
-			(role == ExecutionActorCoordinator ||
-				item.OwnerAgentID == actorAgentID) {
-			fmt.Fprintf(
-				output,
-				` owner_agent_id="%s"`,
-				xmlValue(item.OwnerAgentID),
-			)
-		}
-		if executionGraphItemBelongsToActor(item, actorAgentID) {
-			output.WriteString(` current_actor="true"`)
-		}
-		output.WriteString(" />")
-	}
-	output.WriteString("\n    </nodes>")
-
-	edges := make([]executionGraphDigestEdge, 0, len(snapshot.Dependencies))
-	for _, dependency := range snapshot.Dependencies {
-		if dependency.PlanID != projected.Plan.ID ||
-			!included[dependency.WorkItemID] ||
-			!included[dependency.DependsOnWorkItemID] {
-			continue
-		}
-		from := logicalKeys[dependency.DependsOnWorkItemID]
-		to := logicalKeys[dependency.WorkItemID]
-		if from == "" || to == "" {
-			continue
-		}
-		edges = append(edges, executionGraphDigestEdge{
-			from: from,
-			to:   to,
-			kind: dependency.Kind,
+	w.block(2, "graph_digest", []xmlAttr{
+		xa("notation", "nexus-dag-v1"), xa("scope", scope), xai("plan_revision", int64(projected.Plan.Revision)),
+	}, func() {
+		logicalKeys := make(map[string]string, len(included))
+		w.block(4, "nodes", nil, func() {
+			for _, item := range projected.WorkItems {
+				if !included[item.ID] {
+					continue
+				}
+				logicalKeys[item.ID] = item.LogicalKey
+				showOwner := item.OwnerAgentID != "" && (role == ExecutionActorCoordinator || item.OwnerAgentID == actorAgentID)
+				w.empty(6, "node",
+					xa("key", item.LogicalKey),
+					xa("subject", item.Subject),
+					xa("kind", string(item.Kind)),
+					xa("status", string(item.Status)),
+					xabIf(item.Required, "required", true),
+					xabIf(item.Terminal, "terminal", true),
+					xaIf(showOwner, "owner_agent_id", item.OwnerAgentID),
+					xabIf(executionGraphItemBelongsToActor(item, actorAgentID), "current_actor", true),
+				)
+			}
 		})
-	}
-	slices.SortFunc(edges, func(left, right executionGraphDigestEdge) int {
-		if order := strings.Compare(left.from, right.from); order != 0 {
-			return order
+
+		edges := make([]executionGraphDigestEdge, 0, len(snapshot.Dependencies))
+		for _, dependency := range snapshot.Dependencies {
+			if dependency.PlanID != projected.Plan.ID || !included[dependency.WorkItemID] || !included[dependency.DependsOnWorkItemID] {
+				continue
+			}
+			from, to := logicalKeys[dependency.DependsOnWorkItemID], logicalKeys[dependency.WorkItemID]
+			if from == "" || to == "" {
+				continue
+			}
+			edges = append(edges, executionGraphDigestEdge{from: from, to: to, kind: dependency.Kind})
 		}
-		if order := strings.Compare(left.to, right.to); order != 0 {
-			return order
-		}
-		return strings.Compare(string(left.kind), string(right.kind))
+		slices.SortFunc(edges, func(left, right executionGraphDigestEdge) int {
+			if order := strings.Compare(left.from, right.from); order != 0 {
+				return order
+			}
+			if order := strings.Compare(left.to, right.to); order != 0 {
+				return order
+			}
+			return strings.Compare(string(left.kind), string(right.kind))
+		})
+		w.boundedBlock(4, "edges", len(edges), executionGraphDigestEdgeLimit, func() {
+			for _, edge := range edges[:min(len(edges), executionGraphDigestEdgeLimit)] {
+				w.empty(6, "edge", xa("from", edge.from), xa("to", edge.to), xa("kind", string(edge.kind)))
+			}
+		})
 	})
-	if len(edges) > executionGraphDigestEdgeLimit {
-		fmt.Fprintf(
-			output,
-			"\n    <edges truncated=\"true\" total=\"%d\">",
-			len(edges),
-		)
-	} else {
-		output.WriteString("\n    <edges>")
-	}
-	for _, edge := range edges[:min(len(edges), executionGraphDigestEdgeLimit)] {
-		fmt.Fprintf(
-			output,
-			"\n      <edge from=\"%s\" to=\"%s\" kind=\"%s\" />",
-			xmlValue(edge.from),
-			xmlValue(edge.to),
-			xmlValue(string(edge.kind)),
-		)
-	}
-	output.WriteString("\n    </edges>")
-	output.WriteString("\n  </graph_digest>")
 }
 
-func executionGraphItemBelongsToActor(
-	item protocol.ExecutionWorkItemView,
-	actorAgentID string,
-) bool {
+func executionGraphItemBelongsToActor(item protocol.ExecutionWorkItemView, actorAgentID string) bool {
 	if actorAgentID == "" {
 		return false
 	}
@@ -356,8 +370,7 @@ func executionGraphItemBelongsToActor(
 		return true
 	}
 	for _, attempt := range item.Attempts {
-		if attempt.ExecutorAgentID == actorAgentID ||
-			attempt.ParentAgentID == actorAgentID {
+		if attempt.ExecutorAgentID == actorAgentID || attempt.ParentAgentID == actorAgentID {
 			return true
 		}
 	}
@@ -428,30 +441,22 @@ func newExecutionContextView(snapshot *protocol.ExecutionSnapshot) executionCont
 	}
 	for _, dependency := range snapshot.Dependencies {
 		if snapshot.Plan == nil || dependency.PlanID == snapshot.Plan.ID {
-			view.dependencies[dependency.WorkItemID] = append(
-				view.dependencies[dependency.WorkItemID],
-				dependency,
-			)
+			view.dependencies[dependency.WorkItemID] = append(view.dependencies[dependency.WorkItemID], dependency)
 		}
 	}
 	for _, claim := range snapshot.OutputClaims {
 		if snapshot.Plan == nil || claim.PlanID == snapshot.Plan.ID {
-			view.outputClaims[claim.WorkItemID] = append(
-				view.outputClaims[claim.WorkItemID],
-				claim,
-			)
+			view.outputClaims[claim.WorkItemID] = append(view.outputClaims[claim.WorkItemID], claim)
 		}
 	}
 	for _, assignment := range snapshot.Assignments {
 		view.assignments[assignment.ID] = assignment
-		if assignment.Status == protocol.WorkAssignmentStatusAssigned ||
-			assignment.Status == protocol.WorkAssignmentStatusActive {
+		if assignment.Status == protocol.WorkAssignmentStatusAssigned || assignment.Status == protocol.WorkAssignmentStatusActive {
 			view.currentAssignments[assignment.WorkItemID] = assignment
 		}
 	}
 	for _, attempt := range snapshot.Attempts {
-		if attempt.Status == protocol.WorkAttemptStatusPending ||
-			attempt.Status == protocol.WorkAttemptStatusRunning {
+		if attempt.Status == protocol.WorkAttemptStatusPending || attempt.Status == protocol.WorkAttemptStatusRunning {
 			if strings.TrimSpace(attempt.ParentAttemptID) == "" {
 				view.runningAttempts[attempt.AssignmentID] = attempt
 			}
@@ -461,16 +466,13 @@ func newExecutionContextView(snapshot *protocol.ExecutionSnapshot) executionCont
 			continue
 		}
 		current, exists := view.latestChildResults[attempt.AssignmentID]
-		if !exists ||
-			current.CreatedAt.Before(attempt.CreatedAt) ||
-			(current.CreatedAt.Equal(attempt.CreatedAt) && current.ID < attempt.ID) {
+		if !exists || current.CreatedAt.Before(attempt.CreatedAt) || (current.CreatedAt.Equal(attempt.CreatedAt) && current.ID < attempt.ID) {
 			view.latestChildResults[attempt.AssignmentID] = attempt
 		}
 	}
 	for _, submission := range snapshot.Submissions {
 		view.submissionsByID[submission.ID] = submission
-		current, ok := view.submissions[submission.WorkItemID]
-		if !ok || submission.Sequence > current.Sequence {
+		if current, ok := view.submissions[submission.WorkItemID]; !ok || submission.Sequence > current.Sequence {
 			view.submissions[submission.WorkItemID] = submission
 		}
 	}
@@ -517,7 +519,30 @@ func (view executionContextView) isReady(item protocol.ExecutionPlanItem) bool {
 	return true
 }
 
-func renderAssignedWork(output *strings.Builder, view executionContextView, actorAgentID string) {
+// renderWorkItemSpecDetails 输出所有工作项节点共享的 spec、输出范围与依赖解析段。
+func renderWorkItemSpecDetails(w xmlWriter, view executionContextView, workItemID string, spec protocol.WorkItemSpec) {
+	w.text(6, "subject", spec.Subject)
+	w.text(6, "objective", spec.Objective)
+	w.text(6, "deliverable", spec.Deliverable)
+	w.stringList(6, "acceptance_criteria", "criterion", spec.AcceptanceCriteria)
+	w.sortedUniqueStringList(6, "input_refs", "ref", spec.InputRefs)
+	scopes := view.outputScopes(workItemID, spec.ID)
+	w.boundedBlock(6, "output_scopes", len(scopes), protocol.ExecutionProjectionCollectionLimit, func() {
+		for _, scope := range scopes[:min(len(scopes), protocol.ExecutionProjectionCollectionLimit)] {
+			w.text(8, "scope", scope.Scope, xa("mode", string(scope.Mode)))
+		}
+	})
+	deps := view.dependencies[workItemID]
+	depIDs := make([]string, 0, len(deps))
+	for _, d := range deps {
+		depIDs = append(depIDs, d.DependsOnWorkItemID)
+	}
+	slices.Sort(depIDs)
+	w.stringList(6, "depends_on", "work_item_id", depIDs)
+	renderResolvedDependencies(w, view, workItemID)
+}
+
+func renderAssignedWork(w xmlWriter, view executionContextView, actorAgentID string) {
 	assignments := make([]protocol.WorkAssignment, 0)
 	for _, assignment := range view.currentAssignments {
 		if assignment.OwnerAgentID == strings.TrimSpace(actorAgentID) {
@@ -527,42 +552,29 @@ func renderAssignedWork(output *strings.Builder, view executionContextView, acto
 	slices.SortFunc(assignments, func(left, right protocol.WorkAssignment) int {
 		return strings.Compare(left.WorkItemID, right.WorkItemID)
 	})
-	output.WriteString("\n  <assigned_work>")
-	for _, assignment := range assignments {
-		item := view.workItems[assignment.WorkItemID]
-		spec := view.specs[assignment.SpecID]
-		status := view.deliveryStatus(assignment.WorkItemID)
-		fmt.Fprintf(
-			output,
-			"\n    <item id=\"%s\" logical_key=\"%s\" spec_id=\"%s\" assignment_id=\"%s\" kind=\"%s\" status=\"%s\"",
-			xmlValue(assignment.WorkItemID),
-			xmlValue(item.LogicalKey),
-			xmlValue(assignment.SpecID),
-			xmlValue(assignment.ID),
-			xmlValue(string(item.Kind)),
-			xmlValue(status),
-		)
-		if attempt, ok := view.runningAttempts[assignment.ID]; ok {
-			fmt.Fprintf(output, " attempt_id=\"%s\"", xmlValue(attempt.ID))
-			if strings.TrimSpace(attempt.DispatchID) != "" {
-				fmt.Fprintf(output, " dispatch_id=\"%s\"", xmlValue(attempt.DispatchID))
+	w.block(2, "assigned_work", nil, func() {
+		for _, assignment := range assignments {
+			item := view.workItems[assignment.WorkItemID]
+			spec := view.specs[assignment.SpecID]
+			attempt, hasAttempt := view.runningAttempts[assignment.ID]
+			attrs := []xmlAttr{
+				xa("id", assignment.WorkItemID),
+				xa("logical_key", item.LogicalKey),
+				xa("spec_id", assignment.SpecID),
+				xa("assignment_id", assignment.ID),
+				xa("kind", string(item.Kind)),
+				xa("status", view.deliveryStatus(assignment.WorkItemID)),
+				xaIf(hasAttempt, "attempt_id", attempt.ID),
+				xaIf(hasAttempt && strings.TrimSpace(attempt.DispatchID) != "", "dispatch_id", attempt.DispatchID),
 			}
+			w.block(4, "item", attrs, func() {
+				renderWorkItemSpecDetails(w, view, assignment.WorkItemID, spec)
+				renderResumeContext(w, view.states[assignment.WorkItemID], 6)
+				renderWorkBlock(w, view.states[assignment.WorkItemID], 6)
+				renderLatestSubagentResult(w, view, assignment.ID, 6)
+			})
 		}
-		output.WriteString(">")
-		writeXMLTextElement(output, 6, "subject", spec.Subject)
-		writeXMLTextElement(output, 6, "objective", spec.Objective)
-		writeXMLTextElement(output, 6, "deliverable", spec.Deliverable)
-		renderCriteria(output, spec.AcceptanceCriteria)
-		renderInputRefs(output, spec.InputRefs)
-		renderOutputScopes(output, view.outputScopes(assignment.WorkItemID, assignment.SpecID))
-		renderDependencyIDs(output, view.dependencies[assignment.WorkItemID])
-		renderResolvedDependencies(output, view, assignment.WorkItemID)
-		renderResumeContext(output, view.states[assignment.WorkItemID], 6)
-		renderWorkBlock(output, view.states[assignment.WorkItemID], 6)
-		renderLatestSubagentResult(output, view, assignment.ID, 6)
-		output.WriteString("\n    </item>")
-	}
-	output.WriteString("\n  </assigned_work>")
+	})
 }
 
 func (view executionContextView) deliveryStatus(workItemID string) string {
@@ -598,13 +610,15 @@ func (view executionContextView) deliveryStatus(workItemID string) string {
 }
 
 func renderActiveAssignments(
-	output *strings.Builder,
+	w xmlWriter,
 	view executionContextView,
 	role ExecutionActorRole,
 	awaitingHuman map[string][]PendingHumanInteraction,
 ) {
-	output.WriteString("\n  <active_assignments>")
-	if role == ExecutionActorCoordinator {
+	w.block(2, "active_assignments", nil, func() {
+		if role != ExecutionActorCoordinator {
+			return
+		}
 		workItemIDs := make([]string, 0, len(view.currentAssignments))
 		for workItemID := range view.currentAssignments {
 			workItemIDs = append(workItemIDs, workItemID)
@@ -614,57 +628,40 @@ func renderActiveAssignments(
 			assignment := view.currentAssignments[workItemID]
 			item := view.workItems[workItemID]
 			spec := view.specs[assignment.SpecID]
-			pendingSubmission := view.unreviewedSubmissionForSpec(
-				workItemID,
-				assignment.SpecID,
-			)
-			fmt.Fprintf(
-				output,
-				"\n    <item id=\"%s\" logical_key=\"%s\" spec_id=\"%s\" assignment_id=\"%s\" owner_agent_id=\"%s\" kind=\"%s\" status=\"%s\" responsibility_mutation_allowed=\"%t\"",
-				xmlValue(workItemID),
-				xmlValue(item.LogicalKey),
-				xmlValue(assignment.SpecID),
-				xmlValue(assignment.ID),
-				xmlValue(assignment.OwnerAgentID),
-				xmlValue(string(item.Kind)),
-				xmlValue(view.deliveryStatus(workItemID)),
-				pendingSubmission == nil,
-			)
-			if pendingSubmission != nil {
-				fmt.Fprintf(
-					output,
-					" pending_submission_id=\"%s\"",
-					xmlValue(pendingSubmission.ID),
-				)
-			}
+			pendingSubmission := view.unreviewedSubmissionForSpec(workItemID, assignment.SpecID)
+			attempt, hasAttempt := view.runningAttempts[assignment.ID]
 			var waiting []PendingHumanInteraction
-			if attempt, ok := view.runningAttempts[assignment.ID]; ok {
-				fmt.Fprintf(output, " attempt_id=\"%s\"", xmlValue(attempt.ID))
-				if strings.TrimSpace(attempt.DispatchID) != "" {
-					fmt.Fprintf(output, " dispatch_id=\"%s\"", xmlValue(attempt.DispatchID))
-				}
+			if hasAttempt {
 				waiting = awaitingHuman[attempt.ID]
-				if len(waiting) > 0 {
-					fmt.Fprintf(output, " awaiting_human=\"%s\"", xmlValue(string(awaitingHumanKind(waiting))))
-				}
 			}
-			output.WriteString(">")
-			renderAwaitingHuman(output, waiting, 6)
-			writeXMLTextElement(output, 6, "subject", spec.Subject)
-			writeXMLTextElement(output, 6, "objective", spec.Objective)
-			writeXMLTextElement(output, 6, "deliverable", spec.Deliverable)
-			renderCriteria(output, spec.AcceptanceCriteria)
-			renderInputRefs(output, spec.InputRefs)
-			renderOutputScopes(output, view.outputScopes(workItemID, assignment.SpecID))
-			renderDependencyIDs(output, view.dependencies[workItemID])
-			renderResolvedDependencies(output, view, workItemID)
-			renderResumeContext(output, view.states[workItemID], 6)
-			renderWorkBlock(output, view.states[workItemID], 6)
-			renderLatestSubagentResult(output, view, assignment.ID, 6)
-			output.WriteString("\n    </item>")
+			attrs := []xmlAttr{
+				xa("id", workItemID),
+				xa("logical_key", item.LogicalKey),
+				xa("spec_id", assignment.SpecID),
+				xa("assignment_id", assignment.ID),
+				xa("owner_agent_id", assignment.OwnerAgentID),
+				xa("kind", string(item.Kind)),
+				xa("status", view.deliveryStatus(workItemID)),
+				xab("responsibility_mutation_allowed", pendingSubmission == nil),
+				xaIf(pendingSubmission != nil, "pending_submission_id", func() string {
+					if pendingSubmission != nil {
+						return pendingSubmission.ID
+					}
+					return ""
+				}()),
+				xaIf(hasAttempt, "attempt_id", attempt.ID),
+				xaIf(hasAttempt && strings.TrimSpace(attempt.DispatchID) != "", "dispatch_id", attempt.DispatchID),
+				xaIf(len(waiting) > 0, "awaiting_human", string(awaitingHumanKind(waiting))),
+			}
+			w.block(4, "item", attrs, func() {
+				renderAwaitingHuman(w.sb, waiting, 6)
+				renderWorkItemSpecDetails(w, view, workItemID, spec)
+				renderResumeContext(w, view.states[workItemID], 6)
+				renderWorkBlock(w, view.states[workItemID], 6)
+				renderLatestSubagentResult(w, view, assignment.ID, 6)
+			})
 		}
-	}
-	output.WriteString("\n  </active_assignments>")
+	})
 }
 
 // renderAwaitingHuman 告诉 coordinator 负责人正阻塞在用户响应上：沉默与队列积压不是失活证据。
@@ -672,72 +669,49 @@ func renderAwaitingHuman(output *strings.Builder, interactions []PendingHumanInt
 	if len(interactions) == 0 {
 		return
 	}
-	padding := strings.Repeat(" ", indent)
-	fmt.Fprintf(output, "\n%s<awaiting_human count=\"%d\">", padding, len(interactions))
-	for _, interaction := range interactions {
-		fmt.Fprintf(
-			output,
-			"\n%s  <interaction kind=\"%s\" tool=\"%s\" request_id=\"%s\"",
-			padding,
-			xmlValue(string(interaction.Kind())),
-			xmlValue(interaction.ToolName),
-			xmlValue(interaction.RequestID),
-		)
-		if strings.TrimSpace(interaction.AgentRoundID) != "" {
-			fmt.Fprintf(output, " agent_round_id=\"%s\"", xmlValue(interaction.AgentRoundID))
-		}
-		if !interaction.CreatedAt.IsZero() {
-			fmt.Fprintf(
-				output,
-				" since=\"%s\"",
-				xmlValue(interaction.CreatedAt.UTC().Format(time.RFC3339)),
+	w := xmlWriter{sb: output}
+	w.block(indent, "awaiting_human", []xmlAttr{xai("count", int64(len(interactions)))}, func() {
+		for _, interaction := range interactions {
+			since := ""
+			if !interaction.CreatedAt.IsZero() {
+				since = interaction.CreatedAt.UTC().Format(time.RFC3339)
+			}
+			w.empty(indent+2, "interaction",
+				xa("kind", string(interaction.Kind())),
+				xa("tool", interaction.ToolName),
+				xa("request_id", interaction.RequestID),
+				xaIf(interaction.AgentRoundID != "", "agent_round_id", interaction.AgentRoundID),
+				xaIf(since != "", "since", since),
 			)
 		}
-		output.WriteString(" />")
-	}
-	writeXMLTextElement(
-		output,
-		indent+2,
-		"guidance",
-		"The owner runtime is blocked waiting for the user. Missing file output, idle time and unconsumed wake messages are expected while it waits; they are not evidence of a dead runtime. Do not take_over_work, reassign, or resend wakes for this Attempt until the user responds or explicitly asks to change the owner.",
-	)
-	fmt.Fprintf(output, "\n%s</awaiting_human>", padding)
+		w.text(indent+2, "guidance",
+			"The owner runtime is blocked waiting for the user. Missing file output, idle time and unconsumed wake messages are expected while it waits; they are not evidence of a dead runtime. Do not take_over_work, reassign, or resend wakes for this Attempt until the user responds or explicitly asks to change the owner.")
+	})
 }
 
-func renderLatestSubagentResult(
-	output *strings.Builder,
-	view executionContextView,
-	assignmentID string,
-	indent int,
-) {
+func renderLatestSubagentResult(w xmlWriter, view executionContextView, assignmentID string, indent int) {
 	attempt, exists := view.latestChildResults[assignmentID]
 	if !exists {
 		return
 	}
-	prefix := strings.Repeat(" ", indent)
-	fmt.Fprintf(
-		output,
-		"\n%s<subagent_result attempt_id=\"%s\" parent_attempt_id=\"%s\" status=\"%s\"",
-		prefix,
-		xmlValue(attempt.ID),
-		xmlValue(attempt.ParentAttemptID),
-		xmlValue(string(attempt.Status)),
-	)
-	if transcriptRef := strings.TrimSpace(stringMetadata(
-		attempt.Metadata,
-		"agent_transcript_path",
-	)); transcriptRef != "" {
-		fmt.Fprintf(output, " transcript_ref=\"%s\"", xmlValue(transcriptRef))
-	}
+	transcriptRef := strings.TrimSpace(stringMetadata(attempt.Metadata, "agent_transcript_path"))
 	hasLastMessage, _ := attempt.Metadata["has_last_assistant_message"].(bool)
-	fmt.Fprintf(output, " has_last_assistant_message=\"%t\">", hasLastMessage)
-	writeXMLTextElement(output, indent+2, "failure_reason", attempt.FailureReason)
-	fmt.Fprintf(output, "\n%s</subagent_result>", prefix)
+	w.block(indent, "subagent_result", []xmlAttr{
+		xa("attempt_id", attempt.ID),
+		xa("parent_attempt_id", attempt.ParentAttemptID),
+		xa("status", string(attempt.Status)),
+		xaIf(transcriptRef != "", "transcript_ref", transcriptRef),
+		xab("has_last_assistant_message", hasLastMessage),
+	}, func() {
+		w.text(indent+2, "failure_reason", attempt.FailureReason)
+	})
 }
 
-func renderReadyWork(output *strings.Builder, view executionContextView, role ExecutionActorRole) {
-	output.WriteString("\n  <ready_work>")
-	if role == ExecutionActorCoordinator {
+func renderReadyWork(w xmlWriter, view executionContextView, role ExecutionActorRole) {
+	w.block(2, "ready_work", nil, func() {
+		if role != ExecutionActorCoordinator {
+			return
+		}
 		ids := make([]string, 0, len(view.ready))
 		for workItemID, ready := range view.ready {
 			if ready {
@@ -748,110 +722,62 @@ func renderReadyWork(output *strings.Builder, view executionContextView, role Ex
 		for _, workItemID := range ids {
 			item := view.workItems[workItemID]
 			spec := view.specs[view.planItems[workItemID].SpecID]
-			fmt.Fprintf(
-				output,
-				"\n    <item id=\"%s\" logical_key=\"%s\" spec_id=\"%s\" kind=\"%s\">",
-				xmlValue(workItemID),
-				xmlValue(item.LogicalKey),
-				xmlValue(spec.ID),
-				xmlValue(string(item.Kind)),
-			)
-			writeXMLTextElement(output, 6, "subject", spec.Subject)
-			writeXMLTextElement(output, 6, "objective", spec.Objective)
-			writeXMLTextElement(output, 6, "deliverable", spec.Deliverable)
-			renderCriteria(output, spec.AcceptanceCriteria)
-			renderInputRefs(output, spec.InputRefs)
-			renderOutputScopes(output, view.outputScopes(workItemID, spec.ID))
-			renderDependencyIDs(output, view.dependencies[workItemID])
-			renderResolvedDependencies(output, view, workItemID)
-			renderLatestReviewForReadyWork(output, view, workItemID, spec.ID)
-			renderResumeContext(output, view.states[workItemID], 6)
-			output.WriteString("\n    </item>")
+			w.block(4, "item", []xmlAttr{
+				xa("id", workItemID), xa("logical_key", item.LogicalKey), xa("spec_id", spec.ID), xa("kind", string(item.Kind)),
+			}, func() {
+				renderWorkItemSpecDetails(w, view, workItemID, spec)
+				renderLatestReviewForReadyWork(w, view, workItemID, spec.ID)
+				renderResumeContext(w, view.states[workItemID], 6)
+			})
 		}
-	}
-	output.WriteString("\n  </ready_work>")
+	})
 }
 
-func renderPendingReviews(
-	output *strings.Builder,
-	view executionContextView,
-	role ExecutionActorRole,
-	actorAgentID string,
-) {
-	output.WriteString("\n  <pending_reviews>")
-	if role != ExecutionActorSubagent {
+func renderPendingReviews(w xmlWriter, view executionContextView, role ExecutionActorRole, actorAgentID string) {
+	w.block(2, "pending_reviews", nil, func() {
+		if role == ExecutionActorSubagent {
+			return
+		}
 		for _, workItemID := range view.pendingReviewWorkItemIDs(actorAgentID) {
 			submission := view.submissions[workItemID]
 			item := view.workItems[workItemID]
 			spec := view.specs[submission.SpecID]
-			fmt.Fprintf(
-				output,
-				"\n    <submission id=\"%s\" work_item_id=\"%s\" logical_key=\"%s\" spec_id=\"%s\" submitter_agent_id=\"%s\">",
-				xmlValue(submission.ID),
-				xmlValue(workItemID),
-				xmlValue(item.LogicalKey),
-				xmlValue(submission.SpecID),
-				xmlValue(submission.SubmitterAgentID),
-			)
-			writeXMLTextElement(output, 6, "subject", spec.Subject)
-			writeXMLTextElement(output, 6, "objective", spec.Objective)
-			writeXMLTextElement(output, 6, "deliverable", spec.Deliverable)
-			renderCriteria(output, spec.AcceptanceCriteria)
-			renderInputRefs(output, spec.InputRefs)
-			renderOutputScopes(output, view.outputScopes(workItemID, submission.SpecID))
-			renderDependencyIDs(output, view.dependencies[workItemID])
-			renderResolvedDependencies(output, view, workItemID)
-			writeXMLTextElement(output, 6, "result_summary", submission.ResultSummary)
-			renderStringListAtIndent(output, 6, "result_refs", "ref", submission.ResultRefs)
-			renderStringListAtIndent(output, 6, "evidence", "item", submission.Evidence)
-			output.WriteString("\n    </submission>")
+			w.block(4, "submission", []xmlAttr{
+				xa("id", submission.ID),
+				xa("work_item_id", workItemID),
+				xa("logical_key", item.LogicalKey),
+				xa("spec_id", submission.SpecID),
+				xa("submitter_agent_id", submission.SubmitterAgentID),
+			}, func() {
+				renderWorkItemSpecDetails(w, view, workItemID, spec)
+				w.text(6, "result_summary", submission.ResultSummary)
+				w.stringList(6, "result_refs", "ref", submission.ResultRefs)
+				w.stringList(6, "evidence", "item", submission.Evidence)
+			})
 		}
-	}
-	output.WriteString("\n  </pending_reviews>")
+	})
 }
 
-func renderResumableWork(
-	output *strings.Builder,
-	view executionContextView,
-	role ExecutionActorRole,
-	actorAgentID string,
-) {
-	output.WriteString("\n  <resumable_work>")
-	for _, workItemID := range view.resumableWorkItemIDs(role, actorAgentID) {
-		item := view.workItems[workItemID]
-		state := view.states[workItemID]
-		assignment := latestAssignmentForCurrentSpec(
-			view.snapshot,
-			workItemID,
-			state.CurrentSpecID,
-		)
-		fmt.Fprintf(
-			output,
-			"\n    <item id=\"%s\" logical_key=\"%s\" spec_id=\"%s\"",
-			xmlValue(workItemID),
-			xmlValue(item.LogicalKey),
-			xmlValue(state.CurrentSpecID),
-		)
-		if assignment != nil {
-			fmt.Fprintf(
-				output,
-				" assignment_id=\"%s\" owner_agent_id=\"%s\" assignment_status=\"%s\"",
-				xmlValue(assignment.ID),
-				xmlValue(assignment.OwnerAgentID),
-				xmlValue(string(assignment.Status)),
-			)
+func renderResumableWork(w xmlWriter, view executionContextView, role ExecutionActorRole, actorAgentID string) {
+	w.block(2, "resumable_work", nil, func() {
+		for _, workItemID := range view.resumableWorkItemIDs(role, actorAgentID) {
+			item := view.workItems[workItemID]
+			state := view.states[workItemID]
+			assignment := latestAssignmentForCurrentSpec(view.snapshot, workItemID, state.CurrentSpecID)
+			attrs := []xmlAttr{xa("id", workItemID), xa("logical_key", item.LogicalKey), xa("spec_id", state.CurrentSpecID)}
+			if assignment != nil {
+				attrs = append(attrs,
+					xa("assignment_id", assignment.ID),
+					xa("owner_agent_id", assignment.OwnerAgentID),
+					xa("assignment_status", string(assignment.Status)),
+				)
+			}
+			w.block(4, "item", attrs, func() { renderWorkBlock(w, state, 6) })
 		}
-		output.WriteString(">")
-		renderWorkBlock(output, state, 6)
-		output.WriteString("\n    </item>")
-	}
-	output.WriteString("\n  </resumable_work>")
+	})
 }
 
-func (view executionContextView) resumableWorkItemIDs(
-	role ExecutionActorRole,
-	actorAgentID string,
-) []string {
+func (view executionContextView) resumableWorkItemIDs(role ExecutionActorRole, actorAgentID string) []string {
 	if role == ExecutionActorSubagent {
 		return nil
 	}
@@ -859,17 +785,11 @@ func (view executionContextView) resumableWorkItemIDs(
 	workItemIDs := make([]string, 0)
 	for workItemID, item := range view.planItems {
 		state, exists := view.states[workItemID]
-		if !exists ||
-			state.CurrentSpecID != item.SpecID ||
-			state.Status != protocol.WorkItemStatusWaitingInput {
+		if !exists || state.CurrentSpecID != item.SpecID || state.Status != protocol.WorkItemStatusWaitingInput {
 			continue
 		}
 		if role != ExecutionActorCoordinator {
-			assignment := latestAssignmentForCurrentSpec(
-				view.snapshot,
-				workItemID,
-				item.SpecID,
-			)
+			assignment := latestAssignmentForCurrentSpec(view.snapshot, workItemID, item.SpecID)
 			if assignment == nil || assignment.OwnerAgentID != actorAgentID {
 				continue
 			}
@@ -880,75 +800,41 @@ func (view executionContextView) resumableWorkItemIDs(
 	return workItemIDs
 }
 
-func renderPlanRevisionBoundary(
-	output *strings.Builder,
-	view executionContextView,
-	role ExecutionActorRole,
-	options ExecutionContextOptions,
-) {
+func renderPlanRevisionBoundary(w xmlWriter, view executionContextView, role ExecutionActorRole, options ExecutionContextOptions) {
 	if role != ExecutionActorCoordinator {
 		return
 	}
 	hasCurrentAssignment := len(view.currentAssignments) > 0
 	available := options.PlanMode || !view.hasUnreviewedSubmission()
-	fmt.Fprintf(
-		output,
-		"\n  <plan_revision available=\"%t\" guarded=\"%t\">",
-		available,
-		hasCurrentAssignment,
-	)
-	if hasCurrentAssignment {
-		writeXMLTextElement(
-			output,
-			4,
-			"rule",
-			"replacing a different active Plan requires supersede_active_work=true and a non-empty revision_reason; the replacement atomically releases current Assignments and interrupts their live execution chains",
-		)
-	}
-	if !available {
-		writeXMLTextElement(
-			output,
-			4,
-			"blocker",
-			"review every unreviewed Submission before replacing the active Plan",
-		)
-	}
-	output.WriteString("\n  </plan_revision>")
+	w.block(2, "plan_revision", []xmlAttr{xab("available", available), xab("guarded", hasCurrentAssignment)}, func() {
+		if hasCurrentAssignment {
+			w.text(4, "rule",
+				"replacing a different active Plan requires supersede_active_work=true and a non-empty revision_reason; the replacement atomically releases current Assignments and interrupts their live execution chains")
+		}
+		if !available {
+			w.text(4, "blocker", "review every unreviewed Submission before replacing the active Plan")
+		}
+	})
 }
 
-func renderGoalPromotionBoundary(
-	output *strings.Builder,
-	snapshot *protocol.ExecutionSnapshot,
-	options ExecutionContextOptions,
-) {
+func renderGoalPromotionBoundary(w xmlWriter, snapshot *protocol.ExecutionSnapshot, options ExecutionContextOptions) {
 	reasons := slices.Clone(options.GoalPromotionReasons)
 	slices.Sort(reasons)
 	blockers := slices.Clone(options.GoalPromotionBlockers)
 	slices.Sort(blockers)
-	fmt.Fprintf(
-		output,
-		"\n  <goal_promotion eligible=\"%t\">",
-		snapshot != nil &&
-			snapshot.Execution.Status.Current() &&
-			strings.TrimSpace(snapshot.Execution.GoalID) == "" &&
-			len(blockers) == 0 &&
-			!options.PlanMode,
-	)
-	for _, reason := range reasons {
-		writeXMLTextElement(output, 4, "activation_reason", string(reason))
-	}
-	for _, blocker := range blockers {
-		writeXMLTextElement(output, 4, "blocker", blocker)
-	}
-	output.WriteString("\n  </goal_promotion>")
+	eligible := snapshot != nil && snapshot.Execution.Status.Current() &&
+		strings.TrimSpace(snapshot.Execution.GoalID) == "" && len(blockers) == 0 && !options.PlanMode
+	w.block(2, "goal_promotion", []xmlAttr{xab("eligible", eligible)}, func() {
+		for _, reason := range reasons {
+			w.text(4, "activation_reason", string(reason))
+		}
+		for _, blocker := range blockers {
+			w.text(4, "blocker", blocker)
+		}
+	})
 }
 
-func renderExecutionTransitionBoundary(
-	output *strings.Builder,
-	snapshot *protocol.ExecutionSnapshot,
-	role ExecutionActorRole,
-	options ExecutionContextOptions,
-) {
+func renderExecutionTransitionBoundary(w xmlWriter, snapshot *protocol.ExecutionSnapshot, role ExecutionActorRole, options ExecutionContextOptions) {
 	current := snapshot != nil && snapshot.Execution.Status.Current()
 	transient := snapshot != nil && strings.TrimSpace(snapshot.Execution.GoalID) == ""
 	coordinator := role == ExecutionActorCoordinator
@@ -962,31 +848,18 @@ func renderExecutionTransitionBoundary(
 	case !coordinator:
 		reasonCode = string(ErrorCodeWrongOwner)
 	}
-	fmt.Fprintf(
-		output,
-		"\n  <execution_transition replace_current_allowed=\"%t\" abandon_allowed=\"%t\" validation_only=\"%t\"",
-		allowed,
-		allowed,
-		options.PlanMode,
-	)
-	if reasonCode != "" {
-		fmt.Fprintf(output, " reason_code=\"%s\"", xmlValue(reasonCode))
-	}
-	output.WriteString(">")
-	writeXMLTextElement(
-		output,
-		4,
-		"rule",
-		"same objective uses a replan document; a different transient objective uses a replace document with a complete successor boundary; prepare_plan_execution seals either document and plan_execution commits only its proposal id+digest; stopping without a successor uses abandon_execution",
-	)
-	output.WriteString("\n  </execution_transition>")
+	w.block(2, "execution_transition", []xmlAttr{
+		xab("replace_current_allowed", allowed),
+		xab("abandon_allowed", allowed),
+		xab("validation_only", options.PlanMode),
+		xaIf(reasonCode != "", "reason_code", reasonCode),
+	}, func() {
+		w.text(4, "rule",
+			"same objective uses a replan document; a different transient objective uses a replace document with a complete successor boundary; prepare_plan_execution seals either document and plan_execution commits only its proposal id+digest; stopping without a successor uses abandon_execution")
+	})
 }
 
-func renderSubagentAdmissionBoundary(
-	output *strings.Builder,
-	snapshot *protocol.ExecutionSnapshot,
-	options ExecutionContextOptions,
-) bool {
+func renderSubagentAdmissionBoundary(w xmlWriter, snapshot *protocol.ExecutionSnapshot, options ExecutionContextOptions) bool {
 	candidateCount := len(subagentLaunchCandidates(snapshot, options.ActorAgentID))
 	var (
 		assignment *protocol.WorkAssignment
@@ -996,27 +869,22 @@ func renderSubagentAdmissionBoundary(
 	if options.PlanMode {
 		resolveErr = planModeError()
 	} else {
-		assignment, parent, resolveErr = resolveSubagentLaunchCandidate(
-			snapshot,
-			options.ActorAgentID,
-		)
+		assignment, parent, resolveErr = resolveSubagentLaunchCandidate(snapshot, options.ActorAgentID)
 	}
-	eligible := !options.PlanMode &&
-		(options.SubagentCommandAuthority == nil || *options.SubagentCommandAuthority)
-	fmt.Fprintf(
-		output,
-		"\n  <subagent_admission eligible=\"%t\" command_domain=\"subagent\" operation=\"spawn\" candidate_assignment_count=\"%d\"",
-		eligible,
-		candidateCount,
-	)
+	eligible := !options.PlanMode && (options.SubagentCommandAuthority == nil || *options.SubagentCommandAuthority)
+	baseAttrs := []xmlAttr{
+		xab("eligible", eligible),
+		xa("command_domain", "subagent"),
+		xa("operation", "spawn"),
+		xai("candidate_assignment_count", int64(candidateCount)),
+	}
 	if resolveErr == nil && eligible {
-		fmt.Fprintf(
-			output,
-			" binding_mode=\"managed\" assignment_id=\"%s\" work_item_id=\"%s\" parent_attempt_id=\"%s\" />",
-			xmlValue(assignment.ID),
-			xmlValue(assignment.WorkItemID),
-			xmlValue(parent.ID),
-		)
+		w.empty(2, "subagent_admission", append(baseAttrs,
+			xa("binding_mode", "managed"),
+			xa("assignment_id", assignment.ID),
+			xa("work_item_id", assignment.WorkItemID),
+			xa("parent_attempt_id", parent.ID),
+		)...)
 		return true
 	}
 	reasonCode := ErrorCodeInvalidInput
@@ -1027,51 +895,42 @@ func renderSubagentAdmissionBoundary(
 		reasonMessage = domainErr.Message
 	}
 	if eligible {
-		fmt.Fprintf(
-			output,
-			" binding_mode=\"runtime_only\" managed_binding_reason=\"%s\">",
-			xmlValue(string(reasonCode)),
-		)
-		writeXMLTextElement(
-			output,
-			4,
-			"note",
-			"subagent delegation is admissible, but this run is runtime observation only and does not claim managed Work Item evidence: "+reasonMessage,
-		)
+		w.block(2, "subagent_admission", append(baseAttrs,
+			xa("binding_mode", "runtime_only"),
+			xa("managed_binding_reason", string(reasonCode)),
+		), func() {
+			w.text(4, "note", "subagent delegation is admissible, but this run is runtime observation only and does not claim managed Work Item evidence: "+reasonMessage)
+		})
 	} else {
-		fmt.Fprintf(output, " reason_code=\"%s\">", xmlValue(string(reasonCode)))
-		writeXMLTextElement(output, 4, "reason", reasonMessage)
+		w.block(2, "subagent_admission", append(baseAttrs, xa("reason_code", string(reasonCode))), func() {
+			w.text(4, "reason", reasonMessage)
+		})
 	}
-	output.WriteString("\n  </subagent_admission>")
 	return eligible
 }
 
+// baseExecutionMutationActions 是不可变更态下默认禁止的一组 WorkGraph 写动作。
+var baseExecutionMutationActions = []string{
+	"prepare_plan_execution", "plan_execution", "abandon_execution",
+	"assign_work", "assign_work_batch", "configure_dispatch", "record_checkpoint",
+	"submit_work", "review_work", "block_work", "resume_work",
+	"take_over_work", "audit_execution_alignment", "promote_execution_to_goal",
+}
+
 func renderActionBoundary(
-	output *strings.Builder,
+	w xmlWriter,
 	view executionContextView,
 	role ExecutionActorRole,
 	options ExecutionContextOptions,
 	subagentEligible bool,
 ) {
 	allowed := []string{"get_execution"}
+	emit := func(forbidden []string) {
+		w.stringList(2, "allowed_actions", "action", allowed)
+		w.stringList(2, "forbidden_actions", "action", forbidden)
+	}
 	if options.ObserveOnly {
-		forbidden := []string{
-			"prepare_plan_execution",
-			"plan_execution",
-			"abandon_execution",
-			"assign_work",
-			"assign_work_batch", "configure_dispatch", "record_checkpoint",
-			"submit_work",
-			"review_work",
-			"block_work",
-			"resume_work",
-			"take_over_work",
-			"audit_execution_alignment",
-			"promote_execution_to_goal",
-			"treat_observation_as_work_binding",
-		}
-		renderStringList(output, "allowed_actions", "action", allowed)
-		renderStringList(output, "forbidden_actions", "action", forbidden)
+		emit(append(slices.Clone(baseExecutionMutationActions), "treat_observation_as_work_binding"))
 		return
 	}
 	if subagentEligible {
@@ -1079,27 +938,9 @@ func renderActionBoundary(
 	}
 	forbidden := make([]string, 0)
 	current := view.snapshot.Execution.Status.Current()
-	transientCoordinator := role == ExecutionActorCoordinator &&
-		current &&
-		strings.TrimSpace(view.snapshot.Execution.GoalID) == ""
+	transientCoordinator := role == ExecutionActorCoordinator && current && strings.TrimSpace(view.snapshot.Execution.GoalID) == ""
 	if !current {
-		forbidden = append(
-			forbidden,
-			"prepare_plan_execution",
-			"plan_execution",
-			"abandon_execution",
-			"assign_work",
-			"assign_work_batch", "configure_dispatch", "record_checkpoint",
-			"submit_work",
-			"review_work",
-			"block_work",
-			"resume_work",
-			"take_over_work",
-			"audit_execution_alignment",
-			"promote_execution_to_goal",
-		)
-		renderStringList(output, "allowed_actions", "action", allowed)
-		renderStringList(output, "forbidden_actions", "action", forbidden)
+		emit(slices.Clone(baseExecutionMutationActions))
 		return
 	}
 	if options.PlanMode {
@@ -1112,22 +953,10 @@ func renderActionBoundary(
 		} else {
 			forbidden = append(forbidden, "abandon_execution")
 		}
-		forbidden = append(
-			forbidden,
-			"execute_work_in_plan_mode",
-			"assign_work",
-			"assign_work_batch", "configure_dispatch", "record_checkpoint",
-			"submit_work",
-			"review_work",
-			"block_work",
-			"resume_work",
-			"take_over_work",
-			"audit_execution_alignment",
-			"promote_execution_to_goal",
-			"subagent/spawn",
-		)
-		renderStringList(output, "allowed_actions", "action", allowed)
-		renderStringList(output, "forbidden_actions", "action", forbidden)
+		forbidden = append(forbidden, "execute_work_in_plan_mode")
+		forbidden = append(forbidden, baseExecutionMutationActions[3:]...)
+		forbidden = append(forbidden, "subagent/spawn")
+		emit(forbidden)
 		return
 	}
 	availability := view.actionAvailability(options.ActorAgentID)
@@ -1153,16 +982,8 @@ func renderActionBoundary(
 		setAvailability("block_work", availability.hasBlockableWork)
 		setAvailability("resume_work", availability.hasResumableWork)
 		setAvailability("take_over_work", availability.hasCurrentAssignment)
-		setAvailability(
-			"promote_execution_to_goal",
-			transientCoordinator && len(options.GoalPromotionBlockers) == 0,
-		)
-		forbidden = append(
-			forbidden,
-			"duplicate_assigned_produce_scope",
-			"accept_without_evidence",
-			"treat_runtime_stop_as_acceptance",
-		)
+		setAvailability("promote_execution_to_goal", transientCoordinator && len(options.GoalPromotionBlockers) == 0)
+		forbidden = append(forbidden, "duplicate_assigned_produce_scope", "accept_without_evidence", "treat_runtime_stop_as_acceptance")
 	case ExecutionActorMember:
 		allowed = append(allowed, "audit_execution_alignment")
 		setAvailability("submit_work", availability.hasOwnedSubmittableAssignment)
@@ -1170,45 +991,20 @@ func renderActionBoundary(
 		setAvailability("review_work", availability.hasPendingReview)
 		setAvailability("block_work", availability.hasOwnedCurrentAssignment)
 		setAvailability("resume_work", availability.hasOwnedResumableWork)
-		forbidden = append(
-			forbidden,
-			"prepare_plan_execution",
-			"plan_execution",
-			"abandon_execution",
-			"assign_work",
-			"assign_work_batch", "configure_dispatch", "record_checkpoint",
-			"take_over_work",
-			"promote_execution_to_goal",
-			"mutate_shared_plan",
-			"mutate_sibling_work",
-			"complete_shared_goal",
+		forbidden = append(forbidden,
+			"prepare_plan_execution", "plan_execution", "abandon_execution",
+			"assign_work", "assign_work_batch", "configure_dispatch", "record_checkpoint",
+			"take_over_work", "promote_execution_to_goal",
+			"mutate_shared_plan", "mutate_sibling_work", "complete_shared_goal",
 		)
 	case ExecutionActorSubagent:
-		forbidden = append(
-			forbidden,
-			"prepare_plan_execution",
-			"plan_execution",
-			"abandon_execution",
-			"assign_work",
-			"assign_work_batch", "configure_dispatch", "record_checkpoint",
-			"submit_work",
-			"review_work",
-			"block_work",
-			"resume_work",
-			"take_over_work",
-			"audit_execution_alignment",
-			"promote_execution_to_goal",
-			"mutate_shared_plan",
-			"assign_room_member",
-			"accept_submission",
-			"complete_goal",
-		)
+		forbidden = append(forbidden, baseExecutionMutationActions...)
+		forbidden = append(forbidden, "mutate_shared_plan", "assign_room_member", "accept_submission", "complete_goal")
 	}
 	if !subagentEligible {
 		forbidden = append(forbidden, "subagent/spawn")
 	}
-	renderStringList(output, "allowed_actions", "action", allowed)
-	renderStringList(output, "forbidden_actions", "action", forbidden)
+	emit(forbidden)
 }
 
 type executionActionAvailability struct {
@@ -1235,11 +1031,8 @@ func (view executionContextView) actionAvailability(actorAgentID string) executi
 	for workItemID, assignment := range view.currentAssignments {
 		state, exists := view.states[workItemID]
 		planItem, inCurrentPlan := view.planItems[workItemID]
-		if !exists ||
-			!inCurrentPlan ||
-			state.CurrentSpecID != assignment.SpecID ||
-			planItem.SpecID != assignment.SpecID ||
-			view.unreviewedSubmissionForSpec(workItemID, assignment.SpecID) != nil {
+		if !exists || !inCurrentPlan || state.CurrentSpecID != assignment.SpecID ||
+			planItem.SpecID != assignment.SpecID || view.unreviewedSubmissionForSpec(workItemID, assignment.SpecID) != nil {
 			continue
 		}
 		availability.hasCurrentAssignment = true
@@ -1261,14 +1054,11 @@ func (view executionContextView) actionAvailability(actorAgentID string) executi
 	}
 	availability.hasPendingReview = len(view.pendingReviewWorkItemIDs(actorAgentID)) > 0
 	availability.canRevisePlan = !view.hasUnreviewedSubmission()
-	availability.hasResumableWork =
-		len(view.resumableWorkItemIDs(ExecutionActorCoordinator, actorAgentID)) > 0
-	availability.hasOwnedResumableWork =
-		len(view.resumableWorkItemIDs(ExecutionActorMember, actorAgentID)) > 0
+	availability.hasResumableWork = len(view.resumableWorkItemIDs(ExecutionActorCoordinator, actorAgentID)) > 0
+	availability.hasOwnedResumableWork = len(view.resumableWorkItemIDs(ExecutionActorMember, actorAgentID)) > 0
 	for workItemID, item := range view.planItems {
 		state, exists := view.states[workItemID]
-		if !exists ||
-			state.CurrentSpecID != item.SpecID ||
+		if !exists || state.CurrentSpecID != item.SpecID ||
 			view.unreviewedSubmissionForSpec(workItemID, item.SpecID) != nil ||
 			view.acceptedWorkItemSpec[workSpecKey(workItemID, item.SpecID)] {
 			continue
@@ -1282,9 +1072,7 @@ func (view executionContextView) actionAvailability(actorAgentID string) executi
 		}
 		assignment, hasAssignment := view.currentAssignments[workItemID]
 		if view.ready[workItemID] ||
-			(hasAssignment &&
-				assignment.SpecID == item.SpecID &&
-				view.unreviewedSubmissionForSpec(workItemID, item.SpecID) == nil) {
+			(hasAssignment && assignment.SpecID == item.SpecID && view.unreviewedSubmissionForSpec(workItemID, item.SpecID) == nil) {
 			availability.hasBlockableWork = true
 			break
 		}
@@ -1302,8 +1090,7 @@ func (view executionContextView) pendingReviewWorkItemIDs(actorAgentID string) [
 		work, hasWork := view.workItems[workItemID]
 		spec, hasSpec := view.specs[submission.SpecID]
 		assignment, hasAssignment := view.assignments[submission.AssignmentID]
-		if view.snapshot.Plan == nil ||
-			!inCurrentPlan || !hasWork || !hasSpec || !hasAssignment ||
+		if view.snapshot.Plan == nil || !inCurrentPlan || !hasWork || !hasSpec || !hasAssignment ||
 			submission.ExecutionID != view.snapshot.Execution.ID ||
 			submission.PlanID != view.snapshot.Plan.ID ||
 			planItem.SpecID != submission.SpecID ||
@@ -1335,13 +1122,9 @@ func (view executionContextView) hasUnreviewedSubmission() bool {
 	return false
 }
 
-func (view executionContextView) unreviewedSubmissionForSpec(
-	workItemID string,
-	specID string,
-) *protocol.WorkSubmission {
+func (view executionContextView) unreviewedSubmissionForSpec(workItemID, specID string) *protocol.WorkSubmission {
 	for _, submission := range view.submissions {
-		if submission.WorkItemID != workItemID ||
-			submission.SpecID != specID {
+		if submission.WorkItemID != workItemID || submission.SpecID != specID {
 			continue
 		}
 		if _, reviewed := view.acceptances[submission.ID]; !reviewed {
@@ -1352,148 +1135,55 @@ func (view executionContextView) unreviewedSubmissionForSpec(
 	return nil
 }
 
-func renderCompletionBlockers(output *strings.Builder, blockers []string) {
-	values := append([]string(nil), blockers...)
-	slices.Sort(values)
-	renderStringList(output, "completion_blockers", "blocker", values)
-}
-
-func renderCriteria(output *strings.Builder, criteria []string) {
-	values := append([]string(nil), criteria...)
-	writeProjectionContainerStart(output, 6, "acceptance_criteria", len(values))
-	for _, criterion := range projectionStrings(values) {
-		writeXMLTextElement(output, 8, "criterion", criterion)
-	}
-	output.WriteString("\n      </acceptance_criteria>")
-}
-
-func renderInputRefs(output *strings.Builder, values []string) {
-	renderSortedUniqueStringListAtIndent(
-		output,
-		6,
-		"input_refs",
-		"ref",
-		values,
-	)
-}
-
-func renderOutputScopes(output *strings.Builder, scopes []protocol.WorkOutputScope) {
-	writeProjectionContainerStart(output, 6, "output_scopes", len(scopes))
-	limit := min(len(scopes), protocol.ExecutionProjectionCollectionLimit)
-	for _, scope := range scopes[:limit] {
-		fmt.Fprintf(
-			output,
-			"\n        <scope mode=\"%s\">%s</scope>",
-			xmlValue(string(scope.Mode)),
-			xmlValue(scope.Scope),
-		)
-	}
-	output.WriteString("\n      </output_scopes>")
-}
-
-func renderDependencyIDs(output *strings.Builder, dependencies []protocol.ExecutionPlanDependency) {
-	values := make([]string, 0, len(dependencies))
-	for _, dependency := range dependencies {
-		values = append(values, dependency.DependsOnWorkItemID)
-	}
-	slices.Sort(values)
-	renderStringListAtIndent(output, 6, "depends_on", "work_item_id", values)
-}
-
-func renderResolvedDependencies(
-	output *strings.Builder,
-	view executionContextView,
-	workItemID string,
-) {
+func renderResolvedDependencies(w xmlWriter, view executionContextView, workItemID string) {
 	dependencies := view.resolvedDependencies(workItemID)
-	writeProjectionContainerStart(output, 6, "resolved_dependencies", len(dependencies))
-	limit := min(len(dependencies), protocol.ExecutionProjectionCollectionLimit)
-	for _, resolved := range dependencies[:limit] {
-		fmt.Fprintf(
-			output,
-			"\n        <dependency kind=\"%s\" status=\"%s\">",
-			xmlValue(string(resolved.dependency.Kind)),
-			xmlValue(resolved.status),
-		)
-		fmt.Fprintf(
-			output,
-			"\n          <upstream work_item_id=\"%s\" logical_key=\"%s\" spec_id=\"%s\" />",
-			xmlValue(resolved.workItem.ID),
-			xmlValue(resolved.workItem.LogicalKey),
-			xmlValue(resolved.planItem.SpecID),
-		)
-		renderStringListAtIndent(
-			output,
-			10,
-			"blockers",
-			"blocker",
-			resolved.blockers,
-		)
-		if resolved.submission != nil && resolved.acceptance != nil {
-			fmt.Fprintf(
-				output,
-				"\n          <accepted_submission id=\"%s\">",
-				xmlValue(resolved.submission.ID),
-			)
-			writeXMLTextElement(output, 12, "result_summary", resolved.submission.ResultSummary)
-			renderSortedUniqueStringListAtIndent(
-				output,
-				12,
-				"result_refs",
-				"ref",
-				resolved.submission.ResultRefs,
-			)
-			renderSortedUniqueStringListAtIndent(
-				output,
-				12,
-				"evidence",
-				"item",
-				resolved.submission.Evidence,
-			)
-			output.WriteString("\n          </accepted_submission>")
-			fmt.Fprintf(
-				output,
-				"\n          <acceptance id=\"%s\">",
-				xmlValue(resolved.acceptance.ID),
-			)
-			renderDependencyCriteriaResults(output, resolved.acceptance.CriteriaResults)
-			output.WriteString("\n          </acceptance>")
+	w.boundedBlock(6, "resolved_dependencies", len(dependencies), protocol.ExecutionProjectionCollectionLimit, func() {
+		for _, resolved := range dependencies[:min(len(dependencies), protocol.ExecutionProjectionCollectionLimit)] {
+			w.block(8, "dependency", []xmlAttr{xa("kind", string(resolved.dependency.Kind)), xa("status", resolved.status)}, func() {
+				w.empty(10, "upstream",
+					xa("work_item_id", resolved.workItem.ID),
+					xa("logical_key", resolved.workItem.LogicalKey),
+					xa("spec_id", resolved.planItem.SpecID),
+				)
+				w.stringList(10, "blockers", "blocker", resolved.blockers)
+				if resolved.submission != nil && resolved.acceptance != nil {
+					w.block(10, "accepted_submission", []xmlAttr{xa("id", resolved.submission.ID)}, func() {
+						w.text(12, "result_summary", resolved.submission.ResultSummary)
+						w.sortedUniqueStringList(12, "result_refs", "ref", resolved.submission.ResultRefs)
+						w.sortedUniqueStringList(12, "evidence", "item", resolved.submission.Evidence)
+					})
+					w.block(10, "acceptance", []xmlAttr{xa("id", resolved.acceptance.ID)}, func() {
+						renderCriteriaResults(w, 12, resolved.acceptance.CriteriaResults, true)
+					})
+				}
+			})
 		}
-		output.WriteString("\n        </dependency>")
-	}
-	output.WriteString("\n      </resolved_dependencies>")
-}
-
-func renderDependencyCriteriaResults(
-	output *strings.Builder,
-	results []protocol.WorkAcceptanceCriterionResult,
-) {
-	values := append([]protocol.WorkAcceptanceCriterionResult(nil), results...)
-	slices.SortFunc(values, func(left, right protocol.WorkAcceptanceCriterionResult) int {
-		return strings.Compare(strings.TrimSpace(left.Criterion), strings.TrimSpace(right.Criterion))
 	})
-	writeProjectionContainerStart(output, 12, "criteria_results", len(values))
-	limit := min(len(values), protocol.ExecutionProjectionCollectionLimit)
-	for _, result := range values[:limit] {
-		fmt.Fprintf(output, "\n              <criterion passed=\"%t\">", result.Passed)
-		writeXMLTextElement(output, 16, "requirement", result.Criterion)
-		renderSortedUniqueStringListAtIndent(
-			output,
-			16,
-			"evidence",
-			"item",
-			result.Evidence,
-		)
-		writeXMLTextElement(output, 16, "note", result.Note)
-		output.WriteString("\n              </criterion>")
-	}
-	output.WriteString("\n            </criteria_results>")
 }
 
-func (view executionContextView) outputScopes(
-	workItemID string,
-	specID string,
-) []protocol.WorkOutputScope {
+func renderCriteriaResults(w xmlWriter, indent int, results []protocol.WorkAcceptanceCriterionResult, sortAndUnique bool) {
+	values := slices.Clone(results)
+	if sortAndUnique {
+		slices.SortFunc(values, func(left, right protocol.WorkAcceptanceCriterionResult) int {
+			return strings.Compare(strings.TrimSpace(left.Criterion), strings.TrimSpace(right.Criterion))
+		})
+	}
+	w.boundedBlock(indent, "criteria_results", len(values), protocol.ExecutionProjectionCollectionLimit, func() {
+		for _, result := range values[:min(len(values), protocol.ExecutionProjectionCollectionLimit)] {
+			w.block(indent+2, "criterion", []xmlAttr{xab("passed", result.Passed)}, func() {
+				w.text(indent+4, "requirement", result.Criterion)
+				if sortAndUnique {
+					w.sortedUniqueStringList(indent+4, "evidence", "item", result.Evidence)
+				} else {
+					w.stringList(indent+4, "evidence", "item", result.Evidence)
+				}
+				w.text(indent+4, "note", result.Note)
+			})
+		}
+	})
+}
+
+func (view executionContextView) outputScopes(workItemID, specID string) []protocol.WorkOutputScope {
 	claims := view.outputClaims[workItemID]
 	values := make([]protocol.WorkOutputScope, 0, len(claims))
 	seen := make(map[string]struct{}, len(claims))
@@ -1505,10 +1195,7 @@ func (view executionContextView) outputScopes(
 			claim.SpecID != specID {
 			continue
 		}
-		normalized, err := protocol.NormalizeWorkOutputScope(protocol.WorkOutputScope{
-			Scope: claim.Scope,
-			Mode:  claim.Mode,
-		})
+		normalized, err := protocol.NormalizeWorkOutputScope(protocol.WorkOutputScope{Scope: claim.Scope, Mode: claim.Mode})
 		if err != nil {
 			continue
 		}
@@ -1528,23 +1215,13 @@ func (view executionContextView) outputScopes(
 	return values
 }
 
-func (view executionContextView) resolvedDependencies(
-	workItemID string,
-) []resolvedDependencyProjection {
-	dependencies := append(
-		[]protocol.ExecutionPlanDependency(nil),
-		view.dependencies[workItemID]...,
-	)
+func (view executionContextView) resolvedDependencies(workItemID string) []resolvedDependencyProjection {
+	dependencies := slices.Clone(view.dependencies[workItemID])
 	slices.SortFunc(dependencies, func(left, right protocol.ExecutionPlanDependency) int {
-		leftWork := view.workItems[left.DependsOnWorkItemID]
-		rightWork := view.workItems[right.DependsOnWorkItemID]
-		if compared := strings.Compare(leftWork.LogicalKey, rightWork.LogicalKey); compared != 0 {
+		if compared := strings.Compare(view.workItems[left.DependsOnWorkItemID].LogicalKey, view.workItems[right.DependsOnWorkItemID].LogicalKey); compared != 0 {
 			return compared
 		}
-		if compared := strings.Compare(
-			left.DependsOnWorkItemID,
-			right.DependsOnWorkItemID,
-		); compared != 0 {
+		if compared := strings.Compare(left.DependsOnWorkItemID, right.DependsOnWorkItemID); compared != 0 {
 			return compared
 		}
 		return strings.Compare(string(left.Kind), string(right.Kind))
@@ -1553,11 +1230,7 @@ func (view executionContextView) resolvedDependencies(
 	for _, dependency := range dependencies {
 		work, workExists := view.workItems[dependency.DependsOnWorkItemID]
 		planItem, planItemExists := view.planItems[dependency.DependsOnWorkItemID]
-		resolved := resolvedDependencyProjection{
-			dependency: dependency,
-			workItem:   work,
-			planItem:   planItem,
-		}
+		resolved := resolvedDependencyProjection{dependency: dependency, workItem: work, planItem: planItem}
 		if !workExists || !planItemExists ||
 			work.ExecutionID != view.snapshot.Execution.ID ||
 			planItem.PlanID != dependency.PlanID {
@@ -1566,28 +1239,19 @@ func (view executionContextView) resolvedDependencies(
 			result = append(result, resolved)
 			continue
 		}
-		resolved.submission, resolved.acceptance = view.acceptedDelivery(
-			work.ID,
-			planItem.SpecID,
-		)
+		resolved.submission, resolved.acceptance = view.acceptedDelivery(work.ID, planItem.SpecID)
 		if resolved.submission != nil && resolved.acceptance != nil {
 			resolved.status = "accepted"
 			result = append(result, resolved)
 			continue
 		}
-		resolved.status, resolved.blockers = view.unacceptedDependencyStatus(
-			work.ID,
-			planItem.SpecID,
-		)
+		resolved.status, resolved.blockers = view.unacceptedDependencyStatus(work.ID, planItem.SpecID)
 		result = append(result, resolved)
 	}
 	return result
 }
 
-func (view executionContextView) acceptedDelivery(
-	workItemID string,
-	specID string,
-) (*protocol.WorkSubmission, *protocol.WorkAcceptance) {
+func (view executionContextView) acceptedDelivery(workItemID, specID string) (*protocol.WorkSubmission, *protocol.WorkAcceptance) {
 	if view.snapshot.Plan == nil {
 		return nil, nil
 	}
@@ -1611,28 +1275,19 @@ func (view executionContextView) acceptedDelivery(
 		}
 		if selectedSubmission == nil ||
 			submission.Sequence > selectedSubmission.Sequence ||
-			(submission.Sequence == selectedSubmission.Sequence &&
-				submission.ID > selectedSubmission.ID) {
-			submissionCopy := submission
-			acceptanceCopy := acceptance
-			selectedSubmission = &submissionCopy
-			selectedAcceptance = &acceptanceCopy
+			(submission.Sequence == selectedSubmission.Sequence && submission.ID > selectedSubmission.ID) {
+			submissionCopy, acceptanceCopy := submission, acceptance
+			selectedSubmission, selectedAcceptance = &submissionCopy, &acceptanceCopy
 		}
 	}
 	return selectedSubmission, selectedAcceptance
 }
 
-func (view executionContextView) unacceptedDependencyStatus(
-	workItemID string,
-	specID string,
-) (string, []string) {
+func (view executionContextView) unacceptedDependencyStatus(workItemID, specID string) (string, []string) {
 	defaultBlocker := "upstream Work Item current spec is not accepted"
 	if state, exists := view.states[workItemID]; exists && state.CurrentSpecID == specID {
 		if state.Status == protocol.WorkItemStatusWaitingInput {
-			blockers := sortedUniqueValues([]string{
-				state.BlockReason,
-				state.NeededInput,
-			})
+			blockers := sortedUniqueValues([]string{state.BlockReason, state.NeededInput})
 			if len(blockers) == 0 {
 				blockers = []string{defaultBlocker}
 			}
@@ -1648,8 +1303,7 @@ func (view executionContextView) unacceptedDependencyStatus(
 		}
 		return "pending_review", []string{defaultBlocker}
 	}
-	if assignment, exists := view.currentAssignments[workItemID]; exists &&
-		assignment.SpecID == specID {
+	if assignment, exists := view.currentAssignments[workItemID]; exists && assignment.SpecID == specID {
 		if attempt, running := view.runningAttempts[assignment.ID]; running {
 			return string(attempt.Status), []string{defaultBlocker}
 		}
@@ -1679,27 +1333,17 @@ func sortedUniqueValues(values []string) []string {
 	return result
 }
 
-func renderWorkBlock(
-	output *strings.Builder,
-	state protocol.WorkItemState,
-	indent int,
-) {
+func renderWorkBlock(w xmlWriter, state protocol.WorkItemState, indent int) {
 	if state.Status != protocol.WorkItemStatusWaitingInput {
 		return
 	}
-	padding := strings.Repeat(" ", indent)
-	fmt.Fprintf(output, "\n%s<waiting_input>", padding)
-	writeXMLTextElement(output, indent+2, "reason", state.BlockReason)
-	writeXMLTextElement(output, indent+2, "needed_input", state.NeededInput)
-	fmt.Fprintf(output, "\n%s</waiting_input>", padding)
+	w.block(indent, "waiting_input", nil, func() {
+		w.text(indent+2, "reason", state.BlockReason)
+		w.text(indent+2, "needed_input", state.NeededInput)
+	})
 }
 
-func renderLatestReviewForReadyWork(
-	output *strings.Builder,
-	view executionContextView,
-	workItemID string,
-	specID string,
-) {
+func renderLatestReviewForReadyWork(w xmlWriter, view executionContextView, workItemID, specID string) {
 	submission, exists := view.submissions[workItemID]
 	if !exists || submission.SpecID != specID {
 		return
@@ -1710,69 +1354,27 @@ func renderLatestReviewForReadyWork(
 			acceptance.Decision != protocol.WorkAcceptanceChangesRequested) {
 		return
 	}
-	fmt.Fprintf(
-		output,
-		"\n      <latest_review submission_id=\"%s\" decision=\"%s\">",
-		xmlValue(submission.ID),
-		xmlValue(string(acceptance.Decision)),
-	)
-	writeXMLTextElement(output, 8, "feedback", acceptance.Feedback)
-	writeProjectionContainerStart(
-		output,
-		8,
-		"criteria_results",
-		len(acceptance.CriteriaResults),
-	)
-	limit := min(
-		len(acceptance.CriteriaResults),
-		protocol.ExecutionProjectionCollectionLimit,
-	)
-	for _, result := range acceptance.CriteriaResults[:limit] {
-		fmt.Fprintf(
-			output,
-			"\n          <criterion passed=\"%t\">",
-			result.Passed,
-		)
-		writeXMLTextElement(output, 12, "requirement", result.Criterion)
-		renderStringListAtIndent(output, 12, "evidence", "item", result.Evidence)
-		writeXMLTextElement(output, 12, "note", result.Note)
-		output.WriteString("\n          </criterion>")
-	}
-	output.WriteString("\n        </criteria_results>")
-	output.WriteString("\n      </latest_review>")
+	w.block(6, "latest_review", []xmlAttr{xa("submission_id", submission.ID), xa("decision", string(acceptance.Decision))}, func() {
+		w.text(8, "feedback", acceptance.Feedback)
+		renderCriteriaResults(w, 8, acceptance.CriteriaResults, false)
+	})
 }
 
-func renderResumeContext(
-	output *strings.Builder,
-	state protocol.WorkItemState,
-	indent int,
-) {
+func renderResumeContext(w xmlWriter, state protocol.WorkItemState, indent int) {
 	resolution := metadataText(state.Metadata, "last_resume_resolution")
 	evidence := metadataTextList(state.Metadata, "last_resume_evidence")
 	evidenceTotal := metadataTextListTotal(state.Metadata, "last_resume_evidence", len(evidence))
 	if resolution == "" && len(evidence) == 0 {
 		return
 	}
-	padding := strings.Repeat(" ", indent)
-	fmt.Fprintf(output, "\n%s<resume_context>", padding)
-	writeXMLTextElement(output, indent+2, "resolution", resolution)
-	renderStringListAtIndentWithTotal(
-		output,
-		indent+2,
-		"evidence",
-		"item",
-		evidence,
-		evidenceTotal,
-	)
-	fmt.Fprintf(output, "\n%s</resume_context>", padding)
+	w.block(indent, "resume_context", nil, func() {
+		w.text(indent+2, "resolution", resolution)
+		w.stringListWithTotal(indent+2, "evidence", "item", evidence, evidenceTotal)
+	})
 }
 
 func metadataText(metadata map[string]any, key string) string {
-	value, exists := metadata[key]
-	if !exists {
-		return ""
-	}
-	text, ok := value.(string)
+	text, ok := metadata[key].(string)
 	if !ok {
 		return ""
 	}
@@ -1780,18 +1382,13 @@ func metadataText(metadata map[string]any, key string) string {
 }
 
 func metadataTextList(metadata map[string]any, key string) []string {
-	value, exists := metadata[key]
-	if !exists {
-		return nil
-	}
-	switch typed := value.(type) {
+	switch typed := metadata[key].(type) {
 	case []string:
 		return normalizeNonEmptyValues(typed)
 	case []any:
 		values := make([]string, 0, len(typed))
 		for _, item := range typed {
-			text, ok := item.(string)
-			if ok && strings.TrimSpace(text) != "" {
+			if text, ok := item.(string); ok && strings.TrimSpace(text) != "" {
 				values = append(values, strings.TrimSpace(text))
 			}
 		}
@@ -1802,11 +1399,7 @@ func metadataTextList(metadata map[string]any, key string) []string {
 }
 
 func metadataTextListTotal(metadata map[string]any, key string, fallback int) int {
-	value, exists := metadata[key]
-	if !exists {
-		return fallback
-	}
-	switch typed := value.(type) {
+	switch typed := metadata[key].(type) {
 	case []string:
 		return len(typed)
 	case []any:
@@ -1816,112 +1409,22 @@ func metadataTextListTotal(metadata map[string]any, key string, fallback int) in
 	}
 }
 
-func renderStringList(output *strings.Builder, container string, item string, values []string) {
-	renderStringListAtIndent(output, 2, container, item, values)
-}
-
-func renderStringListAtIndent(
-	output *strings.Builder,
-	indent int,
-	container string,
-	item string,
-	values []string,
-) {
-	renderStringListAtIndentWithTotal(
-		output,
-		indent,
-		container,
-		item,
-		values,
-		len(values),
-	)
-}
-
-func renderStringListAtIndentWithTotal(
-	output *strings.Builder,
-	indent int,
-	container string,
-	item string,
-	values []string,
-	total int,
-) {
-	padding := strings.Repeat(" ", indent)
-	writeProjectionContainerStart(output, indent, container, total)
-	for _, value := range projectionStrings(values) {
-		writeXMLTextElement(output, indent+2, item, value)
-	}
-	fmt.Fprintf(output, "\n%s</%s>", padding, container)
-}
-
-func renderSortedUniqueStringListAtIndent(
-	output *strings.Builder,
-	indent int,
-	container string,
-	item string,
-	values []string,
-) {
-	padding := strings.Repeat(" ", indent)
-	writeProjectionContainerStart(output, indent, container, len(values))
-	for _, value := range projectionStrings(sortedUniqueValues(values)) {
-		writeXMLTextElement(output, indent+2, item, value)
-	}
-	fmt.Fprintf(output, "\n%s</%s>", padding, container)
-}
-
-func writeProjectionContainerStart(
-	output *strings.Builder,
-	indent int,
-	container string,
-	total int,
-) {
-	padding := strings.Repeat(" ", indent)
-	if total > protocol.ExecutionProjectionCollectionLimit {
-		fmt.Fprintf(
-			output,
-			"\n%s<%s truncated=\"true\" total=\"%d\">",
-			padding,
-			container,
-			total,
-		)
-		return
-	}
-	fmt.Fprintf(output, "\n%s<%s>", padding, container)
-}
-
 func projectionStrings(values []string) []string {
 	return values[:min(len(values), protocol.ExecutionProjectionCollectionLimit)]
 }
 
-func writeXMLTextElement(output *strings.Builder, indent int, name string, value string) {
-	fmt.Fprintf(
-		output,
-		"\n%s<%s>%s</%s>",
-		strings.Repeat(" ", indent),
-		name,
-		xmlValue(value),
-		name,
-	)
-}
-
-func normalizeExecutionActorRole(
-	execution protocol.Execution,
-	options ExecutionContextOptions,
-) ExecutionActorRole {
+func normalizeExecutionActorRole(execution protocol.Execution, options ExecutionContextOptions) ExecutionActorRole {
 	switch options.Role {
 	case ExecutionActorCoordinator, ExecutionActorMember, ExecutionActorSubagent:
 		return options.Role
 	}
-	if execution.ScopeKind == protocol.ExecutionScopeDM ||
-		options.ActorAgentID == strings.TrimSpace(execution.CoordinatorAgentID) {
+	if execution.ScopeKind == protocol.ExecutionScopeDM || options.ActorAgentID == strings.TrimSpace(execution.CoordinatorAgentID) {
 		return ExecutionActorCoordinator
 	}
 	return ExecutionActorMember
 }
 
-func executionContextLane(
-	role ExecutionActorRole,
-	options ExecutionContextOptions,
-) string {
+func executionContextLane(role ExecutionActorRole, options ExecutionContextOptions) string {
 	switch {
 	case options.ObserveOnly:
 		return "observation"
@@ -1938,7 +1441,7 @@ func executionContextLane(
 	}
 }
 
-func workSpecKey(workItemID string, specID string) string {
+func workSpecKey(workItemID, specID string) string {
 	return strings.TrimSpace(workItemID) + "\x00" + strings.TrimSpace(specID)
 }
 
@@ -1954,7 +1457,8 @@ func renderDispatchPolicies(output *strings.Builder, snapshot *protocol.Executio
 	}
 	output.WriteString("\n  <dispatch_policies>")
 	for _, p := range snapshot.DispatchPolicies {
-		fmt.Fprintf(output, "\n    <policy work_item_id=%q owner=%q reviewer=%q state=%q reason=%q />", xmlValue(p.WorkItemID), xmlValue(p.TargetAgentID), xmlValue(p.ReturnToAgentID), xmlValue(p.State), xmlValue(p.Reason))
+		fmt.Fprintf(output, "\n    <policy work_item_id=%q owner=%q reviewer=%q state=%q reason=%q />",
+			xmlValue(p.WorkItemID), xmlValue(p.TargetAgentID), xmlValue(p.ReturnToAgentID), xmlValue(p.State), xmlValue(p.Reason))
 	}
 	output.WriteString("\n  </dispatch_policies>")
 }
@@ -1963,15 +1467,17 @@ func renderWorkCheckpoints(output *strings.Builder, snapshot *protocol.Execution
 	if len(snapshot.Checkpoints) == 0 {
 		return
 	}
+	w := xmlWriter{sb: output}
 	output.WriteString("\n  <checkpoints authority=\"reported_progress_only\" resume=\"reconcile_artifacts_and_receipts_before_effects\">")
 	for _, p := range snapshot.Checkpoints {
 		fmt.Fprintf(output, "\n    <checkpoint work_item_id=%q attempt_id=%q>", xmlValue(p.WorkItemID), xmlValue(p.AttemptID))
-		writeXMLTextElement(output, 6, "summary", p.Summary)
-		writeXMLTextElement(output, 6, "next_step", p.NextStep)
-		renderStringList(output, "artifact_refs", "ref", p.ArtifactRefs)
-		renderStringList(output, "evidence", "item", p.Evidence)
+		w.text(6, "summary", p.Summary)
+		w.text(6, "next_step", p.NextStep)
+		w.stringList(2, "artifact_refs", "ref", p.ArtifactRefs)
+		w.stringList(2, "evidence", "item", p.Evidence)
 		for _, effect := range p.Effects {
-			fmt.Fprintf(output, "\n      <effect operation=%q outcome=%q receipt_ref=%q />", xmlValue(effect.Operation), xmlValue(effect.Outcome), xmlValue(effect.ReceiptRef))
+			fmt.Fprintf(output, "\n      <effect operation=%q outcome=%q receipt_ref=%q />",
+				xmlValue(effect.Operation), xmlValue(effect.Outcome), xmlValue(effect.ReceiptRef))
 		}
 		output.WriteString("\n    </checkpoint>")
 	}

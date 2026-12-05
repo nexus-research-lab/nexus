@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
-// CompletionAuditState is the durable lifecycle of one Execution completion
-// check triggered by an accepted review.
 type CompletionAuditState string
 
 const (
@@ -21,9 +21,6 @@ const (
 	CompletionAuditDiscarded CompletionAuditState = "discarded"
 )
 
-// CompletionAuditReceipt is sufficient to retry completion after the review
-// request or process has disappeared. Completion still re-derives blockers
-// from the latest authoritative snapshot.
 type CompletionAuditReceipt struct {
 	ExecutionID         string
 	TriggerAcceptanceID string
@@ -42,9 +39,6 @@ type ListRecoverableCompletionAuditsQuery struct {
 	Limit int
 }
 
-// TransitionCompletionAuditCommand fences a background receipt transition.
-// TriggerAcceptanceID and ExpectedVersion ensure an older worker cannot settle
-// a receipt that a later accepted review has reawakened.
 type TransitionCompletionAuditCommand struct {
 	ExecutionID         string
 	TriggerAcceptanceID string
@@ -53,57 +47,21 @@ type TransitionCompletionAuditCommand struct {
 	LastError           string
 }
 
-// GetCompletionAuditReceipt returns the durable receipt for one Execution, or
-// nil when no accepted review has requested a completion check.
-func (r *Repository) GetCompletionAuditReceipt(
-	ctx context.Context,
-	executionID string,
-) (*CompletionAuditReceipt, error) {
-	item, err := scanCompletionAudit(r.db.QueryRowContext(
-		ctx,
-		r.completionAuditSelect()+`WHERE execution_id = `+r.bind(1),
-		strings.TrimSpace(executionID),
-	))
-	if err == sql.ErrNoRows {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &item, nil
+func (r *Repository) GetCompletionAuditReceipt(ctx context.Context, executionID string) (*CompletionAuditReceipt, error) {
+	return storage.QueryOne(ctx, r.db, r.dialect, r.completionAuditSelect()+`WHERE execution_id = ?`, scanCompletionAudit, strings.TrimSpace(executionID))
 }
 
-// ListRecoverableCompletionAudits returns due pending receipts. Listing does
-// not grant completion authority; Complete performs the authoritative CAS and
-// blocker check.
-func (r *Repository) ListRecoverableCompletionAudits(
-	ctx context.Context,
-	query ListRecoverableCompletionAuditsQuery,
-) ([]CompletionAuditReceipt, error) {
+func (r *Repository) ListRecoverableCompletionAudits(ctx context.Context, query ListRecoverableCompletionAuditsQuery) ([]CompletionAuditReceipt, error) {
 	if query.Limit <= 0 {
 		return nil, fmt.Errorf("%w: positive completion audit recovery limit is required", ErrInvariant)
 	}
-	now := query.Now.UTC()
-	if now.IsZero() {
-		now = r.currentTime()
-	}
-	rows, err := r.db.QueryContext(ctx, r.completionAuditSelect()+`
-WHERE state = 'pending'
-  AND next_attempt_at <= `+r.bind(1)+`
-ORDER BY next_attempt_at, updated_at, execution_id
-LIMIT `+r.bind(2), r.timestamp(now), query.Limit)
-	if err != nil {
-		return nil, err
-	}
-	return scanRows(rows, scanCompletionAudit)
+	now := timeOr(query.Now, r.currentTime())
+	return storage.QueryAll(ctx, r.db, r.dialect, r.completionAuditSelect()+`
+WHERE state = 'pending' AND next_attempt_at <= ?
+ORDER BY next_attempt_at, updated_at, execution_id LIMIT ?`, scanCompletionAudit, r.timestamp(now), query.Limit)
 }
 
-// ScheduleCompletionAuditRetry records a deferred or failed check without
-// overwriting a later review wake-up or a terminal receipt.
-func (r *Repository) ScheduleCompletionAuditRetry(
-	ctx context.Context,
-	command TransitionCompletionAuditCommand,
-) (*CompletionAuditReceipt, error) {
+func (r *Repository) ScheduleCompletionAuditRetry(ctx context.Context, command TransitionCompletionAuditCommand) (*CompletionAuditReceipt, error) {
 	command.LastError = strings.TrimSpace(command.LastError)
 	if command.LastError == "" || command.NextAttemptAt == nil || command.NextAttemptAt.IsZero() {
 		return nil, fmt.Errorf("%w: completion audit retry requires error and deadline", ErrInvariant)
@@ -120,53 +78,25 @@ func (r *Repository) ScheduleCompletionAuditRetry(
 	if !nextAttemptAt.After(now) {
 		return nil, fmt.Errorf("%w: completion audit retry deadline must be in the future", ErrInvariant)
 	}
-	result, err := r.db.ExecContext(ctx, `
+	affected, err := r.execAffected(ctx, r.db, `
 UPDATE execution_completion_audits
-SET version = version + 1,
-    attempt_count = attempt_count + 1,
-    next_attempt_at = `+r.bind(1)+`,
-    last_error = `+r.bind(2)+`,
-    updated_at = `+r.bind(3)+`
-WHERE execution_id = `+r.bind(4)+`
-  AND trigger_acceptance_id = `+r.bind(5)+`
-  AND state = 'pending'
-  AND version = `+r.bind(6),
+SET version = version + 1, attempt_count = attempt_count + 1,
+    next_attempt_at = ?, last_error = ?, updated_at = ?
+WHERE execution_id = ? AND trigger_acceptance_id = ? AND state = 'pending' AND version = ?`,
 		r.timestamp(nextAttemptAt), command.LastError, r.timestamp(now),
 		current.ExecutionID, current.TriggerAcceptanceID, current.Version,
 	)
 	if err != nil {
 		return nil, err
 	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return nil, err
-	}
-	updated, err := r.GetCompletionAuditReceipt(ctx, current.ExecutionID)
-	if err != nil {
-		return nil, err
-	}
-	if affected == 1 || updated != nil && updated.State != CompletionAuditPending {
-		return updated, nil
-	}
-	return nil, ErrVersionConflict
+	return r.finishCompletionAuditCAS(ctx, current.ExecutionID, affected)
 }
 
-// MarkCompletionAuditCompleted settles a pending legacy/concurrent receipt
-// after authoritative Execution truth is already completed. Normal Complete
-// calls settle the receipt inside their own transaction.
-func (r *Repository) MarkCompletionAuditCompleted(
-	ctx context.Context,
-	command TransitionCompletionAuditCommand,
-) (*CompletionAuditReceipt, error) {
+func (r *Repository) MarkCompletionAuditCompleted(ctx context.Context, command TransitionCompletionAuditCommand) (*CompletionAuditReceipt, error) {
 	return r.settleCompletionAudit(ctx, command, CompletionAuditCompleted)
 }
 
-// MarkCompletionAuditDiscarded settles a receipt whose Execution reached a
-// non-completed terminal state.
-func (r *Repository) MarkCompletionAuditDiscarded(
-	ctx context.Context,
-	command TransitionCompletionAuditCommand,
-) (*CompletionAuditReceipt, error) {
+func (r *Repository) MarkCompletionAuditDiscarded(ctx context.Context, command TransitionCompletionAuditCommand) (*CompletionAuditReceipt, error) {
 	command.LastError = strings.TrimSpace(command.LastError)
 	if command.LastError == "" {
 		return nil, fmt.Errorf("%w: discarded completion audit requires a reason", ErrInvariant)
@@ -174,11 +104,7 @@ func (r *Repository) MarkCompletionAuditDiscarded(
 	return r.settleCompletionAudit(ctx, command, CompletionAuditDiscarded)
 }
 
-func (r *Repository) settleCompletionAudit(
-	ctx context.Context,
-	command TransitionCompletionAuditCommand,
-	state CompletionAuditState,
-) (*CompletionAuditReceipt, error) {
+func (r *Repository) settleCompletionAudit(ctx context.Context, command TransitionCompletionAuditCommand, state CompletionAuditState) (*CompletionAuditReceipt, error) {
 	current, err := r.requireCompletionAuditReceipt(ctx, command)
 	if err != nil {
 		return nil, err
@@ -191,46 +117,32 @@ func (r *Repository) settleCompletionAudit(
 	if state == CompletionAuditDiscarded {
 		lastError = strings.TrimSpace(command.LastError)
 	}
-	result, err := r.db.ExecContext(ctx, `
+	affected, err := r.execAffected(ctx, r.db, `
 UPDATE execution_completion_audits
-SET state = `+r.bind(1)+`,
-    version = version + 1,
-    attempt_count = attempt_count + 1,
-    next_attempt_at = NULL,
-    last_error = `+r.bind(2)+`,
-    updated_at = `+r.bind(3)+`,
-    settled_at = `+r.bind(4)+`
-WHERE execution_id = `+r.bind(5)+`
-  AND trigger_acceptance_id = `+r.bind(6)+`
-  AND state = 'pending'
-  AND version = `+r.bind(7),
+SET state = ?, version = version + 1, attempt_count = attempt_count + 1,
+    next_attempt_at = NULL, last_error = ?, updated_at = ?, settled_at = ?
+WHERE execution_id = ? AND trigger_acceptance_id = ? AND state = 'pending' AND version = ?`,
 		state, lastError, r.timestamp(now), r.timestamp(now),
 		current.ExecutionID, current.TriggerAcceptanceID, current.Version,
 	)
 	if err != nil {
 		return nil, err
 	}
-	affected, err := result.RowsAffected()
+	return r.finishCompletionAuditCAS(ctx, current.ExecutionID, affected)
+}
+
+func (r *Repository) finishCompletionAuditCAS(ctx context.Context, executionID string, affected int64) (*CompletionAuditReceipt, error) {
+	updated, err := r.GetCompletionAuditReceipt(ctx, executionID)
 	if err != nil {
 		return nil, err
 	}
-	updated, err := r.GetCompletionAuditReceipt(ctx, current.ExecutionID)
-	if err != nil {
-		return nil, err
-	}
-	if affected == 1 || updated != nil && updated.State != CompletionAuditPending {
+	if affected == 1 || (updated != nil && updated.State != CompletionAuditPending) {
 		return updated, nil
 	}
 	return nil, ErrVersionConflict
 }
 
-func (r *Repository) ensureCompletionAuditTx(
-	ctx context.Context,
-	tx *sql.Tx,
-	executionID string,
-	acceptanceID string,
-	createdAt time.Time,
-) error {
+func (r *Repository) ensureCompletionAuditTx(ctx context.Context, tx *sql.Tx, executionID, acceptanceID string, createdAt time.Time) error {
 	executionID = strings.TrimSpace(executionID)
 	acceptanceID = strings.TrimSpace(acceptanceID)
 	if executionID == "" || acceptanceID == "" {
@@ -238,31 +150,22 @@ func (r *Repository) ensureCompletionAuditTx(
 	}
 	now := r.currentTime()
 	createdAt = timeOr(createdAt, now)
-	_, err := tx.ExecContext(ctx, `
+	if _, err := r.exec(ctx, tx, `
 INSERT INTO execution_completion_audits (
     execution_id, trigger_acceptance_id, state, version, attempt_count,
     next_attempt_at, last_error, created_at, updated_at, settled_at
-) VALUES (`+r.bind(1)+`,`+r.bind(2)+`, 'pending', 1, 0, `+r.bind(3)+`, NULL, `+
-		r.bind(4)+`,`+r.bind(5)+`, NULL)
+) VALUES (?,?,'pending',1,0,?,NULL,?,?,NULL)
 ON CONFLICT (execution_id) DO UPDATE SET
     trigger_acceptance_id = excluded.trigger_acceptance_id,
     version = execution_completion_audits.version + 1,
-    attempt_count = 0,
-    next_attempt_at = excluded.next_attempt_at,
-    last_error = NULL,
-    updated_at = excluded.updated_at
+    attempt_count = 0, next_attempt_at = excluded.next_attempt_at,
+    last_error = NULL, updated_at = excluded.updated_at
 WHERE execution_completion_audits.state = 'pending'`,
-		executionID, acceptanceID, r.timestamp(now),
-		r.timestamp(createdAt), r.timestamp(now),
-	)
-	if err != nil {
+		executionID, acceptanceID, r.timestamp(now), r.timestamp(createdAt), r.timestamp(now),
+	); err != nil {
 		return err
 	}
-	stored, err := scanCompletionAudit(tx.QueryRowContext(
-		ctx,
-		r.completionAuditSelect()+`WHERE execution_id = `+r.bind(1),
-		executionID,
-	))
+	stored, err := scanCompletionAudit(r.queryRow(ctx, tx, r.completionAuditSelect()+`WHERE execution_id = ?`, executionID))
 	if err != nil {
 		return err
 	}
@@ -272,32 +175,18 @@ WHERE execution_completion_audits.state = 'pending'`,
 	return nil
 }
 
-func (r *Repository) completeCompletionAuditTx(
-	ctx context.Context,
-	tx *sql.Tx,
-	executionID string,
-	completedAt time.Time,
-) error {
-	_, err := tx.ExecContext(ctx, `
+func (r *Repository) completeCompletionAuditTx(ctx context.Context, tx *sql.Tx, executionID string, completedAt time.Time) error {
+	_, err := r.exec(ctx, tx, `
 UPDATE execution_completion_audits
-SET state = 'completed',
-    version = version + 1,
-    attempt_count = attempt_count + 1,
-    next_attempt_at = NULL,
-    last_error = NULL,
-    updated_at = `+r.bind(1)+`,
-    settled_at = `+r.bind(2)+`
-WHERE execution_id = `+r.bind(3)+`
-  AND state = 'pending'`,
+SET state = 'completed', version = version + 1, attempt_count = attempt_count + 1,
+    next_attempt_at = NULL, last_error = NULL, updated_at = ?, settled_at = ?
+WHERE execution_id = ? AND state = 'pending'`,
 		r.timestamp(completedAt), r.timestamp(completedAt), strings.TrimSpace(executionID),
 	)
 	return err
 }
 
-func (r *Repository) requireCompletionAuditReceipt(
-	ctx context.Context,
-	command TransitionCompletionAuditCommand,
-) (*CompletionAuditReceipt, error) {
+func (r *Repository) requireCompletionAuditReceipt(ctx context.Context, command TransitionCompletionAuditCommand) (*CompletionAuditReceipt, error) {
 	command.ExecutionID = strings.TrimSpace(command.ExecutionID)
 	command.TriggerAcceptanceID = strings.TrimSpace(command.TriggerAcceptanceID)
 	if command.ExecutionID == "" || command.TriggerAcceptanceID == "" || command.ExpectedVersion <= 0 {
@@ -320,16 +209,12 @@ func (r *Repository) requireCompletionAuditReceipt(
 }
 
 func (r *Repository) completionAuditSelect() string {
-	return `SELECT
-    execution_id, trigger_acceptance_id, state, version, attempt_count,
+	return `SELECT execution_id, trigger_acceptance_id, state, version, attempt_count,
     next_attempt_at, last_error, created_at, updated_at, settled_at
-FROM execution_completion_audits
-`
+FROM execution_completion_audits `
 }
 
-func scanCompletionAudit(
-	scanner interface{ Scan(...any) error },
-) (CompletionAuditReceipt, error) {
+func scanCompletionAudit(scanner storage.RowScanner) (CompletionAuditReceipt, error) {
 	var item CompletionAuditReceipt
 	var state string
 	var nextAttemptAt, settledAt sql.NullTime

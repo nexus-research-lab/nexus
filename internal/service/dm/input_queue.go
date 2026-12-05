@@ -61,19 +61,15 @@ func (s *Service) HandleInputQueue(
 	case "enqueue":
 		content := request.Content
 		attachments := protocol.NormalizeChatAttachments(request.Attachments, request.AgentID)
-		if !protocol.HasChatInput(content, attachments) {
-			return protocol.InputQueueMutationResult{}, errors.New("content is required")
-		}
-		// 同一条草稿在传输重试时靠 client_message_id 保持单一队列项。
 		clientMessageID := request.ClientMessageID
-		if clientMessageID == "" {
-			return protocol.InputQueueMutationResult{}, errors.New("client_message_id is required")
+		if err := runtimehost.ValidateInputQueueEnqueue(content, attachments, clientMessageID); err != nil {
+			return protocol.InputQueueMutationResult{}, err
 		}
 		ownerUserID := authctx.OwnerUserID(ctx)
 		enqueueResult, err := s.InputQueue.EnqueueIdempotent(location, protocol.InputQueueItem{
 			Scope:          protocol.InputQueueScopeDM,
 			SessionKey:     sessionKey,
-			AgentID:        inputQueueLocationAgentID(location),
+			AgentID:        runtimehost.InputQueueLocationAgentID(location),
 			Source:         protocol.InputQueueSourceUser,
 			Content:        content,
 			Attachments:    attachments,
@@ -113,7 +109,7 @@ func (s *Service) HandleInputQueue(
 		}, nil
 	case "delete":
 		if s.hasInFlightInputQueueGuidance(request.ItemID) {
-			return protocol.InputQueueMutationResult{}, errors.New("该引导已发送给智能体，不能再删除")
+			return protocol.InputQueueMutationResult{}, runtimehost.InFlightGuidanceError("delete")
 		}
 		currentItems, snapshotErr := s.InputQueue.Snapshot(location)
 		if snapshotErr != nil {
@@ -133,7 +129,7 @@ func (s *Service) HandleInputQueue(
 	case "reorder":
 		for _, itemID := range request.OrderedIDs {
 			if s.hasInFlightInputQueueGuidance(itemID) {
-				return protocol.InputQueueMutationResult{}, errors.New("已发送给智能体的引导不能重排")
+				return protocol.InputQueueMutationResult{}, runtimehost.InFlightGuidanceError("reorder")
 			}
 		}
 		items, err := s.InputQueue.Reorder(location, request.OrderedIDs)
@@ -144,7 +140,7 @@ func (s *Service) HandleInputQueue(
 		return protocol.InputQueueMutationResult{Action: action}, nil
 	case "guide":
 		if s.hasInFlightInputQueueGuidance(request.ItemID) {
-			return protocol.InputQueueMutationResult{}, errors.New("该引导正在等待智能体确认，不能更改投递方式")
+			return protocol.InputQueueMutationResult{}, runtimehost.InFlightGuidanceError("guide")
 		}
 		if err = s.guideInputQueueItem(ctx, sessionKey, location, request.ItemID); err != nil {
 			return protocol.InputQueueMutationResult{}, err
@@ -293,7 +289,7 @@ func (s *Service) dispatchNextInputQueueItemAtLocation(
 		return false
 	}
 	s.broadcastInputQueueSnapshot(ctx, normalizedSessionKey, items)
-	dispatchCtx := runtimehost.WithQueueRecovery(contextWithQueueOwner(ctx, item.OwnerUserID), item.DispatchPending)
+	dispatchCtx := runtimehost.WithQueueRecovery(runtimehost.ContextWithQueueOwner(ctx, item.OwnerUserID), item.DispatchPending)
 	if item.Source == protocol.InputQueueSourceIMDeliveryReply {
 		if _, err := s.InputQueue.Dispatch(location, item.ID); err != nil {
 			return false
@@ -349,21 +345,14 @@ func (s *Service) dispatchNextInputQueueItemAtLocation(
 		return false
 	}
 	if trustedQueue {
-		dispatchCtx = authctx.WithQueuedHumanPrincipalBinding(
-			dispatchCtx,
-			authctx.QueuedHumanPrincipalBinding{
-				UserID:     claim.Principal.UserID,
-				AuthMethod: claim.Principal.AuthMethod,
-				SessionID:  claim.Principal.SessionID,
-			},
-		)
+		dispatchCtx = runtimehost.ContextWithQueuedPrincipalBinding(dispatchCtx, claim)
 	}
 	err = s.handleChat(dispatchCtx, Request{
 		Internal:          item.Source == protocol.InputQueueSourceHostRecovery,
 		queuedWorkBinding: item.WorkBinding.Clone(), queuedReviewBinding: item.ReviewBinding.Clone(),
 		ExecutionID:                       item.RecoveryExecutionID,
 		SessionKey:                        normalizedSessionKey,
-		AgentID:                           textutil.FirstNonEmpty(item.AgentID, inputQueueLocationAgentID(location)),
+		AgentID:                           textutil.FirstNonEmpty(item.AgentID, runtimehost.InputQueueLocationAgentID(location)),
 		Content:                           item.Content,
 		Attachments:                       item.Attachments,
 		ClientMessageID:                   item.ClientMessageID,
@@ -381,36 +370,20 @@ func (s *Service) dispatchNextInputQueueItemAtLocation(
 		} else {
 			s.broadcastInputQueueSnapshot(ctx, normalizedSessionKey, remaining)
 		}
-		if trustedQueue {
-			if consumeErr := s.QueueTrust.Consume(dispatchCtx, claim); consumeErr != nil {
-				s.LoggerFor(ctx).Error("收口 DM queue configuration admission 失败",
-					"session_key", normalizedSessionKey,
-					"item_id", item.ID,
-					"err", consumeErr,
-				)
-			}
-		}
+		s.SettleQueueTrustAdmission(dispatchCtx, "DM", normalizedSessionKey, item.ID, claim, trustedQueue, true)
 		if len(s.Runtime.GetRunningRoundIDs(normalizedSessionKey)) == 0 {
 			s.StartSessionBackgroundTask(normalizedSessionKey, location.OwnerUserID, func(taskCtx context.Context) {
 				s.dispatchNextInputQueueItemAtLocation(
 					taskCtx,
 					normalizedSessionKey,
-					textutil.FirstNonEmpty(item.AgentID, inputQueueLocationAgentID(location)),
+					textutil.FirstNonEmpty(item.AgentID, runtimehost.InputQueueLocationAgentID(location)),
 					location,
 				)
 			})
 		}
 		return true
 	}
-	if trustedQueue {
-		if releaseErr := s.QueueTrust.Release(dispatchCtx, claim); releaseErr != nil {
-			s.LoggerFor(ctx).Error("释放 DM queue configuration admission 失败",
-				"session_key", normalizedSessionKey,
-				"item_id", item.ID,
-				"err", releaseErr,
-			)
-		}
-	}
+	s.SettleQueueTrustAdmission(dispatchCtx, "DM", normalizedSessionKey, item.ID, claim, trustedQueue, false)
 	s.restoreFailedInputQueueDispatch(ctx, normalizedSessionKey, location, *item, err)
 	return false
 }
@@ -540,23 +513,4 @@ func (s *Service) broadcastInputQueueSnapshot(
 	event := protocol.NewInputQueueEvent(sessionKey, items)
 	event.Data["scope"] = string(protocol.InputQueueScopeDM)
 	s.broadcastEventWithTimeout(ctx, sessionKey, event)
-}
-
-func contextWithQueueOwner(ctx context.Context, ownerUserID string) context.Context {
-	ownerUserID = strings.TrimSpace(ownerUserID)
-	if ownerUserID == "" {
-		return ctx
-	}
-	if _, ok := authctx.CurrentUserID(ctx); ok {
-		return ctx
-	}
-	return authctx.WithPrincipal(ctx, &authctx.Principal{
-		UserID: ownerUserID,
-		Role:   authctx.RoleOwner,
-	})
-}
-
-func inputQueueLocationAgentID(location workspacestore.InputQueueLocation) string {
-	parsed := protocol.ParseSessionKey(location.SessionKey)
-	return strings.TrimSpace(parsed.AgentID)
 }

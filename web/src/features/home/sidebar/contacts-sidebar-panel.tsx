@@ -130,7 +130,7 @@ export const ContactsSidebarPanelContent = memo(function ContactsSidebarPanelCon
   }, [clearTargetNotifications, openRoute, setActiveItem, t]);
 
   const contactTabs = online ? <div className="mx-2.5 mb-2 max-[559px]:mx-4"><UiSegmentedControl density="compact" stretch title={t("sidebar.search_contacts")} value={members ? "members" : "agents"}
-        options={[{value: "agents", label: "Agent"}, {value: "members", label: t("team.human_contacts")}]}
+        options={[{value: "agents", label: "Agent"}, {value: "members", label: t("members.title")}]}
         onChange={(value) => { setQuery(""); openRoute(value === "members" ? "/contacts?view=members" : "/contacts"); }} /></div> : null;
 
   return (
@@ -168,7 +168,7 @@ export const ContactsSidebarPanelContent = memo(function ContactsSidebarPanelCon
             {navigationFailure ? (
               <UiInlineNotice
                 action={{
-                  label: t(navigationFailure.effect === "not_applied" ? "sidebar.retry" : "sidebar.dm_check_directory"),
+                  label: t(navigationFailure.effect === "not_applied" ? "state.retry" : "sidebar.dm_check_directory"),
                   onClick: () => {
                     if (navigationFailure.effect === "not_applied") {
                       void openAgentDm(navigationFailure.agentId);
@@ -203,7 +203,7 @@ export const ContactsSidebarPanelContent = memo(function ContactsSidebarPanelCon
               ))
             ) : hasError && !hasLoaded ? (
               <SidebarEmptyGuide
-                actionLabel={t("sidebar.retry")}
+                actionLabel={t("state.retry")}
                 description={t("sidebar.directory_load_failed_description")}
                 impact={t("sidebar.directory_load_failed_impact")}
                 icon={CircleAlert}

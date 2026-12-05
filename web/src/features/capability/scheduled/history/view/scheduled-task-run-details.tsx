@@ -67,7 +67,7 @@ export function ScheduledTaskRunDetails({
                 {t("capability.scheduled_history_copy_diagnostics")}
               </span>
               <span aria-hidden={!isCopied || undefined} className={cn("col-start-1 row-start-1", !isCopied && "invisible")}>
-                {t("capability.scheduled_history_copied")}
+                {t("markdown.code.copied")}
               </span>
             </span>
           </UiButton>

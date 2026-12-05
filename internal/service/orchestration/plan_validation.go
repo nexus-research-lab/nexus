@@ -4,14 +4,11 @@
 package orchestration
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
-
-var planLogicalKeyPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
 
 // PlanDraft 是一次 immutable Plan revision 的完整模型意图。
 type PlanDraft struct {
@@ -102,7 +99,7 @@ func validateNormalizedPlanDraft(draft PlanDraft) error {
 				"",
 			)
 		}
-		if !planLogicalKeyPattern.MatchString(item.LogicalKey) {
+		if !protocol.IsValidWorkLogicalKey(item.LogicalKey) {
 			return newDomainError(
 				ErrorCodeInvalidInput,
 				"logical_key must start with an ASCII letter and contain only letters, digits, _ or -",
@@ -187,7 +184,7 @@ func validateNormalizedPlanDraft(draft PlanDraft) error {
 			graph[item.LogicalKey] = append(graph[item.LogicalKey], dependency.LogicalKey)
 		}
 	}
-	if cycle := firstDependencyCycle(graph); len(cycle) > 0 {
+	if cycle := protocol.FirstWorkGraphCycle(graph); len(cycle) > 0 {
 		return newDomainError(
 			ErrorCodeDependencyCycle,
 			"dependency graph contains a cycle: "+strings.Join(cycle, " -> "),
@@ -255,123 +252,29 @@ func normalizeNonEmptyStrings(input []string) []string {
 	return result
 }
 
-func firstDependencyCycle(graph map[string][]string) []string {
-	const (
-		unseen   = 0
-		visiting = 1
-		visited  = 2
-	)
-	state := make(map[string]int, len(graph))
-	stack := make([]string, 0, len(graph))
-	var visit func(string) []string
-	visit = func(node string) []string {
-		switch state[node] {
-		case visited:
-			return nil
-		case visiting:
-			index := slices.Index(stack, node)
-			if index < 0 {
-				return []string{node, node}
-			}
-			return append(append([]string(nil), stack[index:]...), node)
-		}
-		state[node] = visiting
-		stack = append(stack, node)
-		dependencies := append([]string(nil), graph[node]...)
-		slices.Sort(dependencies)
-		for _, dependency := range dependencies {
-			if cycle := visit(dependency); len(cycle) > 0 {
-				return cycle
+func validateOutputScopes(items []PlanWorkItemDraft) error {
+	scopeItems := make([]protocol.WorkGraphScopeItem, 0, len(items))
+	for _, item := range items {
+		hardDeps := make([]string, 0, len(item.DependsOn))
+		for _, dep := range item.DependsOn {
+			if dep.Kind == protocol.WorkDependencyHard {
+				hardDeps = append(hardDeps, dep.LogicalKey)
 			}
 		}
-		stack = stack[:len(stack)-1]
-		state[node] = visited
+		scopeItems = append(scopeItems, protocol.WorkGraphScopeItem{
+			LogicalKey: item.LogicalKey, HardDependencies: hardDeps, OutputScopes: item.OutputScopes,
+		})
+	}
+	v := protocol.ValidateWorkGraphOutputScopes(scopeItems)
+	if v == nil {
 		return nil
 	}
-	nodes := make([]string, 0, len(graph))
-	for node := range graph {
-		nodes = append(nodes, node)
+	switch v.Kind {
+	case protocol.WorkGraphScopeViolationDuplicate:
+		return newDomainError(ErrorCodeInvalidInput, "output scope appears more than once on the same Work Item", v.LogicalKey, v.Scope)
+	case protocol.WorkGraphScopeViolationConflict:
+		return newDomainError(ErrorCodeOutputScopeConflict, "Work Items cannot overlap an exclusive output scope", v.LogicalKey, v.OtherLogicalKey)
+	default:
+		return newDomainError(ErrorCodeInvalidInput, v.Err.Error(), v.LogicalKey, v.Scope)
 	}
-	slices.Sort(nodes)
-	for _, node := range nodes {
-		if cycle := visit(node); len(cycle) > 0 {
-			return cycle
-		}
-	}
-	return nil
-}
-
-func validateOutputScopes(items []PlanWorkItemDraft) error {
-	type claim struct {
-		logicalKey string
-		scope      protocol.WorkOutputScope
-	}
-	hardDependencies := make(map[string][]string, len(items))
-	for _, item := range items {
-		for _, dependency := range item.DependsOn {
-			if dependency.Kind == protocol.WorkDependencyHard {
-				hardDependencies[item.LogicalKey] = append(
-					hardDependencies[item.LogicalKey],
-					dependency.LogicalKey,
-				)
-			}
-		}
-	}
-	claims := make([]claim, 0)
-	for _, item := range items {
-		seen := make(map[string]struct{}, len(item.OutputScopes))
-		for _, scope := range item.OutputScopes {
-			comparisonKey, keyErr := protocol.WorkOutputScopeComparisonKey(scope)
-			if keyErr != nil {
-				return newDomainError(
-					ErrorCodeInvalidInput,
-					keyErr.Error(),
-					item.LogicalKey,
-					scope.Scope,
-				)
-			}
-			if _, duplicate := seen[comparisonKey]; duplicate {
-				return newDomainError(
-					ErrorCodeInvalidInput,
-					"output scope appears more than once on the same Work Item",
-					item.LogicalKey,
-					scope.Scope,
-				)
-			}
-			seen[comparisonKey] = struct{}{}
-			for _, existing := range claims {
-				if existing.logicalKey == item.LogicalKey {
-					continue
-				}
-				conflict, err := protocol.WorkOutputClaimsConflict(
-					item.LogicalKey,
-					scope,
-					existing.logicalKey,
-					existing.scope,
-					hardDependencies,
-				)
-				if err != nil {
-					return newDomainError(
-						ErrorCodeInvalidInput,
-						err.Error(),
-						item.LogicalKey,
-						scope.Scope,
-					)
-				}
-				if conflict {
-					return newDomainError(
-						ErrorCodeOutputScopeConflict,
-						"Work Items cannot overlap an exclusive output scope",
-						item.LogicalKey,
-						existing.logicalKey,
-					)
-				}
-			}
-			claims = append(claims, claim{
-				logicalKey: item.LogicalKey,
-				scope:      scope,
-			})
-		}
-	}
-	return nil
 }

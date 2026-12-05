@@ -494,9 +494,5 @@ func waitQueueAdmissionRetry(ctx context.Context, attempt int) error {
 }
 
 func isSQLiteLockedError(err error) bool {
-	if err == nil {
-		return false
-	}
-	return strings.Contains(strings.ToLower(err.Error()), "database is locked") ||
-		strings.Contains(strings.ToLower(err.Error()), "sqlite_busy")
+	return storage.IsSQLiteLockedError(err)
 }

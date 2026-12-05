@@ -3,7 +3,7 @@
  * OUTPUT: 用户消息列表、assistant 展示状态（含本轮计划清单）及复制/展开动作。
  * POS: 单轮消息视图的 controller 装配层。
  */
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { useConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
 import { useScrollAnchoredState } from "@/features/conversation/shared/timeline/scroll/use-scroll-anchored-state";
@@ -13,7 +13,6 @@ import type { PendingPermission } from "@/types/conversation/interaction/permiss
 
 import type { MessageItemProps } from "../message-item-types";
 import { resolveAssistantDisplayState } from "./display/message-item-display-model";
-import { useProcessExpansionLifecycle } from "./display/use-process-expansion-lifecycle";
 import { useMessageItemProjection } from "./projection/use-message-item-projection";
 
 type MessageItemControllerOptions = Pick<
@@ -79,11 +78,16 @@ export function useMessageItemController({
     projection,
   });
 
-  useProcessExpansionLifecycle({
-    assistantContentMode,
-    hasPendingPermissions: pendingPermissions.length > 0,
-    setIsProcessExpanded,
-  });
+  const hasPendingPermissions = pendingPermissions.length > 0;
+  const wasLiveModeRef = useRef(assistantContentMode === "dm_live");
+  useEffect(() => {
+    if (hasPendingPermissions) setIsProcessExpanded(true);
+  }, [hasPendingPermissions, setIsProcessExpanded]);
+  useEffect(() => {
+    const isLiveMode = assistantContentMode === "dm_live";
+    if (wasLiveModeRef.current && !isLiveMode) setIsProcessExpanded(false);
+    wasLiveModeRef.current = isLiveMode;
+  }, [assistantContentMode, setIsProcessExpanded]);
 
   const handleCopyAssistant = useCallback(async () => {
     if (projection.finalAssistantText) {

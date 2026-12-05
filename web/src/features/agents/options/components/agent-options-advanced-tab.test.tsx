@@ -84,7 +84,7 @@ describe("AgentOptionsAdvancedTab", () => {
     const { onPermissionModeChange } = renderAdvancedTab({
       permissionMode: "default",
     });
-    await user.click(screen.getByText("agent_options.advanced.permission_settings"));
+    await user.click(screen.getByText("capability.scheduled_dialog_advanced"));
 
     const defaultMode = screen.getByRole("button", {
       name: /agent_options\.advanced\.permission\.default\.label/,

@@ -94,7 +94,7 @@ export function getScheduledPermissionCapabilityLabel(
       : request.capability.connector_id?.trim() || t("capability.scheduled_board_external_tool");
   const effects: Record<string, string> = {
     execute: t("capability.scheduled_board_effect_execute"),
-    read: t("capability.scheduled_board_effect_read"),
+    read: t("capability.custom_mcp_tool_read_only"),
     write: t("capability.scheduled_board_effect_write"),
   };
   return `${target} · ${effects[request.capability.effect] ?? t("capability.scheduled_board_effect_unknown")}`;

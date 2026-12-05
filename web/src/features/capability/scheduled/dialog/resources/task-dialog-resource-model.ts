@@ -3,41 +3,32 @@
  * OUTPUT: 严格按 DM/Room 身份隔离、无内部 ID 显示兜底的候选、资源状态和 Room 解析。
  * POS: 定时任务弹窗所有目标与 Session 候选的唯一纯投影入口。
  */
+import { buildAgentSelectionOptions } from "@/lib/agent-helpers";
 import {
   getExternalSessionChannelLabel,
   getExternalSessionDisplayLabel,
 } from "@/lib/conversation/external-session";
-import {
-  buildRoomSharedSessionKey,
-  parseSessionKey,
-} from "@/lib/conversation/session-key";
-import type { Agent, AgentSession } from "@/types/agent/agent";
-import { buildAgentSelectionOptions } from "@/lib/agent-helpers";
+import { buildRoomSharedSessionKey, parseSessionKey } from "@/lib/conversation/session-key";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
-import type {
-  RoomAggregate,
-  RoomContextAggregate,
-} from "@/types/conversation/room";
+import { buildNamedSelectionOptions } from "@/shared/lib/selection-options";
+import type { Agent, AgentSession } from "@/types/agent/agent";
+import type { RoomAggregate, RoomContextAggregate, RoomRecord } from "@/types/conversation/room";
 
 import type {
   TargetType,
+  TaskDestinationOption,
   TaskDialogLabelOption,
   TaskDialogSessionOption,
   TaskFormDraft,
-  TaskDestinationOption,
 } from "../scheduled-task-dialog-types";
-import { buildRoomSelectionOptions, distinguishSessionOptions } from "./task-dialog-selection-labels";
-import type {
-  DialogResource,
-  DialogResourceStatus,
-} from "./use-dialog-resource";
+import type { DialogResource, DialogResourceStatus } from "./use-dialog-resource";
 
 const OPEN_RESOURCE_KEY = "open";
 
 export interface TaskDialogResourceKeys {
-  allSessions: string | null;
   agentSessions: string | null;
   agents: string | null;
+  allSessions: string | null;
   roomContexts: string | null;
   rooms: string | null;
 }
@@ -52,71 +43,61 @@ export interface TaskDialogRoomAgentData {
   options: TaskDialogLabelOption[];
 }
 
-interface TaskDialogSessionResources {
-  agentSessions: DialogResource<AgentSession>;
-  roomContexts: DialogResource<RoomContextAggregate>;
+function buildRoomSelectionOptions(
+  rooms: readonly RoomRecord[],
+  t: I18nContextValue["t"],
+  directory: readonly RoomRecord[] = rooms,
+) {
+  const source = (room: RoomRecord) => {
+    const createdAt = Date.parse(room.created_at || "");
+    return { createdAt: Number.isFinite(createdAt) ? createdAt : undefined, label: room.name, value: room.id };
+  };
+  return buildNamedSelectionOptions(rooms.map(source), {
+    fallbackLabel: t("home.untitled_room"),
+    numberedLabel: (name, number) => t("common.selection_numbered", { name, number }),
+  }, directory.map(source));
 }
 
-const SESSION_REQUEST_KEYS: Record<
-  TargetType,
-  (form: TaskFormDraft, isOpen: boolean) => Pick<
-    TaskDialogResourceKeys,
-    "agentSessions" | "roomContexts"
-  >
-> = {
-  agent: (form, isOpen) => ({
-    agentSessions: activeResourceKey(
-      isOpen
-        && form.executionKind === "agent"
-        && form.executionMode === "existing",
-      form.selectedAgentId,
-    ),
-    roomContexts: null,
-  }),
-  room: (form, isOpen) => ({
-    agentSessions: null,
-    roomContexts: activeResourceKey(
-      isOpen && form.executionKind === "agent",
-      form.selectedRoomId,
-    ),
-  }),
-};
+function distinguishSessionOptions(
+  options: TaskDialogSessionOption[],
+  t: I18nContextValue["t"],
+): TaskDialogSessionOption[] {
+  const labels = buildNamedSelectionOptions(options, {
+    fallbackLabel: t("capability.scheduled_dialog_unnamed_session"),
+    numberedLabel: (name, number) => t("common.selection_numbered", { name, number }),
+  });
+  return options.map((option, index) => ({ ...option, label: labels[index].label }));
+}
 
-export function buildTaskDialogResourceKeys(
-  form: TaskFormDraft,
-  isOpen: boolean,
-): TaskDialogResourceKeys {
+export function buildTaskDialogResourceKeys(form: TaskFormDraft, isOpen: boolean): TaskDialogResourceKeys {
+  const isAgentExec = isOpen && form.executionKind === "agent";
   return {
-    allSessions: isOpen && form.executionKind === "agent" ? OPEN_RESOURCE_KEY : null,
+    agentSessions: isAgentExec && form.targetType === "agent" && form.executionMode === "existing" && form.selectedAgentId
+      ? form.selectedAgentId
+      : null,
     agents: isOpen ? OPEN_RESOURCE_KEY : null,
-    rooms: isOpen && form.executionKind === "agent" ? OPEN_RESOURCE_KEY : null,
-    ...SESSION_REQUEST_KEYS[form.targetType](form, isOpen),
+    allSessions: isAgentExec ? OPEN_RESOURCE_KEY : null,
+    roomContexts: isAgentExec && form.targetType === "room" && form.selectedRoomId ? form.selectedRoomId : null,
+    rooms: isAgentExec ? OPEN_RESOURCE_KEY : null,
   };
 }
 
-export function buildRoomOptions(
-  rooms: RoomAggregate[],
-  t: I18nContextValue["t"],
-): TaskDialogLabelOption[] {
+export function buildRoomOptions(rooms: RoomAggregate[], t: I18nContextValue["t"]): TaskDialogLabelOption[] {
   return buildRoomSelectionOptions(rooms.filter(isGroupRoom).map((item) => item.room), t);
 }
 
-export function buildExecutionRoomOptions(
-  rooms: RoomAggregate[],
-  t: I18nContextValue["t"],
-): TaskDialogLabelOption[] {
-  const eligibleIds = new Set(rooms.filter((room) => (
-    isGroupRoom(room)
-    && room.members.some((member) => (
-      member.member_type === "agent" && !member.participation_paused
-    ))
-  )).map((item) => item.room.id));
+export function buildExecutionRoomOptions(rooms: RoomAggregate[], t: I18nContextValue["t"]): TaskDialogLabelOption[] {
+  const eligibleIds = new Set(
+    rooms
+      .filter((room) => isGroupRoom(room) && room.members.some((m) => m.member_type === "agent" && !m.participation_paused))
+      .map((item) => item.room.id),
+  );
   return buildRoomOptions(rooms, t).filter((option) => eligibleIds.has(option.value));
 }
 
 export function buildTaskDialogSessionData(
   targetType: TargetType,
-  resources: TaskDialogSessionResources,
+  resources: { agentSessions: DialogResource<AgentSession>; roomContexts: DialogResource<RoomContextAggregate> },
   t: I18nContextValue["t"],
 ): TaskDialogSessionData {
   const options = targetType === "room"
@@ -133,20 +114,10 @@ export function buildTaskDialogDeliverySessionData(
   sessions: DialogResource<AgentSession>,
   t: I18nContextValue["t"],
 ): TaskDialogSessionData {
-  if (form.replyMode !== "selected") {
-    return { options: [], status: resourceStatus(sessions) };
-  }
+  if (form.replyMode !== "selected") return { options: [], status: resourceStatus(sessions) };
   const options = form.deliveryTargetType === "room"
-    ? buildDeliveryRoomOptions(
-        sessions.items,
-        form.selectedDeliveryRoomId,
-        t,
-      )
-    : buildDeliveryAgentOptions(
-        sessions.items,
-        form.selectedDeliveryAgentId,
-        t,
-      );
+    ? buildDeliveryRoomOptions(sessions.items, form.selectedDeliveryRoomId, t)
+    : buildDeliveryAgentOptions(sessions.items, form.selectedDeliveryAgentId, t);
   return { options: distinguishSessionOptions(options, t), status: resourceStatus(sessions) };
 }
 
@@ -157,29 +128,17 @@ export function buildExecutionRoomAgentData(
   t: I18nContextValue["t"],
 ): TaskDialogRoomAgentData {
   const conversationId = roomConversationId(selectedSessionKey);
-  const context = contexts.find((item) => (
-    item.room.room_type === "room"
-    && item.conversation.id === conversationId
-  ));
-  if (!context) {
-    return { defaultAgentId: "", options: [] };
-  }
-  const availableAgentIds = new Set(context.sessions.map((session) => (
-    session.agent_id.trim()
-  )).filter(Boolean));
-  const eligibleAgents = context.member_agents.filter((agent) => (
-    availableAgentIds.has(agent.agent_id)
-    && !agent.room_participation_paused
-  ));
-  const eligibleIds = new Set(eligibleAgents.map((agent) => agent.agent_id));
-  const options = buildAgentSelectionOptions(context.member_agents, t, agents).filter((option) => eligibleIds.has(option.value));
+  const context = contexts.find((item) => item.room.room_type === "room" && item.conversation.id === conversationId);
+  if (!context) return { defaultAgentId: "", options: [] };
+  const availableIds = new Set(context.sessions.map((session) => session.agent_id.trim()).filter(Boolean));
+  const eligibleIds = new Set(
+    context.member_agents
+      .filter((agent) => availableIds.has(agent.agent_id) && !agent.room_participation_paused)
+      .map((agent) => agent.agent_id),
+  );
+  const options = buildAgentSelectionOptions(context.member_agents, t, agents).filter((o) => eligibleIds.has(o.value));
   const defaultAgentId = context.room.host_agent_id?.trim() || "";
-  return {
-    defaultAgentId: options.some((option) => option.value === defaultAgentId)
-      ? defaultAgentId
-      : "",
-    options,
-  };
+  return { defaultAgentId: options.some((o) => o.value === defaultAgentId) ? defaultAgentId : "", options };
 }
 
 export function buildDeliveryRoomAgentData(
@@ -192,77 +151,40 @@ export function buildDeliveryRoomAgentData(
 ): TaskDialogRoomAgentData {
   const normalizedRoomId = roomId.trim();
   const conversationId = roomConversationId(selectedSessionKey);
-  if (!normalizedRoomId || !conversationId) {
-    return { defaultAgentId: "", options: [] };
-  }
+  if (!normalizedRoomId || !conversationId) return { defaultAgentId: "", options: [] };
   const seen = new Set<string>();
   const candidates: Array<{ agent_id: string }> = [];
-  sessions.filter((session) => (
-    session.room_id === normalizedRoomId
-    && session.conversation_id === conversationId
-    && isRoomMemberSession(session)
-  )).forEach((session) => {
-    const agentId = session.agent_id.trim();
-    if (!agentId || seen.has(agentId)) {
-      return;
+  for (const session of sessions) {
+    if (session.room_id !== normalizedRoomId || session.conversation_id !== conversationId || !isAgentSessionOfChatType(session, "group")) {
+      continue;
     }
-    seen.add(agentId);
-    candidates.push({
-      agent_id: agentId,
-    });
-  });
+    const agentId = session.agent_id.trim();
+    if (agentId && !seen.has(agentId)) {
+      seen.add(agentId);
+      candidates.push({ agent_id: agentId });
+    }
+  }
   const options = buildAgentSelectionOptions(candidates, t, agents);
-  const defaultAgentId = rooms.find((room) => (
-    isGroupRoom(room) && room.room.id === normalizedRoomId
-  ))?.room.host_agent_id?.trim() || "";
-  return {
-    defaultAgentId: options.some((option) => option.value === defaultAgentId)
-      ? defaultAgentId
-      : "",
-    options,
-  };
+  const defaultAgentId = rooms.find((room) => isGroupRoom(room) && room.room.id === normalizedRoomId)?.room.host_agent_id?.trim() || "";
+  return { defaultAgentId: options.some((o) => o.value === defaultAgentId) ? defaultAgentId : "", options };
 }
 
-export function resolveTaskDialogRoomId(
-  sessions: AgentSession[],
-  sessionKey: string,
-): string {
+export function resolveTaskDialogRoomId(sessions: AgentSession[], sessionKey: string): string {
   const parsed = parseSessionKey(sessionKey.split("::executor:", 1)[0]);
   const conversationId = parsed.conversation_id || parsed.ref || "";
-  if (!conversationId) {
-    return "";
-  }
+  if (!conversationId) return "";
   return sessions.find((session) => (
-    isRoomMemberSession(session)
-    &&
-    session.conversation_id === conversationId
-    && Boolean(session.room_id)
+    isAgentSessionOfChatType(session, "group") && session.conversation_id === conversationId && Boolean(session.room_id)
   ))?.room_id?.trim() || "";
 }
 
 function roomConversationId(sessionKey: string): string {
   const parsed = parseSessionKey(sessionKey);
-  if (!parsed.is_structured || parsed.kind !== "room") {
-    return "";
-  }
-  return parsed.conversation_id || parsed.ref || "";
+  return parsed.is_structured && parsed.kind === "room" ? (parsed.conversation_id || parsed.ref || "") : "";
 }
 
-export function resourceStatus<T>(
-  resource: DialogResource<T>,
-): DialogResourceStatus {
-  return {
-    error: resource.error,
-    loading: resource.loading,
-    retry: resource.retry,
-  };
-}
-
-function activeResourceKey(
-  active: boolean,
-  selectedId: string,
-): string | null {
-  return active && selectedId ? selectedId : null;
+export function resourceStatus<T>(resource: DialogResource<T>): DialogResourceStatus {
+  return { error: resource.error, loading: resource.loading, retry: resource.retry };
 }
 
 function isGroupRoom(room: RoomAggregate): boolean {
@@ -270,75 +192,39 @@ function isGroupRoom(room: RoomAggregate): boolean {
 }
 
 function normalizeSessionChatType(value: string | null): string {
-  switch (value?.trim().toLowerCase()) {
-    case "":
-    case undefined:
-    case "dm":
-      return "dm";
-    case "group":
-    case "room":
-      return "group";
-    default:
-      return value?.trim().toLowerCase() || "";
-  }
+  const normalized = value?.trim().toLowerCase() ?? "";
+  if (!normalized || normalized === "dm") return "dm";
+  return normalized === "group" || normalized === "room" ? "group" : normalized;
 }
 
-function isAgentSessionOfChatType(
-  session: AgentSession,
-  expectedChatType: "dm" | "group",
-): boolean {
+function isAgentSessionOfChatType(session: AgentSession, expectedChatType: "dm" | "group"): boolean {
   const parsed = parseSessionKey(session.session_key);
-  if (!parsed.is_structured
-    || parsed.kind !== "agent"
-    || normalizeSessionChatType(parsed.chat_type) !== expectedChatType) {
+  if (!parsed.is_structured || parsed.kind !== "agent" || normalizeSessionChatType(parsed.chat_type) !== expectedChatType) {
     return false;
   }
-  const storedChatType = session.chat_type.trim();
-  return !storedChatType
-    || normalizeSessionChatType(storedChatType) === expectedChatType;
+  const stored = session.chat_type.trim();
+  return !stored || normalizeSessionChatType(stored) === expectedChatType;
 }
 
-function isAgentDMSession(session: AgentSession): boolean {
-  return isAgentSessionOfChatType(session, "dm");
-}
-
-function isRoomMemberSession(session: AgentSession): boolean {
-  return isAgentSessionOfChatType(session, "group");
-}
-
-function buildAgentSessionOptions(
-  sessions: AgentSession[],
-  t: I18nContextValue["t"],
-): TaskDialogSessionOption[] {
-  return sessions.filter((session) => {
-    if (!isAgentDMSession(session)) {
-      return false;
-    }
-    const externalChannel = getExternalSessionChannelLabel(
-      session.channel_type,
-      session.session_key,
-    );
-    return !externalChannel || session.external_identity?.current_pairing === true;
-  }).map((session) => buildAgentSessionOption(session, t));
+function isAvailableExternalSession(session: AgentSession): boolean {
+  return !getExternalSessionChannelLabel(session.channel_type, session.session_key)
+    || session.external_identity?.current_pairing === true;
 }
 
 function buildAgentSessionOption(session: AgentSession, t: I18nContextValue["t"]): TaskDialogSessionOption {
   const channelLabel = getExternalSessionDisplayLabel(session.channel_type, session.session_key, session.external_identity);
-  const title = session.title?.trim() || t("capability.scheduled_dialog_unnamed_session");
   return {
     badge: channelLabel ? `IM · ${channelLabel}` : null,
-    label: title,
+    label: session.title?.trim() || t("capability.scheduled_dialog_unnamed_session"),
     sessionKey: session.session_key,
     value: session.session_key,
   };
 }
 
-function isAvailableDeliverySession(session: AgentSession): boolean {
-  const externalChannel = getExternalSessionChannelLabel(
-    session.channel_type,
-    session.session_key,
-  );
-  return !externalChannel || session.external_identity?.current_pairing === true;
+function buildAgentSessionOptions(sessions: AgentSession[], t: I18nContextValue["t"]): TaskDialogSessionOption[] {
+  return sessions
+    .filter((session) => isAgentSessionOfChatType(session, "dm") && isAvailableExternalSession(session))
+    .map((session) => buildAgentSessionOption(session, t));
 }
 
 function isUserVisibleDeliverySession(session: AgentSession): boolean {
@@ -348,83 +234,59 @@ function isUserVisibleDeliverySession(session: AgentSession): boolean {
     && session.options.created_by !== "automation_delivery";
 }
 
-function buildDeliveryAgentOptions(
-  sessions: AgentSession[],
-  agentId: string,
-  t: I18nContextValue["t"],
-): TaskDialogSessionOption[] {
-  const normalizedAgentId = agentId.trim();
-  if (!normalizedAgentId) {
-    return [];
-  }
-  const options: TaskDialogSessionOption[] = [];
+function buildDeliveryAgentOptions(sessions: AgentSession[], agentId: string, t: I18nContextValue["t"]): TaskDialogSessionOption[] {
+  const normalized = agentId.trim();
+  if (!normalized) return [];
   const seen = new Set<string>();
-  sessions.filter((session) => (
-    session.agent_id === normalizedAgentId
-    && isAgentDMSession(session)
-    && isUserVisibleDeliverySession(session)
-    && isAvailableDeliverySession(session)
-  )).forEach((session) => {
-    if (seen.has(session.session_key)) {
-      return;
+  const options: TaskDialogSessionOption[] = [];
+  for (const session of sessions) {
+    if (
+      session.agent_id === normalized
+      && isAgentSessionOfChatType(session, "dm")
+      && isUserVisibleDeliverySession(session)
+      && isAvailableExternalSession(session)
+      && !seen.has(session.session_key)
+    ) {
+      seen.add(session.session_key);
+      options.push(buildAgentSessionOption(session, t));
     }
-    seen.add(session.session_key);
-    options.push(buildAgentSessionOption(session, t));
-  });
+  }
   return options;
 }
 
-function buildDeliveryRoomOptions(
-  sessions: AgentSession[],
-  roomId: string,
-  t: I18nContextValue["t"],
-): TaskDialogSessionOption[] {
-  const normalizedRoomId = roomId.trim();
-  if (!normalizedRoomId) {
-    return [];
-  }
+function buildDeliveryRoomOptions(sessions: AgentSession[], roomId: string, t: I18nContextValue["t"]): TaskDialogSessionOption[] {
+  const normalized = roomId.trim();
+  if (!normalized) return [];
   const seen = new Set<string>();
   const options: TaskDialogSessionOption[] = [];
-  sessions.filter((session) => (
-    session.room_id === normalizedRoomId
-    && isRoomMemberSession(session)
-    && Boolean(session.conversation_id)
-  )).forEach((session) => {
+  for (const session of sessions) {
     const conversationId = session.conversation_id?.trim() || "";
-    if (!conversationId || seen.has(conversationId)) {
-      return;
+    if (session.room_id === normalized && isAgentSessionOfChatType(session, "group") && conversationId && !seen.has(conversationId)) {
+      seen.add(conversationId);
+      const sharedSessionKey = buildRoomSharedSessionKey(conversationId);
+      options.push({
+        badge: "Room",
+        label: session.title?.trim() || t("capability.scheduled_dialog_unnamed_session"),
+        sessionKey: sharedSessionKey,
+        value: sharedSessionKey,
+      });
     }
-    seen.add(conversationId);
-    const sharedSessionKey = buildRoomSharedSessionKey(conversationId);
-    options.push({
-      badge: "Room",
-      label: session.title?.trim() || t("capability.scheduled_dialog_unnamed_session"),
-      sessionKey: sharedSessionKey,
-      value: sharedSessionKey,
-    });
-  });
+  }
   return options;
 }
 
-function buildRoomSessionOptions(
-  contexts: RoomContextAggregate[],
-  t: I18nContextValue["t"],
-): TaskDialogSessionOption[] {
-  return contexts.filter((context) => (
-    context.room.room_type === "room"
-    && context.conversation.id.trim()
-    && context.sessions.length > 0
-  )).map((context) => {
-    const sessionKey = buildRoomSharedSessionKey(context.conversation.id);
-    const conversationName = context.conversation.title?.trim()
-      || t("capability.scheduled_dialog_unnamed_session");
-    return {
-      badge: "Room",
-      label: conversationName,
-      sessionKey,
-      value: sessionKey,
-    };
-  });
+function buildRoomSessionOptions(contexts: RoomContextAggregate[], t: I18nContextValue["t"]): TaskDialogSessionOption[] {
+  return contexts
+    .filter((context) => context.room.room_type === "room" && context.conversation.id.trim() && context.sessions.length > 0)
+    .map((context) => {
+      const sessionKey = buildRoomSharedSessionKey(context.conversation.id);
+      return {
+        badge: "Room",
+        label: context.conversation.title?.trim() || t("capability.scheduled_dialog_unnamed_session"),
+        sessionKey,
+        value: sessionKey,
+      };
+    });
 }
 
 // 复用既有可投递会话资格，按父对象分组；Room 仍使用共享会话身份。
@@ -436,9 +298,9 @@ export function buildTaskDestinations(
 ): TaskDestinationOption[] {
   return [
     ...agents.flatMap((agent) => distinguishSessionOptions(buildDeliveryAgentOptions(sessions, agent.value, t), t)
-      .map((option) => ({ ...option, group: agent.label, targetType: "agent" as const, agentId: agent.value, roomId: "" }))),
+      .map((option) => ({ ...option, agentId: agent.value, group: agent.label, roomId: "", targetType: "agent" as const }))),
     ...rooms.flatMap((room) => distinguishSessionOptions(buildDeliveryRoomOptions(sessions, room.value, t), t)
-      .map((option) => ({ ...option, group: room.label, targetType: "room" as const, agentId: "", roomId: room.value }))),
+      .map((option) => ({ ...option, agentId: "", group: room.label, roomId: room.value, targetType: "room" as const }))),
   ];
 }
 

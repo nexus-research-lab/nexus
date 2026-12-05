@@ -3,11 +3,14 @@
 // POS: 通用文本编辑器异常视图；不推断结果、不触发自动写入。
 "use client";
 
-import { RefreshCw, Save } from "lucide-react";
+import { Save } from "lucide-react";
 
 import type { ResourceFailure } from "@/lib/error-message";
 import { type I18nContextValue, useI18n } from "@/shared/i18n/i18n-context";
-import { UiResourceState, type UiResourceStateProps } from "@/shared/ui/display/resource-state";
+import {
+  UiReliabilityNotice,
+  type UiReliabilityNoticeProps,
+} from "@/shared/ui/feedback/reliability-notice";
 
 import type { TextFileSaveIssue } from "./text-file-editor-recovery";
 
@@ -32,34 +35,22 @@ export function TextFileEditorReliability(props: TextFileEditorReliabilityProps)
   if (!notice) return null;
   return (
     <div className="min-w-0 shrink-0 px-3 py-2">
-      <UiResourceState
+      <UiReliabilityNotice
         {...notice}
-        className="min-h-0 w-full px-3 py-3 [overflow-wrap:anywhere]"
-        size="sm"
-        variant="card"
+        className="w-full py-3 [overflow-wrap:anywhere]"
       />
     </div>
   );
 }
 
 function getReliabilityNotice({
-  hasLoadedContent,
-  isLoading,
-  isReconciling,
-  isSaving,
-  onAdoptLatest,
-  onLoadLatest,
-  onOverwrite,
-  onReconcile,
-  onRetrySave,
-  resourceFailure,
-  revisionReady,
-  saveIssue: issue,
-}: TextFileEditorReliabilityProps, t: I18nContextValue["t"]): UiResourceStateProps | null {
+  hasLoadedContent, isLoading, isReconciling, isSaving,
+  onAdoptLatest, onLoadLatest, onOverwrite, onReconcile, onRetrySave,
+  resourceFailure, revisionReady, saveIssue: issue,
+}: TextFileEditorReliabilityProps, t: I18nContextValue["t"]): UiReliabilityNoticeProps | null {
   const loadAction = {
     busy: isLoading,
     busyLabel: t("workspace_file.loading_latest"),
-    icon: <RefreshCw className="h-3.5 w-3.5" />,
     label: t("workspace_file.load_latest"),
     onClick: onLoadLatest,
   };
@@ -67,59 +58,43 @@ function getReliabilityNotice({
     const accessBlocked = Boolean(resourceFailure.access);
     return {
       state: "error",
+      tone: "danger",
       title: t(accessBlocked ? "state.permission_title" : "workspace_file.load_failed_title"),
       impact: t(accessBlocked
         ? "workspace_file.access_failure_impact"
-        : hasLoadedContent
-          ? "workspace_file.load_failed_stale_impact"
-          : "workspace_file.load_failed_empty_impact"),
-      primaryAction: { ...loadAction, label: t("state.retry") },
+        : hasLoadedContent ? "workspace_file.load_failed_stale_impact" : "workspace_file.load_failed_empty_impact"),
+      refreshAction: { ...loadAction, label: t("state.retry") },
     };
   }
   if (!issue) return null;
   if (issue.kind === "conflict") {
-    if (issue.phase === "review") {
-      return {
-        state: "decision",
-        tone: "warning",
-        title: t("workspace_file.conflict_review_title"),
-        impact: t("workspace_file.conflict_review_impact"),
-        primaryAction: {
-          label: t("workspace_file.adopt_latest"),
-          onClick: onAdoptLatest,
-        },
-        secondaryAction: {
-          busy: isSaving,
-          busyLabel: t("workspace_file.overwriting"),
-          disabled: !revisionReady,
-          label: t("workspace_file.overwrite_latest"),
-          onClick: onOverwrite,
-          tone: "danger",
-        },
-      };
-    }
-    return {
-      state: "error",
-      tone: "warning",
-      title: t("workspace_file.conflict_title"),
-      impact: t("workspace_file.conflict_impact"),
-      primaryAction: loadAction,
-    };
+    return issue.phase === "review"
+      ? {
+          state: "decision",
+          tone: "warning",
+          title: t("workspace_file.conflict_review_title"),
+          impact: t("workspace_file.conflict_review_impact"),
+          primaryAction: { label: t("workspace_file.adopt_latest"), onClick: onAdoptLatest },
+          secondaryAction: {
+            busy: isSaving, busyLabel: t("workspace_file.overwriting"), disabled: !revisionReady,
+            label: t("workspace_file.overwrite_latest"), onClick: onOverwrite, tone: "danger",
+          },
+        }
+      : {
+          state: "error", tone: "warning",
+          title: t("workspace_file.conflict_title"), impact: t("workspace_file.conflict_impact"),
+          refreshAction: loadAction,
+        };
   }
   if (issue.kind === "outcome_unknown") {
     return {
       state: "error",
       tone: "warning",
-      title: t(issue.reconciliationFailed
-        ? "workspace_file.save_check_failed_title"
-        : "workspace_file.save_unknown_title"),
+      title: t(issue.reconciliationFailed ? "workspace_file.save_check_failed_title" : "workspace_file.save_unknown_title"),
       impact: t("workspace_file.save_unknown_impact"),
-      primaryAction: {
-        busy: isReconciling,
-        busyLabel: t("workspace_file.checking_save_result"),
-        icon: <RefreshCw className="h-3.5 w-3.5" />,
-        label: t("workspace_file.check_save_result"),
-        onClick: onReconcile,
+      refreshAction: {
+        busy: isReconciling, busyLabel: t("workspace_file.checking_save_result"),
+        label: t("workspace_file.check_save_result"), onClick: onReconcile,
       },
     };
   }
@@ -130,11 +105,8 @@ function getReliabilityNotice({
     title: t(retryReady ? "workspace_file.save_retry_ready_title" : "workspace_file.save_not_applied_title"),
     impact: t(retryReady ? "workspace_file.save_retry_ready_impact" : "workspace_file.save_not_applied_impact"),
     primaryAction: {
-      busy: isSaving,
-      busyLabel: t("common.saving"),
-      icon: <Save className="h-3.5 w-3.5" />,
-      label: t("workspace_file.retry_save"),
-      onClick: onRetrySave,
+      busy: isSaving, busyLabel: t("common.saving"), icon: <Save className="h-3.5 w-3.5" />,
+      label: t("workspace_file.retry_save"), onClick: onRetrySave,
     },
   };
 }

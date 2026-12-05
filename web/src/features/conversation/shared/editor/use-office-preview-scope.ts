@@ -1,20 +1,13 @@
 // INPUT: Exact owner generation/Agent/path and explicit retry intent.
 // OUTPUT: Stable file/request reset keys and a fence rejecting superseded Office work.
 // POS: Shared Office scope lifecycle; consumers own cancellation, parsing, DOM and resource disposal.
-import { useCallback, useRef, useSyncExternalStore } from "react";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { useCallback, useRef} from "react";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { useResettableState } from "@/shared/lib/react/state-hooks";
 
 export function useOfficePreviewScope(agentId: string, path: string) {
-  const ownerGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const ownerGeneration = useAuthOwnerScopeGeneration();
   const identity = JSON.stringify([ownerGeneration, agentId, path]);
   const scopeRef = useRef({ identity, epoch: 0 });
   if (scopeRef.current.identity !== identity) {

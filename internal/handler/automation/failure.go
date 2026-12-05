@@ -14,25 +14,14 @@ import (
 	automationsvc "github.com/nexus-research-lab/nexus/internal/service/automation"
 )
 
-func (h *Handlers) bindAutomationJSON(
-	writer http.ResponseWriter,
-	request *http.Request,
-	target any,
-	allowEmpty bool,
-) bool {
+func (h *Handlers) bindAutomationJSON(writer http.ResponseWriter, request *http.Request, target any, allowEmpty bool) bool {
 	err := handlershared.DecodeJSONBody(request.Body, target, allowEmpty)
-	if allowEmpty && errors.Is(err, io.EOF) {
-		return true
-	}
-	if err == nil {
+	if (allowEmpty && errors.Is(err, io.EOF)) || err == nil {
 		return true
 	}
 	h.api.WriteError(writer, request, http.StatusBadRequest, handlershared.FailureSpec{
-		Code:     "automation.request_body_invalid",
-		Category: protocol.FailureCategoryValidation,
-		Effect:   protocol.FailureEffectNotApplied,
-		Detail:   "请求参数错误",
-		Cause:    err,
+		Code: "automation.request_body_invalid", Category: protocol.FailureCategoryValidation,
+		Effect: protocol.FailureEffectNotApplied, Detail: "请求参数错误", Cause: err,
 	})
 	return false
 }
@@ -71,39 +60,21 @@ type automationHTTPFailure struct {
 	spec   handlershared.FailureSpec
 }
 
-func (h *Handlers) writeAutomationFailure(
-	writer http.ResponseWriter,
-	request *http.Request,
-	operation automationFailureOperation,
-	err error,
-) {
+func (h *Handlers) writeAutomationFailure(writer http.ResponseWriter, request *http.Request, operation automationFailureOperation, err error) {
 	failure := mapAutomationFailure(operation, err)
 	h.api.WriteError(writer, request, failure.status, failure.spec)
 }
 
-func mapAutomationFailure(
-	operation automationFailureOperation,
-	err error,
-) automationHTTPFailure {
+func isAutomationClientInputError(err error) bool {
+	return handlershared.IsClientMessageError(err) || handlershared.IsStructuredSessionKeyError(err)
+}
+
+func mapAutomationFailure(operation automationFailureOperation, err error) automationHTTPFailure {
 	switch operation {
 	case automationFailureListTasks:
-		return automationFailure(
-			http.StatusInternalServerError,
-			"automation.task_list_unavailable",
-			protocol.FailureCategoryInternal,
-			protocol.FailureEffectNotApplicable,
-			"任务列表读取失败",
-			err,
-		)
+		return automationFailure(http.StatusInternalServerError, "automation.task_list_unavailable", protocol.FailureCategoryInternal, protocol.FailureEffectNotApplicable, "任务列表读取失败", err)
 	case automationFailureListPermissions:
-		return automationFailure(
-			http.StatusInternalServerError,
-			"automation.permission_list_unavailable",
-			protocol.FailureCategoryInternal,
-			protocol.FailureEffectNotApplicable,
-			"权限请求读取失败",
-			err,
-		)
+		return automationFailure(http.StatusInternalServerError, "automation.permission_list_unavailable", protocol.FailureCategoryInternal, protocol.FailureEffectNotApplicable, "权限请求读取失败", err)
 	case automationFailureGetStatus:
 		return mapAutomationReadFailure(err, "task_status", "任务状态读取失败")
 	case automationFailureListEvents:
@@ -138,203 +109,69 @@ func mapAutomationFailure(
 	case automationFailureConfirmDeletionStopped:
 		return mapConfirmDeletionStoppedFailure(err)
 	default:
-		return automationFailure(
-			http.StatusInternalServerError,
-			"automation.request_failed",
-			protocol.FailureCategoryInternal,
-			protocol.FailureEffectUnknown,
-			"自动化操作失败",
-			err,
-		)
+		return automationFailure(http.StatusInternalServerError, "automation.request_failed", protocol.FailureCategoryInternal, protocol.FailureEffectUnknown, "自动化操作失败", err)
 	}
 }
 
-func mapAutomationReadFailure(
-	err error,
-	kind string,
-	detail string,
-) automationHTTPFailure {
+func mapAutomationReadFailure(err error, kind, detail string) automationHTTPFailure {
 	if errors.Is(err, automationdomain.ErrJobNotFound) {
-		return automationFailure(
-			http.StatusNotFound,
-			"automation."+kind+"_not_found",
-			protocol.FailureCategoryNotFound,
-			protocol.FailureEffectNotApplicable,
-			"资源不存在",
-			err,
-		)
+		return automationFailure(http.StatusNotFound, "automation."+kind+"_not_found", protocol.FailureCategoryNotFound, protocol.FailureEffectNotApplicable, "资源不存在", err)
 	}
-	return automationFailure(
-		http.StatusInternalServerError,
-		"automation."+kind+"_unavailable",
-		protocol.FailureCategoryInternal,
-		protocol.FailureEffectNotApplicable,
-		detail,
-		err,
-	)
+	return automationFailure(http.StatusInternalServerError, "automation."+kind+"_unavailable", protocol.FailureCategoryInternal, protocol.FailureEffectNotApplicable, detail, err)
 }
 
 func mapAutomationDailyReportFailure(err error) automationHTTPFailure {
-	if errors.Is(err, automationdomain.ErrJobNotFound) {
-		return mapAutomationReadFailure(err, "daily_report", "日报读取失败")
-	}
-	if handlershared.IsClientMessageError(err) ||
-		errors.Is(err, automationdomain.ErrDailyReportDateInvalid) ||
-		errors.Is(err, automationdomain.ErrDailyReportTimezoneInvalid) {
-		return automationFailure(
-			http.StatusBadRequest,
-			"automation.daily_report_invalid",
-			protocol.FailureCategoryValidation,
-			protocol.FailureEffectNotApplicable,
-			"日报日期或时区不符合要求",
-			err,
-		)
+	if !errors.Is(err, automationdomain.ErrJobNotFound) &&
+		(handlershared.IsClientMessageError(err) ||
+			errors.Is(err, automationdomain.ErrDailyReportDateInvalid) ||
+			errors.Is(err, automationdomain.ErrDailyReportTimezoneInvalid)) {
+		return automationFailure(http.StatusBadRequest, "automation.daily_report_invalid", protocol.FailureCategoryValidation, protocol.FailureEffectNotApplicable, "日报日期或时区不符合要求", err)
 	}
 	return mapAutomationReadFailure(err, "daily_report", "日报读取失败")
 }
 
 func mapCreateTaskFailure(err error, replayable bool) automationHTTPFailure {
-	if errors.Is(err, automationdomain.ErrCreateRequestResultGone) {
-		return automationFailure(
-			http.StatusGone,
-			"automation.task_create_result_gone",
-			protocol.FailureCategoryNotFound,
-			protocol.FailureEffectCommitted,
-			"该创建请求曾成功，但任务后来已被删除",
-			err,
-		)
-	}
-	if errors.Is(err, automationdomain.ErrCreateRequestConflict) {
-		return automationFailure(
-			http.StatusConflict,
-			"automation.task_create_conflict",
-			protocol.FailureCategoryConflict,
-			protocol.FailureEffectNotApplied,
-			"这次创建请求与之前的内容不一致，请重新提交",
-			err,
-		)
-	}
-	if errors.Is(err, errPageScriptCreateUnsupported) {
-		return automationFailure(
-			http.StatusBadRequest,
-			"automation.script_create_unsupported",
-			protocol.FailureCategoryValidation,
-			protocol.FailureEffectNotApplied,
-			errPageScriptCreateUnsupported.Error(),
-			err,
-		)
-	}
-	if errors.Is(err, automationdomain.ErrTaskDeliverySessionUnavailable) {
-		return automationFailure(
-			http.StatusBadRequest,
-			"automation.task_create_delivery_unavailable",
-			protocol.FailureCategoryValidation,
-			protocol.FailureEffectNotApplied,
-			automationdomain.ErrTaskDeliverySessionUnavailable.Error(),
-			err,
-		)
-	}
-	if handlershared.IsClientMessageError(err) || handlershared.IsStructuredSessionKeyError(err) {
-		effect := protocol.FailureEffectNotApplied
-		detail := "定时任务内容不符合要求，任务没有创建"
+	switch {
+	case errors.Is(err, automationdomain.ErrCreateRequestResultGone):
+		return automationFailure(http.StatusGone, "automation.task_create_result_gone", protocol.FailureCategoryNotFound, protocol.FailureEffectCommitted, "该创建请求曾成功，但任务后来已被删除", err)
+	case errors.Is(err, automationdomain.ErrCreateRequestConflict):
+		return automationFailure(http.StatusConflict, "automation.task_create_conflict", protocol.FailureCategoryConflict, protocol.FailureEffectNotApplied, "这次创建请求与之前的内容不一致，请重新提交", err)
+	case errors.Is(err, errPageScriptCreateUnsupported):
+		return automationFailure(http.StatusBadRequest, "automation.script_create_unsupported", protocol.FailureCategoryValidation, protocol.FailureEffectNotApplied, errPageScriptCreateUnsupported.Error(), err)
+	case errors.Is(err, automationdomain.ErrTaskDeliverySessionUnavailable):
+		return automationFailure(http.StatusBadRequest, "automation.task_create_delivery_unavailable", protocol.FailureCategoryValidation, protocol.FailureEffectNotApplied, automationdomain.ErrTaskDeliverySessionUnavailable.Error(), err)
+	case isAutomationClientInputError(err):
+		effect, detail := protocol.FailureEffectNotApplied, "定时任务内容不符合要求，任务没有创建"
 		if replayable {
-			// A ledger entry may precede mutable Session/Room/delivery preflight;
-			// readable validation text alone cannot disprove that earlier commit.
-			effect = protocol.FailureEffectUnknown
-			detail = "创建请求不符合当前状态，暂时无法确认任务是否已经创建"
+			// 幂等账本条目可能早于易变 preflight；可读校验文案无法反证此前是否已提交。
+			effect, detail = protocol.FailureEffectUnknown, "创建请求不符合当前状态，暂时无法确认任务是否已经创建"
 		}
-		return automationFailure(
-			http.StatusBadRequest,
-			"automation.task_create_invalid",
-			protocol.FailureCategoryValidation,
-			effect,
-			detail,
-			err,
-		)
+		return automationFailure(http.StatusBadRequest, "automation.task_create_invalid", protocol.FailureCategoryValidation, effect, detail, err)
+	default:
+		return automationFailure(http.StatusInternalServerError, "automation.task_create_failed", protocol.FailureCategoryInternal, protocol.FailureEffectUnknown, "定时任务创建失败", err)
 	}
-	return automationFailure(
-		http.StatusInternalServerError,
-		"automation.task_create_failed",
-		protocol.FailureCategoryInternal,
-		protocol.FailureEffectUnknown,
-		"定时任务创建失败",
-		err,
-	)
 }
 
 func mapTaskDefinitionFailure(kind string, err error) automationHTTPFailure {
 	prefix := "automation.task_" + kind
-	if errors.Is(err, automationdomain.ErrTaskDeleting) {
+	switch {
+	case errors.Is(err, automationdomain.ErrTaskDeleting):
 		return taskDeletingFailure(err)
+	case errors.Is(err, errPageScriptUpdateUnsupported):
+		return automationFailure(http.StatusBadRequest, "automation.script_update_unsupported", protocol.FailureCategoryValidation, protocol.FailureEffectNotApplied, errPageScriptUpdateUnsupported.Error(), err)
+	case errors.Is(err, automationdomain.ErrJobNotFound):
+		return automationFailure(http.StatusNotFound, "automation.task_not_found", protocol.FailureCategoryNotFound, protocol.FailureEffectNotApplied, "资源不存在", err)
+	case errors.Is(err, automationdomain.ErrTaskSessionRebindRequired):
+		return automationFailure(http.StatusConflict, "automation.session_rebind_required", protocol.FailureCategoryConflict, protocol.FailureEffectNotApplied, "任务关联的会话已失效，需要重新选择", err)
+	case errors.Is(err, automationdomain.ErrTaskDeliverySessionUnavailable):
+		return automationFailure(http.StatusBadRequest, prefix+"_delivery_unavailable", protocol.FailureCategoryValidation, protocol.FailureEffectNotApplied, automationdomain.ErrTaskDeliverySessionUnavailable.Error(), err)
+	case errors.Is(err, automationdomain.ErrConfigurationVersionConflict):
+		return automationFailure(http.StatusConflict, "automation.configuration_conflict", protocol.FailureCategoryConflict, protocol.FailureEffectNotApplied, "任务配置已被其他操作修改，请重新打开后再保存", err)
+	case isAutomationClientInputError(err):
+		return automationFailure(http.StatusBadRequest, prefix+"_invalid", protocol.FailureCategoryValidation, protocol.FailureEffectNotApplied, "定时任务设置不符合要求", err)
+	default:
+		return automationFailure(http.StatusInternalServerError, prefix+"_failed", protocol.FailureCategoryInternal, protocol.FailureEffectUnknown, "定时任务更新失败", err)
 	}
-	if errors.Is(err, errPageScriptUpdateUnsupported) {
-		return automationFailure(
-			http.StatusBadRequest,
-			"automation.script_update_unsupported",
-			protocol.FailureCategoryValidation,
-			protocol.FailureEffectNotApplied,
-			errPageScriptUpdateUnsupported.Error(),
-			err,
-		)
-	}
-	if errors.Is(err, automationdomain.ErrJobNotFound) {
-		return automationFailure(
-			http.StatusNotFound,
-			"automation.task_not_found",
-			protocol.FailureCategoryNotFound,
-			protocol.FailureEffectNotApplied,
-			"资源不存在",
-			err,
-		)
-	}
-	if errors.Is(err, automationdomain.ErrTaskSessionRebindRequired) {
-		return automationFailure(
-			http.StatusConflict,
-			"automation.session_rebind_required",
-			protocol.FailureCategoryConflict,
-			protocol.FailureEffectNotApplied,
-			"任务关联的会话已失效，需要重新选择",
-			err,
-		)
-	}
-	if errors.Is(err, automationdomain.ErrTaskDeliverySessionUnavailable) {
-		return automationFailure(
-			http.StatusBadRequest,
-			prefix+"_delivery_unavailable",
-			protocol.FailureCategoryValidation,
-			protocol.FailureEffectNotApplied,
-			automationdomain.ErrTaskDeliverySessionUnavailable.Error(),
-			err,
-		)
-	}
-	if errors.Is(err, automationdomain.ErrConfigurationVersionConflict) {
-		return automationFailure(
-			http.StatusConflict,
-			"automation.configuration_conflict",
-			protocol.FailureCategoryConflict,
-			protocol.FailureEffectNotApplied,
-			"任务配置已被其他操作修改，请重新打开后再保存",
-			err,
-		)
-	}
-	if handlershared.IsClientMessageError(err) || handlershared.IsStructuredSessionKeyError(err) {
-		return automationFailure(
-			http.StatusBadRequest,
-			prefix+"_invalid",
-			protocol.FailureCategoryValidation,
-			protocol.FailureEffectNotApplied,
-			"定时任务设置不符合要求",
-			err,
-		)
-	}
-	return automationFailure(
-		http.StatusInternalServerError,
-		prefix+"_failed",
-		protocol.FailureCategoryInternal,
-		protocol.FailureEffectUnknown,
-		"定时任务更新失败",
-		err,
-	)
 }
 
 func mapResolvePermissionFailure(err error) automationHTTPFailure {
@@ -342,13 +179,11 @@ func mapResolvePermissionFailure(err error) automationHTTPFailure {
 	case errors.Is(err, automationdomain.ErrTaskDeleting):
 		return taskDeletingFailure(err)
 	case automationsvc.PermissionDecisionCommitted(err):
-		// ResolvePermissionRequest 的审批事务已经提交。根因仍可 unwrap 为 stale
-		// 等既有错误，但不能再向用户误报为“没有应用”。
+		// 审批事务已提交；根因虽可 unwrap 为 stale，但不能再误报为未应用。
 		return automationFailure(http.StatusConflict, "automation.permission_decision_committed", protocol.FailureCategoryConflict, protocol.FailureEffectCommitted, "权限决定已保存，但任务后续状态需要刷新确认", err)
 	case errors.Is(err, automationdomain.ErrPermissionRequestNotFound):
 		return automationFailure(http.StatusNotFound, "automation.permission_not_found", protocol.FailureCategoryNotFound, protocol.FailureEffectNotApplied, "审批请求不存在", err)
-	case errors.Is(err, automationdomain.ErrPermissionRequestResolved),
-		errors.Is(err, automationdomain.ErrPermissionRequestStale):
+	case errors.Is(err, automationdomain.ErrPermissionRequestResolved), errors.Is(err, automationdomain.ErrPermissionRequestStale):
 		return automationFailure(http.StatusConflict, "automation.permission_conflict", protocol.FailureCategoryConflict, protocol.FailureEffectNotApplied, "审批状态已变化，本次决定没有应用", err)
 	case errors.Is(err, automationdomain.ErrPermissionDecisionInvalid):
 		return automationFailure(http.StatusBadRequest, "automation.permission_decision_invalid", protocol.FailureCategoryValidation, protocol.FailureEffectNotApplied, "这个审批决定不适用于当前请求", err)
@@ -370,15 +205,13 @@ func mapResumePermissionFailure(err error) automationHTTPFailure {
 	case errors.Is(err, automationdomain.ErrPermissionRunNotResumable):
 		return automationFailure(http.StatusConflict, "automation.permission_resume_conflict", protocol.FailureCategoryConflict, protocol.FailureEffectNotApplied, "这次运行当前不能继续", err)
 	case errors.Is(err, automationdomain.ErrPermissionRequestStale):
-		// stale 也可能由 ready 状态写入后的 run 复核返回，不能只凭 sentinel 声明未应用。
+		// stale 也可能来自 ready 写入后的 run 复核，不能只凭 sentinel 声明未应用。
 		return automationFailure(http.StatusConflict, "automation.permission_resume_conflict", protocol.FailureCategoryConflict, protocol.FailureEffectUnknown, "权限状态已变化，暂时无法确认恢复是否已经生效", err)
 	case errors.Is(err, automationdomain.ErrPermissionDecisionInvalid):
 		return automationFailure(http.StatusBadRequest, "automation.permission_resume_invalid", protocol.FailureCategoryValidation, protocol.FailureEffectNotApplied, "审批决定不符合当前运行状态", err)
 	case handlershared.IsClientMessageError(err):
-		// 保留既有 400，但文本可读不能证明 resume 处在写入前。
 		return automationFailure(http.StatusBadRequest, "automation.permission_resume_invalid", protocol.FailureCategoryValidation, protocol.FailureEffectUnknown, "恢复请求不符合当前状态，暂时无法确认是否已经推进", err)
 	default:
-		// 保留既有 409；未知错误可能发生在 ready 状态写入或 run claim 之后。
 		return automationFailure(http.StatusConflict, "automation.permission_resume_failed", protocol.FailureCategoryConflict, protocol.FailureEffectUnknown, "暂时无法确认任务是否已经恢复", err)
 	}
 }
@@ -397,7 +230,7 @@ func mapRunTaskFailure(err error) automationHTTPFailure {
 		return automationFailure(http.StatusNotFound, "automation.run_task_not_found", protocol.FailureCategoryNotFound, protocol.FailureEffectNotApplied, "资源不存在", err)
 	case errors.Is(err, automationdomain.ErrTaskSessionRebindRequired):
 		return automationFailure(http.StatusConflict, "automation.run_session_rebind_required", protocol.FailureCategoryConflict, protocol.FailureEffectNotApplied, "任务关联的会话已失效，需要重新选择", err)
-	case handlershared.IsClientMessageError(err), handlershared.IsStructuredSessionKeyError(err):
+	case isAutomationClientInputError(err):
 		return automationFailure(http.StatusBadRequest, "automation.run_task_invalid", protocol.FailureCategoryValidation, protocol.FailureEffectUnknown, "启动请求不符合当前任务状态，暂时无法确认是否已经启动", err)
 	default:
 		return automationFailure(http.StatusInternalServerError, "automation.run_task_failed", protocol.FailureCategoryInternal, protocol.FailureEffectUnknown, "定时任务启动失败", err)
@@ -405,18 +238,17 @@ func mapRunTaskFailure(err error) automationHTTPFailure {
 }
 
 func mapRecoverTaskFailure(err error) automationHTTPFailure {
-	if errors.Is(err, automationdomain.ErrJobNotFound) {
+	switch {
+	case errors.Is(err, automationdomain.ErrJobNotFound):
 		return automationFailure(http.StatusNotFound, "automation.recover_task_not_found", protocol.FailureCategoryNotFound, protocol.FailureEffectNotApplied, "资源不存在", err)
-	}
-	if errors.Is(err, automationdomain.ErrRunRecoveryConflict) {
-		// exact 持久事务虽然已回滚，但此前对真实 DM/Room 的 interrupt 可能
-		// 已生效；不能把整个恢复动作描述为未执行。
+	case errors.Is(err, automationdomain.ErrRunRecoveryConflict):
+		// 持久事务虽已回滚，但此前对真实 DM/Room 的 interrupt 可能已生效，不能描述为未执行。
 		return automationFailure(http.StatusConflict, "automation.recover_task_conflict", protocol.FailureCategoryConflict, protocol.FailureEffectUnknown, "运行状态已变化，请刷新任务", err)
-	}
-	if handlershared.IsClientMessageError(err) || handlershared.IsStructuredSessionKeyError(err) {
+	case isAutomationClientInputError(err):
 		return automationFailure(http.StatusBadRequest, "automation.recover_task_conflict", protocol.FailureCategoryConflict, protocol.FailureEffectUnknown, "恢复请求不符合当前运行状态，暂时无法确认是否已经执行", err)
+	default:
+		return automationFailure(http.StatusInternalServerError, "automation.recover_task_failed", protocol.FailureCategoryInternal, protocol.FailureEffectUnknown, "运行恢复失败", err)
 	}
-	return automationFailure(http.StatusInternalServerError, "automation.recover_task_failed", protocol.FailureCategoryInternal, protocol.FailureEffectUnknown, "运行恢复失败", err)
 }
 
 func mapRetryDeliveryFailure(err error) automationHTTPFailure {
@@ -434,12 +266,11 @@ func mapRetryDeliveryFailure(err error) automationHTTPFailure {
 	case errors.Is(err, automationdomain.ErrJobNotFound):
 		return automationFailure(http.StatusNotFound, "automation.delivery_retry_not_found", protocol.FailureCategoryNotFound, protocol.FailureEffectNotApplied, "资源不存在", err)
 	case errors.Is(err, automationdomain.ErrRunNotFound):
-		// 同一 sentinel 既可能来自投递前 lookup，也可能来自外部投递与
-		// MarkRunDelivery 之后的 reload；没有阶段化错误前必须保守处理。
+		// 同一 sentinel 既可能来自投递前 lookup，也可能来自投递后 reload，必须保守按 unknown 处理。
 		return automationFailure(http.StatusNotFound, "automation.delivery_retry_not_found", protocol.FailureCategoryNotFound, protocol.FailureEffectUnknown, "资源不存在", err)
 	case errors.Is(err, automationdomain.ErrTaskSessionRebindRequired):
 		return automationFailure(http.StatusConflict, "automation.delivery_session_rebind_required", protocol.FailureCategoryConflict, protocol.FailureEffectNotApplied, "结果接收会话已失效，需要重新选择", err)
-	case handlershared.IsClientMessageError(err), handlershared.IsStructuredSessionKeyError(err):
+	case isAutomationClientInputError(err):
 		return automationFailure(http.StatusBadRequest, "automation.delivery_retry_invalid", protocol.FailureCategoryValidation, protocol.FailureEffectUnknown, "投递请求不符合当前状态，暂时无法确认是否已经发送", err)
 	default:
 		return automationFailure(http.StatusInternalServerError, "automation.delivery_retry_failed", protocol.FailureCategoryInternal, protocol.FailureEffectUnknown, "结果投递重试失败", err)
@@ -447,45 +278,22 @@ func mapRetryDeliveryFailure(err error) automationHTTPFailure {
 }
 
 func taskDeletingFailure(err error) automationHTTPFailure {
-	return automationFailure(
-		http.StatusConflict,
-		"automation.task_deletion_in_progress",
-		protocol.FailureCategoryConflict,
-		protocol.FailureEffectNotApplied,
-		"任务正在删除，不能执行此操作；请刷新任务列表查看结果",
-		err,
-	)
+	return automationFailure(http.StatusConflict, "automation.task_deletion_in_progress", protocol.FailureCategoryConflict, protocol.FailureEffectNotApplied, "任务正在删除，不能执行此操作；请刷新任务列表查看结果", err)
 }
 
 func mapDeleteTaskFailure(err error) automationHTTPFailure {
-	if automationsvc.TaskDeletionPrepared(err) && errors.Is(err, automationsvc.ErrExecutionAttemptOwnershipUnconfirmed) {
-		return automationFailure(
-			http.StatusConflict,
-			"automation.delete_task_review_required",
-			protocol.FailureCategoryConflict,
-			protocol.FailureEffectAccepted,
-			"任务已停止接受新运行，但原运行实例是否仍在执行暂时无法确认，任务数据尚未删除。请确认原运行实例已经停止，再由管理员处理；系统不会自动重放已经发生的操作",
-			err,
-		)
-	}
-	if automationsvc.TaskDeletionPrepared(err) {
-		return automationFailure(
-			http.StatusConflict,
-			"automation.delete_task_in_progress",
-			protocol.FailureCategoryConflict,
-			protocol.FailureEffectAccepted,
-			"任务已停止接受新运行，系统正在继续清理。已经发生的外部操作不会撤回，也不会自动重放；请稍后刷新查看结果",
-			err,
-		)
-	}
-	if errors.Is(err, automationdomain.ErrConfigurationVersionConflict) {
+	switch {
+	case automationsvc.TaskDeletionPrepared(err) && errors.Is(err, automationsvc.ErrExecutionAttemptOwnershipUnconfirmed):
+		return automationFailure(http.StatusConflict, "automation.delete_task_review_required", protocol.FailureCategoryConflict, protocol.FailureEffectAccepted, "任务已停止接受新运行，但原运行实例是否仍在执行暂时无法确认，任务数据尚未删除。请确认原运行实例已经停止，再由管理员处理；系统不会自动重放已经发生的操作", err)
+	case automationsvc.TaskDeletionPrepared(err):
+		return automationFailure(http.StatusConflict, "automation.delete_task_in_progress", protocol.FailureCategoryConflict, protocol.FailureEffectAccepted, "任务已停止接受新运行，系统正在继续清理。已经发生的外部操作不会撤回，也不会自动重放；请稍后刷新查看结果", err)
+	case errors.Is(err, automationdomain.ErrConfigurationVersionConflict):
 		return automationFailure(http.StatusConflict, "automation.delete_configuration_conflict", protocol.FailureCategoryConflict, protocol.FailureEffectNotApplied, "任务配置已变化，请刷新后再删除", err)
-	}
-	if errors.Is(err, automationdomain.ErrJobNotFound) {
+	case errors.Is(err, automationdomain.ErrJobNotFound):
 		return automationFailure(http.StatusNotFound, "automation.delete_task_not_found", protocol.FailureCategoryNotFound, protocol.FailureEffectNotApplied, "资源不存在", err)
+	default:
+		return automationFailure(http.StatusInternalServerError, "automation.delete_task_failed", protocol.FailureCategoryInternal, protocol.FailureEffectUnknown, "定时任务删除失败", err)
 	}
-	// 清理阶段与最终删除不能被推断为未应用。
-	return automationFailure(http.StatusInternalServerError, "automation.delete_task_failed", protocol.FailureCategoryInternal, protocol.FailureEffectUnknown, "定时任务删除失败", err)
 }
 
 func mapConfirmDeletionStoppedFailure(err error) automationHTTPFailure {
@@ -505,22 +313,9 @@ func mapConfirmDeletionStoppedFailure(err error) automationHTTPFailure {
 	}
 }
 
-func automationFailure(
-	status int,
-	code string,
-	category protocol.FailureCategory,
-	effect protocol.FailureEffect,
-	detail string,
-	cause error,
-) automationHTTPFailure {
+func automationFailure(status int, code string, category protocol.FailureCategory, effect protocol.FailureEffect, detail string, cause error) automationHTTPFailure {
 	return automationHTTPFailure{
 		status: status,
-		spec: handlershared.FailureSpec{
-			Code:     code,
-			Category: category,
-			Effect:   effect,
-			Detail:   detail,
-			Cause:    cause,
-		},
+		spec:   handlershared.FailureSpec{Code: code, Category: category, Effect: effect, Detail: detail, Cause: cause},
 	}
 }

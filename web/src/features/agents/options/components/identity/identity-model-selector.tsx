@@ -102,11 +102,11 @@ export function IdentityModelSelector({
     <UiField
       description={lockedToDefault ? t("agent_options.identity.main_model_hint") : undefined}
       htmlFor={modelId}
-      label={t("agent_options.identity.model")}
+      label={t("composer.room_model")}
     >
       <UiSelectMenu
         allowLabelWrap
-        ariaLabel={t("agent_options.identity.model")}
+        ariaLabel={t("composer.room_model")}
         disabled={lockedToDefault || (loading && options.length === 0)}
         id={modelId}
         menuMinWidth={460}

@@ -5,22 +5,13 @@
  */
 import { projectMutationFailure } from "@/lib/error-message";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
+import type { TranslationKey } from "@/shared/i18n/messages";
 
 export type ChannelMutationOperation =
-  | "account_delete"
-  | "channel_delete"
-  | "channel_save"
-  | "login_start"
-  | "pairing_create"
-  | "pairing_delete"
-  | "pairing_update"
-  | "verify_code";
+  | "account_delete" | "channel_delete" | "channel_save" | "login_start"
+  | "pairing_create" | "pairing_delete" | "pairing_update" | "verify_code";
 
-export type ChannelMutationEvidence =
-  | "accepted"
-  | "committed"
-  | "not_applied"
-  | "unknown";
+export type ChannelMutationEvidence = "accepted" | "committed" | "not_applied" | "unknown";
 
 export interface ChannelOperationIssue {
   effect: ChannelMutationEvidence;
@@ -31,114 +22,79 @@ export interface ChannelOperationIssue {
   tone: "error" | "warning";
 }
 
-const OPERATION_LABEL_KEYS = {
-  account_delete: "capability.channel_operation_account_delete",
-  channel_delete: "capability.channel_operation_channel_delete",
-  channel_save: "capability.channel_operation_channel_save",
-  login_start: "capability.channel_operation_login_start",
-  pairing_create: "capability.channel_operation_pairing_create",
-  pairing_delete: "capability.channel_operation_pairing_delete",
-  pairing_update: "capability.channel_operation_pairing_update",
-  verify_code: "capability.channel_operation_verify_code",
-} as const;
+const OPERATION_META: Record<ChannelMutationOperation, readonly [label: TranslationKey, impactStem: string]> = {
+  account_delete: ["capability.channel_operation_account_delete", "channel_account_delete"],
+  channel_delete: ["capability.channel_disconnect", "channel_delete"],
+  channel_save: ["capability.channel_operation_channel_save", "channel_save"],
+  login_start: ["capability.channel_operation_login_start", "channel_login_start"],
+  pairing_create: ["capability.channel_operation_pairing_create", "channel_pairing_create"],
+  pairing_delete: ["capability.pairing_delete", "channel_pairing_delete"],
+  pairing_update: ["capability.channel_operation_pairing_update", "channel_pairing_update"],
+  verify_code: ["capability.channel_operation_verify_code", "channel_verify_code"],
+};
 
-const IMPACT_KEYS = {
-  account_delete: {
-    accepted: "capability.channel_account_delete_accepted_impact",
-    committed: "capability.channel_account_delete_committed_impact",
-    not_applied: "capability.channel_account_delete_not_applied_impact",
-    unknown: "capability.channel_account_delete_unknown_impact",
-  },
-  channel_delete: {
-    accepted: "capability.channel_delete_accepted_impact",
-    committed: "capability.channel_delete_committed_impact",
-    not_applied: "capability.channel_delete_not_applied_impact",
-    unknown: "capability.channel_delete_unknown_impact",
-  },
-  channel_save: {
-    accepted: "capability.channel_save_accepted_impact",
-    committed: "capability.channel_save_committed_impact",
-    not_applied: "capability.channel_save_not_applied_impact",
-    unknown: "capability.channel_save_unknown_impact",
-  },
-  login_start: {
-    accepted: "capability.channel_login_start_accepted_impact",
-    committed: "capability.channel_login_start_committed_impact",
-    not_applied: "capability.channel_login_start_not_applied_impact",
-    unknown: "capability.channel_login_start_unknown_impact",
-  },
-  pairing_create: {
-    accepted: "capability.channel_pairing_create_accepted_impact",
-    committed: "capability.channel_pairing_create_committed_impact",
-    not_applied: "capability.channel_pairing_create_not_applied_impact",
-    unknown: "capability.channel_pairing_create_unknown_impact",
-  },
-  pairing_delete: {
-    accepted: "capability.channel_pairing_delete_accepted_impact",
-    committed: "capability.channel_pairing_delete_committed_impact",
-    not_applied: "capability.channel_pairing_delete_not_applied_impact",
-    unknown: "capability.channel_pairing_delete_unknown_impact",
-  },
-  pairing_update: {
-    accepted: "capability.channel_pairing_update_accepted_impact",
-    committed: "capability.channel_pairing_update_committed_impact",
-    not_applied: "capability.channel_pairing_update_not_applied_impact",
-    unknown: "capability.channel_pairing_update_unknown_impact",
-  },
-  verify_code: {
-    accepted: "capability.channel_verify_code_accepted_impact",
-    committed: "capability.channel_verify_code_committed_impact",
-    not_applied: "capability.channel_verify_code_not_applied_impact",
-    unknown: "capability.channel_verify_code_unknown_impact",
-  },
-} as const;
-
-const EFFECT_COPY_KEYS = {
-  accepted: {
-    nextStep: "capability.channel_operation_accepted_next_step",
-    title: "capability.channel_operation_accepted_title",
-  },
-  committed: {
-    nextStep: "capability.channel_operation_committed_next_step",
-    title: "capability.channel_operation_committed_title",
-  },
-  not_applied: {
-    nextStep: "capability.channel_operation_not_applied_next_step",
-    title: "capability.channel_operation_not_applied_title",
-  },
-  unknown: {
-    nextStep: "capability.channel_operation_unknown_next_step",
-    title: "capability.channel_operation_unknown_title",
-  },
-} as const;
+const EFFECT_COPY_KEYS: Record<ChannelMutationEvidence, readonly [title: TranslationKey, nextStep: TranslationKey]> = {
+  accepted: ["subagents.action_accepted_title", "capability.channel_operation_accepted_next_step"],
+  committed: ["capability.channel_operation_committed_title", "capability.channel_operation_committed_next_step"],
+  not_applied: ["capability.channel_operation_not_applied_title", "capability.channel_operation_not_applied_next_step"],
+  unknown: ["capability.channel_operation_unknown_title", "capability.channel_operation_unknown_next_step"],
+};
 
 export function buildChannelOperationIssue(
   error: unknown,
   operation: ChannelMutationOperation,
   t: I18nContextValue["t"],
 ): ChannelOperationIssue {
-  // Only machine evidence is consumed. The fallback and server/provider detail
-  // are intentionally discarded so secrets and implementation text cannot
-  // become product copy.
-  const failure = projectMutationFailure(
-    error,
-    t("capability.channel_operation_failed_fallback"),
-  );
-  const effect = failure.effect;
-  const operationLabel = t(OPERATION_LABEL_KEYS[operation]);
-  const copy = EFFECT_COPY_KEYS[effect];
+  // Only machine evidence is consumed so secrets and implementation text never become product copy.
+  const { effect } = projectMutationFailure(error, t("capability.channel_operation_failed_fallback"));
+  const [labelKey, impactStem] = OPERATION_META[operation];
+  const [titleKey, nextStepKey] = EFFECT_COPY_KEYS[effect];
   return {
     effect,
-    impact: t(IMPACT_KEYS[operation][effect]),
-    nextStep: t(copy.nextStep),
+    impact: t(`capability.${impactStem}_${effect}_impact` as TranslationKey),
+    nextStep: t(nextStepKey),
     operation,
-    title: t(copy.title, { operation: operationLabel }),
+    title: t(titleKey, { operation: t(labelKey) }),
     tone: effect === "not_applied" ? "error" : "warning",
   };
 }
 
-export function channelOperationNeedsReconciliation(
-  issue: ChannelOperationIssue,
-): boolean {
+export function channelOperationNeedsReconciliation(issue: ChannelOperationIssue): boolean {
   return issue.effect !== "not_applied";
+}
+
+export interface ChannelMutationRecoveryState<Intent> {
+  check: "failed" | "not_checked" | "unproven";
+  intent: Intent;
+  issue: ChannelOperationIssue;
+}
+
+export function buildChannelRecoveryFeedback<Intent>(
+  recovery: ChannelMutationRecoveryState<Intent>,
+  t: I18nContextValue["t"],
+  options: {
+    onClear: () => void;
+    onReconcile: () => void;
+  },
+) {
+  const needsReconciliation = channelOperationNeedsReconciliation(recovery.issue);
+  const unproven = recovery.check === "unproven";
+  const failed = recovery.check === "failed";
+  return {
+    action: !needsReconciliation
+      ? { label: t("capability.channel_continue_action"), onClick: options.onClear }
+      : {
+          label: unproven ? t("capability.connector_new_intent_action") : t("common.refresh"),
+          onClick: unproven ? options.onClear : options.onReconcile,
+        },
+    dismissible: false,
+    impact: unproven ? t("capability.channel_reconcile_unproven_impact") : recovery.issue.impact,
+    nextStep: failed
+      ? t("capability.channel_reconcile_failed_next_step")
+      : unproven
+        ? t("capability.channel_reconcile_unproven_next_step")
+        : recovery.issue.nextStep,
+    title: recovery.issue.title,
+    tone: recovery.issue.tone,
+  } as const;
 }

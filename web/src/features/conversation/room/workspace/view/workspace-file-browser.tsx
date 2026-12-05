@@ -214,7 +214,7 @@ function WorkspaceFileList({
       <UiResourceState
         className="h-full min-h-0"
         impact={t("room.workspace_list_unavailable_impact")}
-        primaryAction={{ label: t("room.workspace_refresh_action"), onClick: controller.handleReloadFiles }}
+        primaryAction={{ label: t("common.refresh"), onClick: controller.handleReloadFiles }}
         size="sm"
         state="error"
         title={t("room.workspace_list_failed_title")}

@@ -36,7 +36,7 @@ const ROOM_HEADER_TAB_DEFINITIONS: readonly RoomHeaderTabDefinition[] = [
     anchor: CONVERSATION_TOUR_ANCHORS.tab_workspace,
     icon: FolderTree,
     key: "workspace",
-    labelKey: "room.workspace",
+    labelKey: "login.intro_workspace_title",
   },
 ];
 

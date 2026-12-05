@@ -39,11 +39,7 @@ func (s *Service) FindWorkRecovery(ctx context.Context, e protocol.Execution, ke
 	if !ok {
 		return nil, orchestrationsvc.ErrExecutionRecoveryTargetUnavailable
 	}
-	item, found, err := s.InputQueue.FindAcceptedEnqueue(target.Location, key)
-	if err != nil || !found {
-		return nil, err
-	}
-	return item.RecoveryTarget, nil
+	return s.FindAcceptedWorkRecovery(target.Location, key)
 }
 
 func (s *Service) queueExecutionRecovery(ctx context.Context, e protocol.Execution, key string, recoveryTarget *protocol.ExecutionRecoveryTarget) error {
@@ -65,10 +61,7 @@ func (s *Service) queueExecutionRecovery(ctx context.Context, e protocol.Executi
 	if !ok {
 		return fmt.Errorf("%w: coordinator %s is no longer a Room member", orchestrationsvc.ErrExecutionRecoveryTargetUnavailable, e.CoordinatorAgentID)
 	}
-	content := runtimehost.ExecutionRecoveryInstruction(e)
-	if recoveryTarget != nil {
-		content = runtimehost.WorkRecoveryInstruction(e, *recoveryTarget)
-	}
+	content := runtimehost.RecoveryInstruction(e, recoveryTarget)
 	_, err = s.InputQueue.EnqueueIdempotent(target.Location, protocol.InputQueueItem{
 		SessionKey: target.Location.SessionKey, Source: protocol.InputQueueSourceHostRecovery, RecoveryExecutionID: e.ID,
 		RecoveryTarget: recoveryTarget,

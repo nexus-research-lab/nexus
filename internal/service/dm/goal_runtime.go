@@ -11,7 +11,6 @@ import (
 
 	"github.com/nexus-research-lab/nexus/internal/infra/textutil"
 	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
-	"github.com/nexus-research-lab/nexus/internal/mcp/command"
 	messageutil "github.com/nexus-research-lab/nexus/internal/message"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
@@ -19,11 +18,6 @@ import (
 	goalsvc "github.com/nexus-research-lab/nexus/internal/service/goal"
 	goalruntimeusage "github.com/nexus-research-lab/nexus/internal/service/goal/runtimeusage"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
-)
-
-const (
-	subagentUsageRetryInitialDelay = 320 * time.Millisecond
-	subagentUsageRetryMaxDelay     = 5 * time.Second
 )
 
 func (r *roundRunner) finalizeGoalUsage(ctx context.Context, result exec.RoundExecutionResult, finalAssistant protocol.Message) {
@@ -65,18 +59,7 @@ func (r *roundRunner) recordGoalUsageLimit(result exec.RoundExecutionResult) {
 
 func (r *roundRunner) flushGoalUsage(ctx context.Context) error {
 	snapshot, ok := r.finalGoalUsageSnapshot(exec.RoundExecutionResult{}, r.LastGoalAssistantMessage())
-	settlementBoundary := goalsvc.RuntimeUsageSettlementBoundary(ctx)
-	if !ok && !settlementBoundary {
-		return nil
-	}
-	// 外部 Goal mutation 的 flush 发生在 round 中途，不是 provider terminal。
-	// estimated actual 必须继续等待真正终态，否则 exact total 无法向下校准。
-	snapshot.Terminal = false
-	snapshot.SettlementBoundary = settlementBoundary
-	if r.tryRecordGoalUsageSnapshot(ctx, snapshot) {
-		return nil
-	}
-	return errors.New("persist DM Goal usage checkpoint")
+	return runtimehost.FlushGoalUsageCheckpoint(ctx, snapshot, ok, r.tryRecordGoalUsageSnapshot, "persist DM Goal usage checkpoint")
 }
 
 func (r *roundRunner) clearGoalUsage() {
@@ -97,7 +80,7 @@ func (r *roundRunner) beginGoalUsageFinalizing() bool {
 	if r == nil || r.service == nil || r.service.goals == nil || r.ignoreGoalRuntime() {
 		return false
 	}
-	if _, ok := r.service.goals.(dmGoalUsageFinalizationProvider); !ok {
+	if _, ok := r.service.goals.(runtimehost.GoalUsageFinalizationProvider); !ok {
 		return false
 	}
 	r.Mu.Lock()
@@ -150,7 +133,7 @@ func (r *roundRunner) activateGoalUsage(ctx context.Context, goalID string) erro
 			// 已经进入 pending 的 child observation 先按旧/空 Goal 语义落库，
 			// 再由 repository 在绑定事务内将绑定前 backlog 排除，并把仍在运行
 			// 的 child 标记为不可建立精确 baseline。
-			if recorder, recordsSources := r.service.goals.(dmGoalUsageSourceRecorder); recordsSources {
+			if recorder, recordsSources := r.service.goals.(runtimehost.GoalUsageSourceRecorder); recordsSources {
 				if err := r.flushPendingSubagentUsageBeforeBindLocked(ctx, recorder); err != nil {
 					return err
 				}
@@ -195,20 +178,14 @@ func (r *roundRunner) recordGoalUsageFromAssistantMessage(message protocol.Messa
 		return
 	}
 	receipts := r.ConsumeCommandReceipts(r.commandReceipts)
-	if nexusmcp.HasDomain(receipts, command.DomainExecution) {
-		r.service.ExecutionObserver().ObserveCommandReceipts(r.orchestrationActor(), receipts)
-	}
-	if r.service.goals == nil || r.ignoreGoalRuntime() {
+	actor := r.orchestrationActor()
+	hasSuccessfulCreate, hasSuccessfulUpdate, trackGoal := r.service.ObserveAssistantGoalReceipts(
+		receipts, &actor, r.service.goals != nil, r.ignoreGoalRuntime(), &r.GoalRoundState,
+	)
+	if !trackGoal {
 		return
 	}
-	r.RememberGoalToolProgress(nexusmcp.HasGoalProgress(receipts))
 	snapshot := r.assistantGoalUsageSnapshot(message)
-	hasSuccessfulCreate := nexusmcp.HasAppliedOperation(
-		receipts, command.DomainGoal, command.GoalOperationCreate,
-	)
-	hasSuccessfulUpdate := nexusmcp.HasAppliedOperation(
-		receipts, command.DomainGoal, command.GoalOperationUpdate,
-	)
 	if hasSuccessfulCreate {
 		r.Mu.Lock()
 		r.UsageScopeConsumed = true
@@ -254,78 +231,41 @@ func (r *roundRunner) recordGoalContinuationProgress(result exec.RoundExecutionR
 	if r.service.goals == nil || r.ignoreGoalRuntime() || strings.TrimSpace(r.IDForUsage) == "" {
 		return
 	}
-	// A provider that honours the stop still returns a normal terminal result.
-	// Classify it by the host interrupt request, not by the result shape, so a
-	// user stop is never counted as progress or an empty recoverable turn, and a
-	// host control stop only settles its continuation receipt.
-	if r.explicitlyStoppedRound() {
-		r.recordGoalRoundInterrupted(r.service.Runtime.GetInterruptReason(r.sessionKey, r.roundID))
-		return
+	var finalAssistant protocol.Message
+	if r.mapper != nil {
+		finalAssistant = r.mapper.LastAssistantMessage()
 	}
-	if strings.TrimSpace(r.inputOptions.Purpose) == "goal_continuation" && result.TerminalStatus == "error" {
-		assistantText := ""
-		if r.mapper != nil {
-			assistantText = messageutil.ExtractAssistantDisplayText(r.mapper.LastAssistantMessage())
-		}
-		reason := textutil.FirstNonEmpty(
-			strings.TrimSpace(result.ErrorMessage),
-			assistantText,
-			"Goal continuation runtime failed",
-		)
-		r.recordGoalMutation("记录 Goal 续跑失败原因失败", func() error {
-			_, err := r.service.goals.RecordContinuationRuntimeFailure(context.Background(), r.IDForUsage, goalsvc.ContinuationRuntimeIdentity{ReceiptRoundID: r.roundID, AuditRoundID: r.roundID}, reason, r.currentGoalObjectiveRevision())
-			return err
-		})
-		return
+	if len(finalAssistant) == 0 {
+		finalAssistant = r.LastGoalAssistantMessage()
 	}
-	if strings.TrimSpace(r.inputOptions.Purpose) != "goal_continuation" {
-		r.recordGoalMutation("记录 Goal 显式活动失败", func() error {
-			_, err := r.service.goals.RecordGoalActivity(context.Background(), r.IDForUsage, r.roundID, r.currentGoalObjectiveRevision())
-			return err
-		})
-		return
-	}
-	if messageutil.AssistantMissedGoalCompletionCommand(
-		r.LastGoalAssistantMessage(), r.HasGoalCompletionCandidate(),
-	) {
-		reason := "assistant claimed goal completion without an applied nexus.command update_goal receipt"
-		r.recordGoalMutation("记录 Goal 完成命令漏调用失败", func() error {
-			_, err := r.service.goals.RecordCompletionCommandMiss(context.Background(), r.IDForUsage, r.roundID, reason, r.currentGoalObjectiveRevision())
-			return err
-		})
-		return
-	}
-	progressed := r.hasGoalToolProgress()
-	if !progressed && r.HasRunningSubagentTask() {
-		r.recordGoalMutation("结算已启动 Goal 续跑回执失败", func() error {
-			return runtimehost.SettleGoalContinuationAfterRuntime(context.Background(), r.service.goals, r.IDForUsage, r.roundID, r.currentGoalObjectiveRevision())
-		})
-		return
-	}
-	r.recordGoalMutation("记录 Goal 续跑进展失败", func() error {
-		_, err := r.service.goals.RecordContinuationProgress(context.Background(), r.IDForUsage, r.roundID, progressed, r.currentGoalObjectiveRevision())
-		return err
-	}, "progressed", progressed)
+	runtimehost.SettleGoalContinuationOutcome(context.Background(), r.service.goals, r.service.LoggerFor(context.Background()), runtimehost.GoalContinuationSettlementOutcome{
+		SessionKey:             r.sessionKey,
+		GoalID:                 r.IDForUsage,
+		Identity:               goalsvc.ContinuationRuntimeIdentity{ReceiptRoundID: r.roundID, AuditRoundID: r.roundID},
+		ObjectiveRevision:      r.currentGoalObjectiveRevision(),
+		Purpose:                strings.TrimSpace(r.inputOptions.Purpose),
+		UserStopped:            r.userStoppedRound(),
+		ExplicitlyStopped:      r.explicitlyStoppedRound(),
+		Result:                 result,
+		FinalAssistant:         finalAssistant,
+		HasCompletionCandidate: r.HasGoalCompletionCandidate(),
+		HasToolProgress:        r.hasGoalToolProgress(),
+		HasPendingWork:         r.HasRunningSubagentTask(),
+	})
 }
 
 // recordGoalRoundInterrupted closes the Goal side of a host-cancelled round.
-// A user stop suspends automatic continuation; any other cancellation of a
-// continuation round (for example a new message with the interrupt policy)
-// only settles the launch receipt so lease recovery cannot replay it.
 func (r *roundRunner) recordGoalRoundInterrupted(interruptReason string) {
 	if r.service.goals == nil || r.ignoreGoalRuntime() || strings.TrimSpace(r.IDForUsage) == "" {
 		return
 	}
-	if strings.TrimSpace(interruptReason) == messageutil.InterruptWithoutMessage {
-		r.recordGoalUserStop()
-		return
-	}
-	if strings.TrimSpace(r.inputOptions.Purpose) != "goal_continuation" {
-		return
-	}
-	r.recordGoalMutation("结算已中断 Goal 续跑回执失败", func() error {
-		return runtimehost.SettleGoalContinuationAfterRuntime(context.Background(), r.service.goals, r.IDForUsage, r.roundID, r.currentGoalObjectiveRevision())
-	})
+	runtimehost.SettleGoalInterruptedOutcome(
+		context.Background(), r.service.goals, r.service.LoggerFor(context.Background()),
+		r.sessionKey, r.IDForUsage,
+		goalsvc.ContinuationRuntimeIdentity{ReceiptRoundID: r.roundID, AuditRoundID: r.roundID},
+		r.currentGoalObjectiveRevision(), strings.TrimSpace(r.inputOptions.Purpose),
+		strings.TrimSpace(interruptReason) == messageutil.InterruptWithoutMessage, "",
+	)
 }
 
 // explicitlyStoppedRound covers user stops and host control stops; both end
@@ -338,13 +278,6 @@ func (r *roundRunner) explicitlyStoppedRound() bool {
 func (r *roundRunner) userStoppedRound() bool {
 	return r.service.Runtime != nil &&
 		r.service.Runtime.GetInterruptReason(r.sessionKey, r.roundID) == messageutil.InterruptWithoutMessage
-}
-
-func (r *roundRunner) recordGoalUserStop() {
-	r.recordGoalMutation("记录用户停止 Goal 续跑失败", func() error {
-		_, err := r.service.goals.RecordContinuationUserStop(context.Background(), r.IDForUsage, goalsvc.ContinuationRuntimeIdentity{ReceiptRoundID: r.roundID, AuditRoundID: r.roundID}, r.currentGoalObjectiveRevision())
-		return err
-	})
 }
 
 func (r *roundRunner) currentGoalObjectiveRevision() int64 {
@@ -361,10 +294,6 @@ func (r *roundRunner) hasGoalRoundBinding() bool {
 	r.Mu.Lock()
 	defer r.Mu.Unlock()
 	return strings.TrimSpace(r.IDForUsage) != ""
-}
-
-func (r *roundRunner) recordGoalMutation(logMessage string, mutation func() error, fields ...any) {
-	runtimehost.LogGoalMutationFailure(r.service.LoggerFor(context.Background()), logMessage, mutation(), r.sessionKey, r.IDForUsage, r.roundID, fields...)
 }
 
 func (r *roundRunner) hasGoalToolProgress() bool {
@@ -439,48 +368,26 @@ func (r *roundRunner) recordGoalUsageSnapshot(ctx context.Context, snapshot goal
 	_ = r.tryRecordGoalUsageSnapshot(ctx, snapshot)
 }
 
-func (r *roundRunner) tryRecordGoalUsageSnapshot(
-	ctx context.Context,
-	snapshot goalsvc.RuntimeUsageSnapshot,
-) bool {
+func (r *roundRunner) tryRecordGoalUsageSnapshot(ctx context.Context, snapshot goalsvc.RuntimeUsageSnapshot) bool {
 	if r.service.goals == nil || r.ignoreGoalRuntime() {
 		return true
 	}
 	r.Mu.Lock()
 	defer r.Mu.Unlock()
-	if r.Usage != nil {
-		usage, ok := r.Usage.PrepareDelta(snapshot)
-		if r.Usage.TokenUsageObserved() && r.Usage.Active() {
-			r.goalTokenUsageObserved = true
-		}
-		if !ok {
-			return true
-		}
-		if _, persisted := r.persistGoalUsageDeltaLocked(ctx, usage); persisted {
-			r.Usage.CommitDelta(usage)
-			return true
-		}
-		return false
+	usage, ok := runtimehost.PrepareGoalUsageDelta(r.Usage, snapshot)
+	if r.Usage != nil && r.Usage.TokenUsageObserved() && r.Usage.Active() {
+		r.goalTokenUsageObserved = true
 	}
-	usage := snapshot.Usage
-	usage.RuntimeSeconds = snapshot.ElapsedSeconds
-	if usage.IsZero() {
+	if !ok {
 		return true
 	}
-	_, persisted := r.persistGoalUsageDeltaLocked(ctx, usage)
-	return persisted
-}
-
-type dmGoalUsageFinalizationProvider interface {
-	UsageByGoalID(context.Context, string) (*protocol.GoalUsageReport, error)
-	FinalizeUsageForGoal(context.Context, string, protocol.GoalUsage, string) (*protocol.Goal, error)
-}
-
-type dmGoalUsageParentRecorder interface {
-	RecordUsageParentSnapshot(
-		context.Context,
-		protocol.GoalUsageParentSnapshot,
-	) (protocol.GoalUsageParentResult, error)
+	if _, persisted := r.persistGoalUsageDeltaLocked(ctx, usage); persisted {
+		if r.Usage != nil {
+			r.Usage.CommitDelta(usage)
+		}
+		return true
+	}
+	return false
 }
 
 func (r *roundRunner) settleTerminalGoalUsageSnapshot(
@@ -496,23 +403,12 @@ func (r *roundRunner) settleTerminalGoalUsageSnapshot(
 	if snapshot.TokenUsageObserved {
 		r.goalTokenUsageObserved = true
 	}
-
-	var (
-		usage    protocol.GoalUsage
-		hasDelta bool
-	)
-	if r.Usage != nil {
-		usage, hasDelta = r.Usage.PrepareDelta(snapshot)
-		if r.Usage.TokenUsageObserved() {
-			r.goalTokenUsageObserved = true
-		}
-	} else {
-		usage = snapshot.Usage
-		usage.RuntimeSeconds = snapshot.ElapsedSeconds
-		hasDelta = !usage.IsZero()
+	usage, hasDelta := runtimehost.PrepareGoalUsageDelta(r.Usage, snapshot)
+	if r.Usage != nil && r.Usage.TokenUsageObserved() {
+		r.goalTokenUsageObserved = true
 	}
 	goalID := strings.TrimSpace(r.IDForUsage)
-	finalizer, canFinalize := r.service.goals.(dmGoalUsageFinalizationProvider)
+	finalizer, canFinalize := r.service.goals.(runtimehost.GoalUsageFinalizationProvider)
 	var report *protocol.GoalUsageReport
 	if canFinalize && goalID != "" {
 		var err error
@@ -521,15 +417,12 @@ func (r *roundRunner) settleTerminalGoalUsageSnapshot(
 			return false
 		}
 		if report != nil && report.UsageFinalized {
-			// FinalizeUsageForGoal 可能已在存储中提交，只是调用方收到错误。
-			// 此时本地 accumulator 仍会重放 delta；以 durable fence 为准直接收口，
-			// 避免把已结算 token 永久重试。
 			return true
 		}
 	}
 
 	parentRecorded := false
-	if recorder, ok := r.service.goals.(dmGoalUsageParentRecorder); ok && goalID != "" {
+	if recorder, ok := r.service.goals.(runtimehost.GoalUsageParentRecorder); ok && goalID != "" {
 		if _, err := recorder.RecordUsageParentSnapshot(ctx, protocol.GoalUsageParentSnapshot{
 			OwnerUserID:        r.ownerUserID,
 			GoalSessionKey:     r.sessionKey,
@@ -679,25 +572,11 @@ func (r *roundRunner) ensureModelCreatedGoalBinding(ctx context.Context) string 
 	}
 	r.Mu.Unlock()
 
-	_, goal, err := r.service.goals.RuntimeContext(ctx, r.sessionKey)
-	if err != nil {
-		if !goalsvc.IsAbsent(err) {
-			r.service.LoggerFor(ctx).Warn(
-				"读取 model 创建后的 Goal 绑定失败",
-				"session_key", r.sessionKey,
-				"round_id", r.roundID,
-				"err", err,
-			)
-		}
-		return ""
-	}
+	goal := runtimehost.LookupModelCreatedGoal(ctx, r.service.goals, r.service.LoggerFor(ctx), r.sessionKey, r.roundID, "读取 model 创建后的 Goal 绑定失败")
 	if goal == nil {
 		return ""
 	}
 	loadedGoalID := strings.TrimSpace(goal.ID)
-	if loadedGoalID == "" {
-		return ""
-	}
 	r.Mu.Lock()
 	if strings.TrimSpace(r.IDForUsage) == "" {
 		r.IDForUsage = loadedGoalID
@@ -766,10 +645,6 @@ func (r *roundRunner) ensureSubagentGoalUsageRoundClaimed(ctx context.Context) b
 	return true
 }
 
-type dmGoalUsageSourceRecorder interface {
-	RecordUsageSourceSnapshot(context.Context, protocol.GoalUsageSourceSnapshot) (protocol.GoalUsageSourceResult, error)
-}
-
 func (r *roundRunner) recordSubagentGoalUsage(
 	ctx context.Context,
 	message protocol.Message,
@@ -783,7 +658,7 @@ func (r *roundRunner) recordSubagentGoalUsage(
 		return nil
 	}
 	settledSnapshots := make([]runtimehost.SubagentUsageSettlement, 0, len(observations))
-	recorder, persistent := r.service.goals.(dmGoalUsageSourceRecorder)
+	recorder, persistent := r.service.goals.(runtimehost.GoalUsageSourceRecorder)
 	if persistent {
 		hadFailure := false
 		// Child checkpoint/evidence 与 external from-now bind 共用专用顺序锁。
@@ -835,36 +710,12 @@ func (r *roundRunner) recordSubagentGoalUsage(
 		r.MarkSubagentUsagePending(child.TaskID, child.Observation)
 	}
 	r.Mu.Lock()
-	goalID := strings.TrimSpace(r.ChildIDForUsage)
-	if goalID == "" {
-		goalID = strings.TrimSpace(r.IDForUsage)
-	}
-	attributed := goalID != "" && !r.ignoreGoalRuntime()
+	goalID := textutil.FirstNonEmpty(r.ChildIDForUsage, r.IDForUsage)
+	attributed := goalID != "" && r.service.goals != nil && !r.ignoreGoalRuntime()
 	r.Mu.Unlock()
-	for _, child := range observations {
-		if r.service.Runtime == nil {
-			settledSnapshots = append(settledSnapshots, runtimehost.SubagentUsageSettlement{
-				TaskID:      child.TaskID,
-				Observation: child.Observation,
-			})
-			continue
-		}
-		delta := r.service.Runtime.ObserveSubagentUsage(
-			r.sessionKey,
-			child.TaskID,
-			child.Observation.CumulativeTotal,
-		)
-		if delta > 0 && attributed && r.service.goals != nil && !r.ignoreGoalRuntime() {
-			// 兼容测试/非 SQL provider：TaskUsage 只有 provider actual total，
-			// 没有 breakdown 时不得冒充预算 token。
-			r.recordGoalUsageDelta(ctx, protocol.GoalUsage{ActualTotalTokens: delta})
-		}
-		settledSnapshots = append(settledSnapshots, runtimehost.SubagentUsageSettlement{
-			TaskID:      child.TaskID,
-			Observation: child.Observation,
-		})
-	}
-	return settledSnapshots
+	return runtimehost.RecordSubagentGoalUsageFallback(ctx, r.service.Runtime, r.sessionKey, observations, attributed, func(ctx context.Context, usage protocol.GoalUsage) {
+		r.recordGoalUsageDelta(ctx, usage)
+	})
 }
 
 // persistSubagentUsageObservationLocked resolves the child Goal binding and
@@ -872,39 +723,21 @@ func (r *roundRunner) recordSubagentGoalUsage(
 // an external from-now bind cannot move the source between resolution and commit.
 func (r *roundRunner) persistSubagentUsageObservationLocked(
 	ctx context.Context,
-	recorder dmGoalUsageSourceRecorder,
+	recorder runtimehost.GoalUsageSourceRecorder,
 	taskID string,
 	observation goalsvc.SubagentUsageObservation,
 ) (protocol.GoalUsageSourceResult, error) {
-	return recorder.RecordUsageSourceSnapshot(
-		ctx,
-		r.subagentUsageSourceSnapshotLocked(taskID, observation),
-	)
+	return recorder.RecordUsageSourceSnapshot(ctx, r.subagentUsageSourceSnapshotLocked(taskID, observation))
 }
 
 func (r *roundRunner) subagentUsageSourceSnapshotLocked(
 	taskID string,
 	observation goalsvc.SubagentUsageObservation,
 ) protocol.GoalUsageSourceSnapshot {
-	goalID := strings.TrimSpace(r.ChildIDForUsage)
-	if goalID == "" {
-		goalID = strings.TrimSpace(r.IDForUsage)
-	}
-	return protocol.GoalUsageSourceSnapshot{
-		OwnerUserID:            r.ownerUserID,
-		RuntimeSessionKey:      r.sessionKey,
-		SourceKind:             protocol.GoalUsageSourceKindNXSTask,
-		SourceID:               strings.TrimSpace(taskID),
-		CumulativeActualTokens: observation.CumulativeTotal,
-		EvidenceRequired:       true,
-		Terminal:               observation.Terminal,
-		TokenUsageObserved:     observation.TerminalTokenUsageObserved,
-		GoalID:                 goalID,
-		GoalSessionKey:         r.sessionKey,
-		RoundID:                r.roundID,
-		ScopeRoundID:           r.roundID,
-		ObservedAt:             observation.ObservedAt,
-	}
+	goalID := textutil.FirstNonEmpty(r.ChildIDForUsage, r.IDForUsage)
+	return runtimehost.BuildSubagentUsageSourceSnapshot(
+		r.ownerUserID, r.sessionKey, taskID, goalID, r.sessionKey, r.roundID, r.roundID, observation,
+	)
 }
 
 func (r *roundRunner) rememberSubagentUsageResultBindingLocked(
@@ -929,7 +762,7 @@ func (r *roundRunner) rememberSubagentUsageResultBindingLocked(
 // durable "baseline unavailable" decision and must see that evidence first.
 func (r *roundRunner) flushPendingSubagentUsageBeforeBindLocked(
 	ctx context.Context,
-	recorder dmGoalUsageSourceRecorder,
+	recorder runtimehost.GoalUsageSourceRecorder,
 ) error {
 	for taskID, observation := range r.SubagentUsagePending {
 		result, err := runtimehost.RetryGoalUsage(ctx, r.goalUsageRetryBaseDelay, func() (protocol.GoalUsageSourceResult, error) {
@@ -950,9 +783,9 @@ func (r *roundRunner) startGoalUsageRetryWorker() {
 	if r == nil {
 		return
 	}
-	var recorder dmGoalUsageSourceRecorder
+	var recorder runtimehost.GoalUsageSourceRecorder
 	if r.service != nil {
-		recorder, _ = r.service.goals.(dmGoalUsageSourceRecorder)
+		recorder, _ = r.service.goals.(runtimehost.GoalUsageSourceRecorder)
 	}
 	r.Mu.Lock()
 	if r.UsageRetrying {
@@ -964,7 +797,7 @@ func (r *roundRunner) startGoalUsageRetryWorker() {
 	go r.retryPendingGoalUsage(recorder)
 }
 
-func (r *roundRunner) retryPendingGoalUsage(recorder dmGoalUsageSourceRecorder) {
+func (r *roundRunner) retryPendingGoalUsage(recorder runtimehost.GoalUsageSourceRecorder) {
 	delay := time.Duration(0)
 	for {
 		if delay > 0 {
@@ -1013,14 +846,11 @@ func (r *roundRunner) retryPendingGoalUsage(recorder dmGoalUsageSourceRecorder) 
 }
 
 func (r *roundRunner) nextSubagentUsageRetryDelay(delay time.Duration) time.Duration {
-	initialDelay := subagentUsageRetryInitialDelay
-	if r != nil && r.goalUsageRetryBaseDelay > 0 {
-		initialDelay = r.goalUsageRetryBaseDelay
+	var baseDelay time.Duration
+	if r != nil {
+		baseDelay = r.goalUsageRetryBaseDelay
 	}
-	if delay == 0 {
-		return initialDelay
-	}
-	return min(delay*2, subagentUsageRetryMaxDelay)
+	return runtimehost.SubagentUsageRetryDelay(baseDelay, delay)
 }
 
 // retryPendingSubagentUsageObservation re-reads the current pending value only
@@ -1028,7 +858,7 @@ func (r *roundRunner) nextSubagentUsageRetryDelay(delay time.Duration) time.Dura
 // external bind and then persist against the new Goal.
 func (r *roundRunner) retryPendingSubagentUsageObservation(
 	ctx context.Context,
-	recorder dmGoalUsageSourceRecorder,
+	recorder runtimehost.GoalUsageSourceRecorder,
 	taskID string,
 ) error {
 	r.goalUsageBindingMu.Lock()

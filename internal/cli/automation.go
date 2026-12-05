@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"github.com/nexus-research-lab/nexus/internal/app"
 	automationdomain "github.com/nexus-research-lab/nexus/internal/automation/types"
 	automationsvc "github.com/nexus-research-lab/nexus/internal/service/automation"
 
@@ -8,26 +9,32 @@ import (
 )
 
 func newAutomationCommand(services *cliServiceProvider) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "automation",
-		Short: "automation 领域命令",
-	}
+	command := &cobra.Command{Use: "automation", Short: "automation 领域命令"}
 	command.AddCommand(newScheduledTaskCommand(services))
 	return command
 }
 
 func newScheduledTaskCommand(services *cliServiceProvider) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "task",
-		Short: "scheduled task 命令",
-	}
+	command := &cobra.Command{Use: "task", Short: "scheduled task 命令"}
 	command.AddCommand(
 		newScheduledTaskListCommand(services),
 		newScheduledTaskCreateCommand(services),
 		newScheduledTaskUpdateCommand(services),
-		newScheduledTaskDeleteCommand(services),
-		newScheduledTaskRunCommand(services),
-		newScheduledTaskRunsCommand(services),
+		itemCmd(services, "automation.task", "delete", "delete [job_id]", "删除定时任务", exactArgs(1),
+			func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+				return apps.Automation.DeleteTask(cmd.Context(), args[0])
+			},
+		),
+		itemCmd(services, "automation.task", "run", "run [job_id]", "立即运行定时任务", exactArgs(1),
+			func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+				return apps.Automation.RunTaskNow(cmd.Context(), args[0])
+			},
+		),
+		itemsCmd(services, "automation.task", "runs", "runs [job_id]", "读取任务运行历史", exactArgs(1),
+			func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+				return apps.Automation.ListTaskRuns(cmd.Context(), args[0])
+			},
+		),
 		newScheduledTaskStatusCommand(services),
 	)
 	addScheduledTaskOperationsCommands(command, services)
@@ -36,21 +43,11 @@ func newScheduledTaskCommand(services *cliServiceProvider) *cobra.Command {
 
 func newScheduledTaskListCommand(services *cliServiceProvider) *cobra.Command {
 	var agentID string
-	command := &cobra.Command{
-		Use:   "list",
-		Short: "列出定时任务",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			service, err := automationService(services)
-			if err != nil {
-				return err
-			}
-			items, err := service.ListTasks(cmd.Context(), agentID)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "automation.task", "action": "list", "items": items})
+	command := itemsCmd(services, "automation.task", "list", "list", "列出定时任务", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Automation.ListTasks(cmd.Context(), agentID)
 		},
-	}
+	)
 	command.Flags().StringVar(&agentID, "agent-id", "", "agent id")
 	return command
 }
@@ -118,21 +115,11 @@ type scheduledTaskCreateFlags struct {
 
 func newScheduledTaskCreateCommand(services *cliServiceProvider) *cobra.Command {
 	flags := &scheduledTaskCreateFlags{}
-	command := &cobra.Command{
-		Use:   "create",
-		Short: "创建定时任务",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			service, err := automationService(services)
-			if err != nil {
-				return err
-			}
-			item, err := service.CreateTask(cmd.Context(), flags.payload())
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "automation.task", "action": "create", "item": item})
+	command := itemCmd(services, "automation.task", "create", "create", "创建定时任务", nil,
+		func(cmd *cobra.Command, apps *app.AppServices, _ []string) (any, error) {
+			return apps.Automation.CreateTask(cmd.Context(), flags.payload())
 		},
-	}
+	)
 	flags.bind(command)
 	return command
 }
@@ -146,9 +133,7 @@ func (f *scheduledTaskCreateFlags) bind(command *cobra.Command) {
 	bindScheduledTaskDeliveryFlags(command, &f.delivery, automationdomain.DeliveryModeNone)
 	command.Flags().StringVar(&f.overlapPolicy, "overlap-policy", automationdomain.OverlapPolicySkip, "skip|allow")
 	command.Flags().BoolVar(&f.enabled, "enabled", true, "enabled")
-	for _, name := range []string{"name", "agent-id", "instruction"} {
-		_ = command.MarkFlagRequired(name)
-	}
+	markFlagsRequired(command, "name", "agent-id", "instruction")
 }
 
 func (f scheduledTaskCreateFlags) payload() automationdomain.CreateJobInput {
@@ -177,26 +162,15 @@ type scheduledTaskUpdateFlags struct {
 
 func newScheduledTaskUpdateCommand(services *cliServiceProvider) *cobra.Command {
 	flags := &scheduledTaskUpdateFlags{}
-	command := &cobra.Command{
-		Use:   "update [job_id]",
-		Short: "更新定时任务",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := automationService(services)
+	command := itemCmd(services, "automation.task", "update", "update [job_id]", "更新定时任务", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			current, err := flags.currentTaskForDelivery(cmd, apps.Automation, args[0])
 			if err != nil {
-				return err
+				return nil, err
 			}
-			current, err := flags.currentTaskForDelivery(cmd, service, args[0])
-			if err != nil {
-				return err
-			}
-			item, err := service.UpdateTask(cmd.Context(), args[0], flags.payload(cmd, current))
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "automation.task", "action": "update", "item": item})
+			return apps.Automation.UpdateTask(cmd.Context(), args[0], flags.payload(cmd, current))
 		},
-	}
+	)
 	flags.bind(command)
 	return command
 }
@@ -254,91 +228,15 @@ func applyOptionalString(target **string, value string) {
 	}
 }
 
-func newScheduledTaskDeleteCommand(services *cliServiceProvider) *cobra.Command {
-	return &cobra.Command{
-		Use:   "delete [job_id]",
-		Short: "删除定时任务",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := automationService(services)
-			if err != nil {
-				return err
-			}
-			item, err := service.DeleteTask(cmd.Context(), args[0])
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "automation.task", "action": "delete", "item": item})
-		},
-	}
-}
-
-func newScheduledTaskRunCommand(services *cliServiceProvider) *cobra.Command {
-	return &cobra.Command{
-		Use:   "run [job_id]",
-		Short: "立即运行定时任务",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := automationService(services)
-			if err != nil {
-				return err
-			}
-			item, err := service.RunTaskNow(cmd.Context(), args[0])
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "automation.task", "action": "run", "item": item})
-		},
-	}
-}
-
-func newScheduledTaskRunsCommand(services *cliServiceProvider) *cobra.Command {
-	return &cobra.Command{
-		Use:   "runs [job_id]",
-		Short: "读取任务运行历史",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := automationService(services)
-			if err != nil {
-				return err
-			}
-			items, err := service.ListTaskRuns(cmd.Context(), args[0])
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "automation.task", "action": "runs", "items": items})
-		},
-	}
-}
-
 func newScheduledTaskStatusCommand(services *cliServiceProvider) *cobra.Command {
 	var enabled bool
-	command := &cobra.Command{
-		Use:   "status [job_id]",
-		Short: "切换任务启停状态",
-		Args:  exactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			service, err := automationService(services)
-			if err != nil {
-				return err
-			}
-			item, err := service.UpdateTaskStatus(cmd.Context(), args[0], enabled)
-			if err != nil {
-				return err
-			}
-			return emitJSON(map[string]any{"domain": "automation.task", "action": "status", "item": item})
+	command := itemCmd(services, "automation.task", "status", "status [job_id]", "切换任务启停状态", exactArgs(1),
+		func(cmd *cobra.Command, apps *app.AppServices, args []string) (any, error) {
+			return apps.Automation.UpdateTaskStatus(cmd.Context(), args[0], enabled)
 		},
-	}
+	)
 	command.Flags().BoolVar(&enabled, "enabled", true, "enabled")
 	return command
-}
-
-func automationService(services *cliServiceProvider) (*automationsvc.Service, error) {
-	appServices, err := services.AppServices()
-	if err != nil {
-		return nil, err
-	}
-	return appServices.Automation, nil
 }
 
 func stringRef(value string) *string {

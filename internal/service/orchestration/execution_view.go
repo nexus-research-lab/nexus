@@ -415,6 +415,14 @@ func projectExecutionGraphViewWithHistory(
 	gateAcceptanceIDs := make(map[string]struct{}, len(history.Acceptances))
 	rootNodeByAttemptID := make(map[string]string)
 	childNodeByAttemptID := make(map[string]string)
+	addEdge := func(prefix string, kind protocol.ExecutionGraphEdgeKind, sourceID, targetID string) {
+		result.Edges = append(result.Edges, protocol.ExecutionGraphEdgeView{
+			ID:           fmt.Sprintf("%s:%s:%s", prefix, sourceID, targetID),
+			Kind:         kind,
+			SourceNodeID: sourceID,
+			TargetNodeID: targetID,
+		})
+	}
 	for _, item := range items {
 		attempts := attemptsByWorkItemID[item.ID]
 		if len(attempts) == 0 {
@@ -480,7 +488,6 @@ func projectExecutionGraphViewWithHistory(
 				}
 				if index > 0 {
 					previous := roots[index-1]
-					sourceID := exitNodeByWorkItemID[item.ID]
 					kind := protocol.ExecutionGraphEdgeRetry
 					if submission, ok := submissionByAttemptID[previous.ID]; ok {
 						if acceptance, reviewed := acceptanceBySubmissionID[submission.ID]; reviewed &&
@@ -488,12 +495,7 @@ func projectExecutionGraphViewWithHistory(
 							kind = protocol.ExecutionGraphEdgeLoopBack
 						}
 					}
-					result.Edges = append(result.Edges, protocol.ExecutionGraphEdgeView{
-						ID:           fmt.Sprintf("%s:%s:%s", kind, sourceID, nodeID),
-						Kind:         kind,
-						SourceNodeID: sourceID,
-						TargetNodeID: nodeID,
-					})
+					addEdge(string(kind), kind, exitNodeByWorkItemID[item.ID], nodeID)
 				}
 				exitNodeByWorkItemID[item.ID] = nodeID
 				if submission, ok := submissionByAttemptID[attempt.ID]; ok {
@@ -505,60 +507,28 @@ func projectExecutionGraphViewWithHistory(
 					if acceptance.ID != "" {
 						gateAcceptanceIDs[acceptance.ID] = struct{}{}
 					}
-					gate := executionHistoryReviewGateNode(
-						item,
-						attempt,
-						submission,
-						assignment,
-						dispatchBySubmissionID[submission.ID],
-						acceptance,
-					)
+					gate := executionHistoryReviewGateNode(item, attempt, submission, assignment, dispatchBySubmissionID[submission.ID], acceptance)
 					gate.Superseded = submission.Superseded
 					result.Nodes = append(result.Nodes, gate)
-					result.Edges = append(result.Edges, protocol.ExecutionGraphEdgeView{
-						ID:           fmt.Sprintf("review:%s:%s", nodeID, gate.ID),
-						Kind:         protocol.ExecutionGraphEdgeReview,
-						SourceNodeID: nodeID,
-						TargetNodeID: gate.ID,
-					})
+					addEdge("review", protocol.ExecutionGraphEdgeReview, nodeID, gate.ID)
 					exitNodeByWorkItemID[item.ID] = gate.ID
 					if index == len(roots)-1 {
 						if acceptance, reviewed := acceptanceBySubmissionID[submission.ID]; reviewed &&
 							acceptance.Decision != protocol.WorkAcceptanceAccepted {
-							result.Edges = append(result.Edges, protocol.ExecutionGraphEdgeView{
-								ID:           fmt.Sprintf("loop:%s:%s", gate.ID, nodeID),
-								Kind:         protocol.ExecutionGraphEdgeLoopBack,
-								SourceNodeID: gate.ID,
-								TargetNodeID: nodeID,
-							})
+							addEdge("loop", protocol.ExecutionGraphEdgeLoopBack, gate.ID, nodeID)
 						}
 					}
 				}
 			}
 		}
 
-		if !executionReviewGateAlreadyProjected(
-			item,
-			gateAssignmentIDs,
-			gateSubmissionIDs,
-			gateAcceptanceIDs,
-		) {
+		if !executionReviewGateAlreadyProjected(item, gateAssignmentIDs, gateSubmissionIDs, gateAcceptanceIDs) {
 			if gate, ok := executionReviewGateNode(item); ok {
 				result.Nodes = append(result.Nodes, gate)
-				result.Edges = append(result.Edges, protocol.ExecutionGraphEdgeView{
-					ID:           fmt.Sprintf("review:%s:%s", exitNodeByWorkItemID[item.ID], gate.ID),
-					Kind:         protocol.ExecutionGraphEdgeReview,
-					SourceNodeID: exitNodeByWorkItemID[item.ID],
-					TargetNodeID: gate.ID,
-				})
+				addEdge("review", protocol.ExecutionGraphEdgeReview, exitNodeByWorkItemID[item.ID], gate.ID)
 				exitNodeByWorkItemID[item.ID] = gate.ID
 				if item.Acceptance != nil && item.Acceptance.Decision != protocol.WorkAcceptanceAccepted {
-					result.Edges = append(result.Edges, protocol.ExecutionGraphEdgeView{
-						ID:           fmt.Sprintf("loop:%s:%s", gate.ID, entryNodeByWorkItemID[item.ID]),
-						Kind:         protocol.ExecutionGraphEdgeLoopBack,
-						SourceNodeID: gate.ID,
-						TargetNodeID: entryNodeByWorkItemID[item.ID],
-					})
+					addEdge("loop", protocol.ExecutionGraphEdgeLoopBack, gate.ID, entryNodeByWorkItemID[item.ID])
 				}
 			}
 		}
@@ -567,13 +537,7 @@ func projectExecutionGraphViewWithHistory(
 			if attempt.ParentAttemptID == "" {
 				continue
 			}
-			parentNodeID := rootNodeByAttemptID[attempt.ParentAttemptID]
-			if parentNodeID == "" {
-				parentNodeID = childNodeByAttemptID[attempt.ParentAttemptID]
-			}
-			if parentNodeID == "" {
-				parentNodeID = exitNodeByWorkItemID[item.ID]
-			}
+			parentNodeID := textutil.FirstNonEmpty(rootNodeByAttemptID[attempt.ParentAttemptID], childNodeByAttemptID[attempt.ParentAttemptID], exitNodeByWorkItemID[item.ID])
 			result.Nodes = append(result.Nodes, protocol.ExecutionGraphNodeView{
 				ID:           attempt.ID,
 				Kind:         protocol.ExecutionGraphNodeSubagent,
@@ -594,32 +558,16 @@ func projectExecutionGraphViewWithHistory(
 
 	for _, item := range items {
 		for _, dependencyID := range item.DependencyIDs {
-			sourceNodeID := textutil.FirstNonEmpty(exitNodeByWorkItemID[dependencyID], dependencyID)
-			targetNodeID := textutil.FirstNonEmpty(entryNodeByWorkItemID[item.ID], item.ID)
-			result.Edges = append(result.Edges, protocol.ExecutionGraphEdgeView{
-				ID:           fmt.Sprintf("dependency:%s:%s", sourceNodeID, targetNodeID),
-				Kind:         protocol.ExecutionGraphEdgeDependency,
-				SourceNodeID: sourceNodeID,
-				TargetNodeID: targetNodeID,
-			})
+			addEdge("dependency", protocol.ExecutionGraphEdgeDependency,
+				textutil.FirstNonEmpty(exitNodeByWorkItemID[dependencyID], dependencyID),
+				textutil.FirstNonEmpty(entryNodeByWorkItemID[item.ID], item.ID))
 		}
 		for _, attempt := range attemptsByWorkItemID[item.ID] {
 			if attempt.ParentAttemptID == "" {
 				continue
 			}
-			parentNodeID := rootNodeByAttemptID[attempt.ParentAttemptID]
-			if parentNodeID == "" {
-				parentNodeID = childNodeByAttemptID[attempt.ParentAttemptID]
-			}
-			if parentNodeID == "" {
-				parentNodeID = item.ID
-			}
-			result.Edges = append(result.Edges, protocol.ExecutionGraphEdgeView{
-				ID:           fmt.Sprintf("spawn:%s:%s", parentNodeID, attempt.ID),
-				Kind:         protocol.ExecutionGraphEdgeSpawn,
-				SourceNodeID: parentNodeID,
-				TargetNodeID: attempt.ID,
-			})
+			parentNodeID := textutil.FirstNonEmpty(rootNodeByAttemptID[attempt.ParentAttemptID], childNodeByAttemptID[attempt.ParentAttemptID], item.ID)
+			addEdge("spawn", protocol.ExecutionGraphEdgeSpawn, parentNodeID, attempt.ID)
 		}
 	}
 	return result

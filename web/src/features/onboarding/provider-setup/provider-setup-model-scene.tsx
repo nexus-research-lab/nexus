@@ -32,7 +32,7 @@ export function ProviderSetupModelScene({ models, value, onChange, busy, locked,
           placeholder={t("onboarding.provider_setup_choose_model")}
           options={recommendedModelsFirst(models, "chat").map((model) => ({ value: model.model_id, label: [model.display_name === model.model_id ? model.model_id : `${model.display_name} (${model.model_id})`, modelGuidanceLabel(model.guidance, "chat", t)].filter(Boolean).join(" · "), disabled: model.guidance?.eligibility.chat.available === false }))} />
       </UiField> : null}
-      <UiField label={t("onboarding.provider_setup_model")} htmlFor="provider-setup-selected-model" description={t("onboarding.provider_setup_model_manual")} required>
+      <UiField label={t("settings.providers.model_id")} htmlFor="provider-setup-selected-model" description={t("onboarding.provider_setup_model_manual")} required>
         <UiInput id="provider-setup-selected-model" value={value} onChange={(event) => onChange(event.target.value)}
           required readOnly={busy || locked} autoCapitalize="off" spellCheck={false} placeholder={t("onboarding.provider_setup_model_placeholder")} />
       </UiField>

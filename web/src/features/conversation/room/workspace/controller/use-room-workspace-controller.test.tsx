@@ -73,13 +73,13 @@ it("shows one retry surface after an initial failure and only reports empty afte
   expect(screen.getByText("room.workspace_list_unavailable_impact")).toBeTruthy();
   expect(screen.queryByText("internal diagnostic text")).toBeNull();
   expect(document.querySelector("[data-feedback-viewport]")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "room.workspace_refresh_action" }));
+  await user.click(screen.getByRole("button", { name: "common.refresh" }));
   expect(getWorkspaceTreeApi).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("status").textContent).toBe("common.loading");
   expect(screen.queryByText("room.workspace_list_failed_title")).toBeNull();
   await act(async () => retry.resolve({ dir: "", entries: [], truncated: false }));
   expect(screen.getByText("room.no_files")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "room.workspace_refresh_action" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "common.refresh" })).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });
 

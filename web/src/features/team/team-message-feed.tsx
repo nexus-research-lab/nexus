@@ -461,7 +461,7 @@ function DeliveryCancelButton({
           }
         }}
       >
-        {t(running ? "team.stop_delivery" : "team.cancel_waiting")}
+        {t(running ? "thread.stop" : "team.cancel_waiting")}
       </UiButton>
       {failed ? <span role="alert">{t("team.cancel_failed")}</span> : null}
     </>

@@ -78,12 +78,7 @@ func safeMessageDetailImageMediaType(value string) string {
 // HandleListAgentSessions 返回指定 agent 的 session 列表。
 func (h *Handlers) HandleListAgentSessions(writer http.ResponseWriter, request *http.Request) {
 	items, err := h.sessions.ListAgentSessions(request.Context(), chi.URLParam(request, "agent_id"))
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeSessionError(writer, err, false) {
 		return
 	}
 	h.api.WriteSuccess(writer, items)
@@ -92,8 +87,7 @@ func (h *Handlers) HandleListAgentSessions(writer http.ResponseWriter, request *
 // HandleListSessions 返回全部 session 列表。
 func (h *Handlers) HandleListSessions(writer http.ResponseWriter, request *http.Request) {
 	items, err := h.sessions.ListSessions(request.Context())
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeSessionError(writer, err, false) {
 		return
 	}
 	h.api.WriteSuccess(writer, items)
@@ -101,8 +95,7 @@ func (h *Handlers) HandleListSessions(writer http.ResponseWriter, request *http.
 
 // HandleSessionMessages 返回指定 session 的历史消息分页。
 func (h *Handlers) HandleSessionMessages(writer http.ResponseWriter, request *http.Request) {
-	sessionKey := sessionKeyPathParam(request)
-	h.writeSessionMessages(writer, request, sessionKey)
+	h.writeSessionMessages(writer, request, sessionKeyPathParam(request))
 }
 
 // HandleSessionMessagesByQuery 返回指定 session 的历史消息分页。
@@ -123,72 +116,51 @@ func (h *Handlers) HandleSessionRoundsByQuery(writer http.ResponseWriter, reques
 		return
 	}
 	index, err := h.sessions.GetSessionRoundIndex(request.Context(), sessionKey)
-	if handlershared.IsStructuredSessionKeyError(err) {
-		h.api.WriteFailure(writer, http.StatusUnprocessableEntity, err.Error())
-		return
-	}
-	if errors.Is(err, sessionpkg.ErrSessionNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeSessionError(writer, err, false) {
 		return
 	}
 	h.api.WriteSuccess(writer, index)
 }
 
 func (h *Handlers) writeSessionMessages(writer http.ResponseWriter, request *http.Request, sessionKey string) {
-	limit := 0
-	if rawLimit := strings.TrimSpace(request.URL.Query().Get("limit")); rawLimit != "" {
-		parsedLimit, parseErr := strconv.Atoi(rawLimit)
-		if parseErr != nil || parsedLimit <= 0 {
-			h.api.WriteFailure(writer, http.StatusBadRequest, "limit 参数错误")
-			return
-		}
-		limit = parsedLimit
+	query := request.URL.Query()
+	limit, ok := h.parsePositiveInt64Query(writer, query.Get("limit"), "limit")
+	if !ok {
+		return
 	}
-	beforeRoundID := strings.TrimSpace(request.URL.Query().Get("before_round_id"))
-	beforeRoundTimestamp := int64(0)
-	if rawBeforeTimestamp := strings.TrimSpace(request.URL.Query().Get("before_round_timestamp")); rawBeforeTimestamp != "" {
-		parsedBeforeTimestamp, parseErr := strconv.ParseInt(rawBeforeTimestamp, 10, 64)
-		if parseErr != nil || parsedBeforeTimestamp <= 0 {
-			h.api.WriteFailure(writer, http.StatusBadRequest, "before_round_timestamp 参数错误")
-			return
-		}
-		beforeRoundTimestamp = parsedBeforeTimestamp
+	beforeRoundTimestamp, ok := h.parsePositiveInt64Query(writer, query.Get("before_round_timestamp"), "before_round_timestamp")
+	if !ok {
+		return
 	}
-	aroundRoundID := strings.TrimSpace(request.URL.Query().Get("around_round_id"))
-	aroundLimit := 0
-	if rawAroundLimit := strings.TrimSpace(request.URL.Query().Get("around_limit")); rawAroundLimit != "" {
-		parsedAroundLimit, parseErr := strconv.Atoi(rawAroundLimit)
-		if parseErr != nil || parsedAroundLimit <= 0 {
-			h.api.WriteFailure(writer, http.StatusBadRequest, "around_limit 参数错误")
-			return
-		}
-		aroundLimit = parsedAroundLimit
+	aroundLimit, ok := h.parsePositiveInt64Query(writer, query.Get("around_limit"), "around_limit")
+	if !ok {
+		return
 	}
 
 	page, err := h.sessions.GetSessionMessagesPage(request.Context(), sessionKey, sessionpkg.MessagePageRequest{
-		Limit:                limit,
-		BeforeRoundID:        beforeRoundID,
+		Limit:                int(limit),
+		BeforeRoundID:        strings.TrimSpace(query.Get("before_round_id")),
 		BeforeRoundTimestamp: beforeRoundTimestamp,
-		AroundRoundID:        aroundRoundID,
-		AroundLimit:          aroundLimit,
+		AroundRoundID:        strings.TrimSpace(query.Get("around_round_id")),
+		AroundLimit:          int(aroundLimit),
 	})
-	if handlershared.IsStructuredSessionKeyError(err) {
-		h.api.WriteFailure(writer, http.StatusUnprocessableEntity, err.Error())
-		return
-	}
-	if errors.Is(err, sessionpkg.ErrSessionNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeSessionError(writer, err, false) {
 		return
 	}
 	h.api.WriteSuccess(writer, page)
+}
+
+func (h *Handlers) parsePositiveInt64Query(writer http.ResponseWriter, raw string, name string) (int64, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, true
+	}
+	parsed, err := strconv.ParseInt(trimmed, 10, 64)
+	if err != nil || parsed <= 0 {
+		h.api.WriteFailure(writer, http.StatusBadRequest, name+" 参数错误")
+		return 0, false
+	}
+	return parsed, true
 }
 
 // HandleCreateSession 创建 session。
@@ -198,20 +170,7 @@ func (h *Handlers) HandleCreateSession(writer http.ResponseWriter, request *http
 		return
 	}
 	item, err := h.sessions.CreateSession(request.Context(), payload)
-	if handlershared.IsStructuredSessionKeyError(err) {
-		h.api.WriteFailure(writer, http.StatusUnprocessableEntity, err.Error())
-		return
-	}
-	if errors.Is(err, sessionpkg.ErrSessionMutationUnsupported) || handlershared.IsClientMessageError(err) {
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-		return
-	}
-	if errors.Is(err, agentpkg.ErrAgentNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	if h.writeSessionError(writer, err, true) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
@@ -223,39 +182,16 @@ func (h *Handlers) HandleUpdateSession(writer http.ResponseWriter, request *http
 	if !h.api.BindJSON(writer, request, &payload) {
 		return
 	}
-	item, err := h.sessions.UpdateSession(
-		request.Context(),
-		sessionKeyPathParam(request),
-		payload,
-	)
-	if handlershared.IsStructuredSessionKeyError(err) {
-		h.api.WriteFailure(writer, http.StatusUnprocessableEntity, err.Error())
-		return
-	}
-	if errors.Is(err, sessionpkg.ErrSessionNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if errors.Is(err, sessionpkg.ErrSessionMutationUnsupported) || handlershared.IsClientMessageError(err) {
-		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	item, err := h.sessions.UpdateSession(request.Context(), sessionKeyPathParam(request), payload)
+	if h.writeSessionError(writer, err, true) {
 		return
 	}
 	h.api.WriteSuccess(writer, item)
 }
 
 // HandleSessionRuntimeSettings 返回当前 Session 的显式运行时覆盖。
-func (h *Handlers) HandleSessionRuntimeSettings(
-	writer http.ResponseWriter,
-	request *http.Request,
-) {
-	settings, err := h.sessions.GetRuntimeSettings(
-		request.Context(),
-		sessionKeyPathParam(request),
-	)
+func (h *Handlers) HandleSessionRuntimeSettings(writer http.ResponseWriter, request *http.Request) {
+	settings, err := h.sessions.GetRuntimeSettings(request.Context(), sessionKeyPathParam(request))
 	if h.writeSessionRuntimeSettingsError(writer, request, err) {
 		return
 	}
@@ -263,19 +199,12 @@ func (h *Handlers) HandleSessionRuntimeSettings(
 }
 
 // HandleUpdateSessionRuntimeSettings 更新当前 Session 的显式运行时覆盖。
-func (h *Handlers) HandleUpdateSessionRuntimeSettings(
-	writer http.ResponseWriter,
-	request *http.Request,
-) {
+func (h *Handlers) HandleUpdateSessionRuntimeSettings(writer http.ResponseWriter, request *http.Request) {
 	var payload protocol.SessionRuntimeSettings
 	if !h.api.BindJSON(writer, request, &payload) {
 		return
 	}
-	settings, err := h.sessions.UpdateRuntimeSettings(
-		request.Context(),
-		sessionKeyPathParam(request),
-		payload,
-	)
+	settings, err := h.sessions.UpdateRuntimeSettings(request.Context(), sessionKeyPathParam(request), payload)
 	if h.writeSessionRuntimeSettingsError(writer, request, err) {
 		return
 	}
@@ -283,14 +212,8 @@ func (h *Handlers) HandleUpdateSessionRuntimeSettings(
 }
 
 // HandleSessionLocalDirectories 返回当前 Session 的本机挂载目录。
-func (h *Handlers) HandleSessionLocalDirectories(
-	writer http.ResponseWriter,
-	request *http.Request,
-) {
-	directories, err := h.sessions.GetLocalDirectories(
-		request.Context(),
-		sessionKeyPathParam(request),
-	)
+func (h *Handlers) HandleSessionLocalDirectories(writer http.ResponseWriter, request *http.Request) {
+	directories, err := h.sessions.GetLocalDirectories(request.Context(), sessionKeyPathParam(request))
 	if h.writeSessionLocalDirectoriesError(writer, err) {
 		return
 	}
@@ -298,42 +221,28 @@ func (h *Handlers) HandleSessionLocalDirectories(
 }
 
 // HandleUpdateSessionLocalDirectories 更新当前 Session 的本机挂载目录。
-func (h *Handlers) HandleUpdateSessionLocalDirectories(
-	writer http.ResponseWriter,
-	request *http.Request,
-) {
+func (h *Handlers) HandleUpdateSessionLocalDirectories(writer http.ResponseWriter, request *http.Request) {
 	var payload protocol.SessionLocalDirectories
 	if !h.api.BindJSON(writer, request, &payload) {
 		return
 	}
-	directories, err := h.sessions.UpdateLocalDirectories(
-		request.Context(),
-		sessionKeyPathParam(request),
-		payload,
-	)
+	directories, err := h.sessions.UpdateLocalDirectories(request.Context(), sessionKeyPathParam(request), payload)
 	if h.writeSessionLocalDirectoriesError(writer, err) {
 		return
 	}
 	h.api.WriteSuccess(writer, directories)
 }
 
-func (h *Handlers) writeSessionLocalDirectoriesError(
-	writer http.ResponseWriter,
-	err error,
-) bool {
+func (h *Handlers) writeSessionError(writer http.ResponseWriter, err error, allowMutationClientError bool) bool {
 	if err == nil {
 		return false
 	}
 	switch {
 	case handlershared.IsStructuredSessionKeyError(err):
 		h.api.WriteFailure(writer, http.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, sessionpkg.ErrSessionNotFound):
+	case errors.Is(err, sessionpkg.ErrSessionNotFound), errors.Is(err, agentpkg.ErrAgentNotFound):
 		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-	case errors.Is(err, sessionpkg.ErrLocalDirectoriesUnavailable):
-		h.api.WriteFailure(writer, http.StatusForbidden, err.Error())
-	case errors.Is(err, sessionpkg.ErrSessionMutationUnsupported),
-		errors.Is(err, sessionpkg.ErrInvalidLocalDirectories),
-		handlershared.IsClientMessageError(err):
+	case allowMutationClientError && (errors.Is(err, sessionpkg.ErrSessionMutationUnsupported) || handlershared.IsClientMessageError(err)):
 		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
 	default:
 		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
@@ -341,46 +250,40 @@ func (h *Handlers) writeSessionLocalDirectoriesError(
 	return true
 }
 
-func (h *Handlers) writeSessionRuntimeSettingsError(
-	writer http.ResponseWriter,
-	request *http.Request,
-	err error,
-) bool {
+func (h *Handlers) writeSessionLocalDirectoriesError(writer http.ResponseWriter, err error) bool {
 	if err == nil {
 		return false
 	}
 	switch {
-	case handlershared.IsStructuredSessionKeyError(err):
-		h.api.WriteFailure(writer, http.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, sessionpkg.ErrSessionNotFound):
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-	case errors.Is(err, sessionpkg.ErrInvalidRuntimeSettings):
-		h.api.WriteError(writer, request, http.StatusBadRequest, handlershared.FailureSpec{Code: "session.runtime_settings_invalid", Category: protocol.FailureCategoryValidation, Effect: protocol.FailureEffectNotApplied, Detail: err.Error(), Cause: err})
-	case errors.Is(err, sessionpkg.ErrSessionMutationUnsupported),
-		handlershared.IsClientMessageError(err):
+	case errors.Is(err, sessionpkg.ErrLocalDirectoriesUnavailable):
+		h.api.WriteFailure(writer, http.StatusForbidden, err.Error())
+		return true
+	case errors.Is(err, sessionpkg.ErrInvalidLocalDirectories):
 		h.api.WriteFailure(writer, http.StatusBadRequest, err.Error())
+		return true
 	default:
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+		return h.writeSessionError(writer, err, true)
 	}
-	return true
+}
+
+func (h *Handlers) writeSessionRuntimeSettingsError(writer http.ResponseWriter, request *http.Request, err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, sessionpkg.ErrInvalidRuntimeSettings) {
+		h.api.WriteError(writer, request, http.StatusBadRequest, handlershared.FailureSpec{
+			Code: "session.runtime_settings_invalid", Category: protocol.FailureCategoryValidation,
+			Effect: protocol.FailureEffectNotApplied, Detail: err.Error(), Cause: err,
+		})
+		return true
+	}
+	return h.writeSessionError(writer, err, true)
 }
 
 // HandleDeleteSession 删除 session。
 func (h *Handlers) HandleDeleteSession(writer http.ResponseWriter, request *http.Request) {
-	err := h.sessions.DeleteSession(
-		request.Context(),
-		sessionKeyPathParam(request),
-	)
-	if handlershared.IsStructuredSessionKeyError(err) {
-		h.api.WriteFailure(writer, http.StatusUnprocessableEntity, err.Error())
-		return
-	}
-	if errors.Is(err, sessionpkg.ErrSessionNotFound) {
-		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
-		return
-	}
-	if err != nil {
-		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
+	err := h.sessions.DeleteSession(request.Context(), sessionKeyPathParam(request))
+	if h.writeSessionError(writer, err, false) {
 		return
 	}
 	h.api.WriteSuccess(writer, map[string]any{"success": true})

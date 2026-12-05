@@ -38,7 +38,7 @@ const STATUS_BADGE: Record<
   connected: (_, t) => (
     <UiBadge tone="success">
       <Check className="h-3.5 w-3.5" />
-      {t("capability.connector_status_connected")}
+      {t("capability.channel_account_connected")}
     </UiBadge>
   ),
   "coming-soon": (_, t) => <UiBadge>{t("capability.connector_card_coming_soon")}</UiBadge>,
@@ -194,15 +194,15 @@ function RichMailConnectionSection({
         <dl className="space-y-3">
           <ConnectorFact label={t("capability.connector_fact_endpoint")} value={detail.mcp_server_url || "http://127.0.0.1:3100/mcp"} />
           <ConnectorFact label={t("capability.connector_fact_transport")} value="Streamable HTTP" />
-          <ConnectorFact label={t("capability.connector_fact_auth")} value={t("capability.connector_richmail_auth")} />
+          <ConnectorFact label={t("capability.custom_mcp_auth")} value={t("capability.connector_richmail_auth")} />
           {connected && serverName ? (
             <ConnectorFact
-              label={t("capability.connector_fact_server")}
+              label={t("capability.custom_mcp_server_identity")}
               value={catalog?.server_version ? `${serverName} · ${catalog.server_version}` : serverName}
             />
           ) : null}
           {connected && catalog?.protocol_version ? (
-            <ConnectorFact label={t("capability.connector_fact_protocol")} value={catalog.protocol_version} />
+            <ConnectorFact label={t("capability.custom_mcp_protocol_version")} value={catalog.protocol_version} />
           ) : null}
           {connected ? (
             <ConnectorFact label="Token" value={t("capability.connector_richmail_token_saved")} />

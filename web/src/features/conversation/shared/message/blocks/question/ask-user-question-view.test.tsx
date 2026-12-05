@@ -138,7 +138,7 @@ describe("AskUserQuestionView", () => {
       expect(screen.getByText(second.question)).toBeTruthy();
       // 推荐后缀拆成独立标记，提交时仍使用原始标签。
       expect(screen.getByText("简洁直接")).toBeTruthy();
-      expect(screen.getByText("composer.question_recommended")).toBeTruthy();
+      expect(screen.getByText("settings.providers.model_recommended")).toBeTruthy();
       fireEvent.click(screen.getByText("简洁直接"));
       expect(props.onToggleOption).toHaveBeenLastCalledWith(1, "简洁直接 (Recommended)");
       expect(screen.getByRole("button", { name: "composer.question_submit" })).toBeTruthy();

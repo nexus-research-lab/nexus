@@ -17,93 +17,82 @@ func (s *Service) ResolveRuntimeConfig(ctx context.Context, provider string, mod
 
 // ResolveRuntimeConfigForRuntime 按 Agent runtime 类型解析最终 Provider 配置。
 func (s *Service) ResolveRuntimeConfigForRuntime(ctx context.Context, provider string, model string, runtimeKind string) (*clientopts.RuntimeConfig, error) {
-	items, err := s.listAndNormalize(ctx)
-	if err != nil {
-		return nil, err
-	}
 	runtimeKind = normalizeRuntimeKind(runtimeKind)
-	targetProvider, err := normalizeProviderReference(provider, true)
+	target, targetModel, err := s.resolveLLMTarget(ctx, provider, model, func() (*providerModelTarget, error) {
+		return s.defaultRuntimeSelectionForRuntime(ctx, runtimeKind)
+	})
 	if err != nil {
 		return nil, err
-	}
-	targetModel := normalizeModelID(model)
-
-	var target *providerstore.Entity
-	if targetProvider != "" {
-		for index := range items {
-			if items[index].Provider == targetProvider && items[index].ProviderKind == ProviderKindLLM {
-				target = &items[index]
-				break
-			}
-		}
-		if target == nil {
-			return nil, fmt.Errorf("provider 不存在: %s", targetProvider)
-		}
-		if targetModel == "" {
-			targetModel, err = s.resolveMissingExplicitModel(ctx, target.ID)
-			if err != nil {
-				return nil, err
-			}
-		}
-	} else {
-		if targetModel != "" {
-			return nil, errors.New("指定 model 时必须同时指定 provider")
-		}
-		defaultTarget, defaultErr := s.defaultRuntimeSelectionForRuntime(ctx, runtimeKind)
-		if defaultErr != nil {
-			return nil, defaultErr
-		}
-		if defaultTarget != nil {
-			target = &defaultTarget.provider
-			targetModel = defaultTarget.model.ModelID
-		}
 	}
 	return s.runtimeConfigFromTarget(ctx, target, targetModel, runtimeKind)
 }
 
 // ResolveLLMConfig 解析后端轻量 LLM 任务要使用的 Provider 配置，不受 Agent runtime 协议限制。
 func (s *Service) ResolveLLMConfig(ctx context.Context, provider string, model string) (*clientopts.RuntimeConfig, error) {
-	items, err := s.listAndNormalize(ctx)
+	target, targetModel, err := s.resolveLLMTarget(ctx, provider, model, func() (*providerModelTarget, error) {
+		return s.defaultRuntimeSelection(ctx)
+	})
 	if err != nil {
 		return nil, err
+	}
+	return s.llmConfigFromTarget(ctx, target, targetModel)
+}
+
+func (s *Service) resolveLLMTarget(
+	ctx context.Context,
+	provider string,
+	model string,
+	loadDefault func() (*providerModelTarget, error),
+) (*providerstore.Entity, string, error) {
+	items, err := s.listAndNormalize(ctx)
+	if err != nil {
+		return nil, "", err
 	}
 	targetProvider, err := normalizeProviderReference(provider, true)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	targetModel := normalizeModelID(model)
 
-	var target *providerstore.Entity
 	if targetProvider != "" {
 		for index := range items {
 			if items[index].Provider == targetProvider && items[index].ProviderKind == ProviderKindLLM {
-				target = &items[index]
-				break
+				target := &items[index]
+				if targetModel == "" {
+					targetModel, err = s.resolveMissingExplicitModel(ctx, target.ID)
+					if err != nil {
+						return nil, "", err
+					}
+				}
+				return target, targetModel, nil
 			}
 		}
-		if target == nil {
-			return nil, fmt.Errorf("provider 不存在: %s", targetProvider)
-		}
-		if targetModel == "" {
-			targetModel, err = s.resolveMissingExplicitModel(ctx, target.ID)
-			if err != nil {
-				return nil, err
-			}
-		}
-	} else {
-		if targetModel != "" {
-			return nil, errors.New("指定 model 时必须同时指定 provider")
-		}
-		defaultTarget, defaultErr := s.defaultRuntimeSelection(ctx)
-		if defaultErr != nil {
-			return nil, defaultErr
-		}
-		if defaultTarget != nil {
-			target = &defaultTarget.provider
-			targetModel = defaultTarget.model.ModelID
-		}
+		return nil, "", fmt.Errorf("provider 不存在: %s", targetProvider)
 	}
-	return s.llmConfigFromTarget(ctx, target, targetModel)
+	if targetModel != "" {
+		return nil, "", errors.New("指定 model 时必须同时指定 provider")
+	}
+	defaultTarget, err := loadDefault()
+	if err != nil {
+		return nil, "", err
+	}
+	if defaultTarget == nil {
+		return nil, "", nil
+	}
+	return &defaultTarget.provider, defaultTarget.model.ModelID, nil
+}
+
+func validateLLMTarget(target *providerstore.Entity) error {
+	if target == nil {
+		return errors.New("未配置默认模型，请先到 Settings 选择默认模型")
+	}
+	if !target.Enabled {
+		return fmt.Errorf("provider=%s 已禁用", target.Provider)
+	}
+	if target.ProviderKind != ProviderKindLLM {
+		return fmt.Errorf("provider=%s 不是 LLM Provider", target.Provider)
+	}
+	return nil
 }
 
 func (s *Service) runtimeConfigFromTarget(
@@ -112,14 +101,8 @@ func (s *Service) runtimeConfigFromTarget(
 	targetModel string,
 	runtimeKind string,
 ) (*clientopts.RuntimeConfig, error) {
-	if target == nil {
-		return nil, errors.New("未配置默认模型，请先到 Settings 选择默认模型")
-	}
-	if !target.Enabled {
-		return nil, fmt.Errorf("provider=%s 已禁用", target.Provider)
-	}
-	if target.ProviderKind != ProviderKindLLM {
-		return nil, fmt.Errorf("provider=%s 不是 LLM Provider", target.Provider)
+	if err := validateLLMTarget(target); err != nil {
+		return nil, err
 	}
 	if !isAgentRuntimeProviderForRuntime(*target, runtimeKind) {
 		return nil, fmt.Errorf("provider=%s 的 api_format=%s 暂不可用于 %s Agent runtime", target.Provider, target.APIFormat, runtimeKind)
@@ -132,14 +115,8 @@ func (s *Service) llmConfigFromTarget(
 	target *providerstore.Entity,
 	targetModel string,
 ) (*clientopts.RuntimeConfig, error) {
-	if target == nil {
-		return nil, errors.New("未配置默认模型，请先到 Settings 选择默认模型")
-	}
-	if !target.Enabled {
-		return nil, fmt.Errorf("provider=%s 已禁用", target.Provider)
-	}
-	if target.ProviderKind != ProviderKindLLM {
-		return nil, fmt.Errorf("provider=%s 不是 LLM Provider", target.Provider)
+	if err := validateLLMTarget(target); err != nil {
+		return nil, err
 	}
 	targetModel = strings.TrimSpace(targetModel)
 	var modelRecord *providerstore.ModelEntity

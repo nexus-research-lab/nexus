@@ -20,7 +20,7 @@ interface PollStatusRule {
 const POLL_STATUS_RULES: Record<ConnectorDeviceAuthStatus, PollStatusRule> = {
   connected: {
     delayIncrementMs: 0,
-    fallbackMessage: "capability.connector_flow_poll_connected",
+    fallbackMessage: "capability.pairing_status_active",
     outcome: "connected",
   },
   denied: {

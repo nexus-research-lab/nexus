@@ -25,8 +25,8 @@ const THREAD_STATUS_LABELS: Record<ThreadStatus, TranslationKey> = {
   idle: "thread.status_idle",
   queued: "thread.status_queued",
   ready: "thread.status_ready",
-  stopped: "thread.status_stopped",
-  waiting_on_you: "thread.status_waiting_on_you",
+  stopped: "message.stopped",
+  waiting_on_you: "home.launch.status_waiting",
   working: "thread.status_working",
 };
 

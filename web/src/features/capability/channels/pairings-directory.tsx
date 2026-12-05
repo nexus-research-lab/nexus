@@ -64,7 +64,7 @@ export function PairingsDirectory() {
                 variant="text"
               >
                 <Plus className="h-3.5 w-3.5" />
-                {t("capability.pairings_create")}
+                {t("capability.pairing_new")}
               </UiButton>
             </div>
           )}
@@ -80,7 +80,7 @@ export function PairingsDirectory() {
             <UiResourceState
               impact={t("capability.channel_pairing_catalog_load_failed_impact")}
               primaryAction={{
-                label: t("capability.channel_reconcile_action"),
+                label: t("common.refresh"),
                 onClick: () => void controller.refresh(),
               }}
               state="error"
@@ -178,7 +178,7 @@ function PairingEmptyState({
         disabled: !canCreate || busy,
         icon: <Plus className="h-3.5 w-3.5" />,
         label: canCreate
-          ? t("capability.pairings_create")
+          ? t("capability.pairing_new")
           : t("capability.pairing_need_agent"),
         onClick: onCreate,
         tone: "primary",
@@ -196,7 +196,7 @@ function PairingNoResults({ onClear }: { onClear: () => void }) {
     <UiResourceState
       className="min-h-[180px] border-y border-(--divider-subtle-color)"
       primaryAction={{
-        label: t("capability.clear_filters"),
+        label: t("state.clear_filters"),
         onClick: onClear,
       }}
       state="empty"

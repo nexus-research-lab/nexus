@@ -2,10 +2,11 @@
 // OUTPUT: 下载/桌面定位命令、原生禁用事实与只属于当前作用域最近操作的公共反馈。
 // POS: Workspace 文件按钮共用的领域动作生命周期；不推断 Agent、不取消/重放已发出的操作。
 
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef} from "react";
 import { downloadWorkspaceFileApi } from "@/lib/api/agent/agent-api";
 import { getWorkspaceFileExternalActionCopy } from "@/lib/workspace-file-action";
-import { captureAuthOwnerScopeGeneration, isAuthOwnerScopeGenerationCurrent, subscribeAuthOwnerScopeGeneration } from "@/shared/auth/auth-owner-generation";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { useResettableState } from "@/shared/lib/react/state-hooks";
 import type { FeedbackBannerProps } from "@/shared/ui/feedback/feedback-banner-contract";
@@ -20,7 +21,7 @@ export function useWorkspaceFileExternalAction({
 }) {
   const { t } = useI18n();
   const copy = getWorkspaceFileExternalActionCopy(t, fileName);
-  const ownerGeneration = useSyncExternalStore(subscribeAuthOwnerScopeGeneration, captureAuthOwnerScopeGeneration, captureAuthOwnerScopeGeneration);
+  const ownerGeneration = useAuthOwnerScopeGeneration();
   const scopeKey = JSON.stringify([ownerGeneration, sourceKey, agentId, path, fileName]);
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;

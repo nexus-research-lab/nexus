@@ -3,59 +3,23 @@ package automation
 import (
 	"database/sql"
 	"strings"
-	"time"
+
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
-func nullString(value string) any {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return nil
-	}
-	return trimmed
-}
-
-func nullableString(value *string) any {
-	if value == nil {
-		return nil
-	}
-	trimmed := strings.TrimSpace(*value)
-	if trimmed == "" {
-		return nil
-	}
-	return trimmed
-}
-
-func nullStringPointer(value *string) any {
-	if value == nil {
-		return nil
-	}
-	trimmed := strings.TrimSpace(*value)
-	if trimmed == "" {
-		return nil
-	}
-	return trimmed
-}
+var (
+	nullString        = storage.NullString
+	nullableString    = storage.NullStringPointer
+	nullStringPointer = storage.NullStringPointer
+	nullableTime      = storage.NullTime
+	nullTimePointer   = storage.NullTimePointer
+)
 
 func nullIntPointer(value *int) any {
 	if value == nil {
 		return nil
 	}
 	return *value
-}
-
-func nullableTime(value *time.Time) any {
-	if value == nil {
-		return nil
-	}
-	return value.UTC()
-}
-
-func nullTimePointer(value sql.NullTime) *time.Time {
-	if !value.Valid {
-		return nil
-	}
-	result := value.Time.UTC()
-	return &result
 }
 
 func nullStringToPointer(value sql.NullString) *string {

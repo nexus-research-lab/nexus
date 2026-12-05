@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
-	orchestrationstore "github.com/nexus-research-lab/nexus/internal/storage/orchestration"
 )
 
 // ExecutionReviewDispatchDelivery 是交给 Room 数据面的结构化 review 回交。
@@ -84,68 +83,38 @@ func (s *Service) SetExecutionReviewDispatchConsumer(
 }
 
 // DispatchPendingReviews claim 并投递一批 Submission review 回交。
-func (s *Service) DispatchPendingReviews(
-	ctx context.Context,
-	workerID string,
-	limit int,
-) (DispatchRunResult, error) {
+func (s *Service) DispatchPendingReviews(ctx context.Context, workerID string, limit int) (DispatchRunResult, error) {
 	var result DispatchRunResult
 	repository, ok := s.repository.(reviewDispatchOutboxRepository)
 	if !ok {
-		return result, errors.New(
-			"orchestration repository does not support review dispatch outbox",
-		)
+		return result, errors.New("orchestration repository does not support review dispatch outbox")
 	}
 	if s.reviewDispatchConsumer == nil {
 		return result, errors.New("execution review dispatch consumer is unavailable")
 	}
-	workerID = strings.TrimSpace(workerID)
-	if workerID == "" {
-		return result, errors.New("review dispatch worker id is required")
-	}
-	candidates, err := repository.ListAvailableReviewDispatches(ctx, limit)
-	if err != nil {
-		return result, err
-	}
-	for _, candidate := range candidates {
-		claimed, claimErr := repository.ClaimReviewDispatch(
-			ctx,
-			candidate.ID,
-			candidate.Version,
-			workerID,
-			30*time.Second,
-		)
-		if errors.Is(claimErr, orchestrationstore.ErrDispatchLease) {
-			continue
-		}
-		if claimErr != nil {
-			return result, claimErr
-		}
-		if claimed == nil {
-			continue
-		}
-		result.Claimed++
-		// Claim is itself durable and visible in the WorkGraph review state.
-		s.invalidateExecutionID(ctx, candidate.ExecutionID)
-		delivered, deliveryErr := s.deliverClaimedReviewDispatch(
-			ctx,
-			repository,
-			workerID,
-			claimed,
-		)
-		if deliveryErr != nil {
-			result.Retried++
-			s.invalidateExecutionID(ctx, candidate.ExecutionID)
-			continue
-		}
-		if delivered {
-			result.Delivered++
-		} else {
-			result.Cancelled++
-		}
-		s.invalidateExecutionID(ctx, candidate.ExecutionID)
-	}
-	return result, nil
+	err := drainOutbox(ctx, s, outboxDrainSpec[protocol.ExecutionReviewDispatch, bool]{
+		workerID:  workerID,
+		workerErr: "review dispatch worker id is required",
+		limit:     limit,
+		list:      repository.ListAvailableReviewDispatches,
+		idAndVersion: func(item protocol.ExecutionReviewDispatch) (string, int64, string) {
+			return item.ID, item.Version, item.ExecutionID
+		},
+		claim: repository.ClaimReviewDispatch,
+		deliver: func(ctx context.Context, claimed *protocol.ExecutionReviewDispatch) (bool, error) {
+			return s.deliverClaimedReviewDispatch(ctx, repository, strings.TrimSpace(workerID), claimed)
+		},
+		onClaimedCount: func() { result.Claimed++ },
+		onRetry:        func() { result.Retried++ },
+		onOutcome: func(delivered bool) {
+			if delivered {
+				result.Delivered++
+			} else {
+				result.Cancelled++
+			}
+		},
+	})
+	return result, err
 }
 
 func (s *Service) deliverClaimedReviewDispatch(
@@ -225,26 +194,11 @@ func (s *Service) deliverClaimedReviewDispatch(
 	return err == nil, err
 }
 
-func (s *Service) retryClaimedReviewDispatch(
-	ctx context.Context,
-	repository reviewDispatchOutboxRepository,
-	workerID string,
-	dispatch *protocol.ExecutionReviewDispatch,
-	cause error,
-) error {
-	delay := time.Second << min(dispatch.DeliveryAttempts-1, 6)
-	_, retryErr := repository.RetryReviewDispatch(
-		ctx,
-		dispatch.ID,
-		dispatch.Version,
-		workerID,
-		s.now().UTC().Add(delay),
-		cause.Error(),
-	)
-	if retryErr != nil {
-		return errors.Join(cause, retryErr)
-	}
-	return cause
+func (s *Service) retryClaimedReviewDispatch(ctx context.Context, repository reviewDispatchOutboxRepository, workerID string, dispatch *protocol.ExecutionReviewDispatch, cause error) error {
+	return s.retryOutboxError(ctx, dispatch.DeliveryAttempts, cause, func(ctx context.Context, nextAttemptAt time.Time, msg string) error {
+		_, err := repository.RetryReviewDispatch(ctx, dispatch.ID, dispatch.Version, workerID, nextAttemptAt, msg)
+		return err
+	})
 }
 
 func authorizeReviewDispatchSnapshot(

@@ -20,9 +20,9 @@ const ATTACHMENT_PRESENTATION: Record<
   MessageAttachment["kind"],
   { icon: LucideIcon; labelKey: TranslationKey }
 > = {
-  file: { icon: File, labelKey: "message.attachment_file" },
-  image: { icon: ImageIcon, labelKey: "message.attachment_image" },
-  text: { icon: FileText, labelKey: "message.attachment_text" },
+  file: { icon: File, labelKey: "deliverables.type_file" },
+  image: { icon: ImageIcon, labelKey: "deliverables.type_image" },
+  text: { icon: FileText, labelKey: "capability.parameter_string" },
 };
 
 interface MessageUserAttachmentsProps {

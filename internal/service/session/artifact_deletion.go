@@ -6,7 +6,6 @@ package session
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
@@ -74,42 +73,19 @@ func (s *Service) DeleteSessionArtifactsWithTranscripts(
 		return mapSessionStorageError(err)
 	}
 
-	runtimeLease, err := s.runtime.BeginSessionDeletion(sessionKey)
-	if err != nil {
-		abortErr := files.AbortSessionDeletion(storageLease)
-		return errors.Join(err, abortErr)
+	if err := s.commitSessionDeletionUnderLease(
+		ctx,
+		files,
+		storageLease,
+		sessionKey,
+		configurationVersion,
+		false,
+		"关闭 Session artifact 运行态失败，未删除持久数据",
+		"撤销 Session artifact 删除 tombstone",
+		nil,
+	); err != nil {
+		return err
 	}
-	committed := false
-	defer func() {
-		if committed {
-			return
-		}
-		s.runtime.AbortSessionDeletion(runtimeLease)
-		if abortErr := files.AbortSessionDeletion(storageLease); abortErr != nil {
-			returnErr = errors.Join(
-				returnErr,
-				fmt.Errorf("撤销 Session artifact 删除 tombstone: %w", abortErr),
-			)
-		}
-	}()
-
-	if err = s.runtime.CloseSession(ctx, sessionKey); err != nil {
-		return fmt.Errorf("关闭 Session artifact 运行态失败，未删除持久数据: %w", err)
-	}
-	deleted, err := files.CommitSessionDeletion(storageLease, configurationVersion)
-	if deleted {
-		committed = true
-	}
-	if err != nil {
-		if deleted {
-			return &DeletionReconcileError{cause: err}
-		}
-		return mapSessionStorageError(err)
-	}
-	if !deleted {
-		return ErrSessionNotFound
-	}
-	committed = true
 
 	for _, cleanupSessionID := range cleanupSessionIDs {
 		cleanupSessionID = strings.TrimSpace(cleanupSessionID)

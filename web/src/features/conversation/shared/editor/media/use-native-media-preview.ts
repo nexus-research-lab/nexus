@@ -1,12 +1,9 @@
 // INPUT: Exact owner generation/file identity and native load/error or explicit retry events.
 // OUTPUT: One event state and a fresh native element key per file/owner/reload scope; settled is not file-success proof.
 // POS: Native media lifecycle; owns no fetch, iframe permissions, download or rendering geometry.
-import { useCallback, useRef, useSyncExternalStore } from "react";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { useCallback, useRef} from "react";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { useResettableState } from "@/shared/lib/react/state-hooks";
 
 interface NativeMediaState {
@@ -16,11 +13,7 @@ interface NativeMediaState {
 const INITIAL_STATE: NativeMediaState = { loadState: "loading", reloadRevision: 0 };
 
 export function useNativeMediaPreview(agentId: string, path: string) {
-  const ownerGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const ownerGeneration = useAuthOwnerScopeGeneration();
   const scopeKey = JSON.stringify([ownerGeneration, agentId, path]);
   const scopeRef = useRef({ key: scopeKey, epoch: 0 });
   if (scopeRef.current.key !== scopeKey) {

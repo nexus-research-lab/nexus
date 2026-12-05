@@ -257,7 +257,7 @@ function CustomMCPDetailFrame({
   const { t } = useI18n();
   return (
     <CapabilityDetailPage
-      backLabel={t("capability.connectors_tab_custom_mcp")}
+      backLabel={t("capability.connector_auth_custom_mcp")}
       currentTitle={name}
       onBack={onBack}
     >

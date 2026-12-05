@@ -12,13 +12,11 @@ import (
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	"github.com/nexus-research-lab/nexus/internal/storage"
 )
 
 // CreateDraft 原子写入新 Draft 及 revision 1。
-func (r *Repository) CreateDraft(
-	ctx context.Context,
-	draft protocol.WorkGraphWorkflowDraft,
-) (*protocol.WorkGraphWorkflowDraft, error) {
+func (r *Repository) CreateDraft(ctx context.Context, draft protocol.WorkGraphWorkflowDraft) (*protocol.WorkGraphWorkflowDraft, error) {
 	if len(draft.Versions) != 1 || draft.Versions[0].Revision != 1 {
 		return nil, errors.New("new WorkGraph Draft requires revision 1")
 	}
@@ -26,332 +24,212 @@ func (r *Repository) CreateDraft(
 	if err != nil {
 		return nil, err
 	}
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	_, err = tx.ExecContext(ctx, `
+	return r.mutateDraft(ctx, draft.OwnerUserID, draft.PreviewID, func(tx *sql.Tx) error {
+		if err := storage.ExecOnly(ctx, tx, r.dialect, `
 INSERT INTO workgraph_workflow_drafts (
     preview_id, owner_user_id, source_execution_id, source_session_key,
     source_agent_id, source_conversation_id, output_language,
     head_revision, selected_revision, editor_id, editor_agent_id,
     editor_session_key, editor_display_after_unix_milli,
     save_scheduled, saved_workflow_id, saved_revision, expires_at, created_at, updated_at, origin_workflow_id
-) VALUES (`+
-		r.bind(1)+`,`+r.bind(2)+`,`+r.bind(3)+`,`+r.bind(4)+`,`+
-		r.bind(5)+`,`+r.bind(6)+`,`+r.bind(7)+`,`+r.bind(8)+`,`+
-		r.bind(9)+`,`+r.bind(10)+`,`+r.bind(11)+`,`+r.bind(12)+`,`+
-		r.bind(13)+`,`+r.bind(14)+`,`+r.bind(15)+`,`+r.bind(16)+`,`+
-		r.bind(17)+`,`+r.bind(18)+`,`+r.bind(19)+`,`+r.bind(20)+`)`,
-		draft.PreviewID, draft.OwnerUserID, draft.SourceExecutionID, draft.SourceSessionKey,
-		draft.SourceAgentID, draft.SourceConversationID, draft.OutputLanguage,
-		draft.HeadRevision, draft.SelectedRevision, draft.EditorID, draft.EditorAgentID,
-		draft.EditorSessionKey, draft.EditorDisplayAfter, draft.SaveScheduled,
-		draft.SavedWorkflowID, draft.SavedRevision, r.timestamp(draft.ExpiresAt), r.timestamp(draft.CreatedAt), r.timestamp(draft.UpdatedAt),
-		draft.OriginWorkflowID,
+) VALUES (`+storage.Placeholders(20)+`)`,
+			draft.PreviewID, draft.OwnerUserID, draft.SourceExecutionID, draft.SourceSessionKey,
+			draft.SourceAgentID, draft.SourceConversationID, draft.OutputLanguage,
+			draft.HeadRevision, draft.SelectedRevision, draft.EditorID, draft.EditorAgentID,
+			draft.EditorSessionKey, draft.EditorDisplayAfter, draft.SaveScheduled,
+			draft.SavedWorkflowID, draft.SavedRevision, r.timestamp(draft.ExpiresAt), r.timestamp(draft.CreatedAt), r.timestamp(draft.UpdatedAt),
+			draft.OriginWorkflowID,
+		); err != nil {
+			return err
+		}
+		return r.insertDraftVersion(ctx, tx, draft.PreviewID, 1, payload, draft.Versions[0].CreatedAt)
+	})
+}
+
+func (r *Repository) insertDraftVersion(ctx context.Context, tx *sql.Tx, previewID string, revision int64, payload string, createdAt time.Time) error {
+	return storage.ExecOnly(ctx, tx, r.dialect, `
+INSERT INTO workgraph_workflow_draft_versions (preview_id, revision, preview_json, created_at)
+VALUES (?, ?, `+r.dialect.JSONPlaceholder()+`, ?)`,
+		previewID, revision, payload, r.timestamp(createdAt),
 	)
-	if err != nil {
-		return nil, err
-	}
-	_, err = tx.ExecContext(ctx, `
-INSERT INTO workgraph_workflow_draft_versions (
-    preview_id, revision, preview_json, created_at
-) VALUES (`+r.bind(1)+`,`+r.bind(2)+`,`+r.jsonBind(3)+`,`+r.bind(4)+`)`,
-		draft.PreviewID, int64(1), payload, r.timestamp(draft.Versions[0].CreatedAt),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return r.commitDraft(ctx, tx, draft.OwnerUserID, draft.PreviewID)
 }
 
 // GetDraftByID 按 owner + preview_id 读取 Draft 和全部不可变版本。
-func (r *Repository) GetDraftByID(
-	ctx context.Context,
-	ownerUserID string,
-	previewID string,
-) (*protocol.WorkGraphWorkflowDraft, error) {
-	return r.readDraft(ctx, `WHERE owner_user_id = `+r.bind(1)+` AND preview_id = `+r.bind(2),
-		strings.TrimSpace(ownerUserID), strings.TrimSpace(previewID))
+func (r *Repository) GetDraftByID(ctx context.Context, ownerUserID, previewID string) (*protocol.WorkGraphWorkflowDraft, error) {
+	return r.readDraft(ctx, `WHERE owner_user_id = ? AND preview_id = ?`, strings.TrimSpace(ownerUserID), strings.TrimSpace(previewID))
 }
 
 // GetDraftBySource 保证同一 owner/session/execution 只需提取一次。
-func (r *Repository) GetDraftBySource(
-	ctx context.Context,
-	ownerUserID string,
-	sourceSessionKey string,
-	sourceExecutionID string,
-) (*protocol.WorkGraphWorkflowDraft, error) {
-	return r.readDraft(ctx, `WHERE owner_user_id = `+r.bind(1)+`
-  AND source_session_key = `+r.bind(2)+`
-  AND source_execution_id = `+r.bind(3)+` AND origin_workflow_id = ''`,
+func (r *Repository) GetDraftBySource(ctx context.Context, ownerUserID, sourceSessionKey, sourceExecutionID string) (*protocol.WorkGraphWorkflowDraft, error) {
+	return r.readDraft(ctx, `WHERE owner_user_id = ? AND source_session_key = ? AND source_execution_id = ? AND origin_workflow_id = ''`,
 		strings.TrimSpace(ownerUserID), strings.TrimSpace(sourceSessionKey), strings.TrimSpace(sourceExecutionID))
 }
 
 // GetDraftByEditorSession 恢复隐藏编辑 Session 的 round-scoped policy。
-func (r *Repository) GetDraftByEditorSession(
-	ctx context.Context,
-	ownerUserID string,
-	editorSessionKey string,
-) (*protocol.WorkGraphWorkflowDraft, error) {
-	return r.readDraft(ctx, `WHERE owner_user_id = `+r.bind(1)+` AND editor_session_key = `+r.bind(2),
-		strings.TrimSpace(ownerUserID), strings.TrimSpace(editorSessionKey))
+func (r *Repository) GetDraftByEditorSession(ctx context.Context, ownerUserID, editorSessionKey string) (*protocol.WorkGraphWorkflowDraft, error) {
+	return r.readDraft(ctx, `WHERE owner_user_id = ? AND editor_session_key = ?`, strings.TrimSpace(ownerUserID), strings.TrimSpace(editorSessionKey))
 }
 
 // GetDraftBySavedWorkflowID 从能力目录恢复命名图关联的 Draft。
-func (r *Repository) GetDraftBySavedWorkflowID(
-	ctx context.Context,
-	ownerUserID string,
-	workflowID string,
-) (*protocol.WorkGraphWorkflowDraft, error) {
-	return r.readDraft(ctx, `WHERE owner_user_id = `+r.bind(1)+` AND saved_workflow_id = `+r.bind(2),
-		strings.TrimSpace(ownerUserID), strings.TrimSpace(workflowID))
+func (r *Repository) GetDraftBySavedWorkflowID(ctx context.Context, ownerUserID, workflowID string) (*protocol.WorkGraphWorkflowDraft, error) {
+	return r.readDraft(ctx, `WHERE owner_user_id = ? AND saved_workflow_id = ?`, strings.TrimSpace(ownerUserID), strings.TrimSpace(workflowID))
 }
 
 // GetDraftByEditorID 让打开中的编辑器在重启或另一窗口修改后读取数据库当前版本。
 func (r *Repository) GetDraftByEditorID(ctx context.Context, ownerUserID, editorID string) (*protocol.WorkGraphWorkflowDraft, error) {
-	return r.readDraft(ctx, `WHERE owner_user_id = `+r.bind(1)+` AND editor_id = `+r.bind(2),
-		strings.TrimSpace(ownerUserID), strings.TrimSpace(editorID))
+	return r.readDraft(ctx, `WHERE owner_user_id = ? AND editor_id = ?`, strings.TrimSpace(ownerUserID), strings.TrimSpace(editorID))
 }
 
 // readDraft keeps the mutable head and its immutable versions in one snapshot.
 func (r *Repository) readDraft(ctx context.Context, where string, args ...any) (*protocol.WorkGraphWorkflowDraft, error) {
-	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	draft, err := r.getDraft(ctx, tx, where, args...)
-	if err != nil {
-		return nil, err
-	}
-	return draft, tx.Commit()
+	return storage.WithTxOptionsValue(ctx, r.db, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead}, func(tx *sql.Tx) (*protocol.WorkGraphWorkflowDraft, error) {
+		return r.getDraft(ctx, tx, where, args...)
+	})
 }
 
 func (r *Repository) getDraft(ctx context.Context, tx *sql.Tx, where string, args ...any) (*protocol.WorkGraphWorkflowDraft, error) {
-	draft, err := scanDraft(tx.QueryRowContext(ctx, r.draftSelect()+"\n"+where, args...))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
+	draft, err := storage.QueryOne(ctx, tx, r.dialect, r.draftSelect()+"\n"+where, scanDraft, args...)
+	if err != nil || draft == nil {
 		return nil, err
 	}
-	if err = r.loadDraftVersions(ctx, tx, &draft); err != nil {
+	if err = r.loadDraftVersions(ctx, tx, draft); err != nil {
 		return nil, err
 	}
-	return &draft, nil
+	return draft, nil
 }
 
-// Read the receipt before releasing the write lock; a concurrent writer must
-// never replace this operation's committed head or selection in its response.
-func (r *Repository) commitDraft(ctx context.Context, tx *sql.Tx, owner, preview string) (*protocol.WorkGraphWorkflowDraft, error) {
-	draft, err := r.getDraft(ctx, tx, `WHERE owner_user_id = `+r.bind(1)+` AND preview_id = `+r.bind(2), owner, preview)
-	if err != nil {
-		return nil, err
-	}
-	return draft, tx.Commit()
+// mutateDraft 在写锁内执行变更并在提交前读回一致回执，避免并发写入篡改返回快照。
+func (r *Repository) mutateDraft(ctx context.Context, owner, preview string, fn func(*sql.Tx) error) (*protocol.WorkGraphWorkflowDraft, error) {
+	return storage.WithTxValue(ctx, r.db, func(tx *sql.Tx) (*protocol.WorkGraphWorkflowDraft, error) {
+		if err := fn(tx); err != nil {
+			return nil, err
+		}
+		return r.getDraft(ctx, tx, `WHERE owner_user_id = ? AND preview_id = ?`, owner, preview)
+	})
 }
 
 // ListDrafts 返回 exact source Session 下的 Draft 目录。
-func (r *Repository) ListDrafts(
-	ctx context.Context,
-	ownerUserID string,
-	sourceSessionKey string,
-) ([]protocol.WorkGraphWorkflowDraft, error) {
-	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, r.draftSelect()+`
-WHERE owner_user_id = `+r.bind(1)+` AND source_session_key = `+r.bind(2)+`
-ORDER BY updated_at DESC, preview_id ASC`,
-		strings.TrimSpace(ownerUserID), strings.TrimSpace(sourceSessionKey))
-	if err != nil {
-		return nil, err
-	}
-	items := make([]protocol.WorkGraphWorkflowDraft, 0)
-	for rows.Next() {
-		draft, scanErr := scanDraft(rows)
-		if scanErr != nil {
-			_ = rows.Close()
-			return nil, scanErr
-		}
-		items = append(items, draft)
-	}
-	if err = rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, err
-	}
-	if err = rows.Close(); err != nil {
-		return nil, err
-	}
-	for index := range items {
-		if err = r.loadDraftVersions(ctx, tx, &items[index]); err != nil {
+func (r *Repository) ListDrafts(ctx context.Context, ownerUserID, sourceSessionKey string) ([]protocol.WorkGraphWorkflowDraft, error) {
+	return storage.WithTxOptionsValue(ctx, r.db, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead}, func(tx *sql.Tx) ([]protocol.WorkGraphWorkflowDraft, error) {
+		items, err := storage.QueryAll(ctx, tx, r.dialect, r.draftSelect()+`
+WHERE owner_user_id = ? AND source_session_key = ?
+ORDER BY updated_at DESC, preview_id ASC`, scanDraft, strings.TrimSpace(ownerUserID), strings.TrimSpace(sourceSessionKey))
+		if err != nil {
 			return nil, err
 		}
-	}
-	return items, tx.Commit()
+		for index := range items {
+			if err = r.loadDraftVersions(ctx, tx, &items[index]); err != nil {
+				return nil, err
+			}
+		}
+		return items, nil
+	})
 }
 
 // AppendDraftVersion 以 head revision CAS 追加不可变版本并选中它。
 func (r *Repository) AppendDraftVersion(
 	ctx context.Context,
-	ownerUserID string,
-	previewID string,
+	ownerUserID, previewID string,
 	expectedHeadRevision int64,
 	preview protocol.WorkGraphWorkflowPreview,
-	createdAt time.Time,
-	expiresAt time.Time,
+	createdAt, expiresAt time.Time,
 ) (*protocol.WorkGraphWorkflowDraft, error) {
+	ownerUserID = strings.TrimSpace(ownerUserID)
+	previewID = strings.TrimSpace(previewID)
 	nextRevision := expectedHeadRevision + 1
 	payload, err := marshalJSON(preview)
 	if err != nil {
 		return nil, err
 	}
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	result, err := tx.ExecContext(ctx, `
+	return r.mutateDraft(ctx, ownerUserID, previewID, func(tx *sql.Tx) error {
+		affected, err := storage.ExecAffected(ctx, tx, r.dialect, `
 UPDATE workgraph_workflow_drafts
-SET head_revision = `+r.bind(1)+`, selected_revision = `+r.bind(2)+`,
-    expires_at = `+r.bind(3)+`, updated_at = `+r.bind(4)+`
-WHERE owner_user_id = `+r.bind(5)+` AND preview_id = `+r.bind(6)+`
-  AND head_revision = `+r.bind(7)+` AND save_scheduled = `+r.bind(8),
-		nextRevision, nextRevision, r.timestamp(expiresAt), r.timestamp(createdAt),
-		strings.TrimSpace(ownerUserID), strings.TrimSpace(previewID), expectedHeadRevision, false,
-	)
-	if err != nil {
-		return nil, err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return nil, err
-	}
-	if affected != 1 {
-		return nil, errors.New("WorkGraph Draft revision changed")
-	}
-	_, err = tx.ExecContext(ctx, `
-INSERT INTO workgraph_workflow_draft_versions (
-    preview_id, revision, preview_json, created_at
-) VALUES (`+r.bind(1)+`,`+r.bind(2)+`,`+r.jsonBind(3)+`,`+r.bind(4)+`)`,
-		strings.TrimSpace(previewID), nextRevision, payload, r.timestamp(createdAt),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return r.commitDraft(ctx, tx, strings.TrimSpace(ownerUserID), strings.TrimSpace(previewID))
+SET head_revision = ?, selected_revision = ?, expires_at = ?, updated_at = ?
+WHERE owner_user_id = ? AND preview_id = ? AND head_revision = ? AND save_scheduled = ?`,
+			nextRevision, nextRevision, r.timestamp(expiresAt), r.timestamp(createdAt),
+			ownerUserID, previewID, expectedHeadRevision, false,
+		)
+		if err != nil {
+			return err
+		}
+		if affected != 1 {
+			return errors.New("WorkGraph Draft revision changed")
+		}
+		return r.insertDraftVersion(ctx, tx, previewID, nextRevision, payload, createdAt)
+	})
 }
 
 // SelectDraftVersion 只改变当前选择，不重写或复制既有版本。
 func (r *Repository) SelectDraftVersion(
 	ctx context.Context,
-	ownerUserID string,
-	previewID string,
-	expectedHeadRevision int64,
-	selectedRevision int64,
+	ownerUserID, previewID string,
+	expectedHeadRevision, selectedRevision int64,
 	updatedAt time.Time,
 ) (*protocol.WorkGraphWorkflowDraft, error) {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	var exists int
-	err = tx.QueryRowContext(ctx, `
-SELECT 1 FROM workgraph_workflow_draft_versions
-WHERE preview_id = `+r.bind(1)+` AND revision = `+r.bind(2),
-		strings.TrimSpace(previewID), selectedRevision).Scan(&exists)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errors.New("WorkGraph Draft version not found")
-	}
-	if err != nil {
-		return nil, err
-	}
-	result, err := tx.ExecContext(ctx, `
+	ownerUserID = strings.TrimSpace(ownerUserID)
+	previewID = strings.TrimSpace(previewID)
+	return r.mutateDraft(ctx, ownerUserID, previewID, func(tx *sql.Tx) error {
+		var exists int
+		err := tx.QueryRowContext(ctx,
+			r.dialect.Rebind(`SELECT 1 FROM workgraph_workflow_draft_versions WHERE preview_id = ? AND revision = ?`),
+			previewID, selectedRevision,
+		).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("WorkGraph Draft version not found")
+		}
+		if err != nil {
+			return err
+		}
+		affected, err := storage.ExecAffected(ctx, tx, r.dialect, `
 UPDATE workgraph_workflow_drafts
-SET selected_revision = `+r.bind(1)+`, updated_at = `+r.bind(2)+`
-WHERE owner_user_id = `+r.bind(3)+` AND preview_id = `+r.bind(4)+`
-  AND head_revision = `+r.bind(5)+` AND save_scheduled = `+r.bind(6),
-		selectedRevision, r.timestamp(updatedAt), strings.TrimSpace(ownerUserID),
-		strings.TrimSpace(previewID), expectedHeadRevision, false,
-	)
-	if err != nil {
-		return nil, err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return nil, err
-	}
-	if affected != 1 {
-		return nil, errors.New("WorkGraph Draft revision changed")
-	}
-	return r.commitDraft(ctx, tx, strings.TrimSpace(ownerUserID), strings.TrimSpace(previewID))
+SET selected_revision = ?, updated_at = ?
+WHERE owner_user_id = ? AND preview_id = ? AND head_revision = ? AND save_scheduled = ?`,
+			selectedRevision, r.timestamp(updatedAt), ownerUserID, previewID, expectedHeadRevision, false,
+		)
+		if err != nil {
+			return err
+		}
+		if affected != 1 {
+			return errors.New("WorkGraph Draft revision changed")
+		}
+		return nil
+	})
 }
 
 // BindDraftEditor 持久化隐藏编辑 Session，使关闭页面或宿主重启后仍能恢复同一对话。
 func (r *Repository) BindDraftEditor(
 	ctx context.Context,
-	ownerUserID string,
-	previewID string,
-	editorID string,
-	editorAgentID string,
-	editorSessionKey string,
+	ownerUserID, previewID, editorID, editorAgentID, editorSessionKey string,
 	displayAfterUnixMilli int64,
 	updatedAt time.Time,
 ) (*protocol.WorkGraphWorkflowDraft, error) {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	_, err = tx.ExecContext(ctx, `
+	ownerUserID = strings.TrimSpace(ownerUserID)
+	previewID = strings.TrimSpace(previewID)
+	return r.mutateDraft(ctx, ownerUserID, previewID, func(tx *sql.Tx) error {
+		return storage.ExecOnly(ctx, tx, r.dialect, `
 UPDATE workgraph_workflow_drafts
-SET editor_id = `+r.bind(1)+`, editor_agent_id = `+r.bind(2)+`,
-    editor_session_key = `+r.bind(3)+`, editor_display_after_unix_milli = `+r.bind(4)+`,
-    updated_at = `+r.bind(5)+`
-WHERE owner_user_id = `+r.bind(6)+` AND preview_id = `+r.bind(7)+`
-  AND (editor_id IS NULL OR editor_id = '')`,
-		strings.TrimSpace(editorID), strings.TrimSpace(editorAgentID),
-		strings.TrimSpace(editorSessionKey), displayAfterUnixMilli, r.timestamp(updatedAt),
-		strings.TrimSpace(ownerUserID), strings.TrimSpace(previewID),
-	)
-	if err != nil {
-		return nil, err
-	}
-	// Concurrent openers share the first committed editor identity.
-	return r.commitDraft(ctx, tx, strings.TrimSpace(ownerUserID), strings.TrimSpace(previewID))
+SET editor_id = ?, editor_agent_id = ?, editor_session_key = ?, editor_display_after_unix_milli = ?, updated_at = ?
+WHERE owner_user_id = ? AND preview_id = ? AND (editor_id IS NULL OR editor_id = '')`,
+			strings.TrimSpace(editorID), strings.TrimSpace(editorAgentID), strings.TrimSpace(editorSessionKey),
+			displayAfterUnixMilli, r.timestamp(updatedAt), ownerUserID, previewID,
+		)
+	})
 }
 
 // ClearDraftEditor revokes only the exact editor that was explicitly discarded.
 func (r *Repository) ClearDraftEditor(ctx context.Context, owner, preview, editor string) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE workgraph_workflow_drafts
+	return storage.ExecOnly(ctx, r.db, r.dialect, `UPDATE workgraph_workflow_drafts
 SET editor_id = '', editor_agent_id = '', editor_session_key = '', editor_display_after_unix_milli = 0
-WHERE owner_user_id = `+r.bind(1)+` AND preview_id = `+r.bind(2)+` AND editor_id = `+r.bind(3), owner, preview, editor)
-	return err
+WHERE owner_user_id = ? AND preview_id = ? AND editor_id = ?`, owner, preview, editor)
 }
 
 // RenewDraftLease keeps a durable Draft reopenable while it remains in active use.
-func (r *Repository) RenewDraftLease(
-	ctx context.Context,
-	ownerUserID string,
-	previewID string,
-	expiresAt time.Time,
-	updatedAt time.Time,
-) error {
-	result, err := r.db.ExecContext(ctx, `
-UPDATE workgraph_workflow_drafts
-SET expires_at = `+r.bind(1)+`, updated_at = `+r.bind(2)+`
-WHERE owner_user_id = `+r.bind(3)+` AND preview_id = `+r.bind(4),
+func (r *Repository) RenewDraftLease(ctx context.Context, ownerUserID, previewID string, expiresAt, updatedAt time.Time) error {
+	affected, err := storage.ExecAffected(ctx, r.db, r.dialect, `
+UPDATE workgraph_workflow_drafts SET expires_at = ?, updated_at = ?
+WHERE owner_user_id = ? AND preview_id = ?`,
 		r.timestamp(expiresAt), r.timestamp(updatedAt), strings.TrimSpace(ownerUserID), strings.TrimSpace(previewID),
 	)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
 	if err != nil {
 		return err
 	}
@@ -364,58 +242,49 @@ WHERE owner_user_id = `+r.bind(3)+` AND preview_id = `+r.bind(4),
 // SetDraftSaveState 记录后台保存 claim 或最终命名图结果。
 func (r *Repository) SetDraftSaveState(
 	ctx context.Context,
-	ownerUserID string,
-	previewID string,
+	ownerUserID, previewID string,
 	scheduled bool,
 	savedWorkflowID string,
 	savedRevision int64,
 	updatedAt time.Time,
 ) error {
-	_, err := r.db.ExecContext(ctx, `
+	return storage.ExecOnly(ctx, r.db, r.dialect, `
 UPDATE workgraph_workflow_drafts
-SET save_scheduled = `+r.bind(1)+`, saved_workflow_id = `+r.bind(2)+`,
-    saved_revision = `+r.bind(3)+`, updated_at = `+r.bind(4)+`
-WHERE owner_user_id = `+r.bind(5)+` AND preview_id = `+r.bind(6),
+SET save_scheduled = ?, saved_workflow_id = ?, saved_revision = ?, updated_at = ?
+WHERE owner_user_id = ? AND preview_id = ?`,
 		scheduled, strings.TrimSpace(savedWorkflowID), savedRevision, r.timestamp(updatedAt),
 		strings.TrimSpace(ownerUserID), strings.TrimSpace(previewID),
 	)
-	return err
 }
 
-func (r *Repository) loadDraftVersions(
-	ctx context.Context,
-	tx *sql.Tx,
-	draft *protocol.WorkGraphWorkflowDraft,
-) error {
+func (r *Repository) loadDraftVersions(ctx context.Context, tx *sql.Tx, draft *protocol.WorkGraphWorkflowDraft) error {
 	if draft == nil {
 		return nil
 	}
-	rows, err := tx.QueryContext(ctx, `
+	versions, err := storage.QueryAll(ctx, tx, r.dialect, `
 SELECT revision, `+r.dialect.JSONText("preview_json")+`, created_at
 FROM workgraph_workflow_draft_versions
-WHERE preview_id = `+r.bind(1)+`
-ORDER BY revision ASC`, draft.PreviewID)
+WHERE preview_id = ?
+ORDER BY revision ASC`, func(row storage.RowScanner) (protocol.WorkGraphWorkflowPreviewVersion, error) {
+		var version protocol.WorkGraphWorkflowPreviewVersion
+		var payload string
+		if err := row.Scan(&version.Revision, &payload, &version.CreatedAt); err != nil {
+			return protocol.WorkGraphWorkflowPreviewVersion{}, err
+		}
+		if err := unmarshalJSON(payload, &version.Preview); err != nil {
+			return protocol.WorkGraphWorkflowPreviewVersion{}, err
+		}
+		version.CreatedAt = version.CreatedAt.UTC()
+		return version, nil
+	}, draft.PreviewID)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var version protocol.WorkGraphWorkflowPreviewVersion
-		var payload string
-		if err = rows.Scan(&version.Revision, &payload, &version.CreatedAt); err != nil {
-			return err
-		}
-		if err = unmarshalJSON(payload, &version.Preview); err != nil {
-			return err
-		}
-		version.CreatedAt = version.CreatedAt.UTC()
-		draft.Versions = append(draft.Versions, version)
+	draft.Versions = versions
+	for _, version := range versions {
 		if version.Revision == draft.SelectedRevision {
 			draft.Preview = version.Preview
 		}
-	}
-	if err = rows.Err(); err != nil {
-		return err
 	}
 	if draft.Preview.PreviewID == "" {
 		return fmt.Errorf("WorkGraph Draft %s selected version is missing", draft.PreviewID)
@@ -434,31 +303,16 @@ func (r *Repository) draftSelect() string {
 FROM workgraph_workflow_drafts`
 }
 
-func scanDraft(scanner rowScanner) (protocol.WorkGraphWorkflowDraft, error) {
+func scanDraft(scanner storage.RowScanner) (protocol.WorkGraphWorkflowDraft, error) {
 	var draft protocol.WorkGraphWorkflowDraft
-	err := scanner.Scan(
-		&draft.PreviewID,
-		&draft.OwnerUserID,
-		&draft.SourceExecutionID,
-		&draft.SourceSessionKey,
-		&draft.SourceAgentID,
-		&draft.SourceConversationID,
-		&draft.OutputLanguage,
-		&draft.HeadRevision,
-		&draft.SelectedRevision,
-		&draft.EditorID,
-		&draft.EditorAgentID,
-		&draft.EditorSessionKey,
-		&draft.EditorDisplayAfter,
-		&draft.SaveScheduled,
-		&draft.SavedWorkflowID,
-		&draft.SavedRevision,
-		&draft.ExpiresAt,
-		&draft.CreatedAt,
-		&draft.UpdatedAt,
-		&draft.OriginWorkflowID,
-	)
-	if err != nil {
+	if err := scanner.Scan(
+		&draft.PreviewID, &draft.OwnerUserID, &draft.SourceExecutionID, &draft.SourceSessionKey,
+		&draft.SourceAgentID, &draft.SourceConversationID, &draft.OutputLanguage,
+		&draft.HeadRevision, &draft.SelectedRevision, &draft.EditorID, &draft.EditorAgentID,
+		&draft.EditorSessionKey, &draft.EditorDisplayAfter, &draft.SaveScheduled,
+		&draft.SavedWorkflowID, &draft.SavedRevision, &draft.ExpiresAt,
+		&draft.CreatedAt, &draft.UpdatedAt, &draft.OriginWorkflowID,
+	); err != nil {
 		return protocol.WorkGraphWorkflowDraft{}, err
 	}
 	draft.ExpiresAt = draft.ExpiresAt.UTC()

@@ -36,11 +36,11 @@ describe("CreateRoomDialog submission", () => {
       />
     </I18N_CONTEXT.Provider>);
 
-    fireEvent.click(screen.getByRole("button", { name: "room.location_online" }));
+    fireEvent.click(screen.getByRole("button", { name: "team.online" }));
     expect(screen.getByRole("button", { name: "room.people" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByRole("button", { name: "room.agent_select_remove" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "room.skill_remove_label" })).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "room.agents" }));
-		expect(screen.getByRole("button", { name: "room.agent_select_remove Nova" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "room.skill_remove_label Nova" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "room.people" }));
     fireEvent.click(screen.getByRole("button", { name: "room.user_select_add Lee" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "room.create_action" })); });
@@ -58,16 +58,16 @@ describe("CreateRoomDialog submission", () => {
     const save = screen.getByRole("button", { name: "common.save" });
     act(() => { save.click(); save.click(); });
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    expect((screen.getByRole("textbox", { name: "room.name" }) as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByRole("button", { name: "room.agent_select_remove" }).getAttribute("aria-disabled")).toBe("true");
+    expect((screen.getByRole("textbox", { name: "capability.custom_mcp_name" }) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "room.skill_remove_label" }).getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
     expect(onCancel).not.toHaveBeenCalled();
     await act(async () => { reject(new Error("request failed")); });
     expect(screen.getByText("room.save_unconfirmed")).toBeTruthy();
-    expect((screen.getByRole("textbox", { name: "room.name" }) as HTMLInputElement).value).toBe("Research");
+    expect((screen.getByRole("textbox", { name: "capability.custom_mcp_name" }) as HTMLInputElement).value).toBe("Research");
     expect((screen.getByRole("button", { name: "common.save" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
-    fireEvent.keyDown(screen.getByRole("textbox", { name: "room.name" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "capability.custom_mcp_name" }), { key: "Enter" });
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });

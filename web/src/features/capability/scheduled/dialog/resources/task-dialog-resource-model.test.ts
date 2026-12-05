@@ -60,7 +60,7 @@ describe.each(["zh", "en"] as const)("scheduled selection labels in %s", (locale
     const options = buildRoomOptions(rooms, t);
     expect(options).toEqual([
       { value: a.room.id, label: "2 · Research" }, { value: b.room.id, label: "1 · research" },
-      { value: unnamed.room.id, label: `1 · ${t("room.untitled_collaboration")}` },
+      { value: unnamed.room.id, label: `1 · ${t("home.untitled_room")}` },
     ]);
     expect(buildRoomOptions([...rooms].reverse(), t)).toEqual([...options].reverse());
     expect(buildExecutionRoomOptions(rooms, t)).toEqual([options[0], options[2]]);

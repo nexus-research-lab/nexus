@@ -8,7 +8,7 @@ const AUTH_LABEL_KEYS: Record<ConnectorAuthType, TranslationKey> = {
   custom_mcp: "capability.connector_auth_custom_mcp",
   oauth2: "capability.connector_auth_oauth2",
   api_key: "capability.connector_auth_api_key",
-  token: "capability.connector_auth_token",
+  token: "capability.skill_source_token",
   none: "capability.connector_auth_none",
   local_pairing: "capability.connector_auth_local_pairing",
 };

@@ -4,14 +4,12 @@
 package operation
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
-	"io"
 	"maps"
 	"strings"
 
 	command "github.com/nexus-research-lab/nexus/internal/mcp/command"
+	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	goalsvc "github.com/nexus-research-lab/nexus/internal/service/goal"
 )
@@ -136,21 +134,7 @@ func planModeGoalMutationResult(operationName string) command.Result {
 	)
 }
 
-func decodeInput(input map[string]any, target any) error {
-	payload, err := json.Marshal(input)
-	if err != nil {
-		return fmt.Errorf("marshal input: %w", err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		return fmt.Errorf("decode input: %w", err)
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return fmt.Errorf("decode input: expected one JSON object")
-	}
-	return nil
-}
+func decodeInput(input map[string]any, target any) error { return sdktool.DecodeInput(input, target) }
 
 func goalPayload(item *protocol.Goal) map[string]any {
 	return goalPayloadWithOptions(item, goalPayloadOptions{})

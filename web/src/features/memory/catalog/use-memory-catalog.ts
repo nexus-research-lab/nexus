@@ -3,49 +3,26 @@
  * OUTPUT: stale-preserving 目录读取（Agent 来源另有工作区文件事件驱动的后台重读）、path-scoped 删除结果锁、只读对账和显式新意图入口。
  * POS: Memory Catalog 控制器；删除提交与目录刷新分离，普通刷新不得解除未知写入。
  */
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef} from "react";
 
 import { ApiRequestError } from "@/lib/api/core/http-error";
-import {
-  getResourceFailure,
-  projectMutationFailure,
-  type ResourceFailure,
-} from "@/lib/error-message";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { getResourceFailure, projectMutationFailure, type ResourceFailure } from "@/lib/error-message";
 import { useAppEventRefresh } from "@/lib/websocket/use-app-event-refresh";
+import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import type { MemorySnapshot } from "@/types/memory/memory";
 
 import type { MemorySource } from "../memory-source";
-
-import {
-  type ScopedMemoryScope,
-  type ScopedMemoryScopeRef,
-  useScopedMemoryState,
-} from "../use-scoped-memory-state";
+import { useScopedMemoryState, type ScopedMemoryScope, type ScopedMemoryScopeRef } from "../use-scoped-memory-state";
+import { isMemoryCatalogChange, projectMemoryCatalog, resolveSelectedMemoryPath, type MemoryFilter } from "./memory-catalog-model";
 import {
   canStartNewMemoryDeletionIntent,
-  type MemoryDeletionIssue,
   projectCommittedMemoryDeletion,
   projectMemoryDeletionFailure,
   removeMemoryDeletionIssue,
   upsertMemoryDeletionIssue,
+  type MemoryDeletionIssue,
 } from "./memory-deletion-recovery";
-import {
-  type MemoryFilter,
-  isMemoryCatalogChange,
-  projectMemoryCatalog,
-  resolveSelectedMemoryPath,
-} from "./memory-catalog-model";
 
 type MemoryDeleteIntent = "new" | "normal" | "retry";
 type MemoryDeletionAction = "delete" | "reconcile" | null;
@@ -78,16 +55,8 @@ interface MemoryDeletionCommandToken extends MemoryCatalogScope {
   title: string;
 }
 
-export function useMemoryCatalog(
-  source: MemorySource,
-  fallbackError: string,
-  fallbackDeleteError: string,
-) {
-  const ownerGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+export function useMemoryCatalog(source: MemorySource, fallbackError: string, fallbackDeleteError: string) {
+  const ownerGeneration = useAuthOwnerScopeGeneration();
   const sourceKey = source.key;
   const liveAgentId = source.liveAgentId;
   const scopeKey = `${ownerGeneration}\u0000${sourceKey}`;
@@ -110,37 +79,17 @@ export function useMemoryCatalog(
     }));
     try {
       const snapshot = await expectedScope.source.loadSnapshot();
-      if (!isCurrentDirectoryRequest(
-        scopeRef,
-        expectedScope,
-        directorySequenceRef,
-        requestSequence,
-      )) {
-        return;
-      }
+      if (!isCurrentDirectoryRequest(scopeRef, expectedScope, directorySequenceRef, requestSequence)) return;
       commit(expectedScope.key, (current) => ({
         ...current,
         error: null,
         isLoading: false,
         selectedPath: resolveSelectedMemoryPath(snapshot, current.selectedPath),
         snapshot,
-        // 普通/后台刷新只更新目录；它没有用户发起的 exact 对账意图，
-        // 因此不能解除任何 path-scoped outcome_unknown。
       }));
     } catch (error) {
-      if (!isCurrentDirectoryRequest(
-        scopeRef,
-        expectedScope,
-        directorySequenceRef,
-        requestSequence,
-      )) {
-        return;
-      }
-      commit(expectedScope.key, (current) => ({
-        ...current,
-        error: getResourceFailure(error, fallbackError),
-        isLoading: false,
-      }));
+      if (!isCurrentDirectoryRequest(scopeRef, expectedScope, directorySequenceRef, requestSequence)) return;
+      commit(expectedScope.key, (current) => ({ ...current, error: getResourceFailure(error, fallbackError), isLoading: false }));
     }
   }, [commit, fallbackError, scopeRef]);
 
@@ -165,96 +114,36 @@ export function useMemoryCatalog(
   });
 
   const projection = useMemo(
-    () => projectMemoryCatalog(
-      state.snapshot,
-      state.selectedPath,
-      state.filter,
-      state.query,
-    ),
+    () => projectMemoryCatalog(state.snapshot, state.selectedPath, state.filter, state.query),
     [state.filter, state.query, state.selectedPath, state.snapshot],
   );
 
-  const deleteTarget = useMemo(() => (
-    projection.allDocuments.find((document) => (
-      document.path === state.deleteTargetPath && document.kind !== "index"
-    )) ?? null
-  ), [projection.allDocuments, state.deleteTargetPath]);
+  const deleteTarget = useMemo(
+    () => projection.allDocuments.find((doc) => doc.path === state.deleteTargetPath && doc.kind !== "index") ?? null,
+    [projection.allDocuments, state.deleteTargetPath],
+  );
 
   const selectDocument = useCallback((path: string) => {
-    if (!projection.allDocuments.some((document) => document.path === path)) {
-      return;
-    }
-    commit(scopeKey, (current) => ({
-      ...current,
-      compactDocumentOpen: true,
-      deleteTargetPath: "",
-      selectedPath: path,
-    }));
+    if (!projection.allDocuments.some((doc) => doc.path === path)) return;
+    commit(scopeKey, (current) => ({ ...current, compactDocumentOpen: true, deleteTargetPath: "", selectedPath: path }));
   }, [commit, projection.allDocuments, scopeKey]);
 
-  const openDeleteConfirmation = useCallback((
-    path: string,
-    intent: MemoryDeleteIntent,
-  ) => {
-    if (activeCommandRef.current || state.deletingPath) {
-      return;
-    }
-    const target = projection.allDocuments.find((document) => (
-      document.path === path && document.kind !== "index"
-    ));
-    if (!target) {
-      return;
-    }
-    const issue = findExactDeletionIssue(
-      state.deleteIssues,
-      ownerGeneration,
-      sourceKey,
-      path,
-    );
-    const intentAllowed = intent === "normal"
-      ? !issue
-      : intent === "retry"
-        ? issue?.kind === "not_applied"
-        : Boolean(issue && canStartNewMemoryDeletionIntent(issue));
-    if (!intentAllowed) {
-      return;
-    }
-    commit(scopeKey, (current) => ({
-      ...current,
-      deleteIntent: intent,
-      deleteTargetPath: path,
-    }));
-  }, [
-    commit,
-    ownerGeneration,
-    projection.allDocuments,
-    scopeKey,
-    sourceKey,
-    state.deleteIssues,
-    state.deletingPath,
-  ]);
+  const openDeleteConfirmation = useCallback((path: string, intent: MemoryDeleteIntent) => {
+    if (activeCommandRef.current || state.deletingPath) return;
+    if (!projection.allDocuments.some((doc) => doc.path === path && doc.kind !== "index")) return;
+    const issue = findExactDeletionIssue(state.deleteIssues, ownerGeneration, sourceKey, path);
+    if (!isDeleteIntentAllowed(intent, issue)) return;
+    commit(scopeKey, (current) => ({ ...current, deleteIntent: intent, deleteTargetPath: path }));
+  }, [commit, ownerGeneration, projection.allDocuments, scopeKey, sourceKey, state.deleteIssues, state.deletingPath]);
 
-  const requestDeleteDocument = useCallback((path: string) => {
-    openDeleteConfirmation(path, "normal");
-  }, [openDeleteConfirmation]);
-  const retryDeleteDocument = useCallback((path: string) => {
-    openDeleteConfirmation(path, "retry");
-  }, [openDeleteConfirmation]);
-  const beginNewDeleteIntent = useCallback((path: string) => {
-    openDeleteConfirmation(path, "new");
-  }, [openDeleteConfirmation]);
+  const requestDeleteDocument = useCallback((path: string) => openDeleteConfirmation(path, "normal"), [openDeleteConfirmation]);
+  const retryDeleteDocument = useCallback((path: string) => openDeleteConfirmation(path, "retry"), [openDeleteConfirmation]);
+  const beginNewDeleteIntent = useCallback((path: string) => openDeleteConfirmation(path, "new"), [openDeleteConfirmation]);
   const cancelDeleteDocument = useCallback(() => {
-    commit(scopeKey, (current) => ({
-      ...current,
-      deleteIntent: "normal",
-      deleteTargetPath: "",
-    }));
+    commit(scopeKey, (current) => ({ ...current, deleteIntent: "normal", deleteTargetPath: "" }));
   }, [commit, scopeKey]);
 
-  const reconcileDeletionIssue = useCallback(async (
-    token: MemoryDeletionCommandToken,
-    issue: MemoryDeletionIssue,
-  ) => {
+  const reconcileDeletionIssue = useCallback(async (token: MemoryDeletionCommandToken, issue: MemoryDeletionIssue) => {
     const requestSequence = directorySequenceRef.current + 1;
     directorySequenceRef.current = requestSequence;
     commit(token.key, (current) => ({
@@ -264,34 +153,19 @@ export function useMemoryCatalog(
       error: current.error?.access ? current.error : null,
       isLoading: true,
     }));
+    const isStillCurrent = () => (
+      isCurrentDeletionCommand(scopeRef, token, activeCommandRef)
+      && directorySequenceRef.current === requestSequence
+    );
     try {
       const snapshot = await token.source.loadSnapshot();
-      if (!isCurrentDeletionCommand(
-        scopeRef,
-        token,
-        activeCommandRef,
-      ) || directorySequenceRef.current !== requestSequence) {
-        return;
-      }
-      const targetPresent = await memoryDocumentStillExists(
-        snapshot,
-        token.source,
-        token.path,
-      );
-      if (!isCurrentDeletionCommand(
-        scopeRef,
-        token,
-        activeCommandRef,
-      ) || directorySequenceRef.current !== requestSequence) {
-        return;
-      }
+      if (!isStillCurrent()) return;
+      const targetPresent = await memoryDocumentStillExists(snapshot, token.source, token.path);
+      if (!isStillCurrent()) return;
       commit(token.key, (current) => ({
         ...current,
         deleteIssues: targetPresent
-          ? upsertMemoryDeletionIssue(current.deleteIssues, {
-              ...issue,
-              directoryCheck: "target_present",
-            })
+          ? upsertMemoryDeletionIssue(current.deleteIssues, { ...issue, directoryCheck: "target_present" })
           : removeMemoryDeletionIssue(current.deleteIssues, token.path),
         error: null,
         isLoading: false,
@@ -299,179 +173,71 @@ export function useMemoryCatalog(
         snapshot,
       }));
     } catch (error) {
-      if (!isCurrentDeletionCommand(
-        scopeRef,
-        token,
-        activeCommandRef,
-      ) || directorySequenceRef.current !== requestSequence) {
-        return;
-      }
+      if (!isStillCurrent()) return;
       commit(token.key, (current) => ({
         ...current,
-        deleteIssues: upsertMemoryDeletionIssue(current.deleteIssues, {
-          ...issue,
-          directoryCheck: "failed",
-        }),
+        deleteIssues: upsertMemoryDeletionIssue(current.deleteIssues, { ...issue, directoryCheck: "failed" }),
         error: getResourceFailure(error, fallbackError),
         isLoading: false,
       }));
     }
   }, [commit, fallbackError, scopeRef]);
 
-  const confirmDeleteDocument = useCallback(async () => {
-    if (activeCommandRef.current || state.deletingPath) {
-      return;
-    }
-    const target = projection.allDocuments.find((document) => (
-      document.path === state.deleteTargetPath && document.kind !== "index"
-    ));
-    if (!target) {
-      cancelDeleteDocument();
-      return;
-    }
-    const expectedScope = scopeRef.current;
-    const existingIssue = findExactDeletionIssue(
-      state.deleteIssues,
-      expectedScope.ownerGeneration,
-      expectedScope.sourceKey,
-      target.path,
-    );
-    const intentAllowed = state.deleteIntent === "normal"
-      ? !existingIssue
-      : state.deleteIntent === "retry"
-        ? existingIssue?.kind === "not_applied"
-        : Boolean(
-            existingIssue && canStartNewMemoryDeletionIntent(existingIssue),
-          );
-    if (!intentAllowed) {
-      cancelDeleteDocument();
-      return;
-    }
-
-    const token: MemoryDeletionCommandToken = {
-      ...expectedScope,
-      id: commandSequenceRef.current + 1,
-      path: target.path,
-      title: target.title,
-    };
+  const withDeletionToken = useCallback(async (
+    path: string,
+    title: string,
+    run: (token: MemoryDeletionCommandToken) => Promise<void>,
+  ) => {
+    const token: MemoryDeletionCommandToken = { ...scopeRef.current, id: commandSequenceRef.current + 1, path, title };
     commandSequenceRef.current = token.id;
     activeCommandRef.current = token;
-    commit(token.key, (current) => ({
-      ...current,
-      deleteAction: "delete",
-      deleteIntent: "normal",
-      deleteTargetPath: "",
-      deletingPath: token.path,
-    }));
     try {
+      await run(token);
+    } finally {
+      if (activeCommandRef.current?.id === token.id) {
+        activeCommandRef.current = null;
+        commit(token.key, (current) => ({ ...current, deleteAction: null, deletingPath: "" }));
+      }
+    }
+  }, [commit, scopeRef]);
+
+  const confirmDeleteDocument = useCallback(async () => {
+    if (activeCommandRef.current || state.deletingPath) return;
+    const target = projection.allDocuments.find((doc) => doc.path === state.deleteTargetPath && doc.kind !== "index");
+    if (!target) { cancelDeleteDocument(); return; }
+    const expectedScope = scopeRef.current;
+    const existingIssue = findExactDeletionIssue(state.deleteIssues, expectedScope.ownerGeneration, expectedScope.sourceKey, target.path);
+    if (!isDeleteIntentAllowed(state.deleteIntent, existingIssue)) { cancelDeleteDocument(); return; }
+
+    await withDeletionToken(target.path, target.title, async (token) => {
+      commit(token.key, (current) => ({ ...current, deleteAction: "delete", deleteIntent: "normal", deleteTargetPath: "", deletingPath: token.path }));
       try {
         await token.source.deleteDocument(token.path);
       } catch (error) {
-        if (!isCurrentDeletionCommand(scopeRef, token, activeCommandRef)) {
-          return;
-        }
-        const issue = projectMemoryDeletionFailure(
-          projectMutationFailure(error, fallbackDeleteError),
-          token,
-        );
-        commit(token.key, (current) => ({
-          ...current,
-          deleteIssues: upsertMemoryDeletionIssue(current.deleteIssues, issue),
-        }));
-        if (issue.kind !== "not_applied") {
-          await reconcileDeletionIssue(token, issue);
-        }
+        if (!isCurrentDeletionCommand(scopeRef, token, activeCommandRef)) return;
+        const issue = projectMemoryDeletionFailure(projectMutationFailure(error, fallbackDeleteError), token);
+        commit(token.key, (current) => ({ ...current, deleteIssues: upsertMemoryDeletionIssue(current.deleteIssues, issue) }));
+        if (issue.kind !== "not_applied") await reconcileDeletionIssue(token, issue);
         return;
       }
-
-      if (!isCurrentDeletionCommand(scopeRef, token, activeCommandRef)) {
-        return;
-      }
-      // DELETE 的完整成功响应是提交证据；后续目录读取失败只能重刷目录，
-      // 不能把已提交删除降级成普通失败或再次 DELETE。
+      if (!isCurrentDeletionCommand(scopeRef, token, activeCommandRef)) return;
       const committedIssue = projectCommittedMemoryDeletion(token);
-      commit(token.key, (current) => ({
-        ...current,
-        deleteIssues: upsertMemoryDeletionIssue(
-          current.deleteIssues,
-          committedIssue,
-        ),
-      }));
+      commit(token.key, (current) => ({ ...current, deleteIssues: upsertMemoryDeletionIssue(current.deleteIssues, committedIssue) }));
       await reconcileDeletionIssue(token, committedIssue);
-    } finally {
-      if (activeCommandRef.current?.id === token.id) {
-        activeCommandRef.current = null;
-        commit(token.key, (current) => ({
-          ...current,
-          deleteAction: null,
-          deletingPath: "",
-        }));
-      }
-    }
-  }, [
-    cancelDeleteDocument,
-    commit,
-    fallbackDeleteError,
-    projection.allDocuments,
-    reconcileDeletionIssue,
-    scopeRef,
-    state.deleteIntent,
-    state.deleteIssues,
-    state.deleteTargetPath,
-    state.deletingPath,
-  ]);
+    });
+  }, [cancelDeleteDocument, commit, fallbackDeleteError, projection.allDocuments, reconcileDeletionIssue, scopeRef, state.deleteIntent, state.deleteIssues, state.deleteTargetPath, state.deletingPath, withDeletionToken]);
 
   const reconcileDeleteDocument = useCallback(async (path: string) => {
-    if (activeCommandRef.current || state.deletingPath) {
-      return;
-    }
+    if (activeCommandRef.current || state.deletingPath) return;
     const expectedScope = scopeRef.current;
-    const issue = findExactDeletionIssue(
-      state.deleteIssues,
-      expectedScope.ownerGeneration,
-      expectedScope.sourceKey,
-      path,
-    );
-    if (!issue || issue.kind === "not_applied") {
-      return;
-    }
-    const token: MemoryDeletionCommandToken = {
-      ...expectedScope,
-      id: commandSequenceRef.current + 1,
-      path: issue.path,
-      title: issue.title,
-    };
-    commandSequenceRef.current = token.id;
-    activeCommandRef.current = token;
-    try {
-      await reconcileDeletionIssue(token, issue);
-    } finally {
-      if (activeCommandRef.current?.id === token.id) {
-        activeCommandRef.current = null;
-        commit(token.key, (current) => ({
-          ...current,
-          deleteAction: null,
-          deletingPath: "",
-        }));
-      }
-    }
-  }, [
-    commit,
-    reconcileDeletionIssue,
-    scopeRef,
-    state.deleteIssues,
-    state.deletingPath,
-  ]);
+    const issue = findExactDeletionIssue(state.deleteIssues, expectedScope.ownerGeneration, expectedScope.sourceKey, path);
+    if (!issue || issue.kind === "not_applied") return;
+    await withDeletionToken(issue.path, issue.title, (token) => reconcileDeletionIssue(token, issue));
+  }, [reconcileDeletionIssue, scopeRef, state.deleteIssues, state.deletingPath, withDeletionToken]);
 
-  const closeCompactDocument = useCallback(() => {
-    commit(scopeKey, (current) => ({ ...current, compactDocumentOpen: false }));
-  }, [commit, scopeKey]);
-  const setFilter = useCallback((filter: MemoryFilter) => {
-    commit(scopeKey, (current) => ({ ...current, filter }));
-  }, [commit, scopeKey]);
-  const setQuery = useCallback((query: string) => {
-    commit(scopeKey, (current) => ({ ...current, query }));
-  }, [commit, scopeKey]);
+  const closeCompactDocument = useCallback(() => commit(scopeKey, (current) => ({ ...current, compactDocumentOpen: false })), [commit, scopeKey]);
+  const setFilter = useCallback((filter: MemoryFilter) => commit(scopeKey, (current) => ({ ...current, filter })), [commit, scopeKey]);
+  const setQuery = useCallback((query: string) => commit(scopeKey, (current) => ({ ...current, query })), [commit, scopeKey]);
 
   return {
     catalog: {
@@ -485,47 +251,29 @@ export function useMemoryCatalog(
       truncated: projection.truncated,
     },
     document: {
-      beginNewDeleteIntent,
-      cancelDeleteDocument,
-      closeCompactDocument,
-      compactDocumentOpen: state.compactDocumentOpen,
-      confirmDeleteDocument,
-      deleteAction: state.deleteAction,
-      deleteIntent: state.deleteIntent,
-      deleteIssues: state.deleteIssues,
-      deleteTarget,
-      deletingPath: state.deletingPath,
-      reconcileDeleteDocument,
-      requestDeleteDocument,
-      retryDeleteDocument,
-      selectDocument,
-      selectedDocument: projection.selectedDocument,
+      beginNewDeleteIntent, cancelDeleteDocument, closeCompactDocument,
+      compactDocumentOpen: state.compactDocumentOpen, confirmDeleteDocument,
+      deleteAction: state.deleteAction, deleteIntent: state.deleteIntent,
+      deleteIssues: state.deleteIssues, deleteTarget, deletingPath: state.deletingPath,
+      reconcileDeleteDocument, requestDeleteDocument, retryDeleteDocument,
+      selectDocument, selectedDocument: projection.selectedDocument,
     },
-    resource: {
-      error: state.error,
-      isLoading: state.isLoading,
-      refresh,
-      snapshot: state.snapshot,
-    },
+    resource: { error: state.error, isLoading: state.isLoading, refresh, snapshot: state.snapshot },
   };
 }
 
 function createMemoryCatalogState(scopeKey: string): MemoryCatalogState {
   return {
-    compactDocumentOpen: false,
-    deleteAction: null,
-    deleteIntent: "normal",
-    deleteIssues: [],
-    deleteTargetPath: "",
-    deletingPath: "",
-    error: null,
-    filter: "all",
-    isLoading: true,
-    query: "",
-    selectedPath: "",
-    snapshot: null,
-    scopeKey,
+    compactDocumentOpen: false, deleteAction: null, deleteIntent: "normal",
+    deleteIssues: [], deleteTargetPath: "", deletingPath: "", error: null,
+    filter: "all", isLoading: true, query: "", selectedPath: "", snapshot: null, scopeKey,
   };
+}
+
+function isDeleteIntentAllowed(intent: MemoryDeleteIntent, issue: MemoryDeletionIssue | null): boolean {
+  if (intent === "normal") return !issue;
+  if (intent === "retry") return issue?.kind === "not_applied";
+  return Boolean(issue && canStartNewMemoryDeletionIntent(issue));
 }
 
 function findExactDeletionIssue(
@@ -534,11 +282,7 @@ function findExactDeletionIssue(
   sourceKey: string,
   path: string,
 ): MemoryDeletionIssue | null {
-  return issues.find((issue) => (
-    issue.ownerGeneration === ownerGeneration
-    && issue.sourceKey === sourceKey
-    && issue.path === path
-  )) ?? null;
+  return issues.find((issue) => issue.ownerGeneration === ownerGeneration && issue.sourceKey === sourceKey && issue.path === path) ?? null;
 }
 
 function isCurrentDirectoryRequest(
@@ -563,25 +307,15 @@ function isCurrentDeletionCommand(
     && isAuthOwnerScopeGenerationCurrent(token.ownerGeneration);
 }
 
-async function memoryDocumentStillExists(
-  snapshot: MemorySnapshot,
-  source: MemorySource,
-  path: string,
-): Promise<boolean> {
-  if (snapshot.documents.some((document) => document.path === path)) {
-    return true;
-  }
-  if (!snapshot.truncated) {
-    return false;
-  }
+async function memoryDocumentStillExists(snapshot: MemorySnapshot, source: MemorySource, path: string): Promise<boolean> {
+  if (snapshot.documents.some((doc) => doc.path === path)) return true;
+  if (!snapshot.truncated) return false;
   // 截断目录中的“未出现”不是缺失证据；只在这一小概率分支读取 exact path。
   try {
     await source.readDocument(path);
     return true;
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 404) {
-      return false;
-    }
+    if (error instanceof ApiRequestError && error.status === 404) return false;
     throw error;
   }
 }

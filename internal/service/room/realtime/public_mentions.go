@@ -186,32 +186,33 @@ func publicMentionWakesFromMessage(
 }
 
 func protocolAgentMentions(value any) []protocol.AgentMention {
-	result := make([]protocol.AgentMention, 0)
+	appendMention := func(result []protocol.AgentMention, payload map[string]any) []protocol.AgentMention {
+		return append(result, protocol.AgentMention{
+			AgentID:   strings.TrimSpace(anyString(payload["agent_id"])),
+			Label:     strings.TrimSpace(anyString(payload["label"])),
+			HandoffID: strings.TrimSpace(anyString(payload["handoff_id"])),
+		})
+	}
 	switch typed := value.(type) {
 	case []protocol.AgentMention:
-		return append(result, typed...)
+		return slices.Clone(typed)
 	case []map[string]any:
+		result := make([]protocol.AgentMention, 0, len(typed))
 		for _, payload := range typed {
-			result = append(result, protocol.AgentMention{
-				AgentID:   strings.TrimSpace(anyString(payload["agent_id"])),
-				Label:     strings.TrimSpace(anyString(payload["label"])),
-				HandoffID: strings.TrimSpace(anyString(payload["handoff_id"])),
-			})
+			result = appendMention(result, payload)
 		}
+		return result
 	case []any:
+		result := make([]protocol.AgentMention, 0, len(typed))
 		for _, item := range typed {
-			payload, ok := item.(map[string]any)
-			if !ok {
-				continue
+			if payload, ok := item.(map[string]any); ok {
+				result = appendMention(result, payload)
 			}
-			result = append(result, protocol.AgentMention{
-				AgentID:   strings.TrimSpace(anyString(payload["agent_id"])),
-				Label:     strings.TrimSpace(anyString(payload["label"])),
-				HandoffID: strings.TrimSpace(anyString(payload["handoff_id"])),
-			})
 		}
+		return result
+	default:
+		return []protocol.AgentMention{}
 	}
-	return result
 }
 
 func (s *Service) enqueuePublicMentionWake(roundValue *activeRoomRound, wake publicMentionWake) {
@@ -630,13 +631,15 @@ func (s *Service) admitPublicMentionWakes(
 	accepted := make([]publicMentionWake, 0, len(wakes))
 	acceptedGuarded := 0
 	acceptedIDs := make(map[string]struct{}, len(wakes))
+	rejectWake := func(wake publicMentionWake) {
+		s.terminalizePublicMentionWakes(ctx, parentRound.OwnerUserID, parentRound.ConversationID, []publicMentionWake{wake}, "error")
+	}
 	for _, wake := range wakes {
-		if normalizeWakeQueueSource(wake) != protocol.InputQueueSourceAgentPublicMention ||
-			strings.TrimSpace(wake.HandoffID) == "" {
+		handoffID := strings.TrimSpace(wake.HandoffID)
+		if normalizeWakeQueueSource(wake) != protocol.InputQueueSourceAgentPublicMention || handoffID == "" {
 			accepted = append(accepted, wake)
 			continue
 		}
-		handoffID := strings.TrimSpace(wake.HandoffID)
 		if _, duplicate := acceptedIDs[handoffID]; duplicate {
 			// 同一批次的重复 span 只保留一份，Claim 仍负责跨进程去重。
 			continue
@@ -644,18 +647,11 @@ func (s *Service) admitPublicMentionWakes(
 		acceptedIDs[handoffID] = struct{}{}
 		sourceAgentID := strings.TrimSpace(wake.SourceAgentID)
 		targetAgentID := strings.TrimSpace(wake.TargetAgentID)
-		existing, hasExisting := existingByID[handoffID]
-		if hasExisting {
+		if existing, hasExisting := existingByID[handoffID]; hasExisting {
 			if strings.TrimSpace(existing.RootRoundID) != rootRoundID ||
 				strings.TrimSpace(existing.SourceAgentID) != sourceAgentID ||
 				strings.TrimSpace(existing.TargetAgentID) != targetAgentID {
-				s.terminalizePublicMentionWakes(
-					ctx,
-					parentRound.OwnerUserID,
-					parentRound.ConversationID,
-					[]publicMentionWake{wake},
-					"error",
-				)
+				rejectWake(wake)
 				continue
 			}
 			if roomPublicHandoffIsTerminal(existing.Status) {
@@ -663,59 +659,16 @@ func (s *Service) admitPublicMentionWakes(
 				continue
 			}
 			if roomPublicHandoffIsInFlight(existing.Status) {
-				// claimed/started 可能正由另一条恢复路径消费；保持幂等，
-				// 不再重新 claim 或回写一个正在执行的边。
+				// claimed/started 可能正由另一条恢复路径消费；保持幂等。
 				accepted = append(accepted, wake)
 				acceptedGuarded++
 				continue
 			}
 		}
-		if acceptedGuarded >= roomMaxHandoffFanout {
-			s.terminalizePublicMentionWakes(
-				ctx,
-				parentRound.OwnerUserID,
-				parentRound.ConversationID,
-				[]publicMentionWake{wake},
-				"error",
-			)
-			continue
-		}
-		projectedRootHandoffs := historicalRootHandoffs + acceptedGuarded + 1
-		if projectedRootHandoffs > roomMaxRootHandoffs {
-			s.terminalizePublicMentionWakes(
-				ctx,
-				parentRound.OwnerUserID,
-				parentRound.ConversationID,
-				[]publicMentionWake{wake},
-				"error",
-			)
-			continue
-		}
-		if hasExisting {
-			// annotation 在 start 前已经 Detect；恢复路径也会再次看到同一
-			// 条边。ledger 身份必须一致，资源上限也不能因为恢复而绕过。
-			if sourceAgentID == "" || targetAgentID == "" || sourceAgentID == targetAgentID {
-				s.terminalizePublicMentionWakes(
-					ctx,
-					parentRound.OwnerUserID,
-					parentRound.ConversationID,
-					[]publicMentionWake{wake},
-					"error",
-				)
-				continue
-			}
-			accepted = append(accepted, wake)
-			acceptedGuarded++
-			continue
-		}
-		if sourceAgentID == "" || targetAgentID == "" || sourceAgentID == targetAgentID {
-			s.terminalizePublicMentionWakes(
-				ctx,
-				parentRound.OwnerUserID,
-				parentRound.ConversationID,
-				[]publicMentionWake{wake},
-				"error",
-			)
+		if acceptedGuarded >= roomMaxHandoffFanout ||
+			historicalRootHandoffs+acceptedGuarded+1 > roomMaxRootHandoffs ||
+			sourceAgentID == "" || targetAgentID == "" || sourceAgentID == targetAgentID {
+			rejectWake(wake)
 			continue
 		}
 		accepted = append(accepted, wake)
@@ -1235,18 +1188,7 @@ func (s *Service) queueBusyPublicMentionWakes(
 		}
 	}
 	if dispatchQueued {
-		s.StartSessionBackgroundTask(
-			sessionKey,
-			parentRound.OwnerUserID,
-			func(taskCtx context.Context) {
-				s.dispatchNextInputQueueItem(
-					taskCtx,
-					sessionKey,
-					parentRound.RoomID,
-					parentRound.ConversationID,
-				)
-			},
-		)
+		s.scheduleRoomInputQueueDispatch(sessionKey, parentRound.OwnerUserID, parentRound.RoomID, parentRound.ConversationID)
 	}
 	return ready, nil
 }

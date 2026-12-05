@@ -10,9 +10,22 @@ import { cn } from "@/shared/ui/class-name";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 import type { WorkspaceFileArtifactContent } from "@/types/conversation/message/content";
 
-import { buildWorkspaceFileArtifactEntries } from "./workspace-file-artifact-list-model";
 import { FileArtifactBlock } from "./file/file-artifact-block";
 import { firstNonEmptyArtifactValue } from "./artifact-path-model";
+
+function buildWorkspaceFileArtifactEntries(
+  artifacts: WorkspaceFileArtifactContent[],
+  workspaceAgentId?: string | null,
+): Array<{ artifact: WorkspaceFileArtifactContent; key: string }> {
+  const entries = new Map<string, WorkspaceFileArtifactContent>();
+  artifacts.forEach((artifact, index) => {
+    const agentId = firstNonEmptyArtifactValue(artifact.workspace_agent_id, workspaceAgentId);
+    const path = artifact.path.trim();
+    // Unknown provenance cannot prove two records point to the same file.
+    entries.set(agentId && path ? JSON.stringify([agentId, path]) : `unresolved:${index}`, artifact);
+  });
+  return Array.from(entries, ([key, artifact]) => ({ artifact, key }));
+}
 
 interface WorkspaceFileArtifactListProps {
   artifacts: WorkspaceFileArtifactContent[];

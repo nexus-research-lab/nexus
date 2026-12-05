@@ -18,7 +18,7 @@ import (
 )
 
 type graphNodeViewerStub struct {
-	executionViewer
+	executionService
 	detail                          *protocol.ExecutionGraphNodeDetailView
 	owner, session, execution, node string
 	calls                           int

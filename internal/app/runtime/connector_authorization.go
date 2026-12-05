@@ -13,9 +13,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
 	connectorauthorizationmcp "github.com/nexus-research-lab/nexus/internal/mcp/connectorauthorization"
-	connectorauthorizationcontract "github.com/nexus-research-lab/nexus/internal/mcp/connectorauthorization/contract"
 	"github.com/nexus-research-lab/nexus/internal/mcp/sdktool"
-	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
 	connectorsvc "github.com/nexus-research-lab/nexus/internal/service/connectors"
 )
 
@@ -36,104 +34,32 @@ type AuthorizationRedirectControl interface {
 
 // NewConnectorAuthorizationToolBuilder 只向当前 owner 主智能体的 WebSocket
 // 私有 DM 注入授权工具。全部身份字段来自 fresh Agent/principal/lease 记录。
-func NewConnectorAuthorizationToolBuilder(
-	svc connectorauthorizationcontract.Service,
-	agents AgentResolver,
-) ToolBuilder {
+func NewConnectorAuthorizationToolBuilder(svc connectorauthorizationmcp.Service, agents AgentResolver) ToolBuilder {
 	return func(ctx context.Context, round nexusmcp.RoundContext) []sdktool.Tool {
-		agentValue := round.CommandContext.Agent
-		sessionKey := round.SessionKey
-		roundID := round.RoundID
-		sourceContextType := round.SourceContextType
-		sourceContextID := round.SourceContextID
-		if svc == nil || agents == nil || agentValue == nil {
+		if svc == nil {
 			return nil
 		}
-		agentID := strings.TrimSpace(agentValue.AgentID)
-		sessionKey = strings.TrimSpace(sessionKey)
-		roundID = strings.TrimSpace(roundID)
-		sourceContextType = strings.ToLower(strings.TrimSpace(sourceContextType))
-		sourceContextID = strings.TrimSpace(sourceContextID)
-		contextKind, _, surfaceOK := mcpSurfaceContext(agentID, sessionKey)
-		if agentID == "" || sessionKey == "" || roundID == "" ||
-			!surfaceOK || contextKind != "agent" {
-			return nil
-		}
-		lease, ok := runtimectx.RuntimeRoundLeaseFromContext(ctx)
+		resolved, ok, humanTrusted := resolveMainAgentAuthContext(ctx, agents, round)
 		if !ok {
 			return nil
 		}
-		record, err := agents.GetAgent(ctx, agentID)
-		if err != nil ||
-			record == nil ||
-			strings.TrimSpace(record.AgentID) != agentID ||
-			strings.TrimSpace(record.OwnerUserID) == "" ||
-			!record.IsMain {
-			return nil
-		}
-		sctx := connectorauthorizationcontract.ServerContext{
-			OwnerUserID:            strings.TrimSpace(record.OwnerUserID),
-			CurrentAgentID:         agentID,
-			BusinessSessionKey:     sessionKey,
-			RootRoundID:            roundID,
-			RuntimeLeaseSessionKey: lease.SessionKey,
-			RuntimeLeaseRoundID:    lease.RoundID,
-			ContextKind:            contextKind,
+		sctx := connectorauthorizationmcp.ServerContext{
+			OwnerUserID:            resolved.ownerUserID,
+			CurrentAgentID:         resolved.agentID,
+			BusinessSessionKey:     resolved.sessionKey,
+			RootRoundID:            resolved.roundID,
+			RuntimeLeaseSessionKey: resolved.leaseSessionKey,
+			RuntimeLeaseRoundID:    resolved.leaseRoundID,
+			ContextKind:            resolved.contextKind,
 			IsMainAgent:            true,
 		}
-		tools := func() []sdktool.Tool {
-			return connectorauthorizationmcp.BuildTools(svc, sctx)
+		if humanTrusted {
+			sctx.PrincipalUserID = resolved.principalUserID
+			sctx.PrincipalRole = resolved.principalRole
+			sctx.AuthMethod = resolved.authMethod
+			sctx.AuthSessionID = resolved.authSessionID
 		}
-		if sourceContextType != contextKind || sourceContextID != agentID {
-			return tools()
-		}
-		role, authMethod, localSingleUser, ok := trustedPrincipal(
-			ctx, record.OwnerUserID,
-		)
-		if !ok {
-			return tools()
-		}
-		principal := authctx.PrincipalFromContext(ctx)
-		if principal == nil ||
-			strings.TrimSpace(principal.UserID) != record.OwnerUserID {
-			return tools()
-		}
-		authSessionID := ""
-		if principal.SessionID != nil {
-			authSessionID = strings.TrimSpace(*principal.SessionID)
-		}
-		switch authMethod {
-		case authctx.AuthMethodPassword:
-			if authSessionID == "" {
-				return tools()
-			}
-		case authctx.AuthMethodLocal:
-			evidence, hasEvidence := authctx.InteractiveHumanEvidenceFromContext(ctx)
-			if !localSingleUser ||
-				!hasEvidence ||
-				evidence.Source != "desktop_session_token" {
-				return tools()
-			}
-		default:
-			// Bearer/runtime principals cannot satisfy the human-presence
-			// requirement of Connector authorization.
-			return tools()
-		}
-		if _, routeOK := trustedRoute(
-			record.AgentID,
-			sourceContextType,
-			sessionKey,
-			roundID,
-			lease.SessionKey,
-			lease.RoundID,
-		); !routeOK {
-			return tools()
-		}
-		sctx.PrincipalUserID = strings.TrimSpace(principal.UserID)
-		sctx.PrincipalRole = role
-		sctx.AuthMethod = authMethod
-		sctx.AuthSessionID = authSessionID
-		return tools()
+		return connectorauthorizationmcp.BuildTools(svc, sctx)
 	}
 }
 

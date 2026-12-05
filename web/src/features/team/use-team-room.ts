@@ -6,7 +6,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 
 import {
@@ -23,11 +22,8 @@ import {
 } from "@/lib/api/conversation/team-api";
 import { ApiRequestError } from "@/lib/api/core/http-error";
 import { useWebSocket } from "@/lib/websocket/use-socket";
-import {
-  captureAuthOwnerScopeGeneration,
-  isAuthOwnerScopeGenerationCurrent,
-  subscribeAuthOwnerScopeGeneration,
-} from "@/shared/auth/auth-owner-generation";
+import { captureAuthOwnerScopeGeneration, isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
+import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { hasTeamAccess, useAuth } from "@/shared/auth/auth-context";
 import { generateUuid } from "@/shared/lib/uuid";
 
@@ -67,11 +63,7 @@ export function useTeamRoom(roomId: string | null) {
   const outboxRef = useRef<TeamMessageOutbox | null>(null);
   const controlUserId = status?.control_user_id ?? status?.user_id;
   const organizationId = status?.organization_id;
-  const ownerGeneration = useSyncExternalStore(
-    subscribeAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-    captureAuthOwnerScopeGeneration,
-  );
+  const ownerGeneration = useAuthOwnerScopeGeneration();
 
   const restorePending = useCallback(() => {
     const pending = outboxRef.current?.read()[0] ?? null;

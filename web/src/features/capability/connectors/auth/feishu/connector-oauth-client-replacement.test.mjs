@@ -40,7 +40,7 @@ test("Feishu Docs presents official QR as the primary choose-or-create flow", as
   const userAuthorization = getFeishuDeviceAuthPresentation(
     "user_authorization",
   );
-  assert.equal(userAuthorization.title, "capability.connector_flow_feishu_title");
+  assert.equal(userAuthorization.title, "capability.feishu_connect_title");
   assert.equal(userAuthorization.showQRCode, false);
   assert.equal(userAuthorization.actionLabel, "capability.connector_flow_continue_auth");
 
