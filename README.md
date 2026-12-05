@@ -22,16 +22,15 @@
 
 ## Overview
 
-Nexus is a multi-agent collaboration platform for enterprises, research teams, and developers. Agents can be named independently, own their own workspaces, and keep runtime-managed, file-based memory, so task context and knowledge can continue across sessions. Rooms can organize multiple agents to discuss, divide work, and synthesize results around complex tasks, while DMs support focused work with a single agent.
+Nexus is an open-source Agent workspace for individuals, research teams, and developers—bringing a personal assistant, directory-scoped projects, and multi-agent team collaboration into one place:
 
-Compared with traditional single-agent AI office tools, Nexus provides:
+- **Main window front desk & background tasks**: one persistent main conversation answers quick asks immediately while delegating coding, research, and file generation to parallel background threads (with automatic thread reuse), collecting final files in the right-hand Outputs panel for instant preview
+- **Projects**: bind a local or workspace directory with standing project instructions, attached context files, isolated project memory, scheduled tasks, and project threads for long-running work on one codebase or folder
+- **Multi-agent Room collaboration**: organize independently named agents—each with its own workspace and file-based memory—inside Rooms to divide work, hand off, review, and track progress with Goals and WorkGraphs
+- **Persistent memory & proactive execution**: the bundled `nxs` runtime maintains `MEMORY.md` and `memory/` topic files (plus `SOUL.md` for main-agent voice tuning), paired with scheduled tasks, one-shot `follow_up` reminders, and quiet Echo checks
+- **Desktop & external integrations**: built-in workbench browser and multi-profile Chrome extension (code mode), desktop Computer Use (CUA), bundled office Skills (Word, PDF, PowerPoint, Excel), and Connectors for Feishu Docs, DingTalk AI Tables, Tencent Docs, Yuque, and custom MCP servers
 
-- Multi-agent collaboration: multiple agents can participate in the same task and produce results together
-- Persistent memory and knowledge accumulation: the bundled `nxs` runtime maintains a `MEMORY.md` index and topic files under `memory/` in each Agent workspace
-- Proactive execution: Echo follow-ups, scheduled tasks, and environment awareness help agents move work forward
-- Flexible extensibility: bundled Skills read, create, edit, render, and verify Word, PDF, PowerPoint, and Excel files, while Connectors integrate Feishu Docs, DingTalk AI Tables, Tencent Docs, Yuque, and custom MCP services
-
-Nexus brings agent management, task collaboration, and external service connections into one unified platform for a modern AI collaboration ecosystem.
+Nexus unifies personal assistance, project workspaces, multi-agent collaboration, and external tool integrations behind an open runtime architecture.
 
 ---
 
@@ -52,11 +51,12 @@ Nexus brings agent management, task collaboration, and external service connecti
 
 | **Category** | **Capabilities** | **Benefit** |
 |--------------|------------------|-------------|
-| **Agent Management** | Independent identity, workspace, skill configuration, and runtime-managed file memory | Continuous workflows with less repeated context |
-| **Room Collaboration** | Multi-agent collaboration with @mentions, targeted replies, and multi-threaded progress | Clear division of work for team-style collaboration |
-| **Proactive Execution** | Echo follow-ups, scheduled tasks, and environment awareness | Agents can move work forward instead of only responding |
-| **Skills & Connectors** | Skill extensions and Connector integrations with external services | Extensible business logic and integration with existing systems |
-| **Deployment Flexibility** | Web UI, Docker/source server deployment, and native macOS/Windows desktop apps | Fits multiple platforms and deployment scenarios |
+| **Main Window & Background Tasks** | Persistent front desk, automatic parallel/reused background threads, and Tasks / Outputs panels | Instant replies in main chat while heavy work runs in parallel with previewable deliverables |
+| **Projects** | Bound work directory, standing instructions, attached context, isolated project memory, and project threads | Long-running work scoped cleanly to one repository or folder without mixing memories |
+| **Agents & Room Collaboration** | Independent identities, workspaces, file memory, Room @mentions, reviews, and WorkGraphs | Clear multi-role division of work with durable handoff context |
+| **Proactive Execution** | Scheduled tasks, one-shot `follow_up` checks, and quiet Echo runs | Work keeps moving automatically and only interrupts when something needs your attention |
+| **Desktop, Skills & Connectors** | Workbench browser, multi-profile Chrome extension, Computer Use (CUA), Skills, and MCP | Connects local files, web apps, native desktop apps, and external business systems |
+| **Deployment Flexibility** | Web UI, Docker/source server deployment, and native macOS/Windows desktop apps | Fits local personal workflows and shared team deployments |
 
 ---
 
