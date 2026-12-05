@@ -17,6 +17,7 @@ import (
 	appruntime "github.com/nexus-research-lab/nexus/internal/app/runtime"
 	appworkgraph "github.com/nexus-research-lab/nexus/internal/app/workgraph"
 	"github.com/nexus-research-lab/nexus/internal/config"
+	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
 	"github.com/nexus-research-lab/nexus/internal/infra/hostmemory"
 	"github.com/nexus-research-lab/nexus/internal/infra/logx"
 	executionoperation "github.com/nexus-research-lab/nexus/internal/mcp/command/execution/operation"
@@ -68,6 +69,7 @@ import (
 	queueadmissionstore "github.com/nexus-research-lab/nexus/internal/storage/queueadmission"
 	threadstore "github.com/nexus-research-lab/nexus/internal/storage/thread"
 	workgraphworkflowstore "github.com/nexus-research-lab/nexus/internal/storage/workgraphworkflow"
+	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
 )
 
 // AppServices 表示完整应用运行所需的核心依赖容器。
@@ -422,6 +424,8 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	dmService.SetResidentScopes(projectService, threadService)
 	projectService.SetCoordinatorRuntime(core.Agent, dmService, automationService, threadService)
 	threadService.SetRuntime(core.Agent, dmService, projectService, core.Room)
+	// 项目协调者与项目线程的 session 目录随项目状态目录存放；transcript 仍在主智能体 workspace 对应的 runtime 目录。
+	workspacestore.RegisterProjectSessionResolver(appfs.StateRoot(), threadService)
 	deliveryService.SetMainWindow(core.Agent, core.Room, threadService)
 	memoryMaintenance := memorymaintenancesvc.NewCoordinator(cfg, core.Agent, providerService, preferencesService, authService, runtimeManager)
 	memoryMaintenance.SetLogger(logger.With("component", "memory.maintenance"))

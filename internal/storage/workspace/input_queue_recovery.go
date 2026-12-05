@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"time"
 
+	"github.com/nexus-research-lab/nexus/internal/infra/confinedfs"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
 
@@ -67,7 +69,63 @@ func (s *InputQueueStore) LocationsForWorkspace(owner, workspace string) ([]Inpu
 		return nil, err
 	}
 	defer root.Close()
-	sessions, err := root.OpenRootNoSymlink(".agents/sessions")
+	// 项目对话的队列在项目状态目录里，这里只收仍归 Agent workspace 的会话；
+	// 归属解析失败时照常返回，让之后的队列读写报错，而不是在恢复时静默丢掉队列。
+	return s.locationsUnder(root, workspaceSessionsDir, owner, workspace, func(sessionKey string) bool {
+		home, homeErr := s.paths.sessionHome(owner, workspace, sessionKey)
+		return homeErr != nil || home.root == workspace
+	})
+}
+
+// LocationsForProjectSessions discovers the main Agent's project conversation
+// queues, which live under state/projects/<project_id>/sessions/. A journal is
+// accepted only when the session key belongs to agentID and still resolves to
+// the project directory it was found in.
+func (s *InputQueueStore) LocationsForProjectSessions(owner, agentID, workspace string) ([]InputQueueLocation, error) {
+	projectsPath := s.paths.ownerProjectStateRoot(owner)
+	projects, err := openManagedSubtree(s.paths.StateRoot, projectsPath, false, storageDirectoryMode())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer projects.Close()
+	entries, err := fs.ReadDir(projects.FS(), ".")
+	if err != nil {
+		return nil, err
+	}
+	var locations []InputQueueLocation
+	var failures []error
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		projectRoot := filepath.Join(projectsPath, entry.Name())
+		found, scanErr := s.locationsUnder(projects, path.Join(entry.Name(), projectSessionsDir), owner, workspace, func(sessionKey string) bool {
+			if protocol.ParseSessionKey(sessionKey).AgentID != agentID {
+				return false
+			}
+			home, homeErr := s.paths.sessionHome(owner, workspace, sessionKey)
+			return homeErr == nil && home.root == projectRoot
+		})
+		locations = append(locations, found...)
+		if scanErr != nil {
+			failures = append(failures, fmt.Errorf("scan project %s: %w", entry.Name(), scanErr))
+		}
+	}
+	return locations, errors.Join(failures...)
+}
+
+// locationsUnder reads every session journal below sessionsDir of root.
+func (s *InputQueueStore) locationsUnder(
+	root *confinedfs.Root,
+	sessionsDir string,
+	owner string,
+	workspace string,
+	accept func(sessionKey string) bool,
+) ([]InputQueueLocation, error) {
+	sessions, err := root.OpenRootNoSymlink(sessionsDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -96,7 +154,7 @@ func (s *InputQueueStore) LocationsForWorkspace(owner, workspace string) ([]Inpu
 		seen := map[protocol.InputQueueScope]bool{}
 		for _, row := range rows {
 			item, ok := inputQueueItemFromAny(row["item"])
-			if !ok || item.SessionKey == "" || item.OwnerUserID != owner || entry.Name() != encodeSessionDirName(item.SessionKey) {
+			if !ok || item.SessionKey == "" || item.OwnerUserID != owner || entry.Name() != encodeSessionDirName(item.SessionKey) || !accept(item.SessionKey) {
 				continue
 			}
 			scope := protocol.NormalizeInputQueueScope(string(item.Scope))

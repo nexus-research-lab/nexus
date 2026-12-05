@@ -16,7 +16,11 @@ import (
 
 // AppendOverlayMessage 追加一条 Nexus overlay 消息。
 func (s *AgentHistoryStore) AppendOverlayMessage(workspacePath string, sessionKey string, message protocol.Message) error {
-	if err := s.files.appendJSONLAt(workspacePath, s.paths.SessionOverlayPath(workspacePath, sessionKey), message); err != nil {
+	root, overlayPath, err := s.sessionOverlay(workspacePath, sessionKey)
+	if err != nil {
+		return err
+	}
+	if err = s.files.appendJSONLAt(root, overlayPath, message); err != nil {
 		return err
 	}
 	s.projectDMConversationRows(workspacePath, sessionKey, message)
@@ -148,7 +152,11 @@ func (s *AgentHistoryStore) AppendRoundMarkerWithOptions(
 			row["metadata"] = metadata
 		}
 	}
-	if err := s.files.appendJSONLAt(workspacePath, s.paths.SessionOverlayPath(workspacePath, sessionKey), row); err != nil {
+	root, overlayPath, err := s.sessionOverlay(workspacePath, sessionKey)
+	if err != nil {
+		return err
+	}
+	if err = s.files.appendJSONLAt(root, overlayPath, row); err != nil {
 		return err
 	}
 	s.projectDMRoundMarker(workspacePath, sessionKey, row)
@@ -171,7 +179,11 @@ func (s *AgentHistoryStore) AppendRoomPublicCursor(workspacePath string, session
 		"last_public_timestamp":  cursor.LastPublicTimestamp,
 		"timestamp":              cursor.Timestamp,
 	}
-	return s.files.appendJSONLAt(workspacePath, s.paths.SessionOverlayPath(workspacePath, sessionKey), row)
+	root, overlayPath, err := s.sessionOverlay(workspacePath, sessionKey)
+	if err != nil {
+		return err
+	}
+	return s.files.appendJSONLAt(root, overlayPath, row)
 }
 
 // ReadRoomPublicCursor 读取 Room agent 最新公区消费位置。
@@ -181,7 +193,11 @@ func (s *AgentHistoryStore) ReadRoomPublicCursor(
 	conversationID string,
 	agentID string,
 ) (RoomPublicCursor, bool, error) {
-	rows, err := s.files.readJSONLAt(workspacePath, s.paths.SessionOverlayPath(workspacePath, sessionKey))
+	root, overlayPath, err := s.sessionOverlay(workspacePath, sessionKey)
+	if err != nil {
+		return RoomPublicCursor{}, false, err
+	}
+	rows, err := s.files.readJSONLAt(root, overlayPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return RoomPublicCursor{}, false, nil
 	}

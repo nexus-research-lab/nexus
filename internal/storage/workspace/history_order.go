@@ -122,8 +122,11 @@ func (s *AgentHistoryStore) RemoveOverlayRounds(
 		}
 	}()
 
-	overlayPath := s.paths.SessionOverlayPath(workspacePath, sessionKey)
-	rows, err := s.files.readJSONLAt(workspacePath, overlayPath)
+	overlayRoot, overlayPath, err := s.sessionOverlay(workspacePath, sessionKey)
+	if err != nil {
+		return 0, err
+	}
+	rows, err := s.files.readJSONLAt(overlayRoot, overlayPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	}
@@ -143,7 +146,7 @@ func (s *AgentHistoryStore) RemoveOverlayRounds(
 	if removed == 0 {
 		return 0, nil
 	}
-	if err = s.files.replaceJSONLAt(workspacePath, overlayPath, nextRows); err != nil {
+	if err = s.files.replaceJSONLAt(overlayRoot, overlayPath, nextRows); err != nil {
 		return 0, err
 	}
 	return removed, nil

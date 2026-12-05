@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 项目协调者与项目线程的会话文件（`meta.json`、`overlay.jsonl`、`input_queue.jsonl`）从主智能体 workspace 的 `.agents/sessions/` 移到 `users/<owner>/state/projects/<project_id>/sessions/`，随项目删除一起清理；transcript 位置不变，DM 与 Room 会话不变。启动恢复会扫描项目目录里的待发送队列。项目尚未发布，不迁移旧位置的数据。
 - nxs 对不支持 `tool_reference` 的模型改用 `proxy_call` 懒加载工具后，模型经 `CallTool` 代理调用延迟加载的工具（多为外部 MCP）。工具卡片现在直接显示真实工具名和参数：后端在投影消息时把 `CallTool{tool_name, arguments}` 解包成目标工具（流式时 `tool_name` 一闭合就换名），保留 `source_name: "CallTool"` 标记；图标、待办、任务等按工具名分派的展示无需改动。
 - 项目协调者对齐主窗口前厅架构，并收掉主智能体四类常驻对话（主窗口、项目协调者、主窗口线程、项目线程）的 Goal / Execution 编排提示词与对应命令域（存量已绑定 Goal 续跑保留兜底）：项目协调者改用前厅底座提示词（不再复用 nxs 内置编码底座）、默认思考强度 `low`、收窄写文件 / 子智能体 / 浏览器与后台命令，写代码与多步活统一通过 `start_thread` / `message_thread` 交给项目线程；同时将「活泼打趣与偶尔 emoji」从共享人设拆到主窗口专属，项目与线程保持干脆靠谱、说人话的工作搭档口吻。
 - 项目协调者与线程提示词对齐主智能体的简洁行动口径：强调先干活（或交线程）少长篇大论，常规默认 1–4 句先给结论，长文档/分析落工作目录文件并交付；合并去重 `prompt_project_coordinator.md` 中重复的线程操作说明，仅在确有下一步时给出单句 follow-up。
