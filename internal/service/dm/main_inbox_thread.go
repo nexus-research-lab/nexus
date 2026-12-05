@@ -145,7 +145,7 @@ func (s *Service) startCoordinatorMessageRound(ctx context.Context, target resid
 		Internal:             true,
 		InputOptions: sdkprotocol.OutboundMessageOptions{
 			Synthetic: true,
-			Metadata:  coordinatorMessageInputMetadata(event),
+			Metadata:  coordinatorMessageMetadata(event),
 		},
 		hostTrigger: true,
 	})
@@ -227,6 +227,9 @@ func coordinatorMessagePrompt(event inboxstore.Event) string {
 	)
 }
 
+// coordinatorMessageMetadata 写进线程用户行：分隔条的来源与协调者原话，以及宿主逐字抄录的用户原话（cited_user_messages）。
+// 用户原话有两个读者：时间线把它渲染成「转发自主窗口 / 项目对话」的用户气泡；nxs 的 auto 审核器从带外 metadata
+// 取真人授权证据（绝不从合成正文解析）。起轮与运行中插入共用这一份，两条路径看到的一样。
 func coordinatorMessageMetadata(event inboxstore.Event) map[string]string {
 	source := threadSourceOf(event)
 	metadata := map[string]string{
@@ -241,22 +244,17 @@ func coordinatorMessageMetadata(event inboxstore.Event) map[string]string {
 	if source.FromThreadID != "" {
 		metadata["from_thread_id"] = source.FromThreadID
 		metadata["from_thread_title"] = source.FromTitle
+		return metadata
 	}
-	return metadata
-}
-
-// coordinatorMessageInputMetadata 在分隔条元数据基础上附带宿主逐字抄录的用户原话，
-// 供 nxs 的 auto 审核器从带外 metadata 获取真人授权证据（绝不从合成正文解析）。
-func coordinatorMessageInputMetadata(event inboxstore.Event) map[string]string {
-	metadata := coordinatorMessageMetadata(event)
-	source := threadSourceOf(event)
 	var quotes []string
 	switch {
 	case source.Start && source.ByUser:
+		// 用户从任务列表直接开的任务就是用户原话，不是转发。
+		metadata["thread_by_user"] = "true"
 		if text := strings.TrimSpace(event.Payload.Content); text != "" {
 			quotes = []string{text}
 		}
-	case len(source.UserQuotes) > 0:
+	default:
 		for _, quote := range source.UserQuotes {
 			if trimmed := strings.TrimSpace(quote); trimmed != "" {
 				quotes = append(quotes, trimmed)

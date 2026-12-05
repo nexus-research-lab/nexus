@@ -662,7 +662,7 @@ func TestThreadInheritsCoordinatorPermissionModeAndStampsCitedUserQuotes(t *test
 	}
 
 	// 2. 带外 metadata.cited_user_messages 仅在有宿主抄录的用户原话或用户直开任务时附带。
-	quoted := coordinatorMessageInputMetadata(inboxstore.Event{
+	quoted := coordinatorMessageMetadata(inboxstore.Event{
 		Payload: inboxstore.Payload{
 			Content: "画一个秦始皇骑鹈鹕骑自行车",
 			Thread: &inboxstore.ThreadSource{
@@ -676,16 +676,31 @@ func TestThreadInheritsCoordinatorPermissionModeAndStampsCitedUserQuotes(t *test
 	if quoted["cited_user_messages"] != `["你再画一个秦始皇骑鹈鹕骑自行车"]` {
 		t.Fatalf("cited_user_messages = %q", quoted["cited_user_messages"])
 	}
-	byUser := coordinatorMessageInputMetadata(inboxstore.Event{
+	byUser := coordinatorMessageMetadata(inboxstore.Event{
 		Payload: inboxstore.Payload{
 			Content: "直接帮我整理今天日程",
 			Thread:  &inboxstore.ThreadSource{ThreadID: "thr_2", Title: "整理日程", Start: true, ByUser: true},
 		},
 	})
-	if byUser["cited_user_messages"] != `["直接帮我整理今天日程"]` {
-		t.Fatalf("byUser cited_user_messages = %q", byUser["cited_user_messages"])
+	if byUser["cited_user_messages"] != `["直接帮我整理今天日程"]` || byUser["thread_by_user"] != "true" {
+		t.Fatalf("byUser metadata = %+v", byUser)
 	}
-	noQuote := coordinatorMessageInputMetadata(inboxstore.Event{
+	if _, exists := quoted["thread_by_user"]; exists {
+		t.Fatalf("协调者转发的原话不应标成用户直开: %+v", quoted)
+	}
+	fromThread := coordinatorMessageMetadata(inboxstore.Event{
+		Payload: inboxstore.Payload{
+			Content: "我这边改了接口",
+			Thread: &inboxstore.ThreadSource{
+				ThreadID: "thr_4", Title: "接前端", FromThreadID: "thr_5", FromTitle: "改接口",
+				UserQuotes: []string{"不该出现"},
+			},
+		},
+	})
+	if _, exists := fromThread["cited_user_messages"]; exists {
+		t.Fatalf("线程之间的消息不带用户原话: %+v", fromThread)
+	}
+	noQuote := coordinatorMessageMetadata(inboxstore.Event{
 		Payload: inboxstore.Payload{
 			Content: "内部补充",
 			Thread:  &inboxstore.ThreadSource{ThreadID: "thr_3", Title: "补充"},

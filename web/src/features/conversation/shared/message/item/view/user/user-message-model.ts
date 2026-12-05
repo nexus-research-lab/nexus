@@ -37,7 +37,6 @@ export function projectUserMessagePresentation(
 export type RuntimeWakeLabelKey =
   | "message.scheduled_task"
   | "message.follow_up.triggered"
-  | "message.coordinator_message.triggered"
   | "message.thread_update.triggered"
   | "message.thread_message.triggered"
   | "message.runtime_wake.task_completed"
@@ -85,17 +84,16 @@ export type RuntimeWakeSource = "runtime_wake" | "scheduled_task" | "follow_up" 
 type HostEventMetadata = Record<string, unknown>;
 
 // 常驻会话宿主事件 input_kind 到分隔条的完整映射：来源图标、文案与摘要所在的 metadata 字段。
-// 线程收到的输入分三种：协调者开线程时的任务（thread_start，不显示：任务详情的标题已经说明）、协调者的补充、另一条线程的消息（from_thread_title）；
+// 线程收到的输入分两种：协调者的任务与补充（不画分隔条：附了用户原话时显示原话气泡，否则隐藏）、另一条线程的消息（from_thread_title）；
 // 协调者收到的线程输入分两种：一轮的回报与线程直接捎来的话（thread_message）。
 const HOST_EVENT_TRIGGERS: Record<string, {
   labelKey: RuntimeWakeLabelKey | ((metadata: HostEventMetadata) => RuntimeWakeLabelKey);
   source: RuntimeWakeSource;
   summaryKey: string;
 } | undefined> = {
+  // 只有另一条线程捎来的话画分隔条；协调者自己的任务与补充不显示（见 isHiddenHostTrigger），附了用户原话的显示为转发气泡。
   coordinator_message: {
-    labelKey: (metadata) => (
-      metadata.from_thread_title ? "message.thread_message.triggered" : "message.coordinator_message.triggered"
-    ),
+    labelKey: "message.thread_message.triggered",
     source: "coordinator_message",
     summaryKey: "coordinator_note",
   },
@@ -122,13 +120,54 @@ const RUNTIME_WAKE_TASK_LABELS: Record<string, RuntimeWakeLabelKey> = {
  * 普通用户消息返回 null。宿主事件行的正文是给模型的指令包装，只展示元数据里的名称或备注摘要。
  */
 /**
- * 不显示的触发行：开线程时交来的任务包装（任务详情顶栏的标题已经说明这件事）；
+ * 不显示的触发行：协调者交给线程的任务与补充（协调者的话是给线程的，用户在线程里只看自己的原话，
+ * 由 projectForwardedUserQuotes 先行渲染；任务详情顶栏的标题已经说明这件事）；
  * 个人助理呈现下的 runtime 自唤醒（后台任务收尾由紧接着的回复说明）。
  */
 export function isHiddenHostTrigger(message: UserMessage, personal: boolean): boolean {
   const kind = message.metadata?.input_kind;
-  return (kind === "coordinator_message" && message.metadata?.thread_start === "true")
+  return (kind === "coordinator_message" && !message.metadata?.from_thread_title)
     || (personal && kind === "runtime_wake");
+}
+
+export interface ForwardedUserQuotesPresentation {
+  /** 宿主逐字抄录的用户原话，每条一个气泡。 */
+  quotes: string[];
+  /**
+   * forwarded：协调者带 quote_user 转来的原话，气泡下标「转发自主窗口 / 项目对话」；
+   * task_list：用户从任务列表直接开的任务，本来就是用户发的，不加标注。
+   */
+  origin: "forwarded" | "task_list";
+}
+
+/**
+ * 协调者交给线程的输入里若附了用户原话（metadata.cited_user_messages），时间线显示用户本人的气泡，
+ * 而不是把协调者的转述塞进「Nexus 的补充」分隔条；线程之间的消息与没有原话的补充返回 null，照旧走分隔条。
+ */
+export function projectForwardedUserQuotes(message: UserMessage): ForwardedUserQuotesPresentation | null {
+  const metadata = message.metadata;
+  if (metadata?.input_kind !== "coordinator_message" || metadata.from_thread_title) {
+    return null;
+  }
+  const quotes = parseCitedUserMessages(metadata.cited_user_messages);
+  if (quotes.length === 0) {
+    return null;
+  }
+  return { quotes, origin: metadata.thread_by_user === "true" ? "task_list" : "forwarded" };
+}
+
+function parseCitedUserMessages(value: unknown): string[] {
+  if (typeof value !== "string" || !value) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string" && item.trim() !== "")
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 export function projectRuntimeWakePresentation(
