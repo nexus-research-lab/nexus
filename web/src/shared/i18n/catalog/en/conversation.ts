@@ -883,6 +883,8 @@ export const enConversationMessages = {
   "message.coordinator_message.triggered": "Note from Nexus",
   "message.thread_update.triggered": "Thread update",
   "message.thread_message.triggered": "Thread message",
+  "message.forwarded.main": "Forwarded from main chat",
+  "message.forwarded.project": "Forwarded from project chat",
   "message.host_run.quiet": "Nothing to report",
   "message.host_run.failed": "Not finished",
   "message.runtime_wake.task_completed": "Background task finished · resuming",

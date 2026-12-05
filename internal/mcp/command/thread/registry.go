@@ -73,7 +73,8 @@ type startInput struct {
 var quoteUserSchema = map[string]any{
 	"type": "boolean",
 	"description": "Set true when this work comes from what the user said in this turn: the host attaches their messages verbatim, " +
-		"so the thread hears the user's own words (including approval for a step they explicitly asked for) instead of your retelling.",
+		"so the thread hears the user's own words (including approval for a step they explicitly asked for) instead of your retelling, and the user sees them in the thread as their own forwarded message. " +
+		"Do not paste or restate their words in task/message; write only what the thread needs beyond them (context, files, constraints).",
 }
 
 func (r registry) quoteRound(quote bool) string {

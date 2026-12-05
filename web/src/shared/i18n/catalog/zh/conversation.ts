@@ -880,6 +880,8 @@ export const zhConversationMessages = {
   "message.coordinator_message.triggered": "Nexus 的补充",
   "message.thread_update.triggered": "线程回报",
   "message.thread_message.triggered": "线程消息",
+  "message.forwarded.main": "转发自主窗口",
+  "message.forwarded.project": "转发自项目对话",
   "message.host_run.quiet": "无需提醒",
   "message.host_run.failed": "未完成",
   "message.runtime_wake.task_completed": "后台任务完成，继续执行",

@@ -131,6 +131,52 @@ export function isHiddenHostTrigger(message: UserMessage, personal: boolean): bo
     || (personal && kind === "runtime_wake");
 }
 
+export interface ForwardedUserQuotesPresentation {
+  /** 宿主逐字抄录的用户原话，每条一个气泡。 */
+  quotes: string[];
+  /**
+   * forwarded：协调者带 quote_user 转来的原话，气泡下标「转发自主窗口 / 项目对话」；
+   * task_list：用户从任务列表直接开的任务，本来就是用户发的，不加标注。
+   */
+  origin: "forwarded" | "task_list";
+  /** 协调者在原话之外写的补充；没有或就是原话本身时为空。 */
+  note: string;
+}
+
+/**
+ * 协调者交给线程的输入里若附了用户原话（metadata.cited_user_messages），时间线显示用户本人的气泡，
+ * 而不是把协调者的转述塞进「Nexus 的补充」分隔条；线程之间的消息与没有原话的补充返回 null，照旧走分隔条。
+ */
+export function projectForwardedUserQuotes(message: UserMessage): ForwardedUserQuotesPresentation | null {
+  const metadata = message.metadata;
+  if (metadata?.input_kind !== "coordinator_message" || metadata.from_thread_title) {
+    return null;
+  }
+  const quotes = parseCitedUserMessages(metadata.cited_user_messages);
+  if (quotes.length === 0) {
+    return null;
+  }
+  const origin = metadata.thread_by_user === "true" ? "task_list" : "forwarded";
+  const note = origin === "forwarded" && typeof metadata.coordinator_note === "string"
+    ? metadata.coordinator_note.trim()
+    : "";
+  return { quotes, origin, note };
+}
+
+function parseCitedUserMessages(value: unknown): string[] {
+  if (typeof value !== "string" || !value) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string" && item.trim() !== "")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export function projectRuntimeWakePresentation(
   message: UserMessage,
   outcomeKey: HostRunOutcomeLabelKey | null = null,

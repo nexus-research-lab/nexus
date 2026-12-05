@@ -1,11 +1,16 @@
 /**
  * INPUT: 单条 durable user message、发送方向与编辑、复制、附件回调。
- * OUTPUT: 可独立渲染的用户消息区块；runtime 自唤醒与宿主事件行改为触发分隔条，宿主 run 结局并入其后缀。
+ * OUTPUT: 可独立渲染的用户消息区块；runtime 自唤醒与宿主事件行改为触发分隔条，宿主 run 结局并入其后缀；
+ *         协调者附了用户原话的线程输入显示为用户本人的只读气泡，带「转发自主窗口 / 项目对话」标注。
  * POS: DM / Room 共用的 user message 视图。
  */
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
+import { Forward } from "lucide-react";
 import { useConversationPresentation } from "@/features/conversation/shared/conversation-presentation";
+import { useI18n } from "@/shared/i18n/i18n-context";
 import { getInitials } from "@/shared/lib/avatar";
+import { UiTooltip } from "@/shared/ui/overlay/tooltip";
+import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { cn } from "@/shared/ui/class-name";
 import { MessageAuthorAvatar } from "../../../ui/message-avatar";
@@ -18,8 +23,10 @@ import { UserMessageContent } from "./user-message-content";
 import { UserMessageEditor } from "./user-message-editor";
 import { UserMessageHeader } from "./user-message-header";
 import {
+  type ForwardedUserQuotesPresentation,
   type HostRunOutcomeLabelKey,
   isHiddenHostTrigger,
+  projectForwardedUserQuotes,
   projectAvailableUserMessageAction,
   projectRuntimeWakePresentation,
   projectUserMessagePresentation,
@@ -42,9 +49,21 @@ interface MessageUserSectionProps {
   workspaceAgentId?: string | null;
 }
 
+interface MessageUserSectionContentProps extends MessageUserSectionProps {
+  /** 同一轮拆成多个气泡时只有第一个作轮次滚动锚点。 */
+  anchor?: boolean;
+  /** 气泡下方常显的来源标注（如「转发自主窗口」）。 */
+  footnote?: ReactNode;
+}
+
 export function MessageUserSection(props: MessageUserSectionProps) {
   const { message } = props;
   const { personal } = useConversationPresentation();
+  // 先于隐藏判断：开线程时附了用户原话的任务，线程里显示用户的话本身。
+  const forwarded = projectForwardedUserQuotes(message);
+  if (forwarded) {
+    return <ForwardedUserMessages {...props} forwarded={forwarded} personal={personal} />;
+  }
   if (isHiddenHostTrigger(message, personal)) {
     return null;
   }
@@ -55,7 +74,81 @@ export function MessageUserSection(props: MessageUserSectionProps) {
   return <MessageUserSectionContent key={JSON.stringify([message.session_key, message.agent_id, message.message_id, message.round_id])} {...props} />;
 }
 
+/** 用户原话逐条显示为只读气泡（无编辑、重跑），最后一条下方标出转发来源；悬停标注可看 Nexus 另外补充的话。 */
+function ForwardedUserMessages({
+  forwarded,
+  hostOutcome,
+  personal,
+  ...props
+}: MessageUserSectionProps & { forwarded: ForwardedUserQuotesPresentation; personal: boolean }) {
+  const { message } = props;
+  const lastIndex = forwarded.quotes.length - 1;
+  return (
+    <>
+      {forwarded.quotes.map((quote, index) => (
+        <MessageUserSectionContent
+          key={JSON.stringify([message.session_key, message.message_id, index])}
+          {...props}
+          anchor={index === 0}
+          footnote={index === lastIndex && (forwarded.origin === "forwarded" || hostOutcome) ? (
+            <ForwardedFootnote
+              alignment={props.alignment}
+              forwarded={forwarded.origin === "forwarded"}
+              note={forwarded.note}
+              outcomeKey={hostOutcome ?? null}
+              personal={personal}
+            />
+          ) : null}
+          message={{ ...message, attachments: [], content: quote, message_id: `${message.message_id}:quote:${index}` }}
+          onEditUserMessage={undefined}
+        />
+      ))}
+    </>
+  );
+}
+
+function ForwardedFootnote({
+  alignment = "right",
+  forwarded,
+  note,
+  outcomeKey,
+  personal,
+}: {
+  alignment?: "left" | "right";
+  forwarded: boolean;
+  note: string;
+  outcomeKey: HostRunOutcomeLabelKey | null;
+  personal: boolean;
+}) {
+  const { t } = useI18n();
+  const label = (
+    <span
+      className={cn("inline-flex min-w-0 items-center gap-1", getUiTypographyClassName({ role: "caption", tone: "muted" }))}
+      data-forwarded-from={forwarded ? (personal ? "main" : "project") : undefined}
+    >
+      {forwarded ? (
+        <>
+          <Forward aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{t(personal ? "message.forwarded.main" : "message.forwarded.project")}</span>
+        </>
+      ) : null}
+      {outcomeKey ? (
+        <span className="shrink-0" data-host-run-outcome="true">
+          {forwarded ? " · " : null}{t(outcomeKey)}
+        </span>
+      ) : null}
+    </span>
+  );
+  return (
+    <div className={cn("mt-1 flex min-w-0", alignment === "left" ? "justify-start" : "justify-end")}>
+      {note ? <UiTooltip label={`${t("message.coordinator_message.triggered")}：${note}`}>{label}</UiTooltip> : label}
+    </div>
+  );
+}
+
 function MessageUserSectionContent({
+  anchor = true,
+  footnote,
   onOpenAttachment,
   compact,
   alignment = "right",
@@ -66,7 +159,7 @@ function MessageUserSectionContent({
   onOpenAgentContact,
   onOpenWorkspaceFile,
   workspaceAgentId,
-}: MessageUserSectionProps) {
+}: MessageUserSectionContentProps) {
   const { copied, copy } = useCopyToClipboard();
   const attachments = message.attachments ?? [];
   const handleCopy = useCallback(async () => {
@@ -99,7 +192,7 @@ function MessageUserSectionContent({
         "nexus-chat-message-section w-full",
         layout.section,
       )}
-      data-conversation-round-user-anchor="true"
+      data-conversation-round-user-anchor={anchor ? "true" : undefined}
       data-message-alignment={alignment}
     >
       <div className="w-full">
@@ -137,6 +230,7 @@ function MessageUserSectionContent({
                   presentation={presentation}
                   workspaceAgentId={workspaceAgentId}
                 />
+                {footnote}
                 <UserMessageHeader
                   className={cn(layout.header, alignment === "left" && "justify-start")}
                   copied={copied}
