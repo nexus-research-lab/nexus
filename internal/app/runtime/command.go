@@ -249,14 +249,11 @@ func buildNexusCommandMCPTool(
 		actor.GoalResponsibilityState = nil
 	}
 	subagents := subagentcommand.NewHandler(actor, round.SubagentControl)
-	domains := commandDomainsFor(ctx, threads, actor, round)
+	domainScope := commandDomainScopeFor(ctx, threads, actor, round)
 	return command.NewToolForDomains(func(callCtx context.Context, request command.Request) (any, error) {
 		domain := strings.ToLower(strings.TrimSpace(request.Domain))
-		if len(domains) > 0 && !slices.Contains(domains, domain) {
-			if slices.Contains(domains, command.DomainSubagent) {
-				return nil, fmt.Errorf("后台任务不使用 %s domain", request.Domain)
-			}
-			return nil, fmt.Errorf("前厅对话不处理 %s domain：耗时或多步的工作用 start_thread 交给后台任务", request.Domain)
+		if err := domainScope.admit(domain, request.Domain); err != nil {
+			return nil, err
 		}
 		if domain == command.DomainSubagent {
 			if isolatedWorkGraphMCPRound(actor.SourceContextType) {
@@ -277,18 +274,51 @@ func buildNexusCommandMCPTool(
 			request,
 			workflowServices...,
 		)
-	}, domains, command.NewDiagnostics(logger, actor)), actor, true, nil
+	}, domainScope.allowed(), command.NewDiagnostics(logger, actor)), actor, true, nil
 }
 
-// coordinatorCommandDomains 是前厅（主窗口与项目协调者）的 command domain：提醒、跟进、线程与电脑操作。
+// commandDomainScope 是常驻会话本轮 command 工具的 domain 收窄：开放哪些 domain 与越界时给模型的提示按会话身份一起决定。
+// nil 表示不收窄，开放全部 domain。
+type commandDomainScope struct {
+	domains []string
+	denial  func(requested string) error
+}
+
+// coordinatorCommandScope 是前厅（主窗口与项目协调者）：提醒、跟进、线程与电脑操作；其余活交给后台线程。
 // Goal、Execution 不进主智能体常驻对话，子智能体只在后台线程里用；已绑定 Goal 的续跑轮次保留全部，旧会话的 Goal 能收尾。
-var coordinatorCommandDomains = []string{command.DomainComputer, command.DomainAutomation, command.DomainFollowUp, command.DomainThread}
+var coordinatorCommandScope = &commandDomainScope{
+	domains: []string{command.DomainComputer, command.DomainAutomation, command.DomainFollowUp, command.DomainThread},
+	denial: func(requested string) error {
+		return fmt.Errorf("前厅对话不处理 %s domain：耗时或多步的工作用 start_thread 交给后台任务", requested)
+	},
+}
 
-// threadCommandDomains 是主窗口线程与项目线程的 command domain：去掉 Goal / Execution，保留子智能体与线程协作。
-var threadCommandDomains = []string{command.DomainComputer, command.DomainAutomation, command.DomainFollowUp, command.DomainThread, command.DomainSubagent}
+// threadCommandScope 是主窗口线程与项目线程：去掉 Goal / Execution，保留子智能体与线程协作。
+var threadCommandScope = &commandDomainScope{
+	domains: []string{command.DomainComputer, command.DomainAutomation, command.DomainFollowUp, command.DomainThread, command.DomainSubagent},
+	denial: func(requested string) error {
+		return fmt.Errorf("后台任务不使用 %s domain", requested)
+	},
+}
 
-// commandDomainsFor 返回本轮 command 工具开放的 domain；nil 表示全部。
-func commandDomainsFor(ctx context.Context, threads threadcommand.Service, actor command.Actor, round nexusmcp.RoundContext) []string {
+// allowed 返回开放的 domain；nil 表示全部。
+func (s *commandDomainScope) allowed() []string {
+	if s == nil {
+		return nil
+	}
+	return s.domains
+}
+
+// admit 拒绝本轮未开放的 domain；domain 是归一化后的值，requested 是模型原样传入、用于提示的值。
+func (s *commandDomainScope) admit(domain string, requested string) error {
+	if s == nil || slices.Contains(s.domains, domain) {
+		return nil
+	}
+	return s.denial(requested)
+}
+
+// commandDomainScopeFor 按会话身份返回本轮 command 工具的 domain 收窄；非主智能体常驻会话与已绑定 Goal 的轮次返回 nil。
+func commandDomainScopeFor(ctx context.Context, threads threadcommand.Service, actor command.Actor, round nexusmcp.RoundContext) *commandDomainScope {
 	if threads == nil || !actor.IsMainAgent {
 		return nil
 	}
@@ -301,9 +331,9 @@ func commandDomainsFor(ctx context.Context, threads threadcommand.Service, actor
 		return nil
 	}
 	if scope.ThreadID != "" {
-		return threadCommandDomains
+		return threadCommandScope
 	}
-	return coordinatorCommandDomains
+	return coordinatorCommandScope
 }
 
 func normalizedAutomationRunContext(value *protocol.AutomationRunContext) *protocol.AutomationRunContext {
