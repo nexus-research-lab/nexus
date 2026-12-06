@@ -125,6 +125,8 @@ type Service struct {
 	changed func(ctx context.Context, ownerUserID string, scope protocol.ThreadScope)
 	// scopeLocks 按 owner + 作用域串行开线程与排队补位：数并发位、写行、启动必须一气呵成，否则同一轮并行开线程会一起越过上限。
 	scopeLocks sync.Map
+	// sessionProjects 缓存对话 → project_id 的归属判定（主窗口线程为空串），供存储层定位 session 目录。
+	sessionProjects sync.Map
 }
 
 // NewService 创建线程服务。

@@ -117,7 +117,7 @@ func (s *InputQueueStore) snapshotLocked(location InputQueueLocation) ([]protoco
 }
 
 func (s *InputQueueStore) inputQueueRowsLocked(location InputQueueLocation) ([]map[string]any, error) {
-	path, err := s.pathForLocation(location)
+	root, path, err := s.pathForLocation(location)
 	if err != nil {
 		return nil, err
 	}
@@ -125,11 +125,11 @@ func (s *InputQueueStore) inputQueueRowsLocked(location InputQueueLocation) ([]m
 	if strings.TrimSpace(location.OwnerUserID) != "" {
 		rows, err = s.files.readOwnerWorkspaceJSONL(
 			location.OwnerUserID,
-			location.WorkspacePath,
+			root,
 			path,
 		)
 	} else {
-		rows, err = s.files.readJSONLAt(location.WorkspacePath, path)
+		rows, err = s.files.readJSONLAt(root, path)
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		return []map[string]any{}, nil
@@ -141,7 +141,7 @@ func (s *InputQueueStore) inputQueueRowsLocked(location InputQueueLocation) ([]m
 }
 
 func (s *InputQueueStore) appendActionLocked(location InputQueueLocation, row map[string]any) error {
-	path, err := s.pathForLocation(location)
+	root, path, err := s.pathForLocation(location)
 	if err != nil {
 		return err
 	}
@@ -150,28 +150,33 @@ func (s *InputQueueStore) appendActionLocked(location InputQueueLocation, row ma
 	if strings.TrimSpace(location.OwnerUserID) != "" {
 		return s.files.appendOwnerWorkspaceJSONLSynced(
 			location.OwnerUserID,
-			location.WorkspacePath,
+			root,
 			path,
 			row,
 		)
 	}
-	return s.files.appendJSONLAtSynced(location.WorkspacePath, path, row)
+	return s.files.appendJSONLAtSynced(root, path, row)
 }
 
-func (s *InputQueueStore) pathForLocation(location InputQueueLocation) (string, error) {
+// pathForLocation 返回队列日志所在的受限根与绝对路径；项目对话的队列随 session 目录在项目状态目录里。
+func (s *InputQueueStore) pathForLocation(location InputQueueLocation) (string, string, error) {
 	workspacePath := strings.TrimSpace(location.WorkspacePath)
 	sessionKey := strings.TrimSpace(location.SessionKey)
 	if workspacePath == "" {
-		return "", errors.New("workspace_path is required")
+		return "", "", errors.New("workspace_path is required")
 	}
 	if sessionKey == "" {
-		return "", errors.New("session_key is required")
+		return "", "", errors.New("session_key is required")
 	}
-	if ownerUserID := strings.TrimSpace(location.OwnerUserID); ownerUserID != "" &&
-		!s.paths.workspacePathBelongsToOwner(ownerUserID, workspacePath) {
-		return "", errors.New("workspace_path does not belong to queue owner")
+	ownerUserID := strings.TrimSpace(location.OwnerUserID)
+	if ownerUserID != "" && !s.paths.workspacePathBelongsToOwner(ownerUserID, workspacePath) {
+		return "", "", errors.New("workspace_path does not belong to queue owner")
 	}
-	return s.paths.SessionInputQueuePath(workspacePath, sessionKey), nil
+	home, err := s.paths.sessionHome(ownerUserID, workspacePath, sessionKey)
+	if err != nil {
+		return "", "", err
+	}
+	return home.root, home.file("input_queue.jsonl"), nil
 }
 
 func removeInputQueueOrderID(order []string, itemID string) []string {
@@ -515,7 +520,7 @@ func (s *InputQueueStore) EnqueueBatchWithItems(entries []InputQueueEnqueue) ([]
 	prepared := make([]preparedInputQueueEnqueue, 0, len(entries))
 	seen := make(map[string]struct{}, len(entries))
 	for _, entry := range entries {
-		path, err := s.pathForLocation(entry.Location)
+		_, path, err := s.pathForLocation(entry.Location)
 		if err != nil {
 			return nil, err
 		}

@@ -10,6 +10,10 @@ import (
 	"strings"
 )
 
+// ErrSessionWorkspaceRequiresNXS 表示覆盖了运行 cwd 的会话（项目协调者、项目线程）选了非 nxs runtime。
+// 只有 nxs 能把 transcript 固定在与 cwd 无关的数据目录，其他 runtime 换了 cwd 就找不回会话。
+var ErrSessionWorkspaceRequiresNXS = errors.New("项目对话只支持 Nexus 原生运行时（nxs），请为它选择 nxs 支持的模型")
+
 // MemoryMode 表示会话对覆盖记忆目录的写权限。
 type MemoryMode string
 
@@ -43,6 +47,19 @@ func (w *SessionWorkspace) validate() error {
 		return errors.New("会话运行环境的记忆模式无效")
 	}
 	return nil
+}
+
+// sessionDataDir 返回需要下发给 nxs 的会话数据目录：只有 cwd 偏离 Agent workspace 时才固定，
+// 否则 runtime 按 cwd 推导出的默认目录本来就是这里。
+func (input AgentClientOptionsInput) sessionDataDir(isNXS bool) string {
+	dataDir := strings.TrimSpace(input.SessionDataDir)
+	if !isNXS || dataDir == "" || input.SessionWorkspace == nil {
+		return ""
+	}
+	if filepath.Clean(input.runtimeCWD()) == filepath.Clean(strings.TrimSpace(input.WorkspacePath)) {
+		return ""
+	}
+	return dataDir
 }
 
 // runtimeCWD 是 runtime 实际使用的 cwd。

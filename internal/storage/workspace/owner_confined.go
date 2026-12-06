@@ -251,7 +251,12 @@ func (s *SessionFileStore) openOwnerWorkspaceFileParent(
 	if relative == "." {
 		return nil, "", errors.New("workspace file path cannot be the workspace root")
 	}
-	root, err := s.paths.openWorkspacePathForOwner(ownerUserID, workspacePath, create)
+	var root *confinedfs.Root
+	if s.paths.isOwnerProjectStateDir(ownerUserID, workspacePath) {
+		root, err = s.paths.openOwnerProjectStateDir(workspacePath)
+	} else {
+		root, err = s.paths.openWorkspacePathForOwner(ownerUserID, workspacePath, create)
+	}
 	if err != nil {
 		return nil, "", err
 	}

@@ -22,10 +22,11 @@ func (s *AgentHistoryStore) ForkRoundMarkers(
 	if targetRoundID == "" {
 		return errors.New("target round id is required")
 	}
-	rows, err := s.files.readJSONLAt(
-		workspacePath,
-		s.paths.SessionOverlayPath(workspacePath, sourceSessionKey),
-	)
+	sourceRoot, sourcePath, err := s.sessionOverlay(workspacePath, sourceSessionKey)
+	if err != nil {
+		return err
+	}
+	rows, err := s.files.readJSONLAt(sourceRoot, sourcePath)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -47,8 +48,11 @@ func (s *AgentHistoryStore) ForkRoundMarkers(
 		return nil
 	}
 
-	targetPath := s.paths.SessionOverlayPath(workspacePath, targetSessionKey)
-	if existing, readErr := s.files.readJSONLAt(workspacePath, targetPath); readErr == nil && len(existing) > 0 {
+	targetRoot, targetPath, err := s.sessionOverlay(workspacePath, targetSessionKey)
+	if err != nil {
+		return err
+	}
+	if existing, readErr := s.files.readJSONLAt(targetRoot, targetPath); readErr == nil && len(existing) > 0 {
 		return fmt.Errorf("target session overlay already exists: %s", targetSessionKey)
 	} else if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
 		return readErr
@@ -56,7 +60,7 @@ func (s *AgentHistoryStore) ForkRoundMarkers(
 	// 直接写 overlay 绕过了常规落表入口：让新会话下一次读取整会话回填。
 	defer s.invalidateDMConversationHistory(workspacePath, targetSessionKey)
 	for _, marker := range markers {
-		if err = s.files.appendJSONLAt(workspacePath, targetPath, marker); err != nil {
+		if err = s.files.appendJSONLAt(targetRoot, targetPath, marker); err != nil {
 			return err
 		}
 	}

@@ -1,4 +1,4 @@
-// INPUT: owner-confined Agent workspace、结构化 session_key 与可选 expected configuration_version。
+// INPUT: owner-confined Agent workspace（项目对话经 session_home 定位到项目状态目录）、结构化 session_key 与可选 expected configuration_version。
 // OUTPUT: 共享资源锁下原子创建、CAS 更新或删除的 session meta。
 // POS: 所有 workspace session writer 的并发真相边界；Room ledger 不经过这里。
 package workspace
@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -55,7 +56,7 @@ func (s *SessionFileStore) ForOwner(ownerUserID string) *SessionFileStore {
 	}
 }
 
-// ListSessions 读取某个 workspace 下的全部文件会话。
+// ListSessions 读取某个 workspace 下的全部文件会话；项目对话的会话在项目状态目录里，不在此列。
 func (s *SessionFileStore) ListSessions(workspacePath string) ([]protocol.Session, error) {
 	root, err := s.openWorkspaceRoot(workspacePath, false)
 	if err != nil {
@@ -65,7 +66,7 @@ func (s *SessionFileStore) ListSessions(workspacePath string) ([]protocol.Sessio
 		return nil, err
 	}
 	defer root.Close()
-	sessionsRoot, err := root.OpenRootNoSymlink(".agents/sessions")
+	sessionsRoot, err := root.OpenRootNoSymlink(workspaceSessionsDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return []protocol.Session{}, nil
 	}
@@ -124,18 +125,18 @@ func (s *SessionFileStore) ListSessions(workspacePath string) ([]protocol.Sessio
 // FindSession 在多个 workspace 中定位单个 session。
 func (s *SessionFileStore) FindSession(workspacePaths []string, sessionKey string) (*protocol.Session, string, error) {
 	for _, workspacePath := range workspacePaths {
-		root, openErr := s.openWorkspaceRoot(workspacePath, false)
+		home, homeErr := s.home(workspacePath, sessionKey)
+		if homeErr != nil {
+			return nil, "", homeErr
+		}
+		root, openErr := s.openWorkspaceRoot(home.root, false)
 		if errors.Is(openErr, os.ErrNotExist) {
 			continue
 		}
 		if openErr != nil {
 			return nil, "", openErr
 		}
-		sessionRoot, openErr := root.OpenRootNoSymlink(filepath.ToSlash(filepath.Join(
-			".agents",
-			"sessions",
-			encodeSessionDirName(sessionKey),
-		)))
+		sessionRoot, openErr := root.OpenRootNoSymlink(home.dir())
 		root.Close()
 		if errors.Is(openErr, os.ErrNotExist) {
 			continue
@@ -309,17 +310,16 @@ func (s *SessionFileStore) upsertSessionLocked(
 			item.ConfigurationVersion++
 		}
 	}
-	root, err := s.openOrCreateWorkspaceRoot(workspacePath)
+	home, err := s.home(workspacePath, item.SessionKey)
+	if err != nil {
+		return nil, err
+	}
+	root, err := s.openOrCreateWorkspaceRoot(home.root)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	relative := filepath.ToSlash(filepath.Join(
-		".agents",
-		"sessions",
-		encodeSessionDirName(item.SessionKey),
-		"meta.json",
-	))
+	relative := path.Join(home.dir(), "meta.json")
 	if err := root.MkdirAll(filepath.Dir(relative), storageDirectoryMode()); err != nil {
 		return nil, err
 	}
@@ -346,6 +346,9 @@ func (s *SessionFileStore) openWorkspaceRoot(
 	create bool,
 ) (*confinedfs.Root, error) {
 	if s.ownerUserID != "" {
+		if s.paths.isOwnerProjectStateDir(s.ownerUserID, workspacePath) {
+			return s.paths.openOwnerProjectStateDir(workspacePath)
+		}
 		return s.paths.OpenOwnerWorkspacePath(
 			s.ownerUserID,
 			workspacePath,
@@ -418,7 +421,11 @@ func (s *SessionFileStore) deleteSessionLocked(
 			return false, nil
 		}
 	}
-	root, err := s.openWorkspaceRoot(workspacePath, false)
+	home, err := s.home(workspacePath, sessionKey)
+	if err != nil {
+		return false, err
+	}
+	root, err := s.openWorkspaceRoot(home.root, false)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -426,7 +433,7 @@ func (s *SessionFileStore) deleteSessionLocked(
 		return false, err
 	}
 	defer root.Close()
-	sessionsRoot, err := root.OpenRootNoSymlink(".agents/sessions")
+	sessionsRoot, err := root.OpenRootNoSymlink(home.sessions)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -434,7 +441,7 @@ func (s *SessionFileStore) deleteSessionLocked(
 		return false, err
 	}
 	defer sessionsRoot.Close()
-	sessionDir := encodeSessionDirName(sessionKey)
+	sessionDir := home.name
 	if _, err := sessionsRoot.Lstat(sessionDir); errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	} else if err != nil {

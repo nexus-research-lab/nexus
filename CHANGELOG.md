@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 项目协调者与项目线程的会话文件（`meta.json`、`overlay.jsonl`、`input_queue.jsonl`）从主智能体 workspace 的 `.agents/sessions/` 移到 `users/<owner>/state/projects/<project_id>/sessions/`，随项目删除一起清理；transcript 位置不变，DM 与 Room 会话不变。启动恢复会扫描项目目录里的待发送队列。项目尚未发布，不迁移旧位置的数据。
 - nxs 对不支持 `tool_reference` 的模型改用 `proxy_call` 懒加载工具后，模型经 `CallTool` 代理调用延迟加载的工具（多为外部 MCP）。工具卡片现在直接显示真实工具名和参数：后端在投影消息时把 `CallTool{tool_name, arguments}` 解包成目标工具（流式时 `tool_name` 一闭合就换名），保留 `source_name: "CallTool"` 标记；图标、待办、任务等按工具名分派的展示无需改动。
 - 项目协调者对齐主窗口前厅架构，并收掉主智能体四类常驻对话（主窗口、项目协调者、主窗口线程、项目线程）的 Goal / Execution 编排提示词与对应命令域（存量已绑定 Goal 续跑保留兜底）：项目协调者改用前厅底座提示词（不再复用 nxs 内置编码底座）、默认思考强度 `low`、收窄写文件 / 子智能体 / 浏览器与后台命令，写代码与多步活统一通过 `start_thread` / `message_thread` 交给项目线程；同时将「活泼打趣与偶尔 emoji」从共享人设拆到主窗口专属，项目与线程保持干脆靠谱、说人话的工作搭档口吻。
 - 项目协调者与线程提示词对齐主智能体的简洁行动口径：强调先干活（或交线程）少长篇大论，常规默认 1–4 句先给结论，长文档/分析落工作目录文件并交付；合并去重 `prompt_project_coordinator.md` 中重复的线程操作说明，仅在确有下一步时给出单句 follow-up。
@@ -56,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 修复项目协调者与项目线程重启后无法 `resume` 上一次会话的问题：这类会话的运行 cwd 是项目工作目录，nxs 以前按 cwd 把 transcript 写到项目目录对应的 `runtime/projects/<slug>` 下，宿主却按 Agent workspace 查找。现在 nxs 会话通过新的 `--session-dir`（`session_dir_v1`）把会话文件固定写到 Agent workspace 对应的数据目录，cwd 只决定工具在哪执行；修改项目工作目录后会话也能继续。项目对话只支持 nxs runtime，选择 Claude Code 类模型时会明确报错。
 - 修复多处网页端布局抖动（Layout Shift）：新建项目弹窗目录选择区固定高度不再骤缩、技能页后台自动检查更新不再插拔页内横幅（检查期间仍锁定「重新检查」按钮）、对话与项目详情底部状态条改为贴附浮层不再顶起输入框与欢迎快捷按钮、登录与初始化页补齐主图固有尺寸、将错误提示移至提交按钮下方并在矮窗口内可滚动、顶栏 `NEXUS` 品牌字体预加载并配置度量匹配的 fallback 字体、首页输入框预留模型选择器槽位、项目侧栏骨架对齐列表行高、标签页与多处动态文案操作按钮固定宽度并补齐等宽数字与稳定滚动条留槽。
 - 修复主窗口与 DM 排队发送在空闲起轮时出现两条重复用户气泡的问题：`broadcastUserRoundMarker` 补齐 `client_message_id`，让前端本地乐观用户行在实时用户消息广播到达时原位收口。
 - 修复后台线程在 `auto` 模式下反复误弹审批的问题：线程自身未覆盖权限模式时默认继承所属主窗口或项目协调者的权限模式，且起手消息通过带外 `metadata.cited_user_messages` 向 nxs `auto` 审核器提供宿主逐字抄录的用户原话。
@@ -70,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 升级提示
 
+- 项目对话依赖带 `session_dir_v1` 能力的 nxs runtime；随包 nxs 需升级到包含 `--session-dir` 的版本，旧 nxs 会在项目对话启动时被拒绝连接。12 月 3 日至今已写在项目工作目录对应目录下的旧项目 transcript 不会自动迁移。
 - **Chrome 扩展**：Nexus Browser 扩展升级至 `0.9.0`（协议 7），升级后请在 Chrome 扩展管理页重新加载。
 - **跨版本升级**：2026 年 10 月之前（或 `0.3.0` 之前开发构建）的旧安装，请先升级并启动一次 `0.3.0`，再升至本版本。
 - **Heartbeat 移除**：周期 Heartbeat 已下线，原「下一次 Heartbeat 执行」的定时任务改为到点立即执行；升级时排队中的旧主会话任务会被取消，可手动重跑。

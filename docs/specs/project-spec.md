@@ -32,10 +32,12 @@ users/<owner>/
   state/projects/<project_id>/
     memory/                          # 协调者的项目记忆（MEMORY.md 与主题文件）
     context/                         # 附加上下文文件副本
+    sessions/<session>/              # 协调者与项目线程的 meta.json、overlay.jsonl、input_queue.jsonl
 ```
 
 - 项目状态目录随项目创建、随项目删除；宿主全部经 `confinedfs` 从 owner 数据根逐级进入。
-- `runtime/projects/` 是 transcript store，与 Project 无关。
+- 协调者与项目线程是主智能体的会话，但会话目录不在主智能体 workspace 的 `.agents/sessions/`，而在 `sessions/` 下：存储层按 session key 经线程服务判定所属项目（`pconv_` 协调者对话、作用域为项目的 `tconv_` 线程对话），删除项目时随状态目录一起删除。项目状态目录不存在时写入失败，不重新建出已删除的项目。
+- `runtime/projects/` 是 transcript store，与 Project 无关；项目会话的 transcript 仍按主智能体 workspace 落在这里。
 - 删除项目只删除记录、状态目录和附加文件，**不删除用户的工作目录**。
 
 ## 4. 工作目录规则

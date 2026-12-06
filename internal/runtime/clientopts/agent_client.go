@@ -100,8 +100,12 @@ type AgentClientOptionsInput struct {
 	// AdditionalDirectories 是用户为当前 Session 显式挂载的本机工作目录。
 	AdditionalDirectories []string
 	// SessionWorkspace 是宿主为当前会话解析的运行环境覆盖；nil 时使用 Agent workspace。
+	// 覆盖 cwd 的会话只能跑在 nxs 上：其他 runtime 按 cwd 存 transcript，宿主无法稳定恢复。
 	SessionWorkspace *SessionWorkspace
-	SettingSources   []string
+	// SessionDataDir 是 nxs 会话文件的固定数据目录（绝对路径），与 cwd 无关；其他 runtime 忽略。
+	// 只在 cwd 被覆盖时下发：cwd 就是 Agent workspace 时默认目录与它相同，不必要求 runtime 新能力。
+	SessionDataDir string
+	SettingSources []string
 	// BaseSystemPrompt 只替换 nxs 内置的静态底座提示词，保留记忆、环境等动态段；其他 runtime 忽略。
 	BaseSystemPrompt          string
 	AppendSystemPrompt        string
@@ -201,6 +205,9 @@ func BuildAgentClientOptionsWithConfig(
 		return agentclient.Options{}, nil, err
 	}
 	isNXS := runtimeProfileForKind(effectiveRuntimeKind).isNXS()
+	if input.SessionWorkspace != nil && !isNXS {
+		return agentclient.Options{}, nil, ErrSessionWorkspaceRequiresNXS
+	}
 	backgroundModel := resolveBackgroundModel(
 		ctx,
 		resolver,
@@ -350,6 +357,9 @@ func BuildAgentClientOptionsWithConfig(
 	}
 	if strings.TrimSpace(input.ResumeSessionID) != "" {
 		options.Session.ResumeID = strings.TrimSpace(input.ResumeSessionID)
+	}
+	if dataDir := input.sessionDataDir(isNXS); dataDir != "" {
+		options.Session.Dir = dataDir
 	}
 	if input.MaxThinkingTokens != nil && *input.MaxThinkingTokens > 0 {
 		options.Runtime.MaxThinkingTokens = *input.MaxThinkingTokens

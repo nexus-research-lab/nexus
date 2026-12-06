@@ -95,7 +95,11 @@ func (s *SessionFileStore) RoomConversationArtifactsExist(ownerUserID string, co
 //
 // 不只检查 meta.json；overlay 或 input queue 可以先于 meta 出现。
 func (s *SessionFileStore) SessionArtifactsExist(workspacePath string, sessionKey string) (bool, error) {
-	root, err := s.openWorkspaceRoot(workspacePath, false)
+	home, err := s.home(workspacePath, sessionKey)
+	if err != nil {
+		return false, err
+	}
+	root, err := s.openWorkspaceRoot(home.root, false)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -104,7 +108,7 @@ func (s *SessionFileStore) SessionArtifactsExist(workspacePath string, sessionKe
 	}
 	defer root.Close()
 
-	sessionsRoot, err := root.OpenRootNoSymlink(".agents/sessions")
+	sessionsRoot, err := root.OpenRootNoSymlink(home.sessions)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -113,7 +117,7 @@ func (s *SessionFileStore) SessionArtifactsExist(workspacePath string, sessionKe
 	}
 	defer sessionsRoot.Close()
 
-	if _, err = sessionsRoot.Lstat(encodeSessionDirName(sessionKey)); errors.Is(err, os.ErrNotExist) {
+	if _, err = sessionsRoot.Lstat(home.name); errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	} else if err != nil {
 		return false, err
