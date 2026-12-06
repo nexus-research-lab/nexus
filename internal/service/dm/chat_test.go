@@ -458,13 +458,15 @@ func TestServiceHandleChatPersistsMessages(t *testing.T) {
 	factory := &fakeDMFactory{client: client}
 	runtimeManager := runtimectx.NewManagerWithFactory(factory)
 	service := NewService(cfg, agentService, runtimeManager, permission)
+	sessionKey := "agent:nexus:ws:dm:test-chat"
+	// round 结束后的摘要、记忆等后台写入仍在 workspace 里；先等它们收尾，TempDir 清理才不会撞上。
+	t.Cleanup(func() { waitForDMRuntimeIdle(t, runtimeManager, sessionKey) })
 	service.SetInboxStore(newDMInboxStore(t, cfg))
 	prefs := preferencessvc.DefaultPreferences()
 	prefs.EmotionEnabled = true
 	service.SetPreferences(fakeDMPreferencesService{prefs: prefs})
 	service.SetUsageRecorder(&fakeTokenUsageRecorder{})
 	sender := newDMTestSender("sender-1")
-	sessionKey := "agent:nexus:ws:dm:test-chat"
 	permission.BindSession(sessionKey, sender)
 
 	if err := service.HandleChat(context.Background(), Request{

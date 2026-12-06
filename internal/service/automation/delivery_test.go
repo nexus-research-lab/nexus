@@ -306,9 +306,11 @@ func TestServiceDeliveryRouterErrorDoesNotFailExecutionAndRequiresVerification(t
 		items, listErr := service.ListTaskRuns(context.Background(), task.JobID)
 		current, taskErr := service.GetTask(context.Background(), task.JobID)
 		// 领取投递时已写 retrying，失败原因在外投返回后才写入；等到原因落库再断言，避免读到领取与结算之间的中间态。
+		// 任务级 last_delivery_status 在 run 结算之后才投影，同样要等它落库。
 		return listErr == nil && taskErr == nil && len(items) > 0 &&
 			items[0].DeliveryStatus == automationdomain.DeliveryStatusRetrying && items[0].DeliveryError != nil &&
-			current.LastRunStatus == automationdomain.RunStatusSucceeded && !current.Running
+			current.LastRunStatus == automationdomain.RunStatusSucceeded && !current.Running &&
+			current.LastDeliveryStatus == automationdomain.DeliveryStatusRetrying
 	})
 
 	runs, err := service.ListTaskRuns(context.Background(), task.JobID)
