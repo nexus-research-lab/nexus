@@ -77,6 +77,26 @@ var managedRuntimeCommandToolNames = map[string]struct{}{
 	"nexus/message_thread":       {},
 }
 
+// HumanOnlyToolMatcher 是必须由用户本人确认的 Nexus MCP 工具（Connector 与 Channel 授权）的 PreToolUse matcher。
+// auto 模式的模型审核会覆盖 MCP 工具，这两个工具启动授权流程时靠 PreToolUse ask 留给本人。
+const HumanOnlyToolMatcher = "mcp__nexus__connector_authorization|mcp__nexus__channel_authorization"
+
+// humanOnlyActions 是两个授权工具里会发起授权流程的 action；status / cancel 只读或收尾，不需要本人。
+var humanOnlyActions = map[string]struct{}{
+	"start":                     {},
+	"request_verification_code": {},
+}
+
+// RequiresUserConfirmation 判断这次调用是否在发起 Connector / Channel 授权，必须由用户本人在权限卡上确认。
+func RequiresUserConfirmation(toolName string, input map[string]any) bool {
+	if !slices.Contains(strings.Split(HumanOnlyToolMatcher, "|"), strings.TrimSpace(toolName)) {
+		return false
+	}
+	action, _ := input["action"].(string)
+	_, ok := humanOnlyActions[strings.TrimSpace(action)]
+	return ok
+}
+
 // NormalizeSet 把工具名列表归一成集合；nil/空列表表示没有显式策略。
 func NormalizeSet(items []string) map[string]struct{} {
 	if len(items) == 0 {

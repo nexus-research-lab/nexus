@@ -69,6 +69,11 @@
   mutation；下一次 Computer Use 调用只能在新的 sidecar epoch 中重新发现、选择
   和观察目标，不能复用旧的 opaque state。
 
+### 3.5 auto 模式与本人确认
+
+- auto 模式下 nxs 的模型审核覆盖内置工具与 MCP 工具，声明 `readOnlyHint` 的 MCP 工具免审；托管白名单（`nexus.command`、`start_thread` / `message_thread`、`show_widget`、内置浏览器）不进审核。
+- 必须由用户本人确认的 MCP 调用由宿主在所有 Agent runtime 上挂 PreToolUse `ask`：Connector 与 Channel 授权工具发起授权流程（`action=start`、`request_verification_code`）时总是交给本人，模型审核与任何规则放行都不能代答；`status` / `cancel` 照常。
+
 ## 4. 重连规则
 
 - 断开：sender 解绑；pending request 不销毁；runtime client 不销毁。

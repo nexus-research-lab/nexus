@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- auto 模式下发起 Connector 与 Channel 授权（`action=start`、`request_verification_code`）的调用总是交给用户本人确认：宿主在所有 Agent runtime 上为这两个工具挂 PreToolUse `ask`，为 nxs 把 MCP 工具纳入模型审核做准备，模型审核不能代答。
 - 内置浏览器工具（`mcp__nexus__browser`，工作台浏览器与 Chrome 扩展）进托管白名单，不再每次调用都弹人工确认；auto 审核只覆盖内置读写与 Shell 工具，MCP 工具原先一律转人工。前厅仍不挂载浏览器，deny 优先。
 - 项目协调者对话与主窗口一样不再显示思考过程与自动审核、长期记忆等系统事件；项目线程与主窗口后台任务也不再显示系统事件，执行过程照常可展开。普通 Agent DM 与 Room 不变。
 - 项目协调者与项目线程的会话文件（`meta.json`、`overlay.jsonl`、`input_queue.jsonl`）从主智能体 workspace 的 `.agents/sessions/` 移到 `users/<owner>/state/projects/<project_id>/sessions/`，随项目删除一起清理；transcript 位置不变，DM 与 Room 会话不变。启动恢复会扫描项目目录里的待发送队列。项目尚未发布，不迁移旧位置的数据。
