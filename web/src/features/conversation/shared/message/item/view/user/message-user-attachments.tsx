@@ -1,4 +1,4 @@
-// INPUT: User attachments and the current exact workspace Agent scope.
+// INPUT: User attachments, the current exact workspace Agent scope and the optional project file scope.
 // OUTPUT: Shared attachment actions or static badges without cross-workspace opening.
 // POS: User message attachment projection; callbacks retain workspace ownership.
 import {
@@ -8,6 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { useWorkspaceFileScope } from "@/hooks/agent/workspace-file-scope";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import { UiButton } from "@/shared/ui/button/button";
@@ -69,11 +70,13 @@ function MessageUserAttachment({
   workspaceAgentId?: string | null;
 }) {
   const { t } = useI18n();
+  // 项目页的文件标签只浏览项目工作目录；附件上传在 Agent workspace（tmp/attachments），在那里打开只会找不到。
+  const inProjectFileScope = useWorkspaceFileScope()?.kind === "project";
   const presentation = ATTACHMENT_PRESENTATION[attachment.kind];
   const Icon = presentation.icon;
   const attachmentView = projectMessageUserAttachment(
     attachment,
-    Boolean(onOpenWorkspaceFile),
+    Boolean(onOpenWorkspaceFile) && !inProjectFileScope,
     workspaceAgentId,
   );
   const content = (

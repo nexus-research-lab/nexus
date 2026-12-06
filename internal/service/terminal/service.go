@@ -56,6 +56,8 @@ var (
 	ErrSandboxUnavailable = errors.New("interactive terminal unavailable under enforced isolation mode")
 	// ErrInvalidCwd 表示请求的相对工作目录非法或越出 workspace。
 	ErrInvalidCwd = errors.New("invalid terminal working directory")
+	// ErrProjectWorkDirUnavailable 表示请求在项目工作目录启动终端，但项目目录已失效或项目解析未注入。
+	ErrProjectWorkDirUnavailable = errors.New("project work dir unavailable for terminal")
 )
 
 type terminalSubscriber struct {
@@ -264,14 +266,14 @@ func (s *Service) Create(ctx context.Context, params CreateParams) (*SessionInfo
 	baseWorkspacePath := agentValue.WorkspacePath
 	if projectID := strings.TrimSpace(params.ProjectID); projectID != "" {
 		if s.projects == nil {
-			return nil, ErrInvalidCwd
+			return nil, ErrProjectWorkDirUnavailable
 		}
 		projectView, projectErr := s.projects.Get(ctx, projectID)
 		if projectErr != nil {
 			return nil, projectErr
 		}
 		if projectView.WorkDirState == protocol.ProjectWorkDirMissing || strings.TrimSpace(projectView.WorkDir) == "" {
-			return nil, ErrInvalidCwd
+			return nil, ErrProjectWorkDirUnavailable
 		}
 		baseWorkspacePath = projectView.WorkDir
 	}

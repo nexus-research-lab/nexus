@@ -5,9 +5,7 @@ package workspace
 
 import (
 	"errors"
-	"mime"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -17,12 +15,6 @@ import (
 	workspacepkg "github.com/nexus-research-lab/nexus/internal/service/workspace"
 
 	"github.com/go-chi/chi/v5"
-)
-
-const (
-	workspaceFileDispositionAttachment = "attachment"
-	workspaceFileDispositionInline     = "inline"
-	workspaceInlinePreviewMaxBytes     = 15 * 1024 * 1024
 )
 
 type workspaceMutationOperation string
@@ -354,23 +346,9 @@ func (h *Handlers) HandleDownloadWorkspaceFile(writer http.ResponseWriter, reque
 		return
 	}
 	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
+	if err = h.api.ServeFileTransfer(writer, request, file, fileName); err != nil {
 		h.api.WriteFailure(writer, http.StatusInternalServerError, err.Error())
-		return
 	}
-	requestedDisposition := request.URL.Query().Get("disposition")
-	if requestedDisposition == workspaceFileDispositionInline &&
-		!strings.EqualFold(filepath.Ext(fileName), ".pdf") &&
-		info.Size() > workspaceInlinePreviewMaxBytes {
-		h.api.WriteError(writer, request, http.StatusRequestEntityTooLarge, handlershared.FailureSpec{
-			Code: "workspace.inline_preview_too_large", Category: protocol.FailureCategoryValidation,
-			Effect: protocol.FailureEffectNotApplicable, Detail: "文件过大，无法内置预览，请下载后查看",
-		})
-		return
-	}
-	writer.Header().Set("Content-Disposition", buildWorkspaceFileDispositionHeader(fileName, requestedDisposition))
-	http.ServeContent(writer, request, fileName, info.ModTime(), file)
 }
 
 // HandleRevealWorkspaceFile 在桌面端文件管理器中定位工作区文件。
@@ -390,13 +368,4 @@ func (h *Handlers) HandleRevealWorkspaceFile(writer http.ResponseWriter, request
 		return
 	}
 	h.api.WriteSuccess(writer, map[string]string{"path": filePath})
-}
-
-// 中文注释：预览与下载共用同一路由，但内容处置必须显式分流，避免 PDF/图片预览复用下载语义。
-func buildWorkspaceFileDispositionHeader(fileName string, requestedDisposition string) string {
-	disposition := workspaceFileDispositionAttachment
-	if requestedDisposition == workspaceFileDispositionInline {
-		disposition = workspaceFileDispositionInline
-	}
-	return mime.FormatMediaType(disposition, map[string]string{"filename": fileName})
 }
