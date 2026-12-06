@@ -6,6 +6,7 @@ import { expect, it, vi } from "vitest";
 
 import { ConversationPresentationContext } from "@/features/conversation/shared/conversation-presentation";
 import { I18nProvider } from "@/shared/i18n/i18n-provider";
+import type { ThreadScope } from "@/types/conversation/conversation";
 import type { UserMessage } from "@/types/conversation/message/entity";
 
 import { MessageUserSection } from "./message-user-section";
@@ -24,10 +25,15 @@ function coordinatorMessage(metadata: Record<string, unknown>): UserMessage {
   };
 }
 
-function renderInThread(message: UserMessage, personal: boolean, onEditUserMessage?: (id: string, content: string) => void) {
+function renderInThread(
+  message: UserMessage,
+  personal: boolean,
+  onEditUserMessage?: (id: string, content: string) => void,
+  threadScope?: ThreadScope,
+) {
   return render(
     <I18nProvider>
-      <ConversationPresentationContext.Provider value={{ personal }}>
+      <ConversationPresentationContext.Provider value={{ personal, threadScope }}>
         <MessageUserSection compact={false} message={message} onEditUserMessage={onEditUserMessage} />
       </ConversationPresentationContext.Provider>
     </I18nProvider>,
@@ -54,11 +60,12 @@ it("shows forwarded user words as read-only user bubbles labeled with where they
 });
 
 it("labels forwarded words from a project coordinator as project chat without revealing the coordinator note", async () => {
+  // 项目线程与主窗口线程同用个人助理呈现，来源按线程作用域区分。
   renderInThread(coordinatorMessage({
     coordinator_note: "只改上下文面板",
     cited_user_messages: JSON.stringify(["这部分去掉吧"]),
     thread_start: "true",
-  }), false);
+  }), true, undefined, { kind: "project", projectId: "proj_1" });
   expect(screen.getByText("这部分去掉吧")).toBeTruthy();
   fireEvent.mouseEnter(screen.getByText("Forwarded from project chat"));
   await new Promise((resolve) => setTimeout(resolve, 400));

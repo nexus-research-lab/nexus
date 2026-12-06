@@ -1,6 +1,6 @@
 /**
  * INPUT: Composer 动作、运行态、输入元数据与提交投影。
- * OUTPUT: 普通模式左右两栏、Goal 模式控制/提交分栏及下一行状态；主窗口（个人助理呈现）收起权限模式与上下文占用环，只留模型选择。
+ * OUTPUT: 普通模式左右两栏、Goal 模式控制/提交分栏及下一行状态；个人助理呈现（主窗口与项目对话）收起上下文占用环，保留权限模式与模型选择。
  * POS: Composer 壳内唯一的底部动作与状态布局。
  */
 
@@ -21,7 +21,7 @@ import {
 } from "./composer-footer-status";
 
 export function ComposerFooter(props: ComposerFooterProps) {
-  // 主窗口是个人助理：不放权限模式与上下文占用环（权限留在设置里），只留模型选择。
+  // 个人助理呈现（主窗口与项目对话）不放上下文占用环；权限模式与模型选择照常保留。
   const { personal } = useConversationPresentation();
   return (
     <div
@@ -53,12 +53,10 @@ export function ComposerFooter(props: ComposerFooterProps) {
             toolSurfaceLocked={props.toolSurfaceLocked}
           />
         ) : null}
-        {personal ? null : (
-          <ComposerSessionControls
-            controller={props.sessionSettingsController}
-            slot="leading"
-          />
-        )}
+        <ComposerSessionControls
+          controller={props.sessionSettingsController}
+          slot="leading"
+        />
         <ComposerModeIndicator mode="plan" visible={props.isPlanMode} onCancel={props.onPlanToggle} extra={null} isCreating={false} scopeLabel="" />
         <ComposerModeIndicator
           mode="goal"

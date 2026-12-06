@@ -13,10 +13,10 @@ export type { DmChatPanelProps, DmEmbeddedEditorIntroduction } from "./view/dm-c
 /** DM 入口只连接控制器与视图，并把宿主声明的呈现方式交给消息与 Composer 子树。 */
 export function DmChatPanel(props: DmChatPanelProps) {
   const model = useDmChatPanelModel(props);
-  const { hideProcess = false, hideSystemEvents = false, onOpenThread, personal = false } = props;
+  const { hideProcess = false, hideSystemEvents = false, onOpenThread, personal = false, threadScope } = props;
   const presentation = useMemo(
-    () => ({ hideProcess, hideSystemEvents, onOpenThread, personal }),
-    [hideProcess, hideSystemEvents, onOpenThread, personal],
+    () => ({ hideProcess, hideSystemEvents, onOpenThread, personal, threadScope }),
+    [hideProcess, hideSystemEvents, onOpenThread, personal, threadScope],
   );
   return (
     <ConversationPresentationContext.Provider value={presentation}>
