@@ -71,7 +71,7 @@
 
 ### 3.5 auto 模式与本人确认
 
-- auto 模式下 nxs 的模型审核覆盖内置工具与 MCP 工具，声明 `readOnlyHint` 的 MCP 工具免审；托管白名单（`nexus.command`、`start_thread` / `message_thread`、`show_widget`、内置浏览器）不进审核。
+- auto 模式下 nxs 的模型审核覆盖内置工具与 MCP 工具，声明 `readOnlyHint` 的 MCP 工具免审；托管白名单（`nexus.command`、`start_thread` / `message_thread`、`show_widget`）不进审核。内置浏览器 `mcp__nexus__browser` 执行任意 JS、可驱动用户带登录态的 Chrome，不进白名单，auto 下交模型审核，其他模式照常人工确认。
 - 必须由用户本人确认的 MCP 调用由宿主在所有 Agent runtime 上挂 PreToolUse `ask`：Connector 与 Channel 授权工具发起授权流程（`action=start`、`request_verification_code`）时总是交给本人，模型审核与任何规则放行都不能代答；`status` / `cancel` 照常。
 
 ## 4. 重连规则

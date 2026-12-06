@@ -62,7 +62,6 @@ func TestWithManagedRuntimeAllowedToolsAddsSkillAndStructuredCommand(t *testing.
 	for _, toolName := range []string{
 		"Read", "Agent", "Skill", "mcp__nexus__command",
 		"mcp__nexus__show_widget",
-		"mcp__nexus__browser",
 		"mcp__nexus__generate_image",
 		"mcp__nexus__edit_image",
 	} {
@@ -116,27 +115,25 @@ func TestNexusRuntimeCLIRequestRequiresExactManagedInvocation(t *testing.T) {
 	}
 }
 
-func TestManagedRuntimeAutoApprovalAllowsBuiltinBrowser(t *testing.T) {
+// TestManagedRuntimeAutoApprovalLeavesBrowserToReview 锁定内置浏览器不进托管白名单：它执行任意 JS，
+// 还能驱动用户带登录态的 Chrome，必须交给 auto 模型审核或人工确认。
+func TestManagedRuntimeAutoApprovalLeavesBrowserToReview(t *testing.T) {
 	fallbackCalls := 0
 	handler := WithManagedRuntimeAutoApproval(func(
 		_ context.Context,
-		request sdkpermission.Request,
+		_ sdkpermission.Request,
 	) (sdkpermission.Decision, error) {
 		fallbackCalls++
-		return sdkpermission.Deny("needs human", false), nil
+		return sdkpermission.Deny("needs review", false), nil
 	})
 	decision, err := handler(context.Background(), sdkpermission.Request{
 		ToolName: "mcp__nexus__browser",
-		Input:    map[string]any{"target": "workbench", "code": "await page.goto('http://127.0.0.1:8931')"},
-	})
-	if err != nil || decision.Behavior != sdkpermission.BehaviorAllow || fallbackCalls != 0 {
-		t.Fatalf("builtin browser should be auto-approved: decision=%+v err=%v fallback=%d", decision, err, fallbackCalls)
-	}
-	// 外部 MCP 服务器里同名的 browser 工具不在白名单内，照常走人工确认。
-	decision, err = handler(context.Background(), sdkpermission.Request{
-		ToolName: "mcp__playwright__browser", Input: map[string]any{},
+		Input:    map[string]any{"target": "extension", "code": "document.cookie"},
 	})
 	if err != nil || decision.Behavior != sdkpermission.BehaviorDeny || fallbackCalls != 1 {
-		t.Fatalf("third-party browser tool must reach fallback: decision=%+v err=%v fallback=%d", decision, err, fallbackCalls)
+		t.Fatalf("browser must reach review: decision=%+v err=%v fallback=%d", decision, err, fallbackCalls)
+	}
+	if Contains(NormalizeSet(WithManagedRuntimeAllowedTools([]string{"Read"}, true)), "mcp__nexus__browser") {
+		t.Fatal("browser must not be in the managed allowlist")
 	}
 }
