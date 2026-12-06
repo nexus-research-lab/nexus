@@ -32,10 +32,12 @@ users/<owner>/
   state/projects/<project_id>/
     memory/                          # 协调者的项目记忆（MEMORY.md 与主题文件）
     context/                         # 附加上下文文件副本
+    sessions/<session>/              # 协调者与项目线程的 meta.json、overlay.jsonl、input_queue.jsonl
 ```
 
 - 项目状态目录随项目创建、随项目删除；宿主全部经 `confinedfs` 从 owner 数据根逐级进入。
-- `runtime/projects/` 是 transcript store，与 Project 无关。
+- 协调者与项目线程是主智能体的会话，但会话目录不在主智能体 workspace 的 `.agents/sessions/`，而在 `sessions/` 下：存储层按 session key 经线程服务判定所属项目（`pconv_` 协调者对话、作用域为项目的 `tconv_` 线程对话），删除项目时随状态目录一起删除。项目状态目录不存在时写入失败，不重新建出已删除的项目。
+- `runtime/projects/` 是 transcript store，与 Project 无关；项目会话的 transcript 仍按主智能体 workspace 落在这里。
 - 删除项目只删除记录、状态目录和附加文件，**不删除用户的工作目录**。
 
 ## 4. 工作目录规则
@@ -84,8 +86,7 @@ users/<owner>/
 | 只读根 | `state/projects/<id>/context`（附加文件） |
 | 写入根 | 工作目录 + 记忆目录（另有 runtime 临时目录） |
 
-- nxs：`NEXUS_MEMORY_DIR` 指向项目记忆目录，`MEMORY.md` 由 nxs 自己加载；`read_only` 时关闭记忆抽取与 AutoDream。
-- Claude Code：`CLAUDE_CODE_REMOTE_MEMORY_DIR` 指向项目记忆目录，记忆落在其下 `projects/<cwd-key>/memory/`（这是当前 CLI 唯一可指定的记忆根）。
+- 固定使用 nxs（与主窗口一致）：`NEXUS_MEMORY_DIR` 指向项目记忆目录，`MEMORY.md` 由 nxs 自己加载；`read_only` 时关闭记忆抽取与 AutoDream。
 - 主智能体的 persona（`USER.md` 等）不再按 cwd 加载，改由宿主写进提示词；项目工作目录自身的 `AGENTS.md` / `CLAUDE.md` 照常由 runtime 加载。
 - 隔离与沙箱：主智能体的 workspace policy Hook 把写入根收窄到 cwd、显式写入根与临时目录（不再是整个 owner 根），见 `workspace-isolation-spec` §8.1；桌面沙箱的 AllowRead / AllowWrite 用同一组根。
 - 工作目录 `missing` 或项目归档时拒绝起 run。
@@ -131,7 +132,6 @@ users/<owner>/
   - 定时：绑定到协调者会话的定时任务，只读，管理跳到定时任务页。
 - **设置**：头部齿轮打开，左侧分常规、记忆、工作目录三栏。记忆栏上半是项目指令（多行输入与字数），下半是自动记忆：`features/memory` 的文件式目录（「每次都会读取」的 MEMORY.md 与「记忆文件」列表，逐行是文件名、摘要与更新时间），点文件在原处打开正文，可编辑与删除，读写项目记忆目录，没有实时推送。界面不再提供「目标」，接口的 `goal` 字段保留、前端不再写入。名称、指令按 revision 保存；重新指定目录；暂停 / 恢复、归档 / 取消归档；删除需二次确认并说明工作目录不会被删除。`settings` 里的协调者模型等字段运行时尚未使用，界面暂不提供。
 - **一致性**：详情资源绑定 owner 代次与 `projectId`，旧响应丢弃；owner 切换时清空共享项目目录。版本冲突不自动重放，读回最新项目后由用户再次提交。
-- **已知限制**：Claude Code 把记忆写在项目记忆目录下的 `projects/<cwd-key>/memory/`，设置的记忆栏只展示记忆目录根部（nxs 的 `MEMORY.md` 与 `memory/`），看不到这部分。
 
 ## 11. 线程
 

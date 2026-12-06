@@ -71,9 +71,15 @@ func NewProjectID() string {
 	return "proj_" + randomIDSuffix()
 }
 
+// ProjectConversationIDPrefix 是 Project 协调者对话 id 的前缀。
+const ProjectConversationIDPrefix = "pconv_"
+
+// ThreadConversationIDPrefix 是常驻线程对话 id 的前缀。
+const ThreadConversationIDPrefix = "tconv_"
+
 // NewProjectConversationID 生成 Project 协调者对话 id。
 func NewProjectConversationID() string {
-	return "pconv_" + randomIDSuffix()
+	return ProjectConversationIDPrefix + randomIDSuffix()
 }
 
 // NewThreadID 生成常驻线程 id（主窗口与项目共用）。
@@ -83,7 +89,7 @@ func NewThreadID() string {
 
 // NewThreadConversationID 生成常驻线程对话 id。
 func NewThreadConversationID() string {
-	return "tconv_" + randomIDSuffix()
+	return ThreadConversationIDPrefix + randomIDSuffix()
 }
 
 // NewProjectContextItemID 生成 Project 附加上下文条目 id。

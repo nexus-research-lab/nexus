@@ -180,6 +180,17 @@ func TranscriptProjectDirectoryName(workspacePath string) string {
 	return sanitizeTranscriptPath(canonicalizeTranscriptPath(workspacePath))
 }
 
+// TranscriptSessionDataDir 返回 nxs 会话文件的固定数据目录：owner runtime/projects 下
+// Agent workspace 对应的项目目录。它与运行 cwd 无关，项目会话改用项目工作目录时
+// transcript 也仍落在这里，宿主按 Agent workspace 即可找到。
+func TranscriptSessionDataDir(ownerUserID string, workspacePath string) string {
+	return filepath.Join(
+		appfs.UserRuntimeRoot(ownerUserID),
+		"projects",
+		TranscriptProjectDirectoryName(workspacePath),
+	)
+}
+
 // TranscriptProjectDirectoryNames 返回迁移场景下可能出现的项目目录名。
 //
 // macOS 等平台可能在 workspace 搬迁前后才解析 `/var` 这类符号链接；

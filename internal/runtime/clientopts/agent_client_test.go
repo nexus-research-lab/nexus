@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -456,5 +457,35 @@ func TestLongLivedSessionWritesHourPromptCacheOnFirstPartyAnthropic(t *testing.T
 				t.Fatalf("eligible=%t allowlist=%q, want 1h cache %t", eligible, allowlist, test.want)
 			}
 		})
+	}
+}
+
+// TestProjectSessionPinsNXSDataDirAndRejectsOtherRuntimes 覆盖 cwd 的项目会话把 transcript 固定在数据目录，
+// 不能固定数据目录的 runtime 直接拒绝；cwd 就是 Agent workspace 的会话保持默认布局。
+func TestProjectSessionPinsNXSDataDirAndRejectsOtherRuntimes(t *testing.T) {
+	workspacePath, projectDir, dataDir := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "projects", "agent")
+	project := &SessionWorkspace{CWD: projectDir, MemoryDir: t.TempDir(), MemoryMode: MemoryReadWrite}
+
+	options, err := BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{}, AgentClientOptionsInput{
+		RuntimeKind: runtimeKindNXS, WorkspacePath: workspacePath, SessionWorkspace: project, SessionDataDir: dataDir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options.CWD != projectDir || options.Session.Dir != dataDir {
+		t.Fatalf("cwd=%q session dir=%q, want cwd %q and data dir %q", options.CWD, options.Session.Dir, projectDir, dataDir)
+	}
+
+	options, err = BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{}, AgentClientOptionsInput{
+		RuntimeKind: runtimeKindNXS, WorkspacePath: workspacePath, SessionDataDir: dataDir,
+	})
+	if err != nil || options.Session.Dir != "" {
+		t.Fatalf("plain session dir=%q err=%v, want default layout", options.Session.Dir, err)
+	}
+
+	if _, err = BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{}, AgentClientOptionsInput{
+		RuntimeKind: runtimeKindClaude, WorkspacePath: workspacePath, SessionWorkspace: project, SessionDataDir: dataDir,
+	}); !errors.Is(err, ErrSessionWorkspaceRequiresNXS) {
+		t.Fatalf("claude project session error = %v, want %v", err, ErrSessionWorkspaceRequiresNXS)
 	}
 }

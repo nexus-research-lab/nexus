@@ -45,7 +45,7 @@ func TestInputQueueStoreGuidanceDispatchDoesNotReadAfterCommit(t *testing.T) {
 		t.Fatalf("unexpected prepared guidance: %+v", guidanceItems)
 	}
 
-	path, err := store.pathForLocation(location)
+	_, path, err := store.pathForLocation(location)
 	if err != nil {
 		t.Fatal(err)
 	}

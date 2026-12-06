@@ -29,7 +29,7 @@ func New(root string) *Store {
 	}
 }
 
-// SessionDir 返回 session 目录。
+// SessionDir 返回 Agent workspace 内的 session 目录；项目对话的实际位置由 sessionHome 判定。
 func (s *Store) SessionDir(workspacePath string, sessionKey string) string {
 	return filepath.Join(workspacePath, ".agents", "sessions", encodeSessionDirName(sessionKey))
 }

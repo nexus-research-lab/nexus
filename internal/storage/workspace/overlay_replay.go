@@ -275,9 +275,12 @@ func (s *AgentHistoryStore) replaySessionOverlay(
 	sessionKey string,
 	read func(entry *overlayReplayEntry, file *os.File) error,
 ) error {
-	overlayPath := s.paths.SessionOverlayPath(workspacePath, sessionKey)
+	overlayRoot, overlayPath, err := s.sessionOverlay(workspacePath, sessionKey)
+	if err != nil {
+		return err
+	}
 	key := s.ownerUserID + "\x00" + overlayPath
-	file, err := openWorkspaceFileAt(s.files, workspacePath, overlayPath)
+	file, err := openWorkspaceFileAt(s.files, overlayRoot, overlayPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			s.cache.overlays.forget(key)

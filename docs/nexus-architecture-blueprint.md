@@ -178,6 +178,8 @@ Agent 工作区内由产品使用的文件：
     └── input_queue.jsonl
 ```
 
+项目协调者与项目线程的会话目录例外，放在 `users/<owner>/state/projects/<project_id>/sessions/<session>/`，见 [Project 规格](./specs/project-spec.md)。
+
 | 数据 | 权威所有者 | 介质 | 说明 |
 | --- | --- | --- | --- |
 | User、Identity、密码、Web Session、Deployment | Nexus Control | SQLite 或 PostgreSQL `control` schema | 账号与部署权威，Nexus 不直接读取 |

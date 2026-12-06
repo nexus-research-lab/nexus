@@ -259,9 +259,9 @@ NEXUS_MEMORY_DIR=<agent_workspace>
 - SDK 读写、Web 只读投影与 workspace policy 因此引用同一个 owner/Agent 路径；SDK 独立运行时自己的记忆根不受此约束。
 - 会话摘要仍独立位于 owner 的 `runtime/projects/`。
 
-会话级运行环境覆盖（`clientopts.SessionWorkspace`，目前只有 Project 协调者使用）是唯一例外，由宿主从项目记录计算，模型与请求参数不能指定：
+会话级运行环境覆盖（`clientopts.SessionWorkspace`，用于 Project 协调者与项目线程，固定走 `nxs`）是唯一例外，由宿主从项目记录计算，模型与请求参数不能指定：
 
-- cwd 改为项目工作目录；记忆根改为 `state/projects/<id>/memory`（nxs 经 `NEXUS_MEMORY_DIR`，Claude 经 `CLAUDE_CODE_REMOTE_MEMORY_DIR`），宿主写入的值排在最后，继承环境与 `ExtraEnv` 都不能改写。
+- cwd 改为项目工作目录；记忆根经 `NEXUS_MEMORY_DIR` 改为 `state/projects/<id>/memory`，宿主写入的值排在最后，继承环境与 `ExtraEnv` 都不能改写。
 - `memory_mode=read_only` 时记忆目录只进读根并关闭 nxs 记忆抽取；`read_write` 时进写入根。
 - 写入根只有工作目录与记忆目录（加 runtime 临时目录），其余附加目录只读。
 

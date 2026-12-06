@@ -99,6 +99,14 @@ func (h *Host) VisitInputQueues(ctx context.Context, scope protocol.InputQueueSc
 		if err != nil {
 			failures = append(failures, fmt.Errorf("scan input queues for Agent %s: %w", agent.AgentID, err))
 		}
+		if agent.IsMain {
+			// 项目协调者与项目线程是主智能体的会话，队列随会话目录在项目状态目录里。
+			projectLocations, projectErr := h.InputQueue.LocationsForProjectSessions(agent.OwnerUserID, agent.AgentID, agent.WorkspacePath)
+			if projectErr != nil {
+				failures = append(failures, fmt.Errorf("scan project input queues for Agent %s: %w", agent.AgentID, projectErr))
+			}
+			locations = append(locations, projectLocations...)
+		}
 		for _, location := range locations {
 			if location.Scope == scope {
 				visit(ContextWithExactOwner(ctx, agent.OwnerUserID), location)
