@@ -14,6 +14,7 @@ import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styl
 import { cn } from "@/shared/ui/class-name";
 import { MessageAuthorAvatar } from "../../../ui/message-avatar";
 import { useCopyToClipboard } from "@/shared/lib/react/use-copy-to-clipboard";
+import type { ThreadScope } from "@/types/conversation/conversation";
 import type { UserMessage } from "@/types/conversation/message/entity";
 import type { AgentMentionDirectory } from "../../../agent-mention-chip";
 
@@ -48,6 +49,9 @@ interface MessageUserSectionProps {
   workspaceAgentId?: string | null;
 }
 
+/** 转发原话的来源：主窗口或项目对话，即线程所属的作用域。 */
+type ForwardedSource = ThreadScope["kind"];
+
 interface MessageUserSectionContentProps extends MessageUserSectionProps {
   /** 同一轮拆成多个气泡时只有第一个作轮次滚动锚点。 */
   anchor?: boolean;
@@ -57,11 +61,13 @@ interface MessageUserSectionContentProps extends MessageUserSectionProps {
 
 export function MessageUserSection(props: MessageUserSectionProps) {
   const { message } = props;
-  const { personal } = useConversationPresentation();
+  const { personal, threadScope } = useConversationPresentation();
   // 先于隐藏判断：开线程时附了用户原话的任务，线程里显示用户的话本身。
   const forwarded = projectForwardedUserQuotes(message);
   if (forwarded) {
-    return <ForwardedUserMessages {...props} forwarded={forwarded} personal={personal} />;
+    // 原话来自线程所属的那一侧：主窗口线程标「转发自主窗口」，项目线程标「转发自项目对话」。
+    const source = threadScope?.kind ?? (personal ? "main" : "project");
+    return <ForwardedUserMessages {...props} forwarded={forwarded} source={source} />;
   }
   if (isHiddenHostTrigger(message, personal)) {
     return null;
@@ -77,9 +83,9 @@ export function MessageUserSection(props: MessageUserSectionProps) {
 function ForwardedUserMessages({
   forwarded,
   hostOutcome,
-  personal,
+  source,
   ...props
-}: MessageUserSectionProps & { forwarded: ForwardedUserQuotesPresentation; personal: boolean }) {
+}: MessageUserSectionProps & { forwarded: ForwardedUserQuotesPresentation; source: ForwardedSource }) {
   const { message } = props;
   const lastIndex = forwarded.quotes.length - 1;
   return (
@@ -94,7 +100,7 @@ function ForwardedUserMessages({
               alignment={props.alignment}
               forwarded={forwarded.origin === "forwarded"}
               outcomeKey={hostOutcome ?? null}
-              personal={personal}
+              source={source}
             />
           ) : null}
           message={{ ...message, attachments: [], content: quote, message_id: `${message.message_id}:quote:${index}` }}
@@ -109,23 +115,23 @@ function ForwardedFootnote({
   alignment = "right",
   forwarded,
   outcomeKey,
-  personal,
+  source,
 }: {
   alignment?: "left" | "right";
   forwarded: boolean;
   outcomeKey: HostRunOutcomeLabelKey | null;
-  personal: boolean;
+  source: ForwardedSource;
 }) {
   const { t } = useI18n();
   const label = (
     <span
       className={cn("inline-flex min-w-0 items-center gap-1", getUiTypographyClassName({ role: "caption", tone: "muted" }))}
-      data-forwarded-from={forwarded ? (personal ? "main" : "project") : undefined}
+      data-forwarded-from={forwarded ? source : undefined}
     >
       {forwarded ? (
         <>
           <Forward aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{t(personal ? "message.forwarded.main" : "message.forwarded.project")}</span>
+          <span className="truncate">{t(source === "main" ? "message.forwarded.main" : "message.forwarded.project")}</span>
         </>
       ) : null}
       {outcomeKey ? (

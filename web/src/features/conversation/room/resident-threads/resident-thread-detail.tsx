@@ -2,7 +2,7 @@
  * INPUT: 线程作用域、一条任务视图、返回命令与可选的打开工作区文件回调（交付文件卡的「预览」）。
  * OUTPUT: 任务详情：顶行是返回、状态图标、标题、状态文字与收尾图标动作（标为完成 / 停止），下面是该任务的对话
  *         （独立输入框，可追问、补充与原位审批）；排队中的任务只显示排队说明。
- * POS: 任务面板的详情面；对话复用主智能体常驻对话面板，主窗口任务用个人助理呈现，项目任务保持开发态。
+ * POS: 任务面板的详情面；对话复用主智能体常驻对话面板，主窗口与项目的任务同用个人助理呈现（保留执行过程），转发标注按作用域区分。
  */
 import { ArrowLeft, CircleCheck, ListChecks, Square } from "lucide-react";
 import { useState } from "react";
@@ -103,8 +103,9 @@ export function ResidentThreadDetail({ onBack, onOpenWorkspaceFile, scope, threa
       ) : thread.session_key ? (
         <MainAgentSessionPanel
           onOpenWorkspaceFile={onOpenWorkspaceFile}
-          personal={scope.kind === "main"}
+          personal
           sessionKey={thread.session_key}
+          threadScope={scope}
         />
       ) : (
         <UiResourceState className="min-h-0 flex-1" size="sm" state="empty" title={t("thread.unavailable")} variant="plain" />

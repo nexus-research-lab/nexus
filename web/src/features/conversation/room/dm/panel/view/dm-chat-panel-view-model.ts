@@ -16,7 +16,7 @@ import type { GoalPanel } from "@/features/conversation/shared/goal/goal-panel";
 import type { ConversationTaskRun } from "@/features/conversation/shared/todos/todo-projection-model";
 import type { Agent } from "@/types/agent/agent";
 import type { AgentConversationIdentity, RoomEventPayload } from "@/types/agent/agent-conversation";
-import type { SessionSnapshotPayload } from "@/types/conversation/conversation";
+import type { SessionSnapshotPayload, ThreadScope } from "@/types/conversation/conversation";
 import type { AgentRuntimeKind } from "@/types/settings/preferences";
 
 export interface DmEmbeddedEditorIntroduction {
@@ -48,10 +48,12 @@ export interface DmChatPanelProps {
   onOpenSubagentTask?: (toolUseId: string, hostAgentId?: string | null) => void;
   onOpenWorkGraph?: () => void;
   onOpenWorkspaceFile?: (path: string) => void;
-  /** 打开一条主窗口后台任务；与 `personal` 一起提供时流内任务卡可点。 */
+  /** 打开一条后台任务；与 `personal` 一起提供时流内任务卡可点。 */
   onOpenThread?: (threadId: string) => void;
-  /** 主窗口与它的后台任务用个人助理呈现；普通 Agent DM 缺省为开发态。 */
+  /** 主窗口、项目对话与它们的后台任务用个人助理呈现；普通 Agent DM 缺省为开发态。 */
   personal?: boolean;
+  /** 本对话所属的线程作用域（流内任务卡与转发标注）；缺省为主窗口。 */
+  threadScope?: ThreadScope;
   /** 主智能体常驻对话（项目协调者与线程）不显示系统事件。 */
   hideSystemEvents?: boolean;
   /** 前厅（主窗口与项目协调者）不显示过程；后台任务详情保留。 */
