@@ -101,6 +101,30 @@ export function createWorkspaceFileResolver(
   };
 }
 
+/**
+ * 项目工作目录的解析器：项目是协调者与线程的 cwd，回复里提到的工作目录内绝对路径与带目录的相对产物路径
+ * （如 `output/report.html`）都指向工作目录里的文件；裸文件名仍只认已加载的目录快照。
+ */
+export function createProjectWorkDirFileResolver(
+  files: WorkspaceTreeEntry[],
+  workDir: string | null | undefined,
+): ResolveWorkspaceFilePath {
+  const resolveListed = createWorkspaceFileResolver(files);
+  const root = (workDir ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+  return (value) => {
+    let normalized = normalizeWorkspaceReference(value).replace(/\\/g, "/");
+    if (root && normalized.startsWith(`${root}/`)) {
+      normalized = normalized.slice(root.length + 1);
+    }
+    normalized = normalized.replace(/^\.\//, "");
+    const listed = resolveListed(normalized);
+    if (listed) return listed;
+    const firstSegment = normalized.split("/")[0] ?? "";
+    // 首段带点的多半是域名（example.com/a.html），不当作工作目录里的路径。
+    return isWorkspaceRelativeArtifactPath(normalized) && !firstSegment.includes(".") ? normalized : null;
+  };
+}
+
 function displayWorkspaceArtifactPath(path: string): string {
   const normalized = normalizeWorkspaceReference(path).replace(/\\/g, "/");
   const match = WORKSPACE_ABSOLUTE_FILE_PATTERN.exec(normalized);

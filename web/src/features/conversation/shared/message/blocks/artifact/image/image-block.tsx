@@ -37,12 +37,13 @@ export function ImageBlock({
   workspaceAgentId,
 }: ImageBlockProps) {
   const { t } = useI18n();
-  const { resolveFilePath, currentAgentId } = useWorkspaceMarkdown(workspaceAgentId);
+  const { currentAgentId, getFilePreviewUrl, resolveFilePath } = useWorkspaceMarkdown(workspaceAgentId);
   const deferredImage = useDeferredImageDetail(block);
   const projection = projectImageArtifact({
     block,
     currentAgentId,
     deferredDetailUrl: deferredImage.url,
+    getFilePreviewUrl,
     hasOpenHandler: Boolean(onOpenWorkspaceFile),
     resolveFilePath,
   });

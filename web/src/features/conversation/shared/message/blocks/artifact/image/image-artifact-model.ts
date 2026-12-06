@@ -1,5 +1,5 @@
 /**
- * INPUT: 图片内容块、可选 detail Blob URL 与 workspace 路径解析器。
+ * INPUT: 图片内容块、可选 detail Blob URL、workspace 路径解析器与当前文件作用域的预览地址（项目页指向项目工作目录）。
  * OUTPUT: 单一可信图片源、打开能力和外部文件动作投影。
  * POS: 图片内容块的无副作用展示模型。
  */
@@ -23,6 +23,7 @@ interface ImageSource {
 
 interface ImageSourceContext {
   currentAgentId: string;
+  getFilePreviewUrl?: (path: string) => string;
   rawPath: string;
   resolveFilePath: (value: string) => string | null;
   sourceData: string;
@@ -56,12 +57,15 @@ export function projectImageArtifact({
   block,
   currentAgentId,
   deferredDetailUrl = "",
+  getFilePreviewUrl,
   hasOpenHandler,
   resolveFilePath,
 }: {
   block: ImageContent;
   currentAgentId: string | null | undefined;
   deferredDetailUrl?: string;
+  /** 当前文件作用域的预览地址；缺省时按 Agent workspace 取图。 */
+  getFilePreviewUrl?: (path: string) => string;
   hasOpenHandler: boolean;
   resolveFilePath: (value: string) => string | null;
 }): ImageArtifactProjection {
@@ -72,6 +76,7 @@ export function projectImageArtifact({
       resolvedAgentId,
       deferredDetailUrl,
       resolveFilePath,
+      getFilePreviewUrl,
     ),
   );
   const canOpen = canOpenImageSource(imageSource, hasOpenHandler);
@@ -89,9 +94,11 @@ function buildImageSourceContext(
   currentAgentId: string,
   deferredDetailUrl: string,
   resolveFilePath: (value: string) => string | null,
+  getFilePreviewUrl: ((path: string) => string) | undefined,
 ): ImageSourceContext {
   return {
     currentAgentId,
+    getFilePreviewUrl,
     rawPath: resolveRawImagePath(block),
     resolveFilePath,
     sourceData: resolveInlineImageData(block),
@@ -205,7 +212,9 @@ function resolveWorkspaceImageSource(
     return null;
   }
   return {
-    src: getWorkspaceFilePreviewUrl(context.currentAgentId, workspacePath),
+    src: context.getFilePreviewUrl
+      ? context.getFilePreviewUrl(workspacePath)
+      : getWorkspaceFilePreviewUrl(context.currentAgentId, workspacePath),
     workspacePath,
   };
 }
