@@ -19,7 +19,11 @@ import {
   findNotificationConversation,
   type ChatNotificationDirectoryIndex,
 } from "./chat-notification-directory";
-import { buildChatNotificationTargetKey } from "./chat-notification-target";
+import {
+  buildChatNotificationTargetKey,
+  isNonChatScopedConversationId,
+  isNonChatScopedSessionKey,
+} from "./chat-notification-target";
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
 
 const NOTIFICATION_TEXT_LIMIT = 120;
@@ -128,6 +132,12 @@ export function buildMessageNotificationTarget(
   index: ChatNotificationDirectoryIndex,
 ): ChatNotificationTarget | null {
   const location = resolveNotificationTargetLocation(event, message, index);
+  if (
+    isNonChatScopedSessionKey(location.session_key)
+    || isNonChatScopedConversationId(location.conversation_id)
+  ) {
+    return null;
+  }
   const key = buildChatNotificationTargetKey({
     conversation_id: location.conversation_id,
     room_id: location.room_id,

@@ -3,11 +3,16 @@ package dm
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
+	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
+	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	projectsvc "github.com/nexus-research-lab/nexus/internal/service/project"
+	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
 )
 
 type stubCoordinatorProjects struct{ conversationID string }
@@ -70,4 +75,91 @@ func mainAgentWorkspace(t *testing.T, service *Service) string {
 		t.Fatalf("读取主智能体失败: %v", err)
 	}
 	return agentValue.WorkspacePath
+}
+
+func TestCoordinatorSessionPersistsAndResumesAcrossProjectWorkDir(t *testing.T) {
+	f := newMainInboxFixture(t, "pconv_resume")
+	f.service.SetResidentScopes(stubCoordinatorProjects{conversationID: "pconv_resume"}, nil)
+	ctx := authctx.WithPrincipal(context.Background(), &authctx.Principal{
+		UserID: authctx.SystemUserID,
+		Role:   authctx.RoleOwner,
+	})
+	workspacePath := mainAgentWorkspace(t, f.service)
+
+	if err := f.service.PrepareResident(ctx, authctx.SystemUserID, f.sessionKey); err != nil {
+		t.Fatalf("预建协调者会话失败: %v", err)
+	}
+	item, _, err := f.service.Files.ForOwner(authctx.SystemUserID).FindSession([]string{workspacePath}, f.sessionKey)
+	if err != nil || item == nil {
+		t.Fatalf("读取协调者会话失败: item=%v err=%v", item, err)
+	}
+
+	projectWorkDir := t.TempDir()
+	sdkSessionID := "4bb128b5-0190-4141-a6f8-2d080bec555d"
+	transcriptDir := filepath.Join(
+		appfs.UserRuntimeRootAt(appfs.StateRoot(), authctx.SystemUserID),
+		"projects",
+		workspacestore.TranscriptProjectDirectoryName(projectWorkDir),
+	)
+	if err := os.MkdirAll(transcriptDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	transcriptFile := filepath.Join(transcriptDir, sdkSessionID+".jsonl")
+	if err := os.WriteFile(transcriptFile, []byte(`{"type":"user","uuid":"u1","session_id":"`+sdkSessionID+`","message":{"role":"user","content":"hi"}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	synced, err := f.service.syncSDKSessionIDForOwner(
+		ctx,
+		authctx.SystemUserID,
+		workspacePath,
+		*item,
+		sdkSessionID,
+		string(agentclient.RuntimeNXS),
+		"glm-coding-plan",
+		"glm-5.3-flash",
+		"fp-v1",
+		sdkSessionSyncConstraint{transcriptWorkspacePath: projectWorkDir},
+	)
+	if err != nil {
+		t.Fatalf("syncSDKSessionIDForOwner() error = %v", err)
+	}
+	if synced.SessionID == nil || *synced.SessionID != sdkSessionID {
+		t.Fatalf("synced SessionID = %v, want %q", synced.SessionID, sdkSessionID)
+	}
+	if gotCWD := protocol.SessionTranscriptWorkspace(workspacePath, synced); gotCWD != projectWorkDir {
+		t.Fatalf("SessionTranscriptWorkspace() = %q, want %q", gotCWD, projectWorkDir)
+	}
+
+	reloaded, _, err := f.service.Files.ForOwner(authctx.SystemUserID).FindSession([]string{workspacePath}, f.sessionKey)
+	if err != nil || reloaded == nil || reloaded.SessionID == nil || *reloaded.SessionID != sdkSessionID {
+		t.Fatalf("落盘后的协调者会话未保留 session_id: %+v err=%v", reloaded, err)
+	}
+	opts := agentclient.NewOptions()
+	opts.Runtime.Kind = agentclient.RuntimeNXS
+	opts.Model = "glm-5.3-flash"
+	opts.Session.ResumeID = *reloaded.SessionID
+	if wrongResumeID, _ := f.service.resolveReusableSDKSessionID(
+		ctx,
+		workspacePath,
+		*reloaded,
+		"glm-coding-plan",
+		opts,
+		"fp-v1",
+		false,
+	); wrongResumeID != "" {
+		t.Fatalf("用 Agent workspace 查找项目 transcript 不应命中: %q", wrongResumeID)
+	}
+	resumeID, shouldFork := f.service.resolveReusableSDKSessionID(
+		ctx,
+		projectWorkDir,
+		*reloaded,
+		"glm-coding-plan",
+		opts,
+		"fp-v1",
+		false,
+	)
+	if resumeID != sdkSessionID || shouldFork {
+		t.Fatalf("resolveReusableSDKSessionID() = (%q, %v), want (%q, false)", resumeID, shouldFork, sdkSessionID)
+	}
 }

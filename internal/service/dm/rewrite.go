@@ -159,8 +159,9 @@ func resolveRewriteTail(
 		)
 	}
 
-	tail, err := history.ResolveTranscriptRoundTail(
+	tail, err := history.ResolveTranscriptRoundTailAt(
 		workspacePath,
+		protocol.SessionTranscriptWorkspace(workspacePath, session),
 		sessionKey,
 		sessionID,
 		targetRoundID,

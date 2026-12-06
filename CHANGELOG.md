@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 修复项目协调者与项目线程在重启后无法 `resume` 上一次会话的问题：DM 会话持久化、恢复校验、历史读取与改写现在按项目实际运行工作目录（`runtime_cwd`）定位 owner `runtime/projects/` 下的 SDK transcript，不再误按主智能体默认 workspace 查找而报 `transcript_missing`。
+- 修复项目对话、后台线程等非聊天域会话的回复误记入左侧「聊天」未读角标并触发无效聊天目录刷新的问题，并在加载时清理残留的历史误记条目。
 - 修复项目协调者与项目线程重启后无法 `resume` 上一次会话的问题：这类会话的运行 cwd 是项目工作目录，nxs 以前按 cwd 把 transcript 写到项目目录对应的 `runtime/projects/<slug>` 下，宿主却按 Agent workspace 查找。现在 nxs 会话通过新的 `--session-dir`（`session_dir_v1`）把会话文件固定写到 Agent workspace 对应的数据目录，cwd 只决定工具在哪执行；修改项目工作目录后会话也能继续。项目对话只支持 nxs runtime，选择 Claude Code 类模型时会明确报错。
 - 修复多处网页端布局抖动（Layout Shift）：新建项目弹窗目录选择区固定高度不再骤缩、技能页后台自动检查更新不再插拔页内横幅（检查期间仍锁定「重新检查」按钮）、对话与项目详情底部状态条改为贴附浮层不再顶起输入框与欢迎快捷按钮、登录与初始化页补齐主图固有尺寸、将错误提示移至提交按钮下方并在矮窗口内可滚动、顶栏 `NEXUS` 品牌字体预加载并配置度量匹配的 fallback 字体、首页输入框预留模型选择器槽位、项目侧栏骨架对齐列表行高、标签页与多处动态文案操作按钮固定宽度并补齐等宽数字与稳定滚动条留槽。
 - 修复主窗口与 DM 排队发送在空闲起轮时出现两条重复用户气泡的问题：`broadcastUserRoundMarker` 补齐 `client_message_id`，让前端本地乐观用户行在实时用户消息广播到达时原位收口。

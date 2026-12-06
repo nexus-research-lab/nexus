@@ -33,6 +33,8 @@ import {
   getActiveChatTargetFromPath,
   isChatNotificationTargetActive,
   isGroupRoomNotificationTarget,
+  isNonChatScopedConversationId,
+  isNonChatScopedSessionKey,
   type ActiveChatNotificationTarget,
 } from "./chat-notification-target";
 import { useChatNotificationSocket } from "./use-chat-notification-socket";
@@ -111,7 +113,27 @@ export function useChatCompletionNotifications(): void {
     for (const roomId of staleRoomIds) {
       discardRoomChatState(roomId);
     }
+    // 清理历史上误记入聊天未读的项目/线程等非聊天域目标。
+    const staleTargetKeys = new Set<string>();
+    for (const key of [
+      ...Object.keys(state.chat_unread_counts),
+      ...Object.keys(state.chat_unread_targets),
+      ...Object.keys(state.chat_unread_anchors),
+    ]) {
+      const target = state.chat_unread_targets[key] ?? state.chat_unread_anchors[key];
+      const sessionKey = target?.session_key ?? (key.startsWith("session:") ? key.slice("session:".length) : null);
+      if (
+        isNonChatScopedSessionKey(sessionKey)
+        || isNonChatScopedConversationId(target?.conversation_id)
+      ) {
+        staleTargetKeys.add(key);
+      }
+    }
+    for (const key of staleTargetKeys) {
+      clearTarget(key);
+    }
   }, [
+    clearTarget,
     directory.hasLoaded,
     directory.rooms,
     discardRoomChatState,

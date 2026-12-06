@@ -412,7 +412,7 @@ func (s *AgentHistoryStore) transcriptFileIsNonEmpty(
 	workspacePath string,
 	transcriptPath string,
 ) (bool, error) {
-	root, relative, info, err := s.openTranscriptPath(workspacePath, transcriptPath)
+	root, relative, info, err := s.openProjectTranscriptPath(workspacePath, transcriptPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil

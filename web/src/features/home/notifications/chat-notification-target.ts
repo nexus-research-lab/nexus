@@ -55,6 +55,40 @@ const ACTIVE_TARGET_ROUTE_RESOLVERS: Record<
 };
 
 const ROOM_GROUP_SESSION_KEY_PREFIX = "room:group:";
+const NON_CHAT_CONVERSATION_PREFIXES = [
+  "pconv_",
+  "tconv_",
+  "workgraph_editor_",
+] as const;
+
+/** 判断 conversation_id 是否属于项目协调者、后台线程或内部专用对话。 */
+export function isNonChatScopedConversationId(
+  conversationId: string | null | undefined,
+): boolean {
+  const normalized = conversationId?.trim();
+  if (!normalized) {
+    return false;
+  }
+  return NON_CHAT_CONVERSATION_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+}
+
+/** 判断 session_key 是否属于非聊天域会话（项目协调者、线程、内部专用会话），不应计入聊天未读或刷新聊天目录。 */
+export function isNonChatScopedSessionKey(
+  sessionKey: string | null | undefined,
+): boolean {
+  const normalized = sessionKey?.trim();
+  if (!normalized) {
+    return false;
+  }
+  const parts = normalized.split(":");
+  if (parts.length < 5 || parts[0] !== "agent") {
+    return false;
+  }
+  if (parts[2] === "internal") {
+    return true;
+  }
+  return isNonChatScopedConversationId(parts.slice(4).join(":"));
+}
 
 export function isGroupRoomNotificationTarget(
   target: ChatNotificationTargetInput,

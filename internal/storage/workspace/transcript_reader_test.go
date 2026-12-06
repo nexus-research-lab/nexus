@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
+	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
 
 func TestTranscriptCacheCapsRetainedSourceBytes(t *testing.T) {
@@ -243,6 +244,71 @@ func TestDeleteTranscriptSessionRemovesOwnedArtifactGraph(t *testing.T) {
 	deleted, err = store.DeleteTranscriptSession(workspacePath, sessionID)
 	if err != nil || deleted {
 		t.Fatalf("重复删除应幂等: deleted=%v err=%v", deleted, err)
+	}
+}
+
+func TestOwnerProjectTranscriptWithExternalRuntimeCWD(t *testing.T) {
+	stateRoot := t.TempDir()
+	t.Setenv(appfs.NexusStateRootEnvName, stateRoot)
+
+	ownerUserID := "owner-project"
+	agentWorkspace := filepath.Join(appfs.UserWorkspaceRootAt(stateRoot, ownerUserID), "nexus")
+	if err := os.MkdirAll(agentWorkspace, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// 项目工作目录在 owner workspace 根之外，但 SDK transcript 仍落在 owner 自己的 runtime/projects 根下。
+	projectWorkDir := t.TempDir()
+	sessionID := "3870b318-4376-4332-b06a-5c0b1cfa7b46"
+	projectsRoot := filepath.Join(appfs.UserRuntimeRootAt(stateRoot, ownerUserID), "projects")
+	projectDir := filepath.Join(projectsRoot, TranscriptProjectDirectoryName(projectWorkDir))
+	writeTranscriptArtifactRows(t, filepath.Join(projectDir, sessionID+".jsonl"), []map[string]any{
+		{
+			"type":       "user",
+			"uuid":       "u-1",
+			"session_id": sessionID,
+			"timestamp":  "2026-12-05T16:33:00Z",
+			"message": map[string]any{
+				"role":    "user",
+				"content": "继续聊项目架构",
+			},
+		},
+		{
+			"type":       "assistant",
+			"uuid":       "a-1",
+			"parentUuid": "u-1",
+			"session_id": sessionID,
+			"timestamp":  "2026-12-05T16:33:02Z",
+			"message": map[string]any{
+				"id":      "msg-1",
+				"role":    "assistant",
+				"content": []map[string]any{{"type": "text", "text": "收到，接着上次讨论继续。"}},
+			},
+		},
+	})
+
+	store := NewAgentHistoryStore(appfs.UsersRoot()).ForOwner(ownerUserID)
+	exists, err := store.TranscriptSessionExists(projectWorkDir, sessionID)
+	if err != nil || !exists {
+		t.Fatalf("TranscriptSessionExists(projectWorkDir) = %v, %v, want true, nil", exists, err)
+	}
+	if wrongExists, wrongErr := store.TranscriptSessionExists(agentWorkspace, sessionID); wrongErr != nil || wrongExists {
+		t.Fatalf("TranscriptSessionExists(agentWorkspace) = %v, %v, want false, nil", wrongExists, wrongErr)
+	}
+
+	sessionValue := protocol.Session{
+		SessionKey: "agent:nexus:ws:dm:pconv_test",
+		AgentID:    "nexus",
+		SessionID:  &sessionID,
+		Options: map[string]any{
+			protocol.OptionRuntimeCWD: projectWorkDir,
+		},
+	}
+	messages, err := store.ReadMessages(agentWorkspace, sessionValue, nil)
+	if err != nil {
+		t.Fatalf("ReadMessages() error = %v", err)
+	}
+	if len(messages) == 0 {
+		t.Fatal("ReadMessages() returned empty history for project session with runtime_cwd")
 	}
 }
 
