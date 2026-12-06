@@ -235,7 +235,8 @@ func buildNexusCommandMCPTool(
 	if round.CommandContext.SubagentCommandAuthority != nil {
 		*round.CommandContext.SubagentCommandAuthority = actor.SubagentCommandAuthority()
 	}
-	actor.IsMainAgent = record.IsMain && trustedMainCommandActor(actor)
+	actor.MainAgentSession = record.IsMain && mainAgentOwnDMSession(actor)
+	actor.IsMainAgent = actor.MainAgentSession && trustedMainCommandActor(actor)
 	actor.GoalMutationAuthority = appgoal.ResolveCommandMutationAuthority(
 		ctx,
 		goals,
@@ -317,9 +318,10 @@ func (s *commandDomainScope) admit(domain string, requested string) error {
 	return s.denial(requested)
 }
 
-// commandDomainScopeFor 按会话身份返回本轮 command 工具的 domain 收窄；非主智能体常驻会话与已绑定 Goal 的轮次返回 nil。
+// commandDomainScopeFor 按会话拓扑返回本轮 command 工具的 domain 收窄（与本轮来源是否可信无关，见 permission-runtime-spec §6）；
+// 非主智能体常驻会话与已绑定 Goal 的轮次返回 nil。
 func commandDomainScopeFor(ctx context.Context, threads threadcommand.Service, actor command.Actor, round nexusmcp.RoundContext) *commandDomainScope {
-	if threads == nil || !actor.IsMainAgent {
+	if threads == nil || !actor.MainAgentSession {
 		return nil
 	}
 	if _, bound := round.CommandContext.GoalAuthority.Load(); bound {
@@ -468,7 +470,13 @@ func cloneGoalContinuationAuthorityForActor(
 }
 
 func trustedMainCommandActor(actor command.Actor) bool {
-	if actor.SourceContextType != "agent" || actor.SessionKey != actor.LeaseSessionKey {
+	return actor.SourceContextType == "agent" && mainAgentOwnDMSession(actor)
+}
+
+// mainAgentOwnDMSession 是会话拓扑：Agent 在自己的 WebSocket DM 会话里跑本轮（租约就是这条会话）。
+// 不看本轮来源是否可信，宿主事件、编辑重跑与用户输入得到同一份工具面。
+func mainAgentOwnDMSession(actor command.Actor) bool {
+	if actor.SessionKey != actor.LeaseSessionKey {
 		return false
 	}
 	parsed := protocol.ParseSessionKey(actor.SessionKey)
@@ -556,6 +564,7 @@ func HandleFollowUpCommand(
 }
 
 // HandleThreadCommand 只对主智能体的常驻对话开放（主窗口、项目协调者与它们的线程）：调用方是谁、属于哪个作用域由宿主 Actor 的会话决定，模型无法指定。
+// 可信与否在这里鉴权，见 admitThreadCommand。
 func HandleThreadCommand(
 	ctx context.Context,
 	svc threadcommand.Service,
@@ -565,8 +574,8 @@ func HandleThreadCommand(
 	if svc == nil {
 		return nil, errors.New("线程 command service 尚未装配")
 	}
-	if !actor.IsMainAgent {
-		return nil, errors.New("线程只能在主窗口或项目对话中使用")
+	if err := admitThreadCommand(actor); err != nil {
+		return nil, err
 	}
 	ctx = runtimehost.ContextWithExactOwner(ctx, actor.OwnerUserID)
 	scope, err := svc.CommandScopeOf(ctx, actor.OwnerUserID, protocol.ParseSessionKey(actor.SessionKey).Ref)
@@ -581,9 +590,10 @@ func HandleThreadCommand(
 }
 
 // buildThreadCoordinatorTools 给主窗口与项目协调者一级 start_thread / message_thread 工具：开线程与续用线程和 Write、Bash 一样直接可调，
-// 不必先 contract 再 invoke。线程自己、非主智能体与读不到作用域时不挂。
+// 不必先 contract 再 invoke。按会话拓扑挂载：用户输入、宿主事件（线程回报、定时任务）与编辑重跑得到同一份工具面，
+// 工具面指纹不随来源变化，runtime 续接时不会因此 fork。线程自己、非主智能体会话与读不到作用域时不挂。
 func buildThreadCoordinatorTools(ctx context.Context, svc threadcommand.Service, actor command.Actor) []sdktool.Tool {
-	if svc == nil || !actor.IsMainAgent {
+	if svc == nil || !actor.MainAgentSession {
 		return nil
 	}
 	ownerCtx := runtimehost.ContextWithExactOwner(ctx, actor.OwnerUserID)
@@ -595,10 +605,30 @@ func buildThreadCoordinatorTools(ctx context.Context, svc threadcommand.Service,
 	for index := range tools {
 		handler := tools[index].Handler
 		tools[index].Handler = func(callCtx context.Context, input map[string]any) (sdktool.ToolResult, error) {
+			if err := admitThreadCommand(actor); err != nil {
+				return sdktool.ErrorResult(err), nil
+			}
 			return handler(runtimehost.ContextWithExactOwner(callCtx, actor.OwnerUserID), input)
 		}
 	}
 	return tools
+}
+
+// admitThreadCommand 是线程操作的执行期鉴权：工具始终挂载，这里 fail closed。
+// 主智能体常驻会话里，已认证用户的输入与宿主调度器写入的事件（线程回报、定时任务、恢复等，来源标为 agent_<origin>）
+// 都能开、续、收尾线程；冒充用户输入却没通过认证的轮次（agent / agent_untrusted 而非可信主智能体）不能。
+func admitThreadCommand(actor command.Actor) error {
+	if !actor.MainAgentSession {
+		return errors.New("线程只能在主窗口或项目对话中使用")
+	}
+	if actor.IsMainAgent {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(actor.Round.SourceContextType)) {
+	case "agent", "agent_untrusted":
+		return errors.New("本轮输入未经用户认证，不能操作线程")
+	}
+	return nil
 }
 
 func handleAutomationCommand(

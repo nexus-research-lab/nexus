@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - 修复编辑最后一条消息重跑后，Nexus 说「线程只在主窗口可用」开不了后台任务、被改写的旧消息还留在对话里的问题：编辑重跑没有带上「用户本人从网页发起」的标记，这一轮被当成不可信来源，主智能体丢掉了 `start_thread` / `message_thread` 与 thread 命令域；工具面一变，runtime 续接时还会从旧 transcript fork 出新 SDK session，旧消息的 UUID 在新 transcript 里删不掉。现在编辑重跑与普通发送同样可信，工具面不变；工具面因别的原因（如 Connector 选择变化）在两轮之间变了、runtime 连接时 fork 出新 SDK session 时，编辑重跑也会在新 transcript 里重新定位被改写的轮次再删除。
+- 修复主窗口与项目协调者在线程回报、定时任务等宿主事件轮次里拿不到 `start_thread` / `message_thread`（也开不了 thread 命令域）的问题：线程工具原先只在可信用户轮次挂载，宿主事件轮次被卸掉，协调者无法据线程回报续用线程，工具面指纹还会在两类轮次间来回变化，触发 runtime 续接时 fork。现在线程工具与 command 收窄按会话拓扑挂载，逐轮来源只在调用时鉴权（未通过用户认证的输入拒绝），符合 permission-runtime-spec §6。
 - 修复项目对话、后台线程等非聊天域会话的回复误记入左侧「聊天」未读角标并触发无效聊天目录刷新的问题，并在加载时清理残留的历史误记条目。
 - 修复项目协调者与项目线程重启后无法 `resume` 上一次会话的问题：这类会话的运行 cwd 是项目工作目录，nxs 以前按 cwd 把 transcript 写到项目目录对应的 `runtime/projects/<slug>` 下，宿主却按 Agent workspace 查找。现在 nxs 会话通过新的 `--session-dir`（`session_dir_v1`）把会话文件固定写到 Agent workspace 对应的数据目录，cwd 只决定工具在哪执行；修改项目工作目录后会话也能继续。项目对话只支持 nxs runtime，选择 Claude Code 类模型时会明确报错。
 - 修复多处网页端布局抖动（Layout Shift）：新建项目弹窗目录选择区固定高度不再骤缩、技能页后台自动检查更新不再插拔页内横幅（检查期间仍锁定「重新检查」按钮）、对话与项目详情底部状态条改为贴附浮层不再顶起输入框与欢迎快捷按钮、登录与初始化页补齐主图固有尺寸、将错误提示移至提交按钮下方并在矮窗口内可滚动、顶栏 `NEXUS` 品牌字体预加载并配置度量匹配的 fallback 字体、首页输入框预留模型选择器槽位、项目侧栏骨架对齐列表行高、标签页与多处动态文案操作按钮固定宽度并补齐等宽数字与稳定滚动条留槽。

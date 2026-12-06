@@ -25,10 +25,14 @@ type Actor struct {
 	SourceContextID    string
 	SourceContextLabel string
 	DefaultTimezone    string
-	IsMainAgent        bool
-	CurrentJobID       string
-	CurrentRunID       string
-	Round              nexusmcp.RoundContext
+	// IsMainAgent 是可信的主智能体：本轮来自已认证用户入口，可行使跨 Agent 等主智能体权限。
+	IsMainAgent bool
+	// MainAgentSession 只描述会话拓扑：主智能体在自己的 WebSocket DM 会话里（主窗口、项目协调者与它们的线程），
+	// 与本轮来源是否可信无关。工具面按它挂载，保持逐轮稳定；可信与否只在执行期鉴权。
+	MainAgentSession bool
+	CurrentJobID     string
+	CurrentRunID     string
+	Round            nexusmcp.RoundContext
 
 	// GoalMutationAuthority 可为持久 Goal owner 的私有 Goal-only snapshot；它
 	// 不得反向成为 Execution authority。
