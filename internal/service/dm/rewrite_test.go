@@ -143,3 +143,123 @@ func TestRewriteKeepsTrustedToolSurface(t *testing.T) {
 		t.Fatalf("应在同一 SDK session 删掉被改写轮次的 transcript 消息: %+v", removed)
 	}
 }
+
+// TestRewriteRemovesTailFromForkedTranscript 工具面在两轮之间变化（如 Connector 选择变了）时，编辑重跑连接 runtime
+// 会从旧 transcript fork 出新 SDK session，复制过去的消息换了 UUID。删除必须按本轮实际续写的新 transcript 定位，
+// 否则旧 UUID 删不到任何东西，被改写的旧消息会以无 marker 的 transcript 轮次留在历史里。
+func TestRewriteRemovesTailFromForkedTranscript(t *testing.T) {
+	const (
+		sourceSessionID = "11111111-1111-4111-8111-111111111111"
+		forkedSessionID = "22222222-2222-4222-8222-222222222222"
+	)
+	cfg := newDMTestConfig(t)
+	sourceClient := newFakeDMClient()
+	sourceClient.sessionID = sourceSessionID
+	// nxs 连接即物化 fork 并公布新 SDK session。
+	forkedClient := newFakeDMClient()
+	forkedClient.sessionID = forkedSessionID
+	factory := &fakeDMFactory{clients: []*fakeDMClient{sourceClient, forkedClient}}
+	runtimeManager := runtimectx.NewManagerWithFactory(factory)
+	permission := permissionctx.NewContext()
+	service := NewService(cfg, newDMAgentService(t, cfg), runtimeManager, permission)
+	service.SetInboxStore(newDMInboxStore(t, cfg))
+	var surfaceChanged atomic.Bool
+	service.SetMCPServerBuilder(func(
+		_ context.Context,
+		_ *protocol.Agent,
+		_ string,
+		_ string,
+		_ string,
+		_ string,
+		_ string,
+		_ *atomic.Int64,
+		_ sdkpermission.Mode,
+	) map[string]sdkmcp.ServerConfig {
+		if !surfaceChanged.Load() {
+			return nil
+		}
+		return map[string]sdkmcp.ServerConfig{
+			"nexus_feishu_docx": sdkmcp.SDKServerConfig{Name: "nexus_feishu_docx", Instance: connectorToolSurfaceTestServer{}},
+		}
+	})
+	sessionKey := "agent:nexus:ws:dm:rewrite-fork"
+	sender := newDMTestSender("sender-rewrite-fork")
+	permission.BindSession(sessionKey, sender)
+	cleanupDMRuntimeSession(t, runtimeManager, sessionKey)
+
+	run := func(start func() error, client *fakeDMClient, id string) {
+		t.Helper()
+		done := make(chan error, 1)
+		go func() { done <- start() }()
+		waitForEvent(t, sender.events, protocol.EventTypeRoundStatus, "running")
+		client.messages <- sdkprotocol.ReceivedMessage{
+			Type:      sdkprotocol.MessageTypeResult,
+			SessionID: client.sessionID,
+			UUID:      "result-" + id,
+			Result:    &sdkprotocol.ResultMessage{Subtype: "success", DurationMS: 1, NumTurns: 1},
+		}
+		waitForEvent(t, sender.events, protocol.EventTypeRoundStatus, "finished")
+		if err := <-done; err != nil {
+			t.Fatalf("第 %s 轮失败: %v", id, err)
+		}
+	}
+	workspacePath := dmMainWorkspacePath(cfg)
+	base := time.Now().Add(-2 * time.Second).UTC()
+	writeRound := func(sessionID string, prefix string) {
+		writeTranscriptFixture(t, workspacePath, sessionID, []map[string]any{
+			{
+				"type": "user", "uuid": prefix + "-user", "sessionId": sessionID, "cwd": workspacePath,
+				"timestamp": base.Format(time.RFC3339Nano),
+				"message":   map[string]any{"role": "user", "content": "第一版问题"},
+			},
+			{
+				"type": "assistant", "uuid": prefix + "-assistant", "parentUuid": prefix + "-user", "sessionId": sessionID, "cwd": workspacePath,
+				"timestamp": base.Add(200 * time.Millisecond).Format(time.RFC3339Nano),
+				"message":   map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "回答 1"}}},
+			},
+		})
+	}
+	writeRound(sourceSessionID, "source")
+	run(func() error {
+		return service.HandleChat(context.Background(), Request{
+			SessionKey:                  sessionKey,
+			Content:                     "第一版问题",
+			RoundID:                     "round-1",
+			TrustedConfigurationContext: true,
+		})
+	}, sourceClient, "1")
+	waitForDMRuntimeIdle(t, runtimeManager, sessionKey)
+	// 空闲回收后工具面变化：下一次连接从旧 transcript fork，fork 出的 transcript 换了 UUID。
+	closeCtx, cancelClose := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := runtimeManager.CloseSession(closeCtx, sessionKey); err != nil {
+		t.Fatalf("关闭 runtime 失败: %v", err)
+	}
+	cancelClose()
+	writeRound(forkedSessionID, "forked")
+	surfaceChanged.Store(true)
+
+	run(func() error {
+		return service.HandleRewriteLastUserMessage(context.Background(), RewriteRequest{
+			SessionKey:                  sessionKey,
+			TargetRoundID:               "round-1",
+			Content:                     "第二版问题",
+			ClientRequestID:             "request-rewrite-fork",
+			ClientMessageID:             "client-rewrite-fork",
+			TrustedConfigurationContext: true,
+		})
+	}, forkedClient, "2")
+
+	if options := factory.LastOptions(); !options.Session.Fork || options.Session.ResumeID != sourceSessionID {
+		t.Fatalf("编辑重跑应从旧 transcript fork: %+v", options.Session)
+	}
+	sourceClient.mu.Lock()
+	sourceRemoved := append([][]string(nil), sourceClient.removeMessages...)
+	sourceClient.mu.Unlock()
+	forkedClient.mu.Lock()
+	forkedRemoved := append([][]string(nil), forkedClient.removeMessages...)
+	forkedClient.mu.Unlock()
+	if len(sourceRemoved) != 0 || len(forkedRemoved) != 1 || len(forkedRemoved[0]) != 2 ||
+		forkedRemoved[0][0] != "forked-user" || forkedRemoved[0][1] != "forked-assistant" {
+		t.Fatalf("应按 fork 后的 transcript 删除被改写轮次: source=%+v forked=%+v", sourceRemoved, forkedRemoved)
+	}
+}

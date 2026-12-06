@@ -225,6 +225,7 @@ summary 文案：
 - overlay 只保存 Nexus 补充语义：`round_marker`、`result`、transcript 没有的补充消息，以及同 `message_id` 的 assistant 补充快照。
 - assistant 正文只能来自 transcript；overlay assistant 只能携带同 `message_id` 的 Nexus 补充字段（如 Goal 完成收据），compact 时合并回 transcript assistant。
 - `result` 只能来自 overlay；transcript 里的 `MessageTypeResult` 不参与历史投影。
+- 编辑重发（`chat_rewrite_last`）与 `chat` 同为认证用户入口，重跑轮次沿用可信配置来源与同一工具面。要删除的 transcript UUID 按本轮 runtime 实际续写的 SDK session 定位：连接时 fork 出新 session（UUID 随复制改变）就在新 transcript 里重新定位同一轮，定位失败则拒绝重跑，不得裁掉 overlay marker 却留下 transcript 轮次。
 
 隐藏 Goal continuation：
 

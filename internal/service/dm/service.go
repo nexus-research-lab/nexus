@@ -75,6 +75,8 @@ type Request struct {
 	// rewriteOverlayOnly 只能由本包 rewrite planner 在确认目标是未进入 SDK
 	// transcript 的 durable 失败 round 后设置，外部 Request 无法绕过 UUID 边界。
 	rewriteOverlayOnly bool
+	// rewriteTranscriptSessionID 是 rewrite planner 解析 RewriteRemoveMessageUUIDs 时读的 SDK transcript。
+	rewriteTranscriptSessionID string
 	// forkSourceSessionID / forkMessageID 只由 Room service 写入，HTTP/WS 请求不能伪造。
 	forkSourceSessionID string
 	forkMessageID       string

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -138,7 +139,46 @@ func (s *Service) HandleRewriteLastUserMessage(ctx context.Context, request Rewr
 		RewriteRemoveRoundIDs:       tail.RoundIDs,
 		RewriteRemoveMessageCount:   countHistoryRowsForRound(rows, targetRoundID),
 		rewriteOverlayOnly:          overlayOnly,
+		rewriteTranscriptSessionID:  textutil.PointerValue(sessionItem.SessionID),
 	})
+}
+
+// rebindRewriteTail 让删除落在本轮 runtime 实际续写的 transcript 上。工具面变化（Connector 选择、MCP 工具等）
+// 会让 runtime 在连接时从旧 transcript fork 出新 SDK session，复制过去的消息换了 UUID：按旧 transcript 解析的 UUID
+// 在新 session 里删不到任何东西，而 overlay 里的 round marker 已经裁掉，旧用户消息就会以无 marker 的
+// transcript 轮次留在历史里。连接即公布 fork identity 的 runtime（nxs）在这里按新 transcript 重新定位同一轮；
+// 直到首条 query 才 fork 的 runtime 仍报告源 session，删除作用于源会话，fork 复制的是删除后的历史。
+func (e *dmChatExecution) rebindRewriteTail(ctx context.Context, boundSessionID string) error {
+	source := strings.TrimSpace(e.request.rewriteTranscriptSessionID)
+	bound := strings.TrimSpace(boundSessionID)
+	if e.request.RewriteTargetRoundID == "" || e.request.rewriteOverlayOnly ||
+		source == "" || bound == "" || bound == source {
+		return nil
+	}
+	tail, err := e.service.History.ForOwner(e.agent.OwnerUserID).ResolveTranscriptRoundTail(
+		e.agent.WorkspacePath,
+		e.sessionKey,
+		bound,
+		e.request.RewriteTargetRoundID,
+	)
+	if err != nil {
+		return fmt.Errorf("在 fork 后的 transcript 中定位改写轮次: %w", err)
+	}
+	e.service.LoggerFor(ctx).Info("DM rewrite 随 SDK session fork 重新定位 transcript 尾部",
+		"session_key", e.sessionKey,
+		"target_round_id", e.request.RewriteTargetRoundID,
+		"source_session_id", source,
+		"bound_session_id", bound,
+		"remove_message_uuid_count", len(tail.MessageUUIDs),
+	)
+	e.request.RewriteRemoveMessageUUIDs = tail.MessageUUIDs
+	for _, roundID := range tail.RoundIDs {
+		if !slices.Contains(e.request.RewriteRemoveRoundIDs, roundID) {
+			e.request.RewriteRemoveRoundIDs = append(e.request.RewriteRemoveRoundIDs, roundID)
+		}
+	}
+	e.request.rewriteTranscriptSessionID = bound
+	return nil
 }
 
 func resolveRewriteTail(

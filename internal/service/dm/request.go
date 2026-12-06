@@ -565,6 +565,9 @@ func (e *dmChatExecution) applyHistoryRewrite(runtimeCtx context.Context, client
 			return err
 		}
 	}
+	if err := e.rebindRewriteTail(runtimeCtx, client.SessionID()); err != nil {
+		return err
+	}
 	lease, hasLease := e.service.Runtime.CaptureClientLease(e.sessionKey, client)
 	if len(e.request.RewriteRemoveMessageUUIDs) > 0 {
 		if err := client.RemoveMessages(runtimeCtx, e.request.RewriteRemoveMessageUUIDs); err != nil {
