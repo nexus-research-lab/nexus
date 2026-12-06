@@ -7,6 +7,7 @@
 
 import {
   Bot,
+  CalendarClock,
   Folder,
   Globe,
   ListChecks,
@@ -27,6 +28,7 @@ import {
   ResidentThreadsActivityDot,
   ResidentThreadsEntry,
 } from "@/features/conversation/room/resident-threads/resident-threads-entry";
+import type { ThreadScope } from "@/types/conversation/conversation";
 import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
@@ -49,16 +51,19 @@ import {
 
 interface WorkbenchTabBarProps {
   activeTabId: string | null;
+  hasScheduled?: boolean;
   hasSubagentTasks: boolean;
   hasTasks: boolean;
   hasWorkGraph: boolean;
   isExpanded: boolean;
+  narrow?: boolean;
   onClosePanel: () => void;
   onCloseTab: (tabId: string) => void;
   onLaunch: (action: WorkbenchLaunchActionId) => void;
   onSelectTab: (tabId: string) => void;
   onToggleExpand: () => void;
   tabs: WorkbenchTab[];
+  threadsScope?: ThreadScope;
 }
 
 function getTabIcon(kind: WorkbenchTab["kind"]) {
@@ -77,6 +82,8 @@ function getTabIcon(kind: WorkbenchTab["kind"]) {
       return ListChecks;
     case "deliverables":
       return Package;
+    case "scheduled":
+      return CalendarClock;
     case "launcher":
     default:
       return Search;
@@ -109,48 +116,55 @@ function resolveTabTitle(
       return t("thread.tab");
     case "deliverables":
       return t("deliverables.tab");
+    case "scheduled":
+      return t("project.tab_scheduled");
   }
 }
 
 export function WorkbenchTabBar({
   activeTabId,
+  hasScheduled = false,
   hasSubagentTasks,
   hasTasks,
   hasWorkGraph,
   isExpanded,
+  narrow = false,
   onClosePanel,
   onCloseTab,
   onLaunch,
   onSelectTab,
   onToggleExpand,
   tabs,
+  threadsScope,
 }: WorkbenchTabBarProps) {
   const { t } = useI18n();
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const [isLaunchMenuOpen, setIsLaunchMenuOpen] = useState(false);
-  const launchActions = buildWorkbenchLaunchActions(t, { hasSubagentTasks, hasTasks, hasWorkGraph });
+  const launchActions = buildWorkbenchLaunchActions(t, { hasScheduled, hasSubagentTasks, hasTasks, hasWorkGraph });
   const showTasksEntry = hasTasks && !tabs.some((tab) => tab.kind === "tasks");
 
   return (
     <WorkspacePanelTabBar
       actions={(
         <>
-          {showTasksEntry ? <ResidentThreadsEntry onOpen={() => onLaunch("tasks")} /> : null}
-          <UiIconButton
-            aria-label={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
-            aria-pressed={isExpanded}
-            focusInset
-            onClick={onToggleExpand}
-            size="sm"
-            tooltip={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
-            variant="ghost"
-          >
-            {isExpanded ? (
-              <Minimize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
-            ) : (
-              <Maximize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
-            )}
-          </UiIconButton>
+          {showTasksEntry ? <ResidentThreadsEntry onOpen={() => onLaunch("tasks")} scope={threadsScope} /> : null}
+          {narrow ? null : (
+            <UiIconButton
+              aria-label={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
+              aria-pressed={isExpanded}
+              focusInset
+              onClick={onToggleExpand}
+              size="sm"
+              tooltip={t(isExpanded ? "workbench.restore_width" : "workbench.expand")}
+              variant="ghost"
+            >
+              {isExpanded ? (
+                <Minimize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
+              ) : (
+                <Maximize2 aria-hidden="true" className={WORKSPACE_PANEL_HEADER_ICON_CLASS} />
+              )}
+            </UiIconButton>
+          )}
           <UiIconButton
             aria-label={t("workbench.toggle_close")}
             aria-pressed
@@ -192,7 +206,7 @@ export function WorkbenchTabBar({
               ) : tab.kind === "tasks" ? (
                 <span className="relative shrink-0">
                   <Icon aria-hidden="true" className={getWorkspacePanelTabIconClassName(isActive)} />
-                  <ResidentThreadsActivityDot className="-right-0.5 -top-0.5" />
+                  <ResidentThreadsActivityDot className="-right-0.5 -top-0.5" scope={threadsScope} />
                 </span>
               ) : (
                 <Icon aria-hidden="true" className={getWorkspacePanelTabIconClassName(isActive)} />

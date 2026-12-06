@@ -6,6 +6,7 @@
 import { useRef, useState } from "react";
 
 import { WorkspaceFilePreviewPanel } from "@/features/conversation/shared/editor/workspace-file-preview-panel";
+import { useWorkspaceFileScope } from "@/hooks/agent/workspace-file-scope";
 import { useMediaQuery } from "@/shared/lib/react/dom-hooks";
 import { useResettableState } from "@/shared/lib/react/state-hooks";
 import { cn } from "@/shared/ui/class-name";
@@ -52,6 +53,7 @@ export function RoomWorkspaceView({
   onOpenWorkspaceFile,
 }: RoomWorkspaceViewProps) {
   const {t} = useI18n();
+  const fileScope = useWorkspaceFileScope();
   const isStacked = useMediaQuery("(max-width: 639px)") && compact;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [previewHeaderTarget, setPreviewHeaderTarget] =
@@ -86,11 +88,13 @@ export function RoomWorkspaceView({
   const viewAgent = roomMembers.find(
     (member) => member.agent_id === controller.agent.viewAgentId,
   );
-  const workspaceRootLabel = getWorkspaceRootLabel(
-    viewAgent?.display_name,
-    viewAgent?.name,
-    t("room.workspace_title"),
-  );
+  const workspaceRootLabel = fileScope?.kind === "project" && fileScope.rootLabel?.trim()
+    ? fileScope.rootLabel.trim()
+    : getWorkspaceRootLabel(
+      viewAgent?.display_name,
+      viewAgent?.name,
+      t("room.workspace_title"),
+    );
   const headerLocationSegments = activeWorkspacePath
     ? getWorkspaceFileLocationSegments(activeWorkspacePath, workspaceRootLabel)
     : [workspaceRootLabel];
@@ -164,7 +168,7 @@ export function RoomWorkspaceView({
               activePath={activeWorkspacePath}
               controller={controller.browser}
               hidden={isPreviewFocused}
-              key={controller.agent.viewAgentId}
+              key={controller.browser.agentId}
               onResizeStart={fileListLayout.startResizing}
               resizeControl={fileListLayout.resizeControl}
               stacked={isStacked}

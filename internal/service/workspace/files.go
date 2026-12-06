@@ -46,13 +46,17 @@ type fileObserver interface {
 	suppress(path string)
 	wrote(path string, content string)
 	deleted(path string)
+	unwatchSubtree(path string)
+	rewatchSubtree(path string)
 }
 
 type noFileObserver struct{}
 
-func (noFileObserver) suppress(string)      {}
-func (noFileObserver) wrote(string, string) {}
-func (noFileObserver) deleted(string)       {}
+func (noFileObserver) suppress(string)       {}
+func (noFileObserver) wrote(string, string)  {}
+func (noFileObserver) deleted(string)        {}
+func (noFileObserver) unwatchSubtree(string) {}
+func (noFileObserver) rewatchSubtree(string) {}
 
 type agentLiveObserver struct {
 	live    *liveManager
@@ -66,6 +70,10 @@ func (o agentLiveObserver) wrote(path string, content string) {
 }
 
 func (o agentLiveObserver) deleted(path string) { o.live.EmitAPIDelete(o.agentID, path) }
+
+func (o agentLiveObserver) unwatchSubtree(path string) { o.live.UnwatchSubtree(o.agentID, path) }
+
+func (o agentLiveObserver) rewatchSubtree(path string) { o.live.RewatchSubtree(o.agentID, path) }
 
 // workspaceDirectoryMode 在 Linux enforce 下保留私有组目录访问能力。
 func workspaceDirectoryMode() fs.FileMode {
@@ -104,10 +112,18 @@ func (s *Service) RevealFileInFolder(ctx context.Context, agentID string, relati
 	if err != nil {
 		return "", err
 	}
-	if err = revealFileInFolder(ctx, filePath); err != nil {
+	if err = RevealLocalFileInFolder(ctx, s.config.AppMode, filePath); err != nil {
 		return "", err
 	}
 	return filePath, nil
+}
+
+// RevealLocalFileInFolder 仅在桌面模式下于本机文件管理器定位已校验的文件路径。
+func RevealLocalFileInFolder(ctx context.Context, appMode string, filePath string) error {
+	if !strings.EqualFold(strings.TrimSpace(appMode), "desktop") {
+		return ErrLocalFileRevealUnavailable
+	}
+	return revealFileInFolder(ctx, filePath)
 }
 
 func revealFileInFolder(ctx context.Context, filePath string) error {

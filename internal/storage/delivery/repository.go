@@ -1,11 +1,12 @@
-// INPUT: owner 与 Agent 作用域内的交付登记与读取请求。
-// OUTPUT: file_deliveries 行；按 Agent 最近交付在前。
+// INPUT: owner 与 Agent 作用域内的交付登记与按会话集合读取请求。
+// OUTPUT: file_deliveries 行；最近交付在前。
 // POS: file_deliveries 的唯一 SQL 边界；登记幂等，重复的轮次与路径被忽略。
 package delivery
 
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/config"
@@ -55,12 +56,31 @@ func (r *Repository) Record(ctx context.Context, values []Delivery) error {
 	return tx.Commit()
 }
 
-// ListByAgent 读取 owner 下某个 Agent 最近的 limit 条交付，新的在前。
-func (r *Repository) ListByAgent(ctx context.Context, ownerUserID string, agentID string, limit int) ([]Delivery, error) {
+// ListBySessions 读取 owner 下某个 Agent 在给定会话里最近的 limit 条交付，新的在前。
+// 会话过滤放在 SQL 里，避免主窗口与各项目共用主智能体时，别处的新交付把本作用域的记录挤出扫描窗口。
+func (r *Repository) ListBySessions(
+	ctx context.Context,
+	ownerUserID string,
+	agentID string,
+	sessionKeys []string,
+	limit int,
+) ([]Delivery, error) {
+	if len(sessionKeys) == 0 {
+		return []Delivery{}, nil
+	}
 	d := r.dialect
+	args := make([]any, 0, len(sessionKeys)+3)
+	args = append(args, ownerUserID, agentID)
+	placeholders := make([]string, 0, len(sessionKeys))
+	for _, sessionKey := range sessionKeys {
+		args = append(args, sessionKey)
+		placeholders = append(placeholders, d.Bind(len(args)))
+	}
+	args = append(args, limit)
 	rows, err := r.db.QueryContext(ctx, `SELECT owner_user_id, agent_id, session_key, agent_round_id, path, delivered_at
 FROM file_deliveries WHERE owner_user_id = `+d.Bind(1)+` AND agent_id = `+d.Bind(2)+`
-ORDER BY delivered_at DESC, path LIMIT `+d.Bind(3), ownerUserID, agentID, limit)
+AND session_key IN (`+strings.Join(placeholders, ",")+`)
+ORDER BY delivered_at DESC, path LIMIT `+d.Bind(len(args)), args...)
 	if err != nil {
 		return nil, err
 	}

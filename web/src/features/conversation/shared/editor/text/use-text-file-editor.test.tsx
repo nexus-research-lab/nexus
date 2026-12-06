@@ -2,11 +2,15 @@
 // OUTPUT: Unread files cannot save; unknown writes reconcile read-only and preserve newer drafts.
 // POS: Workspace editor recovery integration tests; transport alone is mocked.
 import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { WorkspaceFileScopeProvider } from "@/hooks/agent/workspace-file-scope";
 import { getWorkspaceFileContentApi, updateWorkspaceFileContentApi } from "@/lib/api/agent/agent-api";
 import { ApiTransportError } from "@/lib/api/core/http-error";
+import { getProjectWorkDirFileApi, updateProjectWorkDirFileApi } from "@/lib/api/project/project-api";
 import { useTextFileEditor } from "./use-text-file-editor";
 vi.mock("@/lib/api/agent/agent-api", () => ({ getWorkspaceFileContentApi: vi.fn(), updateWorkspaceFileContentApi: vi.fn() }));
+vi.mock("@/lib/api/project/project-api", () => ({ getProjectWorkDirFileApi: vi.fn(), updateProjectWorkDirFileApi: vi.fn() }));
 const baseline = { path: "notes.md", content: "original", revision: "r1" };
 beforeEach(() => {
   vi.resetAllMocks();
@@ -54,4 +58,36 @@ it("does not publish a late save into another Agent or path", async () => {
   await act(async () => { finish({ ...baseline, content: "submitted", revision: "r2" }); await pending; });
   expect(hook.result.current.draftContent).toBe("other document");
   expect(hook.result.current.revision).toBe("other-r1");
+});
+
+it("routes reads and revisioned writes to project work_dir APIs inside a project file scope", async () => {
+  vi.mocked(getProjectWorkDirFileApi).mockResolvedValue({ path: "output/card.html", content: "<h1>v1</h1>", revision: "p1" });
+  vi.mocked(updateProjectWorkDirFileApi).mockResolvedValue({ path: "output/card.html", content: "<h1>v2</h1>", revision: "p2" });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <WorkspaceFileScopeProvider scope={{ kind: "project", projectId: "proj-42" }}>
+      {children}
+    </WorkspaceFileScopeProvider>
+  );
+  const hook = renderHook(
+    () => useTextFileEditor({
+      agentId: "main",
+      path: "output/card.html",
+      fallbackLoadError: "load failed",
+      fallbackSaveError: "save failed",
+    }),
+    { wrapper },
+  );
+  await waitFor(() => expect(hook.result.current.hasLoadedContent).toBe(true));
+  expect(getProjectWorkDirFileApi).toHaveBeenCalledExactlyOnceWith("proj-42", "output/card.html");
+  expect(getWorkspaceFileContentApi).not.toHaveBeenCalled();
+
+  act(() => {
+    hook.result.current.setIsEditing(true);
+    hook.result.current.setDraftContent("<h1>v2</h1>");
+  });
+  await act(async () => {
+    expect(await hook.result.current.save()).toBe(true);
+  });
+  expect(updateProjectWorkDirFileApi).toHaveBeenCalledExactlyOnceWith("proj-42", "output/card.html", "<h1>v2</h1>", "p1");
+  expect(updateWorkspaceFileContentApi).not.toHaveBeenCalled();
 });

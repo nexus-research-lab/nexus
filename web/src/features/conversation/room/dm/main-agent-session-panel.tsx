@@ -18,13 +18,15 @@ interface MainAgentSessionPanelProps {
   /** 前厅（项目协调者）与主窗口一样不显示过程：思考、工具、中间叙述与系统事件；后台线程保留过程。 */
   hideProcess?: boolean;
   introduction?: ConversationIntroductionContent;
+  /** 有它时流内任务卡与线程回报可点击，直接打开工作台里的任务详情。 */
+  onOpenThread?: (threadId: string) => void;
   /** 有它时交付文件卡可「预览」，在工作台打开文件。 */
   onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
   personal?: boolean;
   sessionKey: string;
 }
 
-export function MainAgentSessionPanel({ hideProcess, introduction, onOpenWorkspaceFile, personal, sessionKey }: MainAgentSessionPanelProps) {
+export function MainAgentSessionPanel({ hideProcess, introduction, onOpenThread, onOpenWorkspaceFile, personal, sessionKey }: MainAgentSessionPanelProps) {
   const { t } = useI18n();
   const agentId = getDefaultAgentId();
   const agent = useAgentStore((state) => state.agents.find((item) => item.agent_id === agentId));
@@ -53,6 +55,7 @@ export function MainAgentSessionPanel({ hideProcess, introduction, onOpenWorkspa
       introduction={introduction}
       key={sessionKey}
       layout="desktop"
+      onOpenThread={onOpenThread}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
       personal={personal}
       runtimeKind={MAIN_AGENT_RUNTIME_KIND}

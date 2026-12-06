@@ -24,6 +24,8 @@ type RoundContext struct {
 	// WorkbenchRoomID 是前端工作台归属的 Room ID（群聊与 Room-backed DM 均填各自 Room ID），
 	// 仅用于工作台 UI 路由，不改变 CommandContext.RoomID 的 DM/Room 执行语义。
 	WorkbenchRoomID string
+	// WorkspacePath 是当前轮次的有效工作目录；项目会话覆盖为项目 WorkDir，为空时回退到 Agent.WorkspacePath。
+	WorkspacePath   string
 	CommandContext  runtimectx.RuntimeCommandContext
 	CommandReceipts *CommandReceiptState
 	CommandAttempts *CommandAttemptState

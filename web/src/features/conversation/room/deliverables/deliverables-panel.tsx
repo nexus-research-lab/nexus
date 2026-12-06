@@ -15,16 +15,25 @@ import type { DeliveryView } from "@/types/conversation/conversation";
 import { useDeliverableSnippet } from "./deliverable-snippet";
 import { DeliverableThumbnail } from "./deliverable-thumbnail";
 import { deliverableTitle, deliverableTypeLabel } from "./deliverables-model";
-import { useDeliverables } from "./deliverables-resource";
+import {
+  MAIN_DELIVERABLES_SCOPE,
+  useDeliverables,
+  type DeliverablesScope,
+} from "./deliverables-resource";
 
 interface DeliverablesPanelProps {
   onOpenWorkspaceFile: (path: string, workspaceAgentId?: string | null) => void;
+  scope?: DeliverablesScope;
   visible: boolean;
 }
 
-export function DeliverablesPanel({ onOpenWorkspaceFile, visible }: DeliverablesPanelProps) {
+export function DeliverablesPanel({
+  onOpenWorkspaceFile,
+  scope = MAIN_DELIVERABLES_SCOPE,
+  visible,
+}: DeliverablesPanelProps) {
   const { t } = useI18n();
-  const resource = useDeliverables(visible);
+  const resource = useDeliverables(visible, scope);
   const body = resource.status === "loading" ? (
     <UiResourceState className="min-h-0 flex-1" size="sm" state="loading" title={t("common.loading")} variant="plain" />
   ) : resource.status === "failed" ? (

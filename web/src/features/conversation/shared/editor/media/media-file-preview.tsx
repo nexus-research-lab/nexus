@@ -5,9 +5,12 @@
 
 import { FileWarning, RefreshCw } from "lucide-react";
 
+import { useWorkspaceFileScope } from "@/hooks/agent/workspace-file-scope";
+import { resolveWorkspaceFileScopeKey } from "@/hooks/agent/workspace-file-scope-model";
 import {
   getWorkspaceFilePreviewUrl,
 } from "@/lib/api/agent/agent-api";
+import { getProjectWorkDirFilePreviewUrl } from "@/lib/api/project/project-api";
 import { getWorkspaceFileExternalActionCopy } from "@/lib/workspace-file-action";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
@@ -39,8 +42,13 @@ function NativeMediaPreview({
   kind,
 }: WorkspaceFilePreviewProps & { kind: "image" | "pdf" }) {
   const { t } = useI18n();
-  const { loadState, previewKey, onLoad, onError, reloadPreview } = useNativeMediaPreview(agentId, path);
-  const previewUrl = getWorkspaceFilePreviewUrl(agentId, path);
+  const fileScope = useWorkspaceFileScope();
+  const projectId = fileScope?.kind === "project" ? fileScope.projectId.trim() : "";
+  const scopeKey = resolveWorkspaceFileScopeKey(agentId, fileScope);
+  const { loadState, previewKey, onLoad, onError, reloadPreview } = useNativeMediaPreview(scopeKey, path);
+  const previewUrl = projectId
+    ? getProjectWorkDirFilePreviewUrl(projectId, path)
+    : getWorkspaceFilePreviewUrl(agentId, path);
 
   return (
     <>

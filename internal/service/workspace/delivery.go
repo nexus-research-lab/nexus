@@ -15,7 +15,8 @@ import (
 
 // ValidateDeliverables checks the entire batch before returning any file evidence.
 // It does not claim that filesystem existence proves authorship: delivery is explicit.
-func (s *Service) ValidateDeliverables(ctx context.Context, agentID string, paths []string) ([]string, error) {
+// workspacePath 为宿主解析的本轮有效工作目录（项目会话覆盖为项目 WorkDir）；为空或与 Agent.WorkspacePath 相同时沿用 Agent workspace 校验。
+func (s *Service) ValidateDeliverables(ctx context.Context, agentID, workspacePath string, paths []string) ([]string, error) {
 	if len(paths) == 0 || len(paths) > 32 {
 		return nil, errors.New("deliver between 1 and 32 files")
 	}
@@ -23,28 +24,57 @@ func (s *Service) ValidateDeliverables(ctx context.Context, agentID string, path
 	if err != nil {
 		return nil, err
 	}
-	root, err := s.openAgentWorkspace(agent, false)
+	effectiveWorkspace := strings.TrimSpace(workspacePath)
+	if effectiveWorkspace == "" || filepath.Clean(effectiveWorkspace) == filepath.Clean(agent.WorkspacePath) {
+		root, err := s.openAgentWorkspace(agent, false)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		return validateDeliverablePaths(ctx, root, agent.WorkspacePath, paths)
+	}
+	if !filepath.IsAbs(effectiveWorkspace) {
+		return nil, errors.New("workspace path must be absolute")
+	}
+	effectiveWorkspace = filepath.Clean(effectiveWorkspace)
+	root, err := confinedfs.Open(effectiveWorkspace)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	return validateDeliverablePaths(ctx, root, agent.WorkspacePath, paths)
+	return validateDeliverablePaths(ctx, root, effectiveWorkspace, paths)
 }
 
 func validateDeliverablePaths(ctx context.Context, root *confinedfs.Root, workspacePath string, paths []string) ([]string, error) {
 	result := make([]string, 0, len(paths))
 	seen := make(map[string]bool)
+	canonicalWorkspace := ""
 	for _, path := range paths {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		path = strings.TrimSpace(path)
 		if filepath.IsAbs(path) {
-			var err error
-			path, err = filepath.Rel(workspacePath, path)
-			if err != nil {
-				return nil, errors.New("file is outside the current workspace")
+			rel, err := filepath.Rel(workspacePath, path)
+			if err != nil || isRelativeEscape(rel) {
+				// 宿主目录在 macOS /var -> /private/var 等符号链接别名下可能与工具上报的绝对路径前缀不同，做一次规范化对齐。
+				if canonicalWorkspace == "" {
+					if resolved, resolveErr := filepath.EvalSymlinks(workspacePath); resolveErr == nil {
+						canonicalWorkspace = filepath.Clean(resolved)
+					} else {
+						canonicalWorkspace = filepath.Clean(workspacePath)
+					}
+				}
+				candidate := path
+				if resolved, resolveErr := filepath.EvalSymlinks(path); resolveErr == nil {
+					candidate = filepath.Clean(resolved)
+				}
+				rel, err = filepath.Rel(canonicalWorkspace, candidate)
+				if err != nil || isRelativeEscape(rel) {
+					return nil, errors.New("file is outside the current workspace")
+				}
 			}
+			path = rel
 		}
 		_, relative, err := resolveWorkspacePath(workspacePath, path)
 		if err != nil {
@@ -66,4 +96,9 @@ func validateDeliverablePaths(ctx context.Context, root *confinedfs.Root, worksp
 		}
 	}
 	return result, nil
+}
+
+func isRelativeEscape(rel string) bool {
+	cleaned := filepath.ToSlash(filepath.Clean(rel))
+	return cleaned == ".." || strings.HasPrefix(cleaned, "../")
 }

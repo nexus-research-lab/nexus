@@ -149,6 +149,7 @@ export function RoomSurfaceContent(props: RoomSurfaceContentProps) {
         currentAgent={currentAgent}
         executionResource={executionResource}
         executionTaskRuns={executionTaskRuns}
+        hasScheduled={isMainWindow}
         hasSubagentTasks={hasSubagentTasks !== false}
         hasTasks={isMainWindow}
         hasWorkGraph={hasWorkGraph}
@@ -159,6 +160,7 @@ export function RoomSurfaceContent(props: RoomSurfaceContentProps) {
         onOpenBrowser={layout.handleOpenBrowser}
         onOpenDeliverables={layout.handleOpenDeliverables}
         onOpenFiles={layout.handleOpenFiles}
+        onOpenScheduled={layout.handleOpenScheduled}
         onOpenSubagents={layout.handleOpenSubagents}
         onOpenTasks={layout.handleOpenTasks}
         onOpenTerminal={layout.handleOpenTerminal}
@@ -170,6 +172,7 @@ export function RoomSurfaceContent(props: RoomSurfaceContentProps) {
         onToggleExpand={layout.handleToggleExpand}
         onUpdateBrowserTab={layout.handleUpdateBrowserTab}
         roomMembers={roomMembers}
+        scheduledScope={isMainWindow ? { kind: "main", sessionKey: currentAgentSessionIdentity?.session_key ?? undefined } : undefined}
         sidePanelWidthPercent={effectiveWidthPercent}
         subagentRequest={layout.subagentRequest}
         subagentTaskSource={layout.subagentTaskSource}

@@ -104,3 +104,16 @@ it("never creates or restores terminal tabs on the web", async () => {
   expect(room.tabs.map((tab) => tab.kind)).toEqual(["files"]);
   expect(room.activeTabId).toBe(filesId);
 });
+
+it("opens scheduled as a singleton tab and activates the existing tab on repeat open", () => {
+  const store = useWorkbenchStore.getState();
+  const firstId = store.openSingletonTab("project:p1", "scheduled");
+  const filesId = store.openFilesTab("project:p1", { path: "README.md" });
+  expect(useWorkbenchStore.getState().byRoom["project:p1"]?.activeTabId).toBe(filesId);
+
+  const secondId = store.openSingletonTab("project:p1", "scheduled");
+  const room = useWorkbenchStore.getState().byRoom["project:p1"]!;
+  expect(secondId).toBe(firstId);
+  expect(room.activeTabId).toBe(firstId);
+  expect(room.tabs.filter((tab) => tab.kind === "scheduled")).toHaveLength(1);
+});

@@ -14,7 +14,7 @@ import (
 )
 
 type Service interface {
-	ValidateDeliverables(context.Context, string, []string) ([]string, error)
+	ValidateDeliverables(ctx context.Context, agentID, workspacePath string, paths []string) ([]string, error)
 }
 
 // Recorder keeps validated deliveries for the outputs panel; it logs its own failures and never fails the delivery.
@@ -23,10 +23,11 @@ type Recorder interface {
 }
 
 type Context struct {
-	OwnerUserID  string
-	AgentID      string
-	AgentRoundID string
-	SessionKey   string
+	OwnerUserID   string
+	AgentID       string
+	AgentRoundID  string
+	SessionKey    string
+	WorkspacePath string
 }
 
 // BuildTools binds deliver_files to the host scope; recorder may be nil.
@@ -50,7 +51,7 @@ func BuildTools(service Service, recorder Recorder, scope Context) []sdktool.Too
 				return failure(errors.New("file delivery requires an active Agent round")), nil
 			}
 			ctx = authctx.WithPrincipal(ctx, &authctx.Principal{UserID: scope.OwnerUserID, Role: authctx.RoleOwner, AuthMethod: "artifact_mcp_runtime"})
-			paths, err = service.ValidateDeliverables(ctx, scope.AgentID, paths)
+			paths, err = service.ValidateDeliverables(ctx, scope.AgentID, scope.WorkspacePath, paths)
 			if err != nil {
 				return failure(err), nil
 			}

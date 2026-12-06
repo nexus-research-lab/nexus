@@ -71,8 +71,9 @@ type dmClientStart struct {
 	connectorContext    string
 	mcpServers          map[string]sdkmcp.ServerConfig
 
-	// 常驻目标在提示词阶段解析（协调者换项目语境），选项阶段再带上运行环境覆盖；另有本轮 runtime 选择与工具面指纹。
+	// 常驻目标在提示词阶段解析（协调者换项目语境），工具与选项阶段共享其运行环境覆盖；另有本轮 runtime 选择与工具面指纹。
 	resident               *residentTarget
+	sessionWorkspace       *clientopts.SessionWorkspace
 	selection              runtimeselectionsvc.Selection
 	options                agentclient.Options
 	runtimeProvider        string
@@ -365,15 +366,24 @@ func (c *dmClientStart) resolveTools() error {
 			c.permissionMode,
 		)
 	}
+	c.sessionWorkspace, err = c.resident.sessionWorkspace()
+	if err != nil {
+		return err
+	}
 	if (!c.scopedPolicyActive || c.sourceContextType == protocol.SessionPurposeWorkGraphEditor ||
 		c.sourceContextType == protocol.SessionPurposeWorkGraphDistillation) &&
 		c.s.NexusMCP != nil {
+		workspacePath := c.agent.WorkspacePath
+		if c.sessionWorkspace != nil && strings.TrimSpace(c.sessionWorkspace.CWD) != "" {
+			workspacePath = strings.TrimSpace(c.sessionWorkspace.CWD)
+		}
 		c.mcpServers, err = c.s.MergeNexusMCPServers(mcpContext, c.mcpServers, nexusmcp.RoundContext{
 			SessionKey: c.sessionKey, RoundID: c.request.RoundID, InputContent: c.request.Content,
 			SubagentControl:   c.s.Runtime.BindSubagentControl(c.sessionKey, c.request.RoundID),
 			SourceContextType: c.sourceContextType, SourceContextID: c.agent.AgentID,
 			SourceContextLabel: c.agent.Name,
 			WorkbenchRoomID:    textutil.PointerValue(c.session.RoomID),
+			WorkspacePath:      workspacePath,
 			CommandContext:     c.commandContext, CommandReceipts: c.commandReceipts,
 		})
 		if err != nil {
@@ -386,10 +396,7 @@ func (c *dmClientStart) resolveTools() error {
 
 // buildOptions 解析 runtime 选择并生成本轮 Options；fork 沿用源 Session 的 runtime 指纹。
 func (c *dmClientStart) buildOptions() error {
-	sessionWorkspace, err := c.resident.sessionWorkspace()
-	if err != nil {
-		return err
-	}
+	var err error
 	c.selection, err = c.s.ResolveAgentRuntimeSelection(c.ctx, c.agent, c.session.Options)
 	if err != nil {
 		return err
@@ -426,7 +433,7 @@ func (c *dmClientStart) buildOptions() error {
 		SkillIDs:              c.skillNames,
 		DisabledSkillIDs:      c.disabledSkillNames,
 		AdditionalDirectories: scopedSessionAdditionalDirectories(c.session, c.scopedPolicyActive),
-		SessionWorkspace:      sessionWorkspace,
+		SessionWorkspace:      c.sessionWorkspace,
 		BasePrompt:            c.resident.basePrompt(),
 		StablePrompt:          c.stablePrompt(),
 		DynamicPrompt:         c.dynamicPrompt,

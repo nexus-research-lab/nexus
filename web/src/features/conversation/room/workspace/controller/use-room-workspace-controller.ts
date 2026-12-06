@@ -7,6 +7,8 @@
 import { useCallback, useMemo, type MouseEvent, type RefObject } from "react";
 
 import { isDesktopRuntime } from "@/config/desktop-runtime";
+import { useWorkspaceFileScope } from "@/hooks/agent/workspace-file-scope";
+import { resolveWorkspaceFileScopeKey } from "@/hooks/agent/workspace-file-scope-model";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import type { FeedbackBannerProps } from "@/shared/ui/feedback/feedback-banner-contract";
 import type { Agent, WorkspaceFileEntry } from "@/types/agent/agent";
@@ -38,13 +40,17 @@ export function useRoomWorkspaceController({
   roomMembers,
 }: UseRoomWorkspaceControllerOptions) {
   const {t} = useI18n();
+  const fileScope = useWorkspaceFileScope();
   const agent = useWorkspaceAgentScope({ agentId, isDm, onOpenWorkspaceFile });
-  const workspaceRoot = roomMembers.find(
-    (member) => member.agent_id === agent.viewAgentId,
-  )?.workspace_path ?? "";
-  const resource = useWorkspaceFilesResource(agent.viewAgentId);
+  const fileScopeKey = resolveWorkspaceFileScopeKey(agent.viewAgentId, fileScope);
+  const workspaceRoot = fileScope?.kind === "project" && fileScope.workDir?.trim()
+    ? fileScope.workDir.trim()
+    : (roomMembers.find(
+      (member) => member.agent_id === agent.viewAgentId,
+    )?.workspace_path ?? "");
+  const resource = useWorkspaceFilesResource(fileScopeKey);
   const commands = useWorkspaceCommands({
-    agentId: agent.viewAgentId,
+    agentId: fileScopeKey,
     composerDraftScopeKey,
     refreshFiles: resource.reload,
     workspaceRoot,
@@ -52,12 +58,12 @@ export function useRoomWorkspaceController({
   const navigation = useWorkspaceNavigation({
     activeWorkspacePath,
     onOpenWorkspaceFile,
-    scopeKey: agent.viewAgentId,
+    scopeKey: fileScopeKey,
   });
   const interaction = useWorkspaceInteractionState({
     fileInputRef,
     focusedDirectoryPath: navigation.focusedDirectoryPath,
-    scopeKey: agent.viewAgentId,
+    scopeKey: fileScopeKey,
   });
   const transactions = useWorkspaceEntryTransactions({
     commands,
@@ -134,7 +140,7 @@ export function useRoomWorkspaceController({
       viewAgentId: agent.viewAgentId,
     },
     browser: {
-      agentId: agent.viewAgentId,
+      agentId: fileScopeKey,
       files: resource.files,
       hasTruncatedDirectories: resource.hasTruncatedDirectories,
       loadingDirectories: resource.loadingDirectories,

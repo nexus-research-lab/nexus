@@ -14,10 +14,11 @@ const (
 
 // CreateParams 表示创建交互式终端会话的输入参数。
 type CreateParams struct {
-	AgentID string
-	Cwd     string
-	Cols    int
-	Rows    int
+	AgentID   string
+	ProjectID string
+	Cwd       string
+	Cols      int
+	Rows      int
 }
 
 // SessionInfo 表示一个交互式终端会话的公开投影。

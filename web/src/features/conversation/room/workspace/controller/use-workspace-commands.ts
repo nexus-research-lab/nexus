@@ -6,6 +6,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 
+import { parseProjectIdFromScopeKey } from "@/hooks/agent/workspace-file-scope-model";
 import {
   createWorkspaceEntryApi,
   deleteWorkspaceEntryApi,
@@ -15,6 +16,14 @@ import {
   uploadWorkspaceFileApi,
   WorkspaceFileSizeLimitError,
 } from "@/lib/api/agent/agent-api";
+import {
+  createProjectWorkDirEntryApi,
+  deleteProjectWorkDirEntryApi,
+  downloadProjectWorkDirFileApi,
+  loadProjectWorkDirFileApi,
+  renameProjectWorkDirEntryApi,
+  uploadProjectWorkDirFileApi,
+} from "@/lib/api/project/project-api";
 import {
   getDesktopWorkspaceFileApplications,
   openDesktopWorkspaceFile,
@@ -359,7 +368,12 @@ export function useWorkspaceCommands({
           return null;
         }
         try {
-          await uploadWorkspaceFileApi(token.scopeKey, file, targetPath);
+          const projectId = parseProjectIdFromScopeKey(token.scopeKey);
+          if (projectId) {
+            await uploadProjectWorkDirFileApi(projectId, file, targetPath);
+          } else {
+            await uploadWorkspaceFileApi(token.scopeKey, file, targetPath);
+          }
           outcomes[index] = { name: file.name, status: "completed" };
         } catch (error) {
           if (!isCurrent(token)) return null;
@@ -427,7 +441,12 @@ export function useWorkspaceCommands({
     return runMutationCommand(
       "create",
       { agentId, command: "create", entryType, path },
-      (scopeKey) => createWorkspaceEntryApi(scopeKey, path, entryType),
+      (scopeKey) => {
+        const projectId = parseProjectIdFromScopeKey(scopeKey);
+        return projectId
+          ? createProjectWorkDirEntryApi(projectId, path, entryType)
+          : createWorkspaceEntryApi(scopeKey, path, entryType);
+      },
     );
   }, [agentId, runMutationCommand]);
 
@@ -439,7 +458,12 @@ export function useWorkspaceCommands({
     return runMutationCommand(
       "rename",
       { agentId, command: "rename", isDirectory: entry.is_dir, newPath, path: entry.path },
-      (scopeKey) => renameWorkspaceEntryApi(scopeKey, entry.path, newPath),
+      (scopeKey) => {
+        const projectId = parseProjectIdFromScopeKey(scopeKey);
+        return projectId
+          ? renameProjectWorkDirEntryApi(projectId, entry.path, newPath)
+          : renameWorkspaceEntryApi(scopeKey, entry.path, newPath);
+      },
     );
   }, [agentId, runMutationCommand]);
 
@@ -448,11 +472,21 @@ export function useWorkspaceCommands({
   ): Promise<WorkspaceEntryMutationResponse | null> => runMutationCommand(
     "delete",
     { agentId, command: "delete", path: entry.path },
-    (scopeKey) => deleteWorkspaceEntryApi(scopeKey, entry.path),
+    (scopeKey) => {
+      const projectId = parseProjectIdFromScopeKey(scopeKey);
+      return projectId
+        ? deleteProjectWorkDirEntryApi(projectId, entry.path)
+        : deleteWorkspaceEntryApi(scopeKey, entry.path);
+    },
   ), [agentId, runMutationCommand]);
 
   const downloadEntry = useCallback((entry: WorkspaceFileEntry) => runCommand("download", async (scopeKey) => {
-    await downloadWorkspaceFileApi(scopeKey, entry.path, entry.name);
+    const projectId = parseProjectIdFromScopeKey(scopeKey);
+    if (projectId) {
+      await downloadProjectWorkDirFileApi(projectId, entry.path, entry.name);
+    } else {
+      await downloadWorkspaceFileApi(scopeKey, entry.path, entry.name);
+    }
     return true as const;
   }), [runCommand]);
 
@@ -497,7 +531,10 @@ export function useWorkspaceCommands({
     }
     let file: File;
     try {
-      file = await loadWorkspaceFileApi(scopeKey, entry.path, entry.name, MAX_COMPOSER_ATTACHMENT_SIZE_BYTES);
+      const projectId = parseProjectIdFromScopeKey(scopeKey);
+      file = projectId
+        ? await loadProjectWorkDirFileApi(projectId, entry.path, entry.name, MAX_COMPOSER_ATTACHMENT_SIZE_BYTES)
+        : await loadWorkspaceFileApi(scopeKey, entry.path, entry.name, MAX_COMPOSER_ATTACHMENT_SIZE_BYTES);
     } catch (error) {
       if (error instanceof WorkspaceFileSizeLimitError) {
         throw new Error(t("composer.attachment_too_large", { name: entry.name }));

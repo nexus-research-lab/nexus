@@ -6,7 +6,9 @@ import { useEffect, useId, useMemo, useState, type MouseEvent } from "react";
 import { FilePlus, FolderPlus, FolderTree, LoaderCircle, Upload } from "lucide-react";
 
 import { WorkspaceFileToolbarButton } from "@/features/conversation/shared/editor/workspace-file-preview-chrome";
+import { parseProjectIdFromScopeKey } from "@/hooks/agent/workspace-file-scope-model";
 import { searchWorkspaceFilesApi } from "@/lib/api/agent/agent-api";
+import { searchProjectWorkDirApi } from "@/lib/api/project/project-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
@@ -270,7 +272,11 @@ export function WorkspaceFileBrowser({
       query: trimmedFilter,
     }));
     const timer = window.setTimeout(() => {
-      void searchWorkspaceFilesApi(agentId, trimmedFilter, SEARCH_RESULT_LIMIT, abortController.signal)
+      const projectId = parseProjectIdFromScopeKey(agentId);
+      const search = projectId
+        ? searchProjectWorkDirApi(projectId, trimmedFilter, SEARCH_RESULT_LIMIT, abortController.signal)
+        : searchWorkspaceFilesApi(agentId, trimmedFilter, SEARCH_RESULT_LIMIT, abortController.signal);
+      void search
         .then((result) => {
           if (abortController.signal.aborted) return;
           setRemoteSearchState({

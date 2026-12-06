@@ -7,7 +7,10 @@
 import { FileText, Globe } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 
+import { useWorkspaceFileScope } from "@/hooks/agent/workspace-file-scope";
+import { resolveWorkspaceFileScopeKey } from "@/hooks/agent/workspace-file-scope-model";
 import { searchWorkspaceFilesApi } from "@/lib/api/agent/agent-api";
+import { searchProjectWorkDirApi } from "@/lib/api/project/project-api";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { UiSearchInput } from "@/shared/ui/form/form-control";
@@ -26,6 +29,7 @@ const OMNIBOX_SEARCH_DEBOUNCE_MS = 150;
 
 interface WorkbenchLauncherProps {
   agentId: string;
+  hasScheduled?: boolean;
   hasSubagentTasks: boolean;
   hasTasks: boolean;
   hasWorkGraph: boolean;
@@ -36,6 +40,7 @@ interface WorkbenchLauncherProps {
 
 export function WorkbenchLauncher({
   agentId,
+  hasScheduled = false,
   hasSubagentTasks,
   hasTasks,
   hasWorkGraph,
@@ -44,12 +49,15 @@ export function WorkbenchLauncher({
   onOpenFiles,
 }: WorkbenchLauncherProps) {
   const { t } = useI18n();
+  const fileScope = useWorkspaceFileScope();
+  const projectId = fileScope?.kind === "project" ? fileScope.projectId.trim() : "";
+  const fileScopeKey = resolveWorkspaceFileScopeKey(agentId, fileScope);
   const [query, setQuery] = useState("");
   const [remoteHits, setRemoteHits] = useState<{
     entries: WorkspaceFileEntry[];
     query: string;
   }>({ entries: [], query: "" });
-  const files = useWorkspaceFilesStore((state) => state.files_by_agent[agentId] ?? EMPTY_FILES);
+  const files = useWorkspaceFilesStore((state) => state.files_by_agent[fileScopeKey] ?? EMPTY_FILES);
 
   const normalizedQuery = query.trim();
   const parsedUrl = useMemo(
@@ -59,13 +67,16 @@ export function WorkbenchLauncher({
 
   // 懒加载模式下缓存只包含已展开目录，Omnibox 辅以防抖服务端有界搜索覆盖深层文件。
   useEffect(() => {
-    if (!normalizedQuery || parsedUrl || !agentId) {
+    if (!normalizedQuery || parsedUrl || (!projectId && !agentId)) {
       setRemoteHits({ entries: [], query: "" });
       return;
     }
     const abortController = new AbortController();
     const timer = window.setTimeout(() => {
-      void searchWorkspaceFilesApi(agentId, normalizedQuery, MAX_OMNIBOX_RESULTS, abortController.signal)
+      const search = projectId
+        ? searchProjectWorkDirApi(projectId, normalizedQuery, MAX_OMNIBOX_RESULTS, abortController.signal)
+        : searchWorkspaceFilesApi(agentId, normalizedQuery, MAX_OMNIBOX_RESULTS, abortController.signal);
+      void search
         .then((result) => {
           if (abortController.signal.aborted) return;
           setRemoteHits({ entries: result.entries, query: normalizedQuery });
@@ -77,7 +88,7 @@ export function WorkbenchLauncher({
       window.clearTimeout(timer);
       abortController.abort();
     };
-  }, [agentId, normalizedQuery, parsedUrl]);
+  }, [agentId, normalizedQuery, parsedUrl, projectId]);
 
   const matchedFiles = useMemo(() => {
     if (!normalizedQuery) return [];
@@ -99,7 +110,7 @@ export function WorkbenchLauncher({
     return matches;
   }, [files, normalizedQuery, remoteHits]);
 
-  const actions = buildWorkbenchLaunchActions(t, { hasSubagentTasks, hasTasks, hasWorkGraph });
+  const actions = buildWorkbenchLaunchActions(t, { hasScheduled, hasSubagentTasks, hasTasks, hasWorkGraph });
 
   const handleOmniboxKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;

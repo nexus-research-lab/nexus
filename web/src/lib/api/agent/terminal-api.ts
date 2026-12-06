@@ -18,6 +18,7 @@ export interface TerminalSessionInfo {
 }
 
 export interface CreateTerminalParams {
+  project_id?: string;
   cwd?: string;
   cols?: number;
   rows?: number;

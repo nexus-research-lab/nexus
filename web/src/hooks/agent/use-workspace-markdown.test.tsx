@@ -3,14 +3,19 @@
 // POS: Workspace Markdown 业务资源 Hook 的行为测试。
 
 import { act, cleanup, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import * as agentApi from "@/lib/api/agent/agent-api";
+import * as projectApi from "@/lib/api/project/project-api";
+import { I18N_CONTEXT } from "@/shared/i18n/i18n-context";
 import { useAgentStore } from "@/store/agent";
 import { resetWorkspaceFilesOwnerScope, useWorkspaceFilesStore } from "@/store/workspace-files";
 import type { WorkspaceFileEntry } from "@/types/agent/agent";
 
+import { useWorkspaceFileExternalAction } from "./use-workspace-file-external-action";
 import { useWorkspaceMarkdown } from "./use-workspace-markdown";
+import { WorkspaceFileScopeProvider } from "./workspace-file-scope";
 
 const FILE: WorkspaceFileEntry = {
   depth: 1,
@@ -44,4 +49,29 @@ it("does not repopulate the new owner's resolver when an old owner request settl
   });
   expect(result.current.resolveFilePath("report.md")).toBeNull();
   expect(useWorkspaceFilesStore.getState().files_by_agent).toEqual({});
+});
+
+it("routes preview URLs and external file actions to project workdir APIs inside project scope", () => {
+  const projectDownload = vi.spyOn(projectApi, "downloadProjectWorkDirFileApi").mockResolvedValue(undefined);
+  const agentDownload = vi.spyOn(agentApi, "downloadWorkspaceFileApi").mockResolvedValue(undefined);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <I18N_CONTEXT.Provider value={{ locale: "zh", setLocale: () => undefined, t: (key) => key }}>
+      <WorkspaceFileScopeProvider scope={{ kind: "project", projectId: "proj_demo" }}>
+        {children}
+      </WorkspaceFileScopeProvider>
+    </I18N_CONTEXT.Provider>
+  );
+
+  const md = renderHook(() => useWorkspaceMarkdown("nexus"), { wrapper });
+  expect(md.result.current.getFilePreviewUrl?.("output/qinshi.html")).toContain(
+    "/projects/proj_demo/files/download?path=output%2Fqinshi.html&disposition=inline",
+  );
+
+  const action = renderHook(
+    () => useWorkspaceFileExternalAction({ agentId: "nexus", fileName: "qinshi.html", path: "output/qinshi.html" }),
+    { wrapper },
+  );
+  act(() => action.result.current.onAction());
+  expect(projectDownload).toHaveBeenCalledWith("proj_demo", "output/qinshi.html", "qinshi.html");
+  expect(agentDownload).not.toHaveBeenCalled();
 });

@@ -34,6 +34,7 @@ const nameMaxRunes = 120
 type Service struct {
 	repo         *projectstore.Repository
 	now          func() time.Time
+	appMode      string
 	mainAgents   MainAgents
 	coordinators Coordinators
 	tasks        CoordinatorTasks
@@ -43,6 +44,11 @@ type Service struct {
 // NewService 创建 Project 服务。
 func NewService(repo *projectstore.Repository) *Service {
 	return &Service{repo: repo, now: func() time.Time { return time.Now().UTC() }}
+}
+
+// SetAppMode 注入当前运行形态（如 desktop），供本机文件定位等桌面专用能力判定。
+func (s *Service) SetAppMode(appMode string) {
+	s.appMode = strings.TrimSpace(appMode)
 }
 
 // CreateInput 是新建项目的输入；WorkDir 必填，Name 为空时取目录名。

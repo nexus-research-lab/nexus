@@ -9,20 +9,25 @@ import (
 )
 
 type deliveryService struct {
-	owner, agent string
-	calls        int
-	err          error
+	owner, agent, workspace string
+	calls                   int
+	err                     error
 }
 
-func (s *deliveryService) ValidateDeliverables(ctx context.Context, agent string, paths []string) ([]string, error) {
-	s.owner, s.agent = authctx.OwnerUserID(ctx), agent
+func (s *deliveryService) ValidateDeliverables(ctx context.Context, agent, workspace string, paths []string) ([]string, error) {
+	s.owner, s.agent, s.workspace = authctx.OwnerUserID(ctx), agent, workspace
 	s.calls++
 	return paths, s.err
 }
 
 func TestDeliveryToolBindsScopeAndValidatesBeforeService(t *testing.T) {
 	svc := &deliveryService{}
-	tool := BuildTools(svc, nil, Context{OwnerUserID: "owner", AgentID: "author", AgentRoundID: "round"})[0]
+	tool := BuildTools(svc, nil, Context{
+		OwnerUserID:   "owner",
+		AgentID:       "author",
+		AgentRoundID:  "round",
+		WorkspacePath: "/projects/demo",
+	})[0]
 	for _, input := range []map[string]any{
 		{"paths": []string{"out.pdf"}, "agent_id": "other"},
 		{"paths": []any{42}}, {"paths": []string{}}, {"paths": []string{" "}},
@@ -33,7 +38,7 @@ func TestDeliveryToolBindsScopeAndValidatesBeforeService(t *testing.T) {
 		}
 	}
 	result, err := tool.Handler(context.Background(), map[string]any{"paths": []string{"out.pdf", "out.xlsx"}})
-	if err != nil || result.IsError || svc.owner != "owner" || svc.agent != "author" {
+	if err != nil || result.IsError || svc.owner != "owner" || svc.agent != "author" || svc.workspace != "/projects/demo" {
 		t.Fatalf("wrong scope: %+v %+v", result, svc)
 	}
 	if result.StructuredContent["agent_round_id"] != "round" {

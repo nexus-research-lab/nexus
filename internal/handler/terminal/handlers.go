@@ -16,6 +16,7 @@ import (
 	handlershared "github.com/nexus-research-lab/nexus/internal/handler/shared"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	agentpkg "github.com/nexus-research-lab/nexus/internal/service/agent"
+	projectsvc "github.com/nexus-research-lab/nexus/internal/service/project"
 	terminalpkg "github.com/nexus-research-lab/nexus/internal/service/terminal"
 )
 
@@ -44,12 +45,13 @@ func New(
 	}
 }
 
-// HandleCreateTerminal 在指定 Agent 的 workspace 内启动新的 PTY 终端会话。
+// HandleCreateTerminal 在指定 Agent 的 workspace（或指定项目的工作目录）内启动新的 PTY 终端会话。
 func (h *Handlers) HandleCreateTerminal(writer http.ResponseWriter, request *http.Request) {
 	var payload struct {
-		Cwd  string `json:"cwd"`
-		Cols int    `json:"cols"`
-		Rows int    `json:"rows"`
+		ProjectID string `json:"project_id"`
+		Cwd       string `json:"cwd"`
+		Cols      int    `json:"cols"`
+		Rows      int    `json:"rows"`
 	}
 	if request.ContentLength > 0 {
 		if !h.api.BindJSON(writer, request, &payload) {
@@ -57,13 +59,31 @@ func (h *Handlers) HandleCreateTerminal(writer http.ResponseWriter, request *htt
 		}
 	}
 	info, err := h.terminal.Create(request.Context(), terminalpkg.CreateParams{
-		AgentID: chi.URLParam(request, "agent_id"),
-		Cwd:     payload.Cwd,
-		Cols:    payload.Cols,
-		Rows:    payload.Rows,
+		AgentID:   chi.URLParam(request, "agent_id"),
+		ProjectID: payload.ProjectID,
+		Cwd:       payload.Cwd,
+		Cols:      payload.Cols,
+		Rows:      payload.Rows,
 	})
 	if errors.Is(err, agentpkg.ErrAgentNotFound) {
 		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+		return
+	}
+	if errors.Is(err, projectsvc.ErrNotFound) {
+		h.api.WriteError(writer, request, http.StatusNotFound, handlershared.FailureSpec{
+			Code:     "project.not_found",
+			Category: protocol.FailureCategoryNotFound,
+			Effect:   protocol.FailureEffectNotApplied,
+		})
+		return
+	}
+	if errors.Is(err, terminalpkg.ErrProjectWorkDirUnavailable) {
+		h.api.WriteError(writer, request, http.StatusConflict, handlershared.FailureSpec{
+			Code:     "project.work_dir_missing",
+			Category: protocol.FailureCategoryConflict,
+			Effect:   protocol.FailureEffectNotApplied,
+			Detail:   "项目工作目录已失效，请先重新指定目录",
+		})
 		return
 	}
 	if errors.Is(err, terminalpkg.ErrSandboxUnavailable) {

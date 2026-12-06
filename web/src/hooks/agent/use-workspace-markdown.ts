@@ -8,9 +8,11 @@
 import { useMemo } from "react";
 
 import { getWorkspaceFilePreviewUrl } from "@/lib/api/agent/agent-api";
+import { getProjectWorkDirFilePreviewUrl } from "@/lib/api/project/project-api";
 import { createWorkspaceFileResolver } from "@/shared/ui/markdown/workspace/markdown-workspace-artifact-model";
 import { useAgentStore } from "@/store/agent";
 import { useWorkspaceFilesStore } from "@/store/workspace-files";
+import { useWorkspaceFileScope } from "./workspace-file-scope";
 
 export function useWorkspaceMarkdown(
   workspaceAgentId?: string | null,
@@ -30,11 +32,15 @@ export function useWorkspaceMarkdown(
     [files],
   );
 
+  const fileScope = useWorkspaceFileScope();
+  const projectId = fileScope?.kind === "project" ? fileScope.projectId.trim() : "";
   const getFilePreviewUrl = useMemo(
-    () => resolvedAgentId
-      ? (path: string) => getWorkspaceFilePreviewUrl(resolvedAgentId, path)
-      : undefined,
-    [resolvedAgentId],
+    () => projectId
+      ? (path: string) => getProjectWorkDirFilePreviewUrl(projectId, path)
+      : resolvedAgentId
+        ? (path: string) => getWorkspaceFilePreviewUrl(resolvedAgentId, path)
+        : undefined,
+    [projectId, resolvedAgentId],
   );
   const openFile = useMemo(
     () => onOpenWorkspaceFile && resolvedAgentId

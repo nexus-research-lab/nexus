@@ -9,10 +9,12 @@
 
 import { create } from "zustand";
 
+import { parseProjectIdFromScopeKey } from "@/hooks/agent/workspace-file-scope-model";
 import {
   getWorkspaceFilesApi,
   getWorkspaceTreeApi,
 } from "@/lib/api/agent/agent-api";
+import { listProjectWorkDirApi } from "@/lib/api/project/project-api";
 import type { WorkspaceFileEntry } from "@/types/agent/agent";
 
 export interface WorkspaceDirectoryCacheEntry {
@@ -242,7 +244,10 @@ export const useWorkspaceFilesStore = create<WorkspaceFilesStoreState>()((set, g
       ),
     }));
 
-    const request = getWorkspaceTreeApi(agentId, normalizedDir)
+    const projectId = parseProjectIdFromScopeKey(agentId);
+    const request = (projectId
+      ? listProjectWorkDirApi(projectId, normalizedDir)
+      : getWorkspaceTreeApi(agentId, normalizedDir))
       .then((listing) => {
         if (!isCurrentAgentRequest(agentId, baseAgentVersion, ownerRevision)) {
           return listing.entries;

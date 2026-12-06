@@ -1,4 +1,5 @@
 import { getWorkspaceFilePreviewUrl } from "@/lib/api/agent/agent-api";
+import { getProjectWorkDirFilePreviewUrl } from "@/lib/api/project/project-api";
 
 const DEFAULT_OFFICE_PREVIEW_MAX_BYTES = 15 * 1024 * 1024;
 
@@ -7,6 +8,7 @@ interface FetchOfficePreviewBufferOptions {
   fileLabel: string;
   maxBytes?: number;
   path: string;
+  projectId?: string;
   signal: AbortSignal;
 }
 
@@ -31,9 +33,13 @@ export async function fetchOfficePreviewBuffer({
   fileLabel,
   maxBytes = DEFAULT_OFFICE_PREVIEW_MAX_BYTES,
   path,
+  projectId,
   signal,
 }: FetchOfficePreviewBufferOptions): Promise<ArrayBuffer> {
-  const response = await fetch(getWorkspaceFilePreviewUrl(agentId, path), {
+  const previewUrl = projectId?.trim()
+    ? getProjectWorkDirFilePreviewUrl(projectId.trim(), path)
+    : getWorkspaceFilePreviewUrl(agentId, path);
+  const response = await fetch(previewUrl, {
     credentials: "include",
     signal,
   });

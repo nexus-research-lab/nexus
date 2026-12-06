@@ -3,6 +3,8 @@
 // POS: Workspace 文件预览 scope 边界；旧文件草稿不得复用于新路径。
 import type { ReactNode } from "react";
 
+import { useWorkspaceFileScope } from "@/hooks/agent/workspace-file-scope";
+import { resolveWorkspaceFileScopeKey } from "@/hooks/agent/workspace-file-scope-model";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
@@ -41,6 +43,8 @@ export function WorkspaceFilePreviewPanel({
   onTogglePreviewFocus,
   path,
 }: WorkspaceFilePreviewPanelProps) {
+  const fileScope = useWorkspaceFileScope();
+  const scopeKey = resolveWorkspaceFileScopeKey(agentId, fileScope);
   if (!path) {
     return (
       <section className={cn("relative flex min-h-0 min-w-0 flex-col overflow-hidden", className)}>
@@ -61,7 +65,7 @@ export function WorkspaceFilePreviewPanel({
           fileName={path.split("/").at(-1) ?? ""}
           fileType={getWorkspaceFilePreviewKind(path)}
           isPreviewFocused={isPreviewFocused}
-          key={`${agentId}\u0000${path}`}
+          key={`${scopeKey}\u0000${path}`}
           onTogglePreviewFocus={onTogglePreviewFocus}
           path={path}
         />
