@@ -46,6 +46,8 @@ interface MessageItemProjectionOptions {
   assistantContentMode: AssistantContentMode;
   hiddenToolNames: readonly string[];
   hidePipelineTools: boolean;
+  /** 主智能体常驻对话不显示系统事件（自动审核、长期记忆、状态更新等）。 */
+  hideSystemEvents: boolean;
   /** 主窗口本身不显示过程：思考块在可见性投影入口移除，运行中也不进入回复面。 */
   hideThinking: boolean;
   isLastRound?: boolean;
@@ -59,6 +61,7 @@ interface MessageItemProjectionOptions {
 interface OrderedContentProjectionOptions {
   hiddenToolNames: readonly string[];
   hidePipelineTools: boolean;
+  hideSystemEvents: boolean;
   /** 主窗口本身不显示过程：思考块在可见性投影入口移除，运行中也不进入回复面。 */
   hideThinking: boolean;
   isLastRound?: boolean;
@@ -81,6 +84,7 @@ export function useMessageItemProjection({
   assistantContentMode,
   hiddenToolNames,
   hidePipelineTools,
+  hideSystemEvents,
   hideThinking,
   isLastRound,
   isLoading,
@@ -92,6 +96,7 @@ export function useMessageItemProjection({
   const orderedContent = useOrderedContentProjection({
     hiddenToolNames,
     hidePipelineTools,
+    hideSystemEvents,
     hideThinking,
     isLastRound,
     isLoading,
@@ -313,6 +318,7 @@ function collectVisibleToolUseIds(projection: {
 function useOrderedContentProjection({
   hiddenToolNames,
   hidePipelineTools,
+  hideSystemEvents: hideSystemEventsOption,
   hideThinking,
   isLastRound,
   isLoading,
@@ -323,13 +329,15 @@ function useOrderedContentProjection({
     isLoading,
     messages,
   });
-  // 个人助理呈现不显示系统事件（自动审核说明、状态更新、重试等），进展由活动行与清单表达。
+  // 主智能体常驻对话（个人助理呈现、不显示过程的前厅与项目线程）不显示系统事件（自动审核说明、长期记忆、状态更新、重试等），
+  // 进展由活动行与清单表达。
+  const hideSystemEvents = hideSystemEventsOption || hidePipelineTools || hideThinking;
   const systemEventBlocks = useMemo(
-    () => hidePipelineTools ? NO_SYSTEM_EVENTS : buildSystemEventBlocks(
+    () => hideSystemEvents ? NO_SYSTEM_EVENTS : buildSystemEventBlocks(
       messages,
       shouldIncludeTransientSystemEvents(isLastRound, isLoading),
     ),
-    [hidePipelineTools, isLastRound, isLoading, messages],
+    [hideSystemEvents, isLastRound, isLoading, messages],
   );
   const sourceMessageOrderById = useMemo(
     () => new Map(messages.map((message, index) => [message.message_id, index])),
