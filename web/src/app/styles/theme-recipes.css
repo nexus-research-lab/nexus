@@ -448,11 +448,7 @@
     animation: none;
   }
 
-  /* 嵌套弹窗：父弹窗内容轻微退暗，子弹窗自己的遮罩负责压暗，避免对整棵父弹窗子树做滤镜模糊。 */
-  [data-ui-dialog-root][data-nested-dialog-open] > * {
-    opacity: 0.72;
-    transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
-  }
+  /* 嵌套弹窗：父弹窗保持不透明，只靠子弹窗自己的遮罩压暗；对父弹窗降 opacity 会让底层页面透出来。 */
 
   /* 状态文案交接：新文案淡入，几何不变，适合活动行这类固定占位的短状态。 */
   @keyframes nexus-status-swap {

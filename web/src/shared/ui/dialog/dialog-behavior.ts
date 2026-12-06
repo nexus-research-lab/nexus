@@ -36,7 +36,8 @@ function unlockBodyScroll(): void {
 }
 
 /**
- * 被上层模态覆盖的父模态打上 `data-nested-dialog-open`，由主题 recipe 轻微退暗，视线只落在栈顶。
+ * 被上层模态覆盖的父模态打上 `data-nested-dialog-open` 作为状态钩子；压暗只由栈顶弹窗自己的遮罩负责，
+ * 父弹窗不能降 opacity，否则底层页面会透过父弹窗显示出来。
  * 栈顶 DOM 若嵌在父根内部（未经 Portal），虚化父级会连带模糊栈顶，因此只标记不包含栈顶的根。
  */
 function syncNestedDialogMarks(): void {
