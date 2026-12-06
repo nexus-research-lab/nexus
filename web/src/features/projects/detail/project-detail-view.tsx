@@ -31,6 +31,7 @@ import { ProjectSettingsDialog, type ProjectSettingsSection } from "../settings/
 import { ProjectWorkDirRepickDialog } from "../work-dir/project-work-dir-repick-dialog";
 import { ProjectCoordinatorPanel } from "./project-coordinator-panel";
 import { useProjectDetail } from "./use-project-detail";
+import { useProjectWorkDirRootPreload } from "./use-project-work-dir-root-preload";
 
 function normalizeProjectRelativePath(rawPath: string | null, workDir: string): string | null {
   if (rawPath === null) return null;
@@ -124,6 +125,8 @@ function ProjectDetailLayout({
       openTasksTab(roomKey, null);
     }
   }, [narrow, openTasksTab, roomKey, storedWorkbench]);
+
+  useProjectWorkDirRootPreload(project);
 
   const [settingsSection, setSettingsSection] = useState<ProjectSettingsSection | null>(null);
   const [repicking, setRepicking] = useState(false);

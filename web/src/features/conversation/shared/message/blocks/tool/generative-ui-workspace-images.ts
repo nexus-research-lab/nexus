@@ -1,5 +1,5 @@
 /**
- * INPUT: show_widget HTML and the exact Agent workspace identity.
+ * INPUT: show_widget HTML and the exact file scope identity (Agent workspace or project work dir) with its preview URL builder.
  * OUTPUT: HTML with authenticated workspace image references replaced by Blob URLs.
  * POS: Host-side resource bridge; the generated iframe never receives cookies or same-origin access.
  *      Blob URLs are cached per exact Agent + path, concurrent updates share one in-flight read,

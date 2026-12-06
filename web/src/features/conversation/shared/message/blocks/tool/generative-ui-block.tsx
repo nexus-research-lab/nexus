@@ -1,6 +1,7 @@
 /**
  * INPUT: show_widget tool_use 与对应 tool_result 完成状态。
- * OUTPUT: 流式更新、完成后执行脚本，并以 Problem / Impact / Recovery 展示缺失或运行失败的隔离 iframe。
+ * OUTPUT: 流式更新、完成后执行脚本，并以 Problem / Impact / Recovery 展示缺失或运行失败的隔离 iframe；
+ *         `nexus://workspace/` 图片按当前文件作用域取图（项目页为项目工作目录，否则为 Agent workspace）。
  * POS: 对话内生成式 UI 视图；失败只影响本地内容块，只接受 iframe 自身的高度与运行状态消息。
  */
 "use client";
@@ -16,7 +17,10 @@ import { RotateCcw } from "lucide-react";
 
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { useTheme } from "@/shared/theme/theme-context";
+import { useWorkspaceFileScope } from "@/hooks/agent/workspace-file-scope";
+import { toProjectWorkspaceScopeKey } from "@/hooks/agent/workspace-file-scope-model";
 import { getWorkspaceFilePreviewUrl } from "@/lib/api/agent/agent-api";
+import { getProjectWorkDirFilePreviewUrl } from "@/lib/api/project/project-api";
 import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiSkeleton } from "@/shared/ui/display/skeleton";
@@ -54,6 +58,10 @@ export function GenerativeUIBlock({
 }) {
   const { t } = useI18n();
   const { theme } = useTheme();
+  const fileScope = useWorkspaceFileScope();
+  const projectId = fileScope?.kind === "project" ? fileScope.projectId.trim() : "";
+  // 项目页里 Agent 的工作区就是项目工作目录：图片引用按项目取，缓存键也换成项目作用域，避免与 Agent workspace 同路径串图。
+  const imageScopeKey = projectId ? toProjectWorkspaceScopeKey(projectId) : workspaceAgentId;
   const [frameRevision, setFrameRevision] = useState(0);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(INITIAL_HEIGHT);
@@ -87,9 +95,11 @@ export function GenerativeUIBlock({
     setRenderState({ status: "loading" });
     const renderedCode = await materializeWorkspaceImages(
       widgetCode,
-      workspaceAgentId,
+      imageScopeKey,
       objectUrlsRef.current,
-      getWorkspaceFilePreviewUrl,
+      projectId
+        ? (_scopeKey, path) => getProjectWorkDirFilePreviewUrl(projectId, path)
+        : getWorkspaceFilePreviewUrl,
       imageLifecycleRef.current?.signal,
     );
     if (updateRevision !== updateRevisionRef.current) {
@@ -100,7 +110,7 @@ export function GenerativeUIBlock({
       final: complete,
       html: renderedCode,
     }, "*");
-  }, [complete, widgetCode, workspaceAgentId]);
+  }, [complete, imageScopeKey, projectId, widgetCode]);
 
   const cancelHeightSettle = useCallback(() => {
     if (heightSettleTimerRef.current !== null) {

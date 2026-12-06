@@ -1,8 +1,9 @@
-// INPUT: An isolated widget reporting failure and explicit user retry.
+// INPUT: An isolated widget reporting failure and explicit user retry; workspace image references inside an Agent or project scope.
 // OUTPUT: Retry creates a fresh iframe instead of replaying the failed final HTML cache.
 // POS: Generative UI recovery regression without browser or network access.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { WorkspaceFileScopeProvider } from "@/hooks/agent/workspace-file-scope";
 import { I18nProvider } from "@/shared/i18n/i18n-provider";
 import { GenerativeUIBlock } from "./generative-ui-block";
 import { materializeWorkspaceImages } from "./generative-ui-workspace-images";
@@ -43,6 +44,23 @@ it("never creates a Blob URL for an image that resolves after the block unmounts
   createObjectURL.mockRestore();
   revokeObjectURL.mockRestore();
   fetchMock.mockRestore();
+});
+
+it("loads workspace image references from the project work dir inside a project", async () => {
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:project");
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("image"));
+  render(
+    <I18nProvider>
+      <WorkspaceFileScopeProvider scope={{ kind: "project", projectId: "proj_demo" }}>
+        <GenerativeUIBlock complete workspaceAgentId="nexus" toolUse={{ type: "tool_use", id: "widget", name: "show_widget", input: { widget_code: '<img src="nexus://workspace/output/chart.png">' } }} />
+      </WorkspaceFileScopeProvider>
+    </I18nProvider>,
+  );
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringContaining("/projects/proj_demo/files/download?path=output%2Fchart.png"),
+    expect.objectContaining({ credentials: "include" }),
+  );
 });
 
 it("does not reuse one Agent's workspace image for another Agent with the same path", async () => {
