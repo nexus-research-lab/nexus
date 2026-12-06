@@ -2,9 +2,17 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
+
+	sdkmcp "github.com/nexus-research-lab/nexus-agent-sdk-bridge/mcp"
+	"github.com/nexus-research-lab/nexus/internal/config"
+	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 
 	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
 	"github.com/nexus-research-lab/nexus/internal/mcp/command"
@@ -24,7 +32,7 @@ func (s scopeOnlyThreads) CommandScopeOf(context.Context, string, string) (*thre
 }
 
 func TestCommandDomainsNarrowResidentMainAgentSessions(t *testing.T) {
-	actor := command.Actor{OwnerUserID: "owner", IsMainAgent: true, SessionKey: "agent:nexus:ws:dm:main"}
+	actor := command.Actor{OwnerUserID: "owner", MainAgentSession: true, SessionKey: "agent:nexus:ws:dm:main"}
 	mainWindow := scopeOnlyThreads{scope: &threadsvc.CommandScope{Scope: protocol.MainThreadScope()}}
 	projectCoordinator := scopeOnlyThreads{scope: &threadsvc.CommandScope{Scope: protocol.ProjectThreadScope("project-1")}}
 	mainThread := scopeOnlyThreads{scope: &threadsvc.CommandScope{Scope: protocol.MainThreadScope(), ThreadID: "thread-1"}}
@@ -85,5 +93,109 @@ func TestCommandDomainsNarrowResidentMainAgentSessions(t *testing.T) {
 	}
 	if got := commandDomainScopeFor(context.Background(), projectCoordinator, actor, bound); got != nil {
 		t.Fatalf("goal-bound project coordinator scope = %+v, want all", got)
+	}
+}
+
+type recordingThreads struct {
+	threadcommand.Service
+	started []string
+}
+
+func (s *recordingThreads) CommandScopeOf(context.Context, string, string) (*threadsvc.CommandScope, error) {
+	return &threadsvc.CommandScope{OwnerUserID: "owner", Scope: protocol.MainThreadScope()}, nil
+}
+
+func (s *recordingThreads) Start(_ context.Context, _ string, _ protocol.ThreadScope, input threadsvc.StartInput) (protocol.ThreadView, error) {
+	s.started = append(s.started, input.Title)
+	return protocol.ThreadView{ThreadID: "thread-1", Title: input.Title}, nil
+}
+
+// TestMainWindowThreadToolsStayMountedAcrossRoundSources 主窗口的工具面只由会话拓扑决定（permission-runtime-spec §6）：
+// 用户输入、宿主事件（线程回报、定时任务）与未认证的输入看到同一份 schema，工具面指纹不随来源变化，runtime 不会因此 fork；
+// 可信与否只在调用时鉴权，未认证的输入 fail closed。
+func TestMainWindowThreadToolsStayMountedAcrossRoundSources(t *testing.T) {
+	const sessionKey = "agent:nexus:ws:dm:main"
+	agent := &protocol.Agent{AgentID: "nexus", OwnerUserID: "owner", IsMain: true}
+	threads := &recordingThreads{}
+	build := NewServerBuilder(config.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)),
+		stubRuntimeAgentResolver{record: agent}, nil, nil, nil, nil, nil, nil, threads, nil)
+
+	call := func(t *testing.T, source string, trusted bool, method string, params map[string]any) map[string]any {
+		t.Helper()
+		roundID := "round-" + source
+		ctx := runtimectx.WithRuntimeRoundLease(context.Background(), sessionKey, roundID)
+		if trusted {
+			ctx = authctx.WithPrincipal(ctx, &authctx.Principal{UserID: "owner", Role: authctx.RoleOwner})
+		}
+		servers, err := build(ctx, nexusmcp.RoundContext{
+			SessionKey: sessionKey, RoundID: roundID, SourceContextType: source, SourceContextID: agent.AgentID,
+			CommandReceipts: nexusmcp.NewCommandReceiptState(),
+			CommandContext:  runtimectx.RuntimeCommandContext{Agent: agent},
+		})
+		if err != nil {
+			t.Fatalf("%s: 构建 MCP server 失败: %v", source, err)
+		}
+		server, ok := servers[nexusMCPServerName].(sdkmcp.SDKServerConfig)
+		if !ok {
+			t.Fatalf("%s: 缺少 nexus MCP server: %+v", source, servers)
+		}
+		response, err := server.Instance.HandleMessage(ctx, map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+		if err != nil {
+			t.Fatalf("%s: %s 失败: %v", source, method, err)
+		}
+		result, _ := response["result"].(map[string]any)
+		return result
+	}
+	toolNames := func(result map[string]any) []string {
+		var names []string
+		tools, _ := result["tools"].([]any)
+		for _, tool := range tools {
+			if entry, ok := tool.(map[string]any); ok {
+				names = append(names, fmt.Sprint(entry["name"]))
+			}
+		}
+		if len(names) == 0 {
+			if typed, ok := result["tools"].([]map[string]any); ok {
+				for _, entry := range typed {
+					names = append(names, fmt.Sprint(entry["name"]))
+				}
+			}
+		}
+		slices.Sort(names)
+		return names
+	}
+
+	cases := []struct {
+		source  string
+		trusted bool
+		allowed bool
+	}{
+		{source: "agent", trusted: true, allowed: true},
+		{source: "agent_inbox", allowed: true},
+		{source: "agent_untrusted", allowed: false},
+	}
+	var baseline string
+	for _, tc := range cases {
+		listed := call(t, tc.source, tc.trusted, "tools/list", map[string]any{})
+		names := toolNames(listed)
+		if !slices.Contains(names, "start_thread") || !slices.Contains(names, "message_thread") {
+			t.Fatalf("%s: 主窗口应始终挂载线程工具: %v", tc.source, names)
+		}
+		encoded, _ := json.Marshal(listed)
+		if baseline == "" {
+			baseline = string(encoded)
+		} else if string(encoded) != baseline {
+			t.Fatalf("%s: 工具 schema 随本轮来源变化:\n%s\nwant\n%s", tc.source, encoded, baseline)
+		}
+
+		before := len(threads.started)
+		result := call(t, tc.source, tc.trusted, "tools/call", map[string]any{
+			"name":      "start_thread",
+			"arguments": map[string]any{"title": "画鹈鹕", "task": "写一个 SVG 动画"},
+		})
+		started := len(threads.started) > before
+		if started != tc.allowed || (result["isError"] == true) == tc.allowed {
+			t.Fatalf("%s: start_thread allowed=%t started=%t result=%+v", tc.source, tc.allowed, started, result)
+		}
 	}
 }
