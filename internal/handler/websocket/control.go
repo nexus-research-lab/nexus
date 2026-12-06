@@ -434,6 +434,8 @@ func (m *controlMessage) handleRewriteLast() {
 		ClientMessageID: clientMessageID,
 		Content:         m.stringValue("content"),
 		Attachments:     m.attachments(),
+		// 编辑重跑与 chat 一样来自认证 WebSocket 用户入口。
+		TrustedConfigurationContext: true,
 	})
 	m.reportChatFailure(clientRequestID, clientMessageID, err)
 }

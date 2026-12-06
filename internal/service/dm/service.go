@@ -169,6 +169,10 @@ type RewriteRequest struct {
 	ClientMessageID string
 	Content         string
 	Attachments     []protocol.ChatAttachment
+	// TrustedConfigurationContext 仅由 Nexus WebSocket 用户入口设置：编辑重跑与普通发送一样是用户本人发起，
+	// 本轮的工具面与配置能力必须与之一致，否则主智能体会丢掉线程工具，工具面变化还会让 runtime fork 出新 transcript，
+	// 被改写的旧消息随新 transcript 留在历史里。
+	TrustedConfigurationContext bool
 }
 
 // InterruptRequest 表示一次中断请求。
