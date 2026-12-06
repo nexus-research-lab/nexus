@@ -890,11 +890,12 @@ func TestRealtimeServiceCarriesPublicRouteFromPrivateHandback(t *testing.T) {
 		return nil
 	}
 
+	runtimeManager := runtimectx.NewManager()
 	service = realtimesvc.NewServiceWithFactory(
 		cfg,
 		roomService,
 		agentService,
-		runtimectx.NewManager(),
+		runtimeManager,
 		permissionctx.NewContext(),
 		&fakeRoomFactory{clients: []*fakeRoomClient{witchClient, hostClient}},
 	)
@@ -934,6 +935,25 @@ func TestRealtimeServiceCarriesPublicRouteFromPrivateHandback(t *testing.T) {
 	publicText := fmt.Sprint(publicMessages)
 	if strings.Contains(publicText, "救:Lucy") {
 		t.Fatalf("女巫私下回复不应泄漏到公区 feed: %+v", publicMessages)
+	}
+	// 主持人回交轮在 onQuery 之后仍在落盘；等两位成员的轮次收尾再结束，避免 TempDir 清理与后台写入竞争。
+	for _, agentID := range []string{amy.AgentID, devin.AgentID} {
+		waitForRoomRuntimeIdle(t, runtimeManager, protocol.BuildRoomAgentSessionKey(
+			roomContext.Conversation.ID, agentID, roomContext.Room.RoomType,
+		))
+	}
+}
+
+func waitForRoomRuntimeIdle(t *testing.T, runtimeManager *runtimectx.Manager, sessionKey string) {
+	t.Helper()
+	deadline := time.After(3 * time.Second)
+	for len(runtimeManager.GetRunningRoundIDs(sessionKey)) > 0 {
+		select {
+		case <-deadline:
+			t.Fatalf("Room 成员轮次未收尾: session=%s rounds=%v", sessionKey, runtimeManager.GetRunningRoundIDs(sessionKey))
+		default:
+			time.Sleep(10 * time.Millisecond)
+		}
 	}
 }
 
