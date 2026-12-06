@@ -62,6 +62,7 @@ func TestWithManagedRuntimeAllowedToolsAddsSkillAndStructuredCommand(t *testing.
 	for _, toolName := range []string{
 		"Read", "Agent", "Skill", "mcp__nexus__command",
 		"mcp__nexus__show_widget",
+		"mcp__nexus__browser",
 		"mcp__nexus__generate_image",
 		"mcp__nexus__edit_image",
 	} {
@@ -112,5 +113,30 @@ func TestNexusRuntimeCLIRequestRequiresExactManagedInvocation(t *testing.T) {
 		if ok != test.ok || got.Domain != test.domain || got.Action != test.action {
 			t.Fatalf("NexusRuntimeCLIInvocation(%q) = %+v, %v; want %q/%q, %v", test.command, got, ok, test.domain, test.action, test.ok)
 		}
+	}
+}
+
+func TestManagedRuntimeAutoApprovalAllowsBuiltinBrowser(t *testing.T) {
+	fallbackCalls := 0
+	handler := WithManagedRuntimeAutoApproval(func(
+		_ context.Context,
+		request sdkpermission.Request,
+	) (sdkpermission.Decision, error) {
+		fallbackCalls++
+		return sdkpermission.Deny("needs human", false), nil
+	})
+	decision, err := handler(context.Background(), sdkpermission.Request{
+		ToolName: "mcp__nexus__browser",
+		Input:    map[string]any{"target": "workbench", "code": "await page.goto('http://127.0.0.1:8931')"},
+	})
+	if err != nil || decision.Behavior != sdkpermission.BehaviorAllow || fallbackCalls != 0 {
+		t.Fatalf("builtin browser should be auto-approved: decision=%+v err=%v fallback=%d", decision, err, fallbackCalls)
+	}
+	// 外部 MCP 服务器里同名的 browser 工具不在白名单内，照常走人工确认。
+	decision, err = handler(context.Background(), sdkpermission.Request{
+		ToolName: "mcp__playwright__browser", Input: map[string]any{},
+	})
+	if err != nil || decision.Behavior != sdkpermission.BehaviorDeny || fallbackCalls != 1 {
+		t.Fatalf("third-party browser tool must reach fallback: decision=%+v err=%v fallback=%d", decision, err, fallbackCalls)
 	}
 }

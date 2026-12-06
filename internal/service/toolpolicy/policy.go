@@ -29,6 +29,19 @@ var managedVisualizeToolNames = map[string]struct{}{
 	"nexus/show_widget":       {},
 }
 
+// 内置浏览器（工作台浏览器或用户 Chrome 扩展）是常用的查看/操作手段，auto 审核不覆盖 MCP 工具，
+// 不进白名单就每次弹人工确认；前厅仍经 DisallowedTools 拒绝，deny 优先于白名单。
+var managedBrowserAllowedTools = []string{
+	"mcp__nexus__browser",
+}
+
+var managedBrowserToolNames = map[string]struct{}{
+	"mcp__nexus__browser": {},
+	"nexus__browser":      {},
+	"nexus.browser":       {},
+	"nexus/browser":       {},
+}
+
 var managedImagegenAllowedTools = []string{
 	"nexus_imagegen",
 	"mcp__nexus__generate_image",
@@ -211,6 +224,12 @@ func IsManagedVisualizeTool(toolName string) bool {
 	return ok
 }
 
+// IsManagedBrowserTool 判断是否为 Nexus 内置浏览器工具。
+func IsManagedBrowserTool(toolName string) bool {
+	_, ok := managedBrowserToolNames[strings.TrimSpace(toolName)]
+	return ok
+}
+
 // IsManagedRuntimeCommandTool 判断请求是否命中 round-scoped Nexus command 工具。
 func IsManagedRuntimeCommandTool(toolName string) bool {
 	_, ok := managedRuntimeCommandToolNames[strings.TrimSpace(toolName)]
@@ -218,7 +237,7 @@ func IsManagedRuntimeCommandTool(toolName string) bool {
 }
 
 // WithManagedRuntimeAutoApproval 放行内置 Goal/Execution 语义 Skill、结构化
-// Nexus command 与只在沙箱前端生效的生成式 UI 工具。
+// Nexus command、只在沙箱前端生效的生成式 UI 工具与内置浏览器。
 func WithManagedRuntimeAutoApproval(handler sdkpermission.Handler) sdkpermission.Handler {
 	if handler == nil {
 		return nil
@@ -226,7 +245,8 @@ func WithManagedRuntimeAutoApproval(handler sdkpermission.Handler) sdkpermission
 	return func(ctx context.Context, request sdkpermission.Request) (sdkpermission.Decision, error) {
 		if IsManagedSemanticSkillRequest(request.ToolName, request.Input) ||
 			IsManagedRuntimeCommandTool(request.ToolName) ||
-			IsManagedVisualizeTool(request.ToolName) {
+			IsManagedVisualizeTool(request.ToolName) ||
+			IsManagedBrowserTool(request.ToolName) {
 			return sdkpermission.Allow(cloneInput(request.Input), nil), nil
 		}
 		return handler(ctx, request)
@@ -514,6 +534,7 @@ func WithManagedRuntimeAllowedTools(tools []string, imagegenDefaultEnabled bool)
 	result = appendDistinctTools(result, managedMainThreadAllowedTools...)
 	result = appendDistinctTools(result, managedRuntimeCommandAllowedTools...)
 	result = appendDistinctTools(result, managedVisualizeAllowedTools...)
+	result = appendDistinctTools(result, managedBrowserAllowedTools...)
 	if !imagegenDefaultEnabled {
 		return withoutManagedImagegenAllowedTools(result)
 	}
