@@ -32,7 +32,6 @@ type dmClientPreparation struct {
 	runtimeProvider          string
 	runtimeModel             string
 	toolSurfaceFingerprint   string
-	transcriptWorkspacePath  string
 	forkSourceSessionID      string
 	session                  protocol.Session
 	emotionEnabled           bool

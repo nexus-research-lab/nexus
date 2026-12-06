@@ -163,9 +163,8 @@ func (s *Service) forkConversationSession(
 		return errors.New("fork transcript boundary changed before target materialization")
 	}
 	if purpose, _ := targetSession.Options[protocol.OptionSessionPurpose].(string); strings.TrimSpace(purpose) == protocol.SessionPurposeWorkGraphEditor {
-		tail, tailErr := ownerHistory.ResolveTranscriptRoundTailAt(
+		tail, tailErr := ownerHistory.ResolveTranscriptRoundTail(
 			agentValue.WorkspacePath,
-			protocol.SessionTranscriptWorkspace(agentValue.WorkspacePath, sourceSession),
 			sourceSessionKey,
 			actualSessionID,
 			targetRoundID,
@@ -220,15 +219,13 @@ func resolveConversationForkBoundary(
 	if segmented, _ := sourceSession.Options[protocol.OptionRuntimeSegmentedTranscript].(bool); segmented {
 		sessionIDs = protocol.SessionTranscriptIDs(sourceSession)
 	}
-	transcriptWorkspace := protocol.SessionTranscriptWorkspace(workspacePath, sourceSession)
 	var resolveErr error
 	for _, sessionID := range sessionIDs {
 		if strings.TrimSpace(sessionID) == "" {
 			continue
 		}
-		tail, err := history.ResolveTranscriptRoundTailAt(
+		tail, err := history.ResolveTranscriptRoundTail(
 			workspacePath,
-			transcriptWorkspace,
 			sessionKey,
 			sessionID,
 			targetRoundID,

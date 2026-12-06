@@ -358,7 +358,6 @@ func (s *Service) persistGuidanceUserMessage(
 	updatedSession, metaErr := s.refreshSessionMetaAfterMessageForOwner(
 		location.OwnerUserID,
 		location.WorkspacePath,
-		protocol.SessionTranscriptWorkspace(location.WorkspacePath, sessionItem),
 		sessionItem,
 		messageValue,
 	)
