@@ -1,6 +1,6 @@
 /**
  * INPUT: 当前项目（协调者 session key）与当前登录用户的显示名。
- * OUTPUT: 协调者对话（与主窗口同一套个人助理呈现：不显示过程、流内任务卡、Composer 不放权限模式），空态换成按用户名打招呼的欢迎（界面上统一称 Nexus）与起手建议；主智能体不可用时给出说明。
+ * OUTPUT: 协调者对话（与主窗口同一套个人助理呈现：不显示过程、流内任务卡；Composer 保留权限模式），空态换成按用户名打招呼的欢迎（界面上统一称 Nexus）与起手建议；主智能体不可用时给出说明。
  * POS: 项目详情左栏；对话装配复用 conversation/room/dm/main-agent-session-panel.tsx，这里只给项目空态文案。
  */
 import { CalendarClock, ListChecks, MessageCircleOff, ScanSearch } from "lucide-react";

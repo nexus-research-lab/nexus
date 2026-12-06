@@ -1,7 +1,6 @@
 /**
  * INPUT: 路由 projectId 与导航。
- * OUTPUT: 项目详情页：左列与主窗口同一套布局——Header 居中项目图标（侧栏收起时左侧显示名称），右侧状态、设置齿轮与任务/工作台开关，
- *         下缘与对话顶部同样羽化；其下是目录失效 / 暂停 / 归档提示与协调者对话；
+ * OUTPUT: 项目详情页：左列是共享 Workspace Header（项目图标、名称、状态、设置齿轮、任务/工作台开关）、目录失效 / 暂停 / 归档提示与协调者对话；
  * 右列直接复用主窗口同一套多标签工作台（RoomWorkbenchPanel：任务、产出、文件、终端、浏览器、定时）；以及设置（含附加上下文）与重新指定目录弹窗。
  * POS: 项目详情编排层；项目资源归 use-project-detail，右栏标签与宽度偏好统一归 useWorkbenchStore，不再另起一套侧栏或文件浏览器。
  */
@@ -11,7 +10,6 @@ import { useNavigate } from "react-router-dom";
 
 import { getDefaultAgentId } from "@/config/runtime-options";
 import { ResidentThreadsEntry } from "@/features/conversation/room/resident-threads/resident-threads-entry";
-import { RoomConversationHeaderEdge } from "@/features/conversation/room/surface/layout/room-surface-header";
 import { RoomWorkbenchPanel } from "@/features/conversation/room/surface/workbench/room-workbench-panel";
 import { useWorkbenchShortcuts } from "@/features/conversation/room/surface/workbench/use-workbench-shortcuts";
 import { WorkspaceFileScopeProvider } from "@/hooks/agent/workspace-file-scope";
@@ -24,7 +22,6 @@ import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
 import { APP_NARROW_VIEWPORT_MEDIA_QUERY } from "@/shared/ui/layout/layout-constants";
 import { WorkspaceSurfaceHeader } from "@/shared/ui/workspace/surface/workspace-surface-header";
 import { useAgentStore } from "@/store/agent";
-import { useSidebarStore } from "@/store/sidebar";
 import { EMPTY_ROOM_WORKBENCH_STATE, useWorkbenchStore } from "@/store/workbench";
 import type { Project } from "@/types/project/project";
 
@@ -96,7 +93,6 @@ function ProjectDetailLayout({
 }) {
   const { t } = useI18n();
   const narrow = useMediaQuery(APP_NARROW_VIEWPORT_MEDIA_QUERY);
-  const widePanelCollapsed = useSidebarStore((state) => state.wide_panel_collapsed);
   const agentId = getDefaultAgentId();
   const mainAgent = useAgentStore((state) => state.agents.find((item) => item.agent_id === agentId));
   const loadAgents = useAgentStore((state) => state.load_agents_from_server);
@@ -268,48 +264,39 @@ function ProjectDetailLayout({
       <div className="flex min-h-0 min-w-0 flex-1 bg-(--surface-canvas-background)">
         {narrow && workbench.isOpen ? null : (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            <RoomConversationHeaderEdge>
-              <WorkspaceSurfaceHeader
-                // 与主窗口一致：身份居中（项目图标），侧栏展开时左侧不再重复名称，收起后才显示。
-                center={(
-                  <span aria-label={project.name} className="inline-flex" role="img">
-                    <ProjectAvatar name={project.name} size="md" />
-                  </span>
-                )}
-                // 空占位撑开导航区，让右侧动作固定在最右（与主窗口单会话 Header 相同）。
-                tabsLeading={<span aria-hidden="true" />}
-                title={widePanelCollapsed ? project.name : undefined}
-                trailing={(
-                  <>
-                    <ProjectStateBadge project={project} />
-                    <UiIconButton
-                      aria-label={t("project.settings_title")}
-                      onClick={() => setSettingsSection("general")}
-                      size="sm"
-                      tooltip={t("project.settings_title")}
-                      variant="ghost"
-                    >
-                      <Settings aria-hidden className="h-4 w-4" />
-                    </UiIconButton>
-                    {/* 工作台打开后任务入口与收起开关由工作台顶栏接管，与主窗口一致。 */}
-                    {workbench.isOpen ? null : (
-                      <>
-                        <ResidentThreadsEntry onOpen={() => handleOpenTasks(null)} scope={threadsScope} />
-                        <UiIconButton
-                          aria-label={t("workbench.toggle_open")}
-                          onClick={handleToggleWorkbench}
-                          size="sm"
-                          tooltip={t("workbench.toggle_open")}
-                          variant="ghost"
-                        >
-                          <PanelRight aria-hidden className="h-4 w-4" />
-                        </UiIconButton>
-                      </>
-                    )}
-                  </>
-                )}
-              />
-            </RoomConversationHeaderEdge>
+            <WorkspaceSurfaceHeader
+              leading={<ProjectAvatar bare name={project.name} size="2xs" />}
+              title={project.name}
+              trailing={(
+                <>
+                  <ProjectStateBadge project={project} />
+                  <UiIconButton
+                    aria-label={t("project.settings_title")}
+                    onClick={() => setSettingsSection("general")}
+                    size="sm"
+                    tooltip={t("project.settings_title")}
+                    variant="ghost"
+                  >
+                    <Settings aria-hidden className="h-4 w-4" />
+                  </UiIconButton>
+                  {/* 工作台打开后任务入口与收起开关由工作台顶栏接管，与主窗口一致。 */}
+                  {workbench.isOpen ? null : (
+                    <>
+                      <ResidentThreadsEntry onOpen={() => handleOpenTasks(null)} scope={threadsScope} />
+                      <UiIconButton
+                        aria-label={t("workbench.toggle_open")}
+                        onClick={handleToggleWorkbench}
+                        size="sm"
+                        tooltip={t("workbench.toggle_open")}
+                        variant="ghost"
+                      >
+                        <PanelRight aria-hidden className="h-4 w-4" />
+                      </UiIconButton>
+                    </>
+                  )}
+                </>
+              )}
+            />
             {notice ? (
               <div className="shrink-0 px-[var(--workspace-content-gutter)] pb-2">
                 <UiInlineNotice
@@ -324,11 +311,7 @@ function ProjectDetailLayout({
                 />
               </div>
             ) : null}
-            <section
-              aria-label={t("project.coordinator_title")}
-              className="nexus-room-conversation-reading-edge flex min-h-0 min-w-0 flex-1 flex-col"
-              data-room-conversation-reading-edge="true"
-            >
+            <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t("project.coordinator_title")}>
               <ProjectCoordinatorPanel
                 onOpenThread={handleOpenTasks}
                 onOpenWorkspaceFile={handleOpenWorkspaceFile}
