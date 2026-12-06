@@ -19,6 +19,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/config"
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/infra/confinedfs"
+	"github.com/nexus-research-lab/nexus/internal/protocol"
 	"github.com/nexus-research-lab/nexus/internal/runtime/workspaceisolation"
 	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
 )
@@ -194,17 +195,28 @@ type Attachment struct {
 	Unsubscribe func()
 }
 
+// ProjectResolver 读取当前 owner 的项目视图，供项目工作台在项目工作目录启动终端。
+type ProjectResolver interface {
+	Get(ctx context.Context, projectID string) (protocol.ProjectView, error)
+}
+
 // Service 管理所有交互式 PTY 终端会话的生命周期。
 type Service struct {
 	cfg            config.Config
 	agents         *agentsvc.Service
 	desktopSandbox DesktopSandboxReader
+	projects       ProjectResolver
 
 	mu        sync.Mutex
 	sessions  map[string]*managedTerminal
 	reserved  map[string]int
 	closed    bool
 	stopSweep chan struct{}
+}
+
+// SetProjects 注入项目解析器，允许桌面终端以项目工作目录为根启动。
+func (s *Service) SetProjects(projects ProjectResolver) {
+	s.projects = projects
 }
 
 // NewService 创建交互式终端服务；desktopSandbox 为 nil 时视为未开启桌面沙箱。
@@ -249,7 +261,21 @@ func (s *Service) Create(ctx context.Context, params CreateParams) (*SessionInfo
 	if err != nil {
 		return nil, err
 	}
-	targetCwd, relCwd, err := resolveTerminalCwd(agentValue.WorkspacePath, params.Cwd)
+	baseWorkspacePath := agentValue.WorkspacePath
+	if projectID := strings.TrimSpace(params.ProjectID); projectID != "" {
+		if s.projects == nil {
+			return nil, ErrInvalidCwd
+		}
+		projectView, projectErr := s.projects.Get(ctx, projectID)
+		if projectErr != nil {
+			return nil, projectErr
+		}
+		if projectView.WorkDirState == protocol.ProjectWorkDirMissing || strings.TrimSpace(projectView.WorkDir) == "" {
+			return nil, ErrInvalidCwd
+		}
+		baseWorkspacePath = projectView.WorkDir
+	}
+	targetCwd, relCwd, err := resolveTerminalCwd(baseWorkspacePath, params.Cwd)
 	if err != nil {
 		return nil, err
 	}

@@ -31,7 +31,7 @@ async function parseSpreadsheetBuffer(
 }
 
 export function useSpreadsheetPreview(agentId: string, path: string) {
-  const { scopeKey, requestKey, isCurrent, retryPreview } = useOfficePreviewScope(agentId, path);
+  const { scopeKey, requestKey, isCurrent, retryPreview, projectId } = useOfficePreviewScope(agentId, path);
   const [workbook, setWorkbook] = useResettableState<
     SpreadsheetPreviewWorkbookData | null
   >(null, scopeKey);
@@ -52,6 +52,7 @@ export function useSpreadsheetPreview(agentId: string, path: string) {
           agentId,
           fileLabel: "xlsx",
           path,
+          ...(projectId ? { projectId } : {}),
           signal: abortController.signal,
         });
         if (!active || !isCurrent()) {
@@ -81,7 +82,7 @@ export function useSpreadsheetPreview(agentId: string, path: string) {
       active = false;
       abortController.abort();
     };
-  }, [agentId, isCurrent, path, setStatus, setWorkbook]);
+  }, [agentId, isCurrent, path, projectId, setStatus, setWorkbook]);
 
   return {
     activeSheetIndex,

@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getDesktopWebsocketProtocols } from "@/config/desktop-runtime";
 import { useComposerDraftStore } from "@/features/conversation/shared/composer/composer-draft-store";
+import { useWorkspaceFileScope } from "@/hooks/agent/workspace-file-scope";
 import {
   buildTerminalWebSocketUrl,
   closeTerminalApi,
@@ -66,6 +67,8 @@ export function WorkbenchTerminalView({
 }: WorkbenchTerminalViewProps) {
   const { t } = useI18n();
   const { theme } = useTheme();
+  const fileScope = useWorkspaceFileScope();
+  const projectId = fileScope?.kind === "project" ? fileScope.projectId.trim() : "";
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -265,6 +268,7 @@ export function WorkbenchTerminalView({
       const created = await createTerminalApi(agentId, {
         cols: term?.cols ?? 100,
         cwd,
+        ...(projectId ? { project_id: projectId } : {}),
         rows: term?.rows ?? 28,
       });
       boundTerminalIdRef.current = created.terminal_id;
@@ -370,7 +374,7 @@ export function WorkbenchTerminalView({
         socketRef.current = null;
       }
     };
-  }, [agentId, connectGeneration, cwd, fitTerminal, hasBeenVisible]);
+  }, [agentId, connectGeneration, cwd, fitTerminal, hasBeenVisible, projectId]);
 
   const handleRestart = useCallback(() => {
     const previousId = boundTerminalIdRef.current;

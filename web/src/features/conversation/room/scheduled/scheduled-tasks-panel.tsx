@@ -1,7 +1,7 @@
 /**
- * INPUT: 协调者 session key 与主智能体的定时任务列表接口。
- * OUTPUT: 「定时」tab：绑定到本项目协调者对话的定时任务（名称、计划、启用状态、下次运行），以及去定时任务页管理的入口（空态时是居中空态的主动作）。
- * POS: 项目概览的只读定时任务面；创建与编辑沿用能力页，这里不复制任务表单。
+ * INPUT: 当前会话范围（主窗口或项目协调者 session key）与面板可见态。
+ * OUTPUT: 工作台「定时」标签：列出绑定到当前主窗口或项目协调者的定时任务（名称、计划、启用状态、下次运行），以及跳转定时任务页管理入口。
+ * POS: 主窗口与项目工作台共用的只读定时任务视图；创建与编辑沿用能力页，这里不复制任务表单。
  */
 import { CalendarClock, RefreshCw, SquareArrowOutUpRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,13 +19,42 @@ import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { UiListRow } from "@/shared/ui/list/list-row";
 import type { ScheduledTaskItem } from "@/types/capability/scheduled-task/task";
 
-export function ProjectScheduledTab({ sessionKey }: { sessionKey: string | undefined }) {
+export type ScheduledTasksScope =
+  | { kind: "main"; sessionKey?: string }
+  | { kind: "bound"; sessionKey: string | undefined };
+
+function matchesScheduledScope(task: ScheduledTaskItem, scope: ScheduledTasksScope): boolean {
+  if (scope.kind === "main") {
+    if (task.session_target.kind === "main") {
+      return true;
+    }
+    return Boolean(
+      scope.sessionKey
+      && task.session_target.kind === "bound"
+      && task.session_target.bound_session_key === scope.sessionKey,
+    );
+  }
+  return Boolean(
+    scope.sessionKey
+    && task.session_target.kind === "bound"
+    && task.session_target.bound_session_key === scope.sessionKey,
+  );
+}
+
+interface ScheduledTasksPanelProps {
+  scope: ScheduledTasksScope;
+  visible?: boolean;
+}
+
+export function ScheduledTasksPanel({ scope, visible = true }: ScheduledTasksPanelProps) {
   const { locale, t } = useI18n();
   const navigate = useNavigate();
   const [tasks, setTasks] = useState<ScheduledTaskItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const aliveRef = useRef(true);
+  const scopeKind = scope.kind;
+  const sessionKey = scope.sessionKey;
   const openScheduledPage = () => navigate(AppRouteBuilders.scheduledTasks());
 
   const reload = useCallback(async () => {
@@ -34,25 +63,26 @@ export function ProjectScheduledTab({ sessionKey }: { sessionKey: string | undef
     try {
       const all = await listScheduledTasksApi({ agent_id: getDefaultAgentId() });
       if (!aliveRef.current) return;
-      setTasks(all.filter((task) => (
-        sessionKey !== undefined
-        && task.session_target.kind === "bound"
-        && task.session_target.bound_session_key === sessionKey
-      )));
+      const activeScope: ScheduledTasksScope = scopeKind === "main"
+        ? { kind: "main", sessionKey }
+        : { kind: "bound", sessionKey };
+      setTasks(all.filter((task) => matchesScheduledScope(task, activeScope)));
     } catch {
       if (aliveRef.current) setFailed(true);
     } finally {
       if (aliveRef.current) setLoading(false);
     }
-  }, [sessionKey]);
+  }, [scopeKind, sessionKey]);
 
   useEffect(() => {
     aliveRef.current = true;
-    void reload();
+    if (visible) {
+      void reload();
+    }
     return () => {
       aliveRef.current = false;
     };
-  }, [reload]);
+  }, [reload, visible]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 soft-scrollbar">

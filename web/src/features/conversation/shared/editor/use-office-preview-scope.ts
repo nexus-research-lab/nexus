@@ -1,14 +1,17 @@
-// INPUT: Exact owner generation/Agent/path and explicit retry intent.
+// INPUT: Exact owner generation/Agent/Project/path and explicit retry intent.
 // OUTPUT: Stable file/request reset keys and a fence rejecting superseded Office work.
 // POS: Shared Office scope lifecycle; consumers own cancellation, parsing, DOM and resource disposal.
-import { useCallback, useRef} from "react";
+import { useCallback, useRef } from "react";
+import { useWorkspaceFileScope } from "@/hooks/agent/workspace-file-scope";
 import { isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
 import { useAuthOwnerScopeGeneration } from "@/shared/lib/react/use-owner-fenced-request";
 import { useResettableState } from "@/shared/lib/react/state-hooks";
 
 export function useOfficePreviewScope(agentId: string, path: string) {
   const ownerGeneration = useAuthOwnerScopeGeneration();
-  const identity = JSON.stringify([ownerGeneration, agentId, path]);
+  const fileScope = useWorkspaceFileScope();
+  const projectId = fileScope?.kind === "project" ? fileScope.projectId.trim() : "";
+  const identity = JSON.stringify([ownerGeneration, projectId, agentId, path]);
   const scopeRef = useRef({ identity, epoch: 0 });
   if (scopeRef.current.identity !== identity) {
     scopeRef.current = { identity, epoch: scopeRef.current.epoch + 1 };
@@ -24,5 +27,5 @@ export function useOfficePreviewScope(agentId: string, path: string) {
     if (isCurrent()) setRetryRevision((current) => current + 1);
   }, [isCurrent, setRetryRevision]);
 
-  return { scopeKey, requestKey, isCurrent, retryPreview };
+  return { scopeKey, requestKey, isCurrent, retryPreview, projectId: projectId || undefined };
 }

@@ -1,11 +1,12 @@
-// INPUT: owner 作用域的项目 ID、工作目录内的相对目录 / 路径，以及项目记忆目录内的记忆文档与读取基线 revision。
-// OUTPUT: 工作目录的只读浏览（单目录列举、整文件读取）与项目记忆的快照、读取、条件写入、删除。
-// POS: 项目文件面的唯一入口；规则沿用 service/workspace.Files，本文件只按项目打开根，不写工作目录。
+// INPUT: owner 作用域的项目 ID、工作目录内的相对目录 / 路径 / 写操作参数，以及项目记忆目录内的记忆文档与读取基线 revision。
+// OUTPUT: 工作目录的统一文件面（单目录列举、搜索、读/写、创建/重命名/删除、上传、下载与定位）与项目记忆的快照、读取、条件写入、删除。
+// POS: 项目文件面的唯一入口；规则全部复用 service/workspace.Files，本文件只按项目打开 confinedfs 根。
 package project
 
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -37,6 +38,89 @@ func (s *Service) ReadWorkDirFile(ctx context.Context, projectID string, path st
 		return err
 	})
 	return content, err
+}
+
+// SearchWorkDir 对项目工作目录做有界路径与文件名搜索。
+func (s *Service) SearchWorkDir(ctx context.Context, projectID string, query string, limit int) (*workspacesvc.SearchResult, error) {
+	var result *workspacesvc.SearchResult
+	err := s.withWorkDir(ctx, projectID, func(files workspacesvc.Files) (err error) {
+		result, err = files.SearchFiles(ctx, query, limit)
+		return err
+	})
+	return result, err
+}
+
+// WriteWorkDirFile 条件写入工作目录里的一个普通文件；基线过期时返回 workspace.ErrFileRevisionConflict。
+func (s *Service) WriteWorkDirFile(
+	ctx context.Context,
+	projectID string,
+	path string,
+	content string,
+	expectedRevision *string,
+) (*workspacesvc.FileContent, error) {
+	var written *workspacesvc.FileContent
+	err := s.withWorkDir(ctx, projectID, func(files workspacesvc.Files) (err error) {
+		written, err = files.WriteFileIfRevision(path, content, expectedRevision)
+		return err
+	})
+	return written, err
+}
+
+// CreateWorkDirEntry 在项目工作目录中新建普通文件或目录。
+func (s *Service) CreateWorkDirEntry(
+	ctx context.Context,
+	projectID string,
+	path string,
+	entryType string,
+	content string,
+) (*workspacesvc.EntryMutationResponse, error) {
+	var created *workspacesvc.EntryMutationResponse
+	err := s.withWorkDir(ctx, projectID, func(files workspacesvc.Files) (err error) {
+		created, err = files.CreateEntry(path, entryType, content)
+		return err
+	})
+	return created, err
+}
+
+// RenameWorkDirEntry 重命名项目工作目录里的文件或目录。
+func (s *Service) RenameWorkDirEntry(
+	ctx context.Context,
+	projectID string,
+	path string,
+	newPath string,
+) (*workspacesvc.EntryRenameResponse, error) {
+	var renamed *workspacesvc.EntryRenameResponse
+	err := s.withWorkDir(ctx, projectID, func(files workspacesvc.Files) (err error) {
+		renamed, err = files.RenameEntry(path, newPath)
+		return err
+	})
+	return renamed, err
+}
+
+// DeleteWorkDirEntry 删除项目工作目录里的文件或目录。
+func (s *Service) DeleteWorkDirEntry(ctx context.Context, projectID string, path string) (*workspacesvc.EntryMutationResponse, error) {
+	var deleted *workspacesvc.EntryMutationResponse
+	err := s.withWorkDir(ctx, projectID, func(files workspacesvc.Files) (err error) {
+		deleted, err = files.DeleteEntry(path)
+		return err
+	})
+	return deleted, err
+}
+
+// UploadWorkDirFile 上传单个文件到项目工作目录。
+func (s *Service) UploadWorkDirFile(
+	ctx context.Context,
+	projectID string,
+	filename string,
+	destination string,
+	reader io.Reader,
+) (*workspacesvc.UploadResult, error) {
+	var uploaded *workspacesvc.UploadResult
+	err := s.withWorkDir(ctx, projectID, func(files workspacesvc.Files) (err error) {
+		uploaded, err = files.UploadFile(filename, destination, reader)
+		return err
+	})
+	return uploaded, err
 }
 
 // OpenWorkDirFileForDownload 无符号链接地打开项目工作目录里的普通文件，供下载与内联预览（调用方关闭 fd）。

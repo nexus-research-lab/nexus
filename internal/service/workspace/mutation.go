@@ -124,23 +124,29 @@ func workspaceFileRevision(content []byte) string {
 
 // CreateEntry 创建文件或目录。
 func (s *Service) CreateEntry(ctx context.Context, agentID string, relativePath string, entryType string, content string) (*EntryMutationResponse, error) {
-	entryType = strings.TrimSpace(entryType)
-	if entryType == "file" && int64(len(content)) > workspaceWholeFileMaxBytes {
-		return nil, ErrFileTooLarge
-	}
 	agentValue, err := s.ensureAgentWorkspace(ctx, agentID)
 	if err != nil {
 		return nil, err
-	}
-	_, normalizedPath, err := resolveWorkspacePath(agentValue.WorkspacePath, relativePath)
-	if err != nil {
-		return nil, invalidWorkspaceMutation(err)
 	}
 	confinedRoot, err := s.openAgentWorkspace(agentValue, false)
 	if err != nil {
 		return nil, err
 	}
 	defer confinedRoot.Close()
+	return s.agentFiles(agentValue, confinedRoot).CreateEntry(relativePath, entryType, content)
+}
+
+// CreateEntry 在已打开文件根下创建普通文件或目录。
+func (f Files) CreateEntry(relativePath string, entryType string, content string) (*EntryMutationResponse, error) {
+	entryType = strings.TrimSpace(entryType)
+	if entryType == "file" && int64(len(content)) > workspaceWholeFileMaxBytes {
+		return nil, ErrFileTooLarge
+	}
+	_, normalizedPath, err := resolveWorkspacePath(f.rootPath, relativePath)
+	if err != nil {
+		return nil, invalidWorkspaceMutation(err)
+	}
+	confinedRoot := f.root
 	if _, err = confinedRoot.Lstat(normalizedPath); err == nil {
 		return nil, invalidWorkspaceMutation(errors.New("目标已存在"))
 	} else if !os.IsNotExist(err) {
@@ -150,9 +156,7 @@ func (s *Service) CreateEntry(ctx context.Context, agentID string, relativePath 
 	case "directory":
 		err = confinedRoot.MkdirAll(normalizedPath, workspaceDirectoryMode())
 	case "file":
-		if s.live != nil {
-			s.live.SuppressWatcher(agentValue.AgentID, normalizedPath)
-		}
+		f.observer.suppress(normalizedPath)
 		if err = confinedRoot.MkdirAll(filepath.Dir(normalizedPath), workspaceDirectoryMode()); err != nil {
 			return nil, mapWorkspaceMutationError(err)
 		}
@@ -163,8 +167,8 @@ func (s *Service) CreateEntry(ctx context.Context, agentID string, relativePath 
 	if err != nil {
 		return nil, mapWorkspaceMutationError(err)
 	}
-	if entryType == "file" && s.live != nil {
-		s.live.EmitAPIWrite(agentValue.AgentID, normalizedPath, content)
+	if entryType == "file" {
+		f.observer.wrote(normalizedPath, content)
 	}
 	return &EntryMutationResponse{Path: normalizedPath}, nil
 }
@@ -180,18 +184,21 @@ func (s *Service) RenameEntry(ctx context.Context, agentID string, relativePath 
 		return nil, err
 	}
 	defer confinedRoot.Close()
+	return s.agentFiles(agentValue, confinedRoot).RenameEntry(relativePath, newPath)
+}
+
+// RenameEntry 在已打开文件根内重命名文件或目录。
+func (f Files) RenameEntry(relativePath string, newPath string) (*EntryRenameResponse, error) {
 	rename := workspaceEntryRename{
-		service:       s,
-		agentID:       agentValue.AgentID,
-		workspacePath: agentValue.WorkspacePath,
-		confinedRoot:  confinedRoot,
+		observer:      f.observer,
+		workspacePath: f.rootPath,
+		confinedRoot:  f.root,
 	}
 	return rename.run(relativePath, newPath)
 }
 
 type workspaceEntryRename struct {
-	service          *Service
-	agentID          string
+	observer         fileObserver
 	workspacePath    string
 	confinedRoot     *confinedfs.Root
 	sourcePath       string
@@ -214,20 +221,20 @@ func (r *workspaceEntryRename) run(relativePath string, newPath string) (*EntryR
 	}
 	r.captureFileContent()
 	r.suppressFileWatchers()
-	if r.isDir() && r.service.live != nil {
-		r.service.live.UnwatchSubtree(r.agentID, r.normalizedSource)
+	if r.isDir() {
+		r.observer.unwatchSubtree(r.normalizedSource)
 	}
 	if err := r.move(); err != nil {
-		if r.isDir() && r.service.live != nil {
-			r.service.live.RewatchSubtree(r.agentID, r.normalizedSource)
+		if r.isDir() {
+			r.observer.rewatchSubtree(r.normalizedSource)
 		}
 		if mapped := mapWorkspacePathError(err); errors.Is(mapped, ErrPathInvalid) {
 			return nil, invalidWorkspaceMutation(mapped)
 		}
 		return nil, err
 	}
-	if r.isDir() && r.service.live != nil {
-		r.service.live.RewatchSubtree(r.agentID, r.normalizedTarget)
+	if r.isDir() {
+		r.observer.rewatchSubtree(r.normalizedTarget)
 	}
 	r.emitFileMove()
 	return &EntryRenameResponse{Path: r.normalizedSource, NewPath: r.normalizedTarget}, nil
@@ -286,11 +293,11 @@ func (r *workspaceEntryRename) captureFileContent() {
 }
 
 func (r *workspaceEntryRename) suppressFileWatchers() {
-	if r.service.live == nil || !r.isFile() {
+	if !r.isFile() {
 		return
 	}
-	r.service.live.SuppressWatcher(r.agentID, r.normalizedSource)
-	r.service.live.SuppressWatcher(r.agentID, r.normalizedTarget)
+	r.observer.suppress(r.normalizedSource)
+	r.observer.suppress(r.normalizedTarget)
 }
 
 func (r *workspaceEntryRename) move() error {
@@ -301,12 +308,12 @@ func (r *workspaceEntryRename) move() error {
 }
 
 func (r *workspaceEntryRename) emitFileMove() {
-	if r.service.live == nil || !r.isFile() {
+	if !r.isFile() {
 		return
 	}
-	r.service.live.EmitAPIDelete(r.agentID, r.normalizedSource)
+	r.observer.deleted(r.normalizedSource)
 	if r.fileContent != nil {
-		r.service.live.EmitAPIWrite(r.agentID, r.normalizedTarget, *r.fileContent)
+		r.observer.wrote(r.normalizedTarget, *r.fileContent)
 	}
 }
 
@@ -355,26 +362,50 @@ func (s *Service) DeleteEntry(ctx context.Context, agentID string, relativePath 
 		}
 		return s.DeleteMemoryDocument(ctx, agentID, normalizedPath)
 	}
-	if s.live != nil && info != nil {
-		if info.IsDir() {
-			s.live.UnwatchSubtree(agentValue.AgentID, normalizedPath)
-		} else {
-			s.live.SuppressWatcher(agentValue.AgentID, normalizedPath)
-		}
+	return s.agentFiles(agentValue, confinedRoot).deleteEntryWithInfo(normalizedPath, info)
+}
+
+// DeleteEntry 在已打开文件根下删除普通文件或目录（不含 Agent workspace 专属的记忆索引保护）。
+func (f Files) DeleteEntry(relativePath string) (*EntryMutationResponse, error) {
+	_, normalizedPath, err := resolveWorkspacePath(f.rootPath, relativePath)
+	if err != nil {
+		return nil, invalidWorkspaceMutation(err)
 	}
-	if info.IsDir() {
-		err = confinedRoot.RemoveAll(normalizedPath)
-	} else {
-		err = confinedRoot.Remove(normalizedPath)
+	info, err := f.root.Lstat(normalizedPath)
+	if os.IsNotExist(err) {
+		return nil, ErrFileNotFound
 	}
 	if err != nil {
-		if s.live != nil && info != nil && info.IsDir() {
-			s.live.RewatchSubtree(agentValue.AgentID, normalizedPath)
+		if mapped := mapWorkspacePathError(err); errors.Is(mapped, ErrPathInvalid) {
+			return nil, invalidWorkspaceMutation(mapped)
+		}
+		return nil, err
+	}
+	return f.deleteEntryWithInfo(normalizedPath, info)
+}
+
+func (f Files) deleteEntryWithInfo(normalizedPath string, info fs.FileInfo) (*EntryMutationResponse, error) {
+	if info != nil {
+		if info.IsDir() {
+			f.observer.unwatchSubtree(normalizedPath)
+		} else {
+			f.observer.suppress(normalizedPath)
+		}
+	}
+	var err error
+	if info.IsDir() {
+		err = f.root.RemoveAll(normalizedPath)
+	} else {
+		err = f.root.Remove(normalizedPath)
+	}
+	if err != nil {
+		if info != nil && info.IsDir() {
+			f.observer.rewatchSubtree(normalizedPath)
 		}
 		return nil, mapWorkspaceMutationError(err)
 	}
-	if s.live != nil && info != nil && !info.IsDir() {
-		s.live.EmitAPIDelete(agentValue.AgentID, normalizedPath)
+	if info != nil && !info.IsDir() {
+		f.observer.deleted(normalizedPath)
 	}
 	return &EntryMutationResponse{Path: normalizedPath}, nil
 }

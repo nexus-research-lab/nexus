@@ -3,7 +3,9 @@
  * OUTPUT: 「产出」行左侧的纸张缩略图：图片显示原图，文档与文本显示开头几行，其余显示文件类型图标。
  * POS: 「产出」面板的缩略图视图；不读文件，摘要由行传入。
  */
+import { useWorkspaceFileScope } from "@/hooks/agent/workspace-file-scope";
 import { getWorkspaceFilePreviewUrl } from "@/lib/api/agent/agent-api";
+import { getProjectWorkDirFilePreviewUrl } from "@/lib/api/project/project-api";
 import { cn } from "@/shared/ui/class-name";
 import { getWorkspaceFileVisual } from "@/shared/ui/workspace/tree/workspace-file-tree-model";
 import type { DeliveryView } from "@/types/conversation/conversation";
@@ -14,11 +16,16 @@ import { type DeliverableSnippet, deliverableFileName, deliverableThumbnailKind 
 const TILE_CLASS = "relative h-10 w-16 shrink-0 overflow-hidden rounded-md border border-(--material-paper-border) bg-(--material-paper-background)";
 
 export function DeliverableThumbnail({ delivery, snippet }: { delivery: DeliveryView; snippet: DeliverableSnippet | null }) {
+  const fileScope = useWorkspaceFileScope();
+  const projectId = fileScope?.kind === "project" ? fileScope.projectId.trim() : "";
   const kind = deliverableThumbnailKind(delivery.path);
   if (kind === "image") {
+    const src = projectId
+      ? getProjectWorkDirFilePreviewUrl(projectId, delivery.path)
+      : getWorkspaceFilePreviewUrl(delivery.agent_id, delivery.path);
     return (
       <span aria-hidden="true" className={TILE_CLASS}>
-        <img alt="" className="h-full w-full object-cover" loading="lazy" src={getWorkspaceFilePreviewUrl(delivery.agent_id, delivery.path)} />
+        <img alt="" className="h-full w-full object-cover" loading="lazy" src={src} />
       </span>
     );
   }

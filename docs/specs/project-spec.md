@@ -61,10 +61,14 @@ users/<owner>/
 | `GET/POST /projects/{project_id}/context-items` | 列出 / 上传（multipart `file`，可选 `label`，单个 20 MiB） |
 | `DELETE /projects/{project_id}/context-items/{item_id}` | 删除附加文件 |
 | `GET/POST /projects/work-dir-candidates` | 列出 / 新建 `workspace/.projects/` 下的目录 |
-| `GET /projects/{project_id}/files/tree?dir=` | 工作目录单层只读列举，隐藏规则与 Agent workspace 相同（`.git`、`node_modules` 等） |
-| `GET /projects/{project_id}/files/file?path=` | 读取工作目录里的文本文件，返回 `content` 与 `revision` |
-| `GET /projects/{project_id}/files/download?path=&disposition=` | 下载或内联预览工作目录里的普通文件（`disposition=inline` 支持图片、PDF 预览，非 PDF 上限 15 MiB） |
+| `GET /projects/{project_id}/files/tree?dir=` | 工作目录单层列举，隐藏规则与 Agent workspace 相同（`.git`、`node_modules` 等） |
+| `GET /projects/{project_id}/files/search?q=&limit=` | 工作目录有界路径与文件名搜索 |
+| `GET/PUT /projects/{project_id}/files/file` | 读取 / 按 `expected_revision` 条件写入工作目录里的文本文件，返回 `content` 与 `revision` |
+| `POST/PATCH/DELETE /projects/{project_id}/files/entry` | 在工作目录中新建、重命名、删除文件或目录 |
+| `POST /projects/{project_id}/files/upload` | 上传单个文件到工作目录 |
+| `GET /projects/{project_id}/files/download?path=&disposition=` | 下载或内联预览工作目录里的普通文件（`disposition=inline` 支持图片、PDF、Office 与 Range 分段预览，非 PDF 上限 15 MiB） |
 | `POST /projects/{project_id}/files/reveal` | 桌面端在本机文件管理器中定位工作目录里的文件 |
+| `GET /projects/{project_id}/deliverables` | 列出项目协调者与项目线程交付过的文件（`DeliveryView`，新的在前，同一路径只留最近一次） |
 | `GET /projects/{project_id}/memory` | 项目记忆快照（与 Agent 记忆同形状） |
 | `GET/PUT /projects/{project_id}/memory/file` | 读取 / 按 `expected_revision` 条件写入记忆文件 |
 | `DELETE /projects/{project_id}/memory?path=` | 删除 `memory/` 下的记忆文档并同步清理 `MEMORY.md` 索引行 |
@@ -128,11 +132,13 @@ users/<owner>/
 
 - **入口**：主侧栏一级导航「项目」（紧挨在聊天下面），侧栏列出未归档项目（只有图标与名称，不显示状态）并可新建；`/projects` 列表以两列卡片显示按名称生成的图标、名称、最近修改时间与状态，已归档默认隐藏，可切到「含已归档」。
 - **新建**：两步弹窗。第一步选工作目录：桌面端用原生文件夹选择器；网页端列出 `workspace/.projects/` 下的候选目录（已被其他项目使用的不可选），并可就地新建。第二步填名称（默认取目录名，用户改过后不再覆盖，旁边实时预览按名称生成的图标）与指令。目录类错误回到第一步就地提示。
-- **详情 `/projects/:id`**：与聊天页同构的两列。左列是共享 Workspace Header（项目图标、名称、状态、设置齿轮、概览开关）与协调者对话，对话复用主窗口 DM 面板（主智能体 + `coordinator_session_key`，输入经 inbox）；空对话按用户名打招呼（「Hi oocho 👋 欢迎来到新项目」，没有登录名时只说 Hi），说明可以给一件事或一整张清单，并附三条起手建议；界面文案统一把协调者称为 Nexus（梳理现状、制定计划、设每日跟进），点选即作为普通输入发给协调者。右列是可开关的整高概览面板（窄屏与对话二选一），与聊天工作台共用分隔条、宽度偏好、展开档位与同行顶栏，含任务（线程）、上下文、定时三个 tab，默认任务（首次打开才加载，切换保留状态）：
-  - 任务：复用主窗口右侧同一个任务面板（`conversation/room/resident-threads/`），按今天 / 昨天 / 更早分组、组内最近动过的在上，每行是状态图标、标题与更新时间，下一行是状态与最近回复的第一句，由 `resource_changed{resource: "threads", scope: "project", project_id}` 推送驱动重读（合并抖动、重连与回到前台补读，tab 隐藏时不读、切回补读一次）。点开在概览面板里显示线程对话：顶部是返回、状态图标、标题、状态文字与「标为完成」「停止」图标，下面复用协调者同一套 DM 面板（执行过程默认收起，TodoWrite 计划清单在对话里原位更新，最终回复即总结），用户可以直接在线程里说话；排队中的线程只显示说明。时间线里协调者收到的线程回报与线程之间的消息渲染为触发分隔条（`thread_update` 的摘要是线程标题）；Nexus 交来的任务与补充（`coordinator_message`，不含线程之间的消息）不画分隔条：带宿主抄录的用户原话（`metadata.cited_user_messages`）时显示为用户本人的只读气泡（可复制、不能编辑或重跑），最后一条下方标「转发自主窗口 / 项目对话」，协调者自己写的话不显示；没有原话的直接隐藏；用户从任务列表直开的任务（`thread_by_user`）同样显示为用户气泡，但不标转发；
-  - 上下文：没有顶栏。根目录先显示项目指令（一行预览，点开设置的记忆栏）和附加上下文（空时是虚线拖放区，可点选或拖入；有文件后标题旁的 + 继续上传，可删除），下面是工作目录的「名称 / 修改时间」表，文件夹在前、按修改时间倒序，点文件夹逐层进入（子目录顶部有返回与当前路径），点文件只读预览；目录失效时提示重新指定；
-  - 定时：绑定到协调者会话的定时任务，只读，管理跳到定时任务页。
-- **设置**：头部齿轮打开，左侧分常规、记忆、工作目录三栏。记忆栏上半是项目指令（多行输入与字数），下半是自动记忆：`features/memory` 的文件式目录（「每次都会读取」的 MEMORY.md 与「记忆文件」列表，逐行是文件名、摘要与更新时间），点文件在原处打开正文，可编辑与删除，读写项目记忆目录，没有实时推送。界面不再提供「目标」，接口的 `goal` 字段保留、前端不再写入。名称、指令按 revision 保存；重新指定目录；暂停 / 恢复、归档 / 取消归档；删除需二次确认并说明工作目录不会被删除。`settings` 里的协调者模型等字段运行时尚未使用，界面暂不提供。
+- **详情 `/projects/:id`**：与主窗口同构的两列。左列是共享 Workspace Header（项目图标、名称、状态、设置齿轮、任务/工作台开关）与协调者对话，对话复用主窗口 DM 面板（主智能体 + `coordinator_session_key`，输入经 inbox）；空对话按用户名打招呼（「Hi oocho 👋 欢迎来到新项目」，没有登录名时只说 Hi），说明可以给一件事或一整张清单，并附三条起手建议；界面文案统一把协调者称为 Nexus（梳理现状、制定计划、设每日跟进），点选即作为普通输入发给协调者。右列直接复用主窗口同一套多标签工作台（`RoomWorkbenchPanel` + `useWorkbenchStore`，按 `project:<id>` 持久化标签，窄屏与对话二选一，宽屏首次进入默认打开「任务」）：
+  - 任务：复用主窗口右侧同一个任务面板（`conversation/room/resident-threads/`，scope 为项目），按今天 / 昨天 / 更早分组、组内最近动过的在上，每行是状态图标、标题与更新时间，下一行是状态与最近回复的第一句，由 `resource_changed{resource: "threads", scope: "project", project_id}` 推送驱动重读；点开在工作台里显示线程对话（支持直接回复、审批、预览交付文件、标为完成或停止）；
+  - 产出：复用 `DeliverablesPanel`（`GET /projects/{project_id}/deliverables`），展示项目协调者与项目线程交付过的文件，点一行在「文件」标签打开预览；
+  - 文件：复用 `RoomWorkspaceView` 与 `WorkspaceFilePreviewPanel`（经 `WorkspaceFileScopeProvider` 切到 `/projects/{project_id}/files/*`），与主智能体共享同一套树形目录、搜索、新建/重命名/删除/上传与全格式预览/编辑（HTML、Markdown、代码、大文本分段、图片、PDF、Office）；目录失效时在文件标签提示重新指定；
+  - 终端与浏览器：复用工作台终端（`POST /agents/{id}/terminals` 带 `project_id`，以项目工作目录为 cwd）与内置浏览器；
+  - 定时：复用工作台共享「定时」标签（`ScheduledTasksPanel`），只读列出绑定到项目协调者会话的定时任务，管理跳到定时任务页。
+- **设置**：头部齿轮打开，左侧分常规、附加上下文、记忆、工作目录四栏。附加上下文栏支持拖放或点选上传、查看与删除项目附加参考文件（实时生效）；记忆栏上半是项目指令（多行输入与字数），下半是自动记忆：`features/memory` 的文件式目录（「每次都会读取」的 MEMORY.md 与「记忆文件」列表，逐行是文件名、摘要与更新时间），点文件在原处打开正文，可编辑与删除，读写项目记忆目录，没有实时推送。界面不再提供「目标」，接口的 `goal` 字段保留、前端不再写入。名称、指令按 revision 保存；重新指定目录；暂停 / 恢复、归档 / 取消归档；删除需二次确认并说明工作目录不会被删除。`settings` 里的协调者模型等字段运行时尚未使用，界面暂不提供。
 - **一致性**：详情资源绑定 owner 代次与 `projectId`，旧响应丢弃；owner 切换时清空共享项目目录。版本冲突不自动重放，读回最新项目后由用户再次提交。
 
 ## 11. 线程

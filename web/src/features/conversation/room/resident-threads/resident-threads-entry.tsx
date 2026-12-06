@@ -11,16 +11,23 @@ import { useResidentThreads } from "@/features/conversation/shared/resident-thre
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
+import type { ThreadScope } from "@/types/conversation/conversation";
 
-const MAIN_SCOPE = { kind: "main" } as const;
+const MAIN_SCOPE: ThreadScope = { kind: "main" };
 
-function useMainThreadsActivity() {
-  return getThreadsActivity(useResidentThreads(MAIN_SCOPE).threads);
+function useScopedThreadsActivity(scope: ThreadScope = MAIN_SCOPE) {
+  return getThreadsActivity(useResidentThreads(scope).threads);
 }
 
-export function ResidentThreadsEntry({ onOpen }: { onOpen: () => void }) {
+export function ResidentThreadsEntry({
+  onOpen,
+  scope = MAIN_SCOPE,
+}: {
+  onOpen: () => void;
+  scope?: ThreadScope;
+}) {
   const { t } = useI18n();
-  const activity = useMainThreadsActivity();
+  const activity = useScopedThreadsActivity(scope);
   const label = activity === "waiting"
     ? `${t("thread.open_panel")} · ${t("home.launch.status_waiting")}`
     : activity === "working"
@@ -35,8 +42,14 @@ export function ResidentThreadsEntry({ onOpen }: { onOpen: () => void }) {
 }
 
 /** 叠在「任务」标签图标右上角的活动圆点；父元素需 relative。 */
-export function ResidentThreadsActivityDot({ className }: { className?: string }) {
-  return <ActivityDot activity={useMainThreadsActivity()} className={className} />;
+export function ResidentThreadsActivityDot({
+  className,
+  scope = MAIN_SCOPE,
+}: {
+  className?: string;
+  scope?: ThreadScope;
+}) {
+  return <ActivityDot activity={useScopedThreadsActivity(scope)} className={className} />;
 }
 
 function ActivityDot({ activity, className }: { activity: ReturnType<typeof getThreadsActivity>; className?: string }) {

@@ -46,13 +46,17 @@ type fileObserver interface {
 	suppress(path string)
 	wrote(path string, content string)
 	deleted(path string)
+	unwatchSubtree(path string)
+	rewatchSubtree(path string)
 }
 
 type noFileObserver struct{}
 
-func (noFileObserver) suppress(string)      {}
-func (noFileObserver) wrote(string, string) {}
-func (noFileObserver) deleted(string)       {}
+func (noFileObserver) suppress(string)       {}
+func (noFileObserver) wrote(string, string)  {}
+func (noFileObserver) deleted(string)        {}
+func (noFileObserver) unwatchSubtree(string) {}
+func (noFileObserver) rewatchSubtree(string) {}
 
 type agentLiveObserver struct {
 	live    *liveManager
@@ -66,6 +70,10 @@ func (o agentLiveObserver) wrote(path string, content string) {
 }
 
 func (o agentLiveObserver) deleted(path string) { o.live.EmitAPIDelete(o.agentID, path) }
+
+func (o agentLiveObserver) unwatchSubtree(path string) { o.live.UnwatchSubtree(o.agentID, path) }
+
+func (o agentLiveObserver) rewatchSubtree(path string) { o.live.RewatchSubtree(o.agentID, path) }
 
 // workspaceDirectoryMode 在 Linux enforce 下保留私有组目录访问能力。
 func workspaceDirectoryMode() fs.FileMode {

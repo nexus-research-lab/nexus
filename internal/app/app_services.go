@@ -428,6 +428,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	// 项目协调者与项目线程的 session 目录随项目状态目录存放；transcript 仍在主智能体 workspace 对应的 runtime 目录。
 	workspacestore.RegisterProjectSessionResolver(appfs.StateRoot(), threadService)
 	deliveryService.SetMainWindow(core.Agent, core.Room, threadService)
+	deliveryService.SetProjects(projectService)
 	memoryMaintenance := memorymaintenancesvc.NewCoordinator(cfg, core.Agent, providerService, preferencesService, authService, runtimeManager)
 	memoryMaintenance.SetLogger(logger.With("component", "memory.maintenance"))
 	configurationService := configurationsvc.NewService(
@@ -523,6 +524,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		}
 		return prefs.DesktopSandboxEnabled, nil
 	})
+	terminalService.SetProjects(projectService)
 	connectorBuilder := appruntime.NewConnectorBuilder(connectorService)
 	builtInTools := appruntime.CombineToolBuilders(
 		appruntime.NewCommunicationToolBuilder(

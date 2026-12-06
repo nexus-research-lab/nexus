@@ -1,12 +1,13 @@
-// INPUT: 已认证的项目文件请求：工作目录相对目录 / 路径，记忆文档路径、正文与读取基线 revision。
-// OUTPUT: 工作目录单目录列举与文件正文、项目记忆快照 / 正文 / 条件写入结果 / 删除结果；错误经 projectFailures 映射。
-// POS: 项目文件面的 HTTP 适配层；工作目录只读，记忆可读写，规则都在 service/project 与 service/workspace。
+// INPUT: 已认证的项目文件请求：工作目录相对目录 / 路径 / 写操作载荷，记忆文档路径、正文与读取基线 revision。
+// OUTPUT: 工作目录统一文件面（列举、搜索、读/写、新建/重命名/删除、上传、下载与定位）与项目记忆面响应；错误经 projectFailures 映射。
+// POS: 项目文件面的 HTTP 适配层；工作目录与记忆均复用 service/workspace.Files 规则。
 package project
 
 import (
 	"mime"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/nexus-research-lab/nexus/internal/handler/shared"
@@ -31,6 +32,112 @@ func (h *Handlers) HandleListWorkDir(writer http.ResponseWriter, request *http.R
 func (h *Handlers) HandleWorkDirFile(writer http.ResponseWriter, request *http.Request) {
 	content, err := h.projects.ReadWorkDirFile(request.Context(), chi.URLParam(request, "project_id"), request.URL.Query().Get("path"))
 	h.write(writer, request, content, err)
+}
+
+// HandleSearchWorkDir 对项目工作目录做有界路径与文件名搜索（query q 与 limit）。
+func (h *Handlers) HandleSearchWorkDir(writer http.ResponseWriter, request *http.Request) {
+	limit := 0
+	if rawLimit := strings.TrimSpace(request.URL.Query().Get("limit")); rawLimit != "" {
+		if parsed, parseErr := strconv.Atoi(rawLimit); parseErr == nil {
+			limit = parsed
+		}
+	}
+	result, err := h.projects.SearchWorkDir(
+		request.Context(),
+		chi.URLParam(request, "project_id"),
+		request.URL.Query().Get("q"),
+		limit,
+	)
+	h.write(writer, request, result, err)
+}
+
+// HandleUpdateWorkDirFile 条件写入工作目录里的一个文件。
+func (h *Handlers) HandleUpdateWorkDirFile(writer http.ResponseWriter, request *http.Request) {
+	var payload struct {
+		Path             string  `json:"path"`
+		Content          string  `json:"content"`
+		ExpectedRevision *string `json:"expected_revision"`
+	}
+	if !h.api.BindJSON(writer, request, &payload) {
+		return
+	}
+	content, err := h.projects.WriteWorkDirFile(
+		request.Context(),
+		chi.URLParam(request, "project_id"),
+		payload.Path,
+		payload.Content,
+		payload.ExpectedRevision,
+	)
+	h.write(writer, request, content, err)
+}
+
+// HandleCreateWorkDirEntry 在项目工作目录中新建文件或目录。
+func (h *Handlers) HandleCreateWorkDirEntry(writer http.ResponseWriter, request *http.Request) {
+	var payload struct {
+		Path      string `json:"path"`
+		EntryType string `json:"entry_type"`
+		Content   string `json:"content"`
+	}
+	if !h.api.BindJSON(writer, request, &payload) {
+		return
+	}
+	item, err := h.projects.CreateWorkDirEntry(
+		request.Context(),
+		chi.URLParam(request, "project_id"),
+		payload.Path,
+		payload.EntryType,
+		payload.Content,
+	)
+	h.write(writer, request, item, err)
+}
+
+// HandleRenameWorkDirEntry 重命名项目工作目录里的文件或目录。
+func (h *Handlers) HandleRenameWorkDirEntry(writer http.ResponseWriter, request *http.Request) {
+	var payload struct {
+		Path    string `json:"path"`
+		NewPath string `json:"new_path"`
+	}
+	if !h.api.BindJSON(writer, request, &payload) {
+		return
+	}
+	item, err := h.projects.RenameWorkDirEntry(
+		request.Context(),
+		chi.URLParam(request, "project_id"),
+		payload.Path,
+		payload.NewPath,
+	)
+	h.write(writer, request, item, err)
+}
+
+// HandleDeleteWorkDirEntry 删除项目工作目录里的文件或目录（query path）。
+func (h *Handlers) HandleDeleteWorkDirEntry(writer http.ResponseWriter, request *http.Request) {
+	item, err := h.projects.DeleteWorkDirEntry(
+		request.Context(),
+		chi.URLParam(request, "project_id"),
+		request.URL.Query().Get("path"),
+	)
+	h.write(writer, request, item, err)
+}
+
+// HandleUploadWorkDirFile 上传单个文件到项目工作目录（multipart file 与可选 path）。
+func (h *Handlers) HandleUploadWorkDirFile(writer http.ResponseWriter, request *http.Request) {
+	file, header, err := request.FormFile("file")
+	if err != nil {
+		h.api.WriteError(writer, request, http.StatusBadRequest, shared.FailureSpec{
+			Code: "workspace.mutation_invalid", Category: protocol.FailureCategoryValidation,
+			Effect: protocol.FailureEffectNotApplied, Detail: "缺少上传文件", Cause: err,
+		})
+		return
+	}
+	defer file.Close()
+	result, err := h.projects.UploadWorkDirFile(
+		request.Context(),
+		chi.URLParam(request, "project_id"),
+		header.Filename,
+		request.FormValue("path"),
+		file,
+	)
+	h.write(writer, request, result, err)
 }
 
 // HandleDownloadWorkDirFile 下载或内联预览工作目录里的一个普通文件（query path 与 disposition）。

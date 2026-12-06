@@ -59,7 +59,7 @@ export function useDocumentPreview({
   const viewportRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const styleContainerRef = useRef<HTMLDivElement>(null);
-  const { requestKey, isCurrent, retryPreview } = useOfficePreviewScope(agentId, path);
+  const { requestKey, isCurrent, retryPreview, projectId } = useOfficePreviewScope(agentId, path);
   const [previewScale, setPreviewScale] = useResettableState(1, requestKey);
   const [status, setStatus] = useResettableState<DocumentPreviewStatus>({
     state: "loading",
@@ -98,6 +98,7 @@ export function useDocumentPreview({
           agentId,
           fileLabel: "docx",
           path,
+          ...(projectId ? { projectId } : {}),
           signal: abortController.signal,
         });
         if (!active || !isCurrent()) {
@@ -142,7 +143,7 @@ export function useDocumentPreview({
       }
       clearPreviewHosts(container, styleContainer);
     };
-  }, [agentId, isCurrent, path, setPreviewScale, setStatus, updatePreviewScale]);
+  }, [agentId, isCurrent, path, projectId, setPreviewScale, setStatus, updatePreviewScale]);
 
   useEffect(() => {
     if (status.state !== "loaded") {

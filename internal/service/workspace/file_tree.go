@@ -148,6 +148,16 @@ func (s *Service) SearchFiles(
 	if err != nil {
 		return nil, err
 	}
+	confinedRoot, err := s.openAgentWorkspace(agentValue, false)
+	if err != nil {
+		return nil, err
+	}
+	defer confinedRoot.Close()
+	return s.agentFiles(agentValue, confinedRoot).SearchFiles(ctx, query, limit)
+}
+
+// SearchFiles 对已打开文件根做剪枝且有界的路径/文件名搜索，供 Agent workspace 与项目工作目录共用。
+func (f Files) SearchFiles(ctx context.Context, query string, limit int) (*SearchResult, error) {
 	trimmedQuery := strings.TrimSpace(query)
 	if limit <= 0 {
 		limit = workspaceSearchDefaultCap
@@ -162,12 +172,7 @@ func (s *Service) SearchFiles(
 		}, nil
 	}
 
-	confinedRoot, err := s.openAgentWorkspace(agentValue, false)
-	if err != nil {
-		return nil, err
-	}
-	defer confinedRoot.Close()
-
+	confinedRoot := f.root
 	lowerQuery := strings.ToLower(trimmedQuery)
 	type scoredEntry struct {
 		entry FileEntry

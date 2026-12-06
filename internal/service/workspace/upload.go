@@ -23,26 +23,25 @@ func (s *Service) UploadFile(ctx context.Context, agentID string, filename strin
 		return nil, err
 	}
 	defer confinedRoot.Close()
+	return s.agentFiles(agentValue, confinedRoot).UploadFile(filename, destination, reader)
+}
+
+// UploadFile 在已打开文件根内上传单个文件（支持指定相对目标目录/路径）。
+func (f Files) UploadFile(filename string, destination string, reader io.Reader) (*UploadResult, error) {
 	result, content, err := uploadFileAtRoot(
-		agentValue.WorkspacePath,
-		confinedRoot,
+		f.rootPath,
+		f.root,
 		filename,
 		destination,
 		reader,
 		uploadFileOptions{dedupeRoots: []string{"tmp/attachments"}},
-		func(path string) {
-			if s.live != nil {
-				s.live.SuppressWatcher(agentValue.AgentID, path)
-			}
-		},
+		f.observer.suppress,
 	)
 	if err != nil {
 		return nil, err
 	}
-	if s.live != nil {
-		if snapshot, ok := tryDecodeTextSnapshot(result.Path, content); ok {
-			s.live.EmitAPIWrite(agentValue.AgentID, result.Path, snapshot)
-		}
+	if snapshot, ok := tryDecodeTextSnapshot(result.Path, content); ok {
+		f.observer.wrote(result.Path, snapshot)
 	}
 	return result, nil
 }

@@ -3,7 +3,7 @@
  * OUTPUT: 左侧栏目、右侧内容的项目设置弹窗：常规（名称与图标、暂停、归档、删除）、记忆（项目指令 + 自动记忆文件列表）、工作目录；名称与指令由底部保存按 revision 写入，记忆文件由 `features/memory` 的 MemoryView 各自保存。
  * POS: 项目设置的唯一视图；修改走 use-project-update 的 revision 条件写入，版本冲突后草稿重置为最新内容。
  */
-import { Archive, ArchiveRestore, Brain, FolderOpen, FolderSearch, LoaderCircle, Pause, Play, Settings2, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Brain, FolderOpen, FolderSearch, LoaderCircle, Paperclip, Pause, Play, Settings2, Trash2 } from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
 
 import { MemoryView } from "@/features/memory/memory-view";
@@ -28,14 +28,16 @@ import { PROJECT_INSTRUCTIONS_MAX_LENGTH, type Project } from "@/types/project/p
 
 import { getProjectErrorKey } from "../directory/project-display-model";
 import { removeProjectFromDirectory } from "../directory/project-directory-resource";
+import { ProjectContextItemsSection } from "./project-context-items-section";
 import { createProjectMemorySource } from "./project-memory-source";
 import { ProjectNameInput } from "./project-profile-fields";
 import { type ProjectPatch, useProjectUpdate } from "./use-project-update";
 
-export type ProjectSettingsSection = "general" | "memory" | "work_dir";
+export type ProjectSettingsSection = "general" | "context" | "memory" | "work_dir";
 
 const SECTIONS = [
   { icon: Settings2, key: "general", labelKey: "settings.tabs.general" },
+  { icon: Paperclip, key: "context", labelKey: "project.context_title" },
   { icon: Brain, key: "memory", labelKey: "agent_options.nav.memory" },
   { icon: FolderOpen, key: "work_dir", labelKey: "project.work_dir_label" },
 ] as const satisfies ReadonlyArray<{ key: ProjectSettingsSection; labelKey: TranslationKey; icon: unknown }>;
@@ -281,6 +283,9 @@ function ProfileForm({
               />
               {lifecycle}
             </>
+          ) : null}
+          {section === "context" ? (
+            <ProjectContextItemsSection projectId={project.project_id} />
           ) : null}
           {section === "work_dir" ? (
             <>

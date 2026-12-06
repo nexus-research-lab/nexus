@@ -23,7 +23,8 @@ export type WorkbenchTabKind =
   | "workgraph"
   | "subagents"
   | "tasks"
-  | "deliverables";
+  | "deliverables"
+  | "scheduled";
 
 export type WorkbenchTab =
   | {
@@ -65,7 +66,12 @@ export type WorkbenchTab =
     kind: "deliverables";
   }
   | {
-    // 主窗口后台任务；threadId 非空时面板停在该任务的详情。
+    // 主窗口或项目「定时」：绑定到当前常驻对话的定时任务列表。
+    id: string;
+    kind: "scheduled";
+  }
+  | {
+    // 主窗口或项目后台任务；threadId 非空时面板停在该任务的详情。
     id: string;
     kind: "tasks";
     threadId: string | null;
@@ -113,7 +119,7 @@ interface WorkbenchStoreState {
   openPanel: (roomKey: string) => void;
   openSingletonTab: (
     roomKey: string,
-    kind: "workgraph" | "subagents" | "deliverables",
+    kind: "workgraph" | "subagents" | "deliverables" | "scheduled",
   ) => string;
   /** 打开（或切到）唯一的任务标签；threadId 给出时同时打开该任务详情，null 回到列表。 */
   openTasksTab: (roomKey: string, threadId?: string | null) => string;

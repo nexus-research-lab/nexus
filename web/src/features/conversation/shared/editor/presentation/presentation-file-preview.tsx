@@ -39,7 +39,7 @@ export function PresentationFilePreview({
 }: WorkspaceFilePreviewProps) {
   const { t } = useI18n();
   const cleanupUrlsRef = useRef<() => void>(() => undefined);
-  const { scopeKey, requestKey, isCurrent, retryPreview } = useOfficePreviewScope(agentId, path);
+  const { scopeKey, requestKey, isCurrent, retryPreview, projectId } = useOfficePreviewScope(agentId, path);
   const [slides, setSlides] = useResettableState<PresentationSlide[]>([], scopeKey);
   const [activeSlideIndex, setActiveSlideIndex] = useResettableState(0, scopeKey);
   const [status, setStatus] = useResettableState<PresentationPreviewStatus>({
@@ -59,6 +59,7 @@ export function PresentationFilePreview({
           agentId,
           fileLabel: "pptx",
           path,
+          ...(projectId ? { projectId } : {}),
           signal: abortController.signal,
         });
         if (cancelled || !isCurrent()) {
@@ -94,7 +95,7 @@ export function PresentationFilePreview({
       cleanupUrlsRef.current();
       cleanupUrlsRef.current = () => undefined;
     };
-  }, [agentId, isCurrent, path, setActiveSlideIndex, setSlides, setStatus]);
+  }, [agentId, isCurrent, path, projectId, setActiveSlideIndex, setSlides, setStatus]);
 
   const isLoaded = status.state === "loaded";
   const hasError = status.state === "error";

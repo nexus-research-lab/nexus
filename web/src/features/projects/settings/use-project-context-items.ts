@@ -1,7 +1,7 @@
 /**
  * INPUT: projectId 与附加上下文的列表 / 上传 / 删除接口。
  * OUTPUT: 附加文件列表、读取与命令状态、上传与删除动作及失败文案键。
- * POS: 项目「文件」tab 的附加上下文资源；调用方按 projectId 重挂载，卸载后的响应一律丢弃。
+ * POS: 项目设置「附加上下文」栏的资源；调用方按 projectId 挂载，卸载后的响应一律丢弃。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -13,7 +13,7 @@ import {
 import type { TranslationKey } from "@/shared/i18n/messages";
 import type { ProjectContextItem } from "@/types/project/project";
 
-import { getProjectErrorKey } from "../../directory/project-display-model";
+import { getProjectErrorKey } from "../directory/project-display-model";
 
 export function useProjectContextItems(projectId: string) {
   const [items, setItems] = useState<ProjectContextItem[]>([]);

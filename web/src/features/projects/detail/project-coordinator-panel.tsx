@@ -13,9 +13,11 @@ import { UiResourceState } from "@/shared/ui/display/resource-state";
 import type { Project } from "@/types/project/project";
 
 export function ProjectCoordinatorPanel({
+  onOpenThread,
   onOpenWorkspaceFile,
   project,
 }: {
+  onOpenThread?: (threadId: string) => void;
   onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
   project: Project;
 }) {
@@ -52,6 +54,7 @@ export function ProjectCoordinatorPanel({
     <MainAgentSessionPanel
       hideProcess
       introduction={introduction}
+      onOpenThread={onOpenThread}
       onOpenWorkspaceFile={onOpenWorkspaceFile}
       sessionKey={sessionKey}
     />

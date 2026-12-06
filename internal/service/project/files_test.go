@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/nexus-research-lab/nexus/internal/handler/handlertest"
@@ -64,5 +65,64 @@ func TestOpenAndRevealWorkDirFile(t *testing.T) {
 	// 非 desktop 模式下定位文件应返回 ErrLocalFileRevealUnavailable。
 	if _, err := svc.RevealWorkDirFileInFolder(ctx, created.ProjectID, "output/card.html"); !errors.Is(err, workspacesvc.ErrLocalFileRevealUnavailable) {
 		t.Fatalf("RevealWorkDirFileInFolder error = %v, want %v", err, workspacesvc.ErrLocalFileRevealUnavailable)
+	}
+}
+
+func TestWorkDirSearchAndMutations(t *testing.T) {
+	cfg := handlertest.NewConfig(t)
+	handlertest.MigrateSQLite(t, cfg.DatabaseURL)
+	db, err := sql.Open("sqlite", cfg.DatabaseURL)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	svc := NewService(projectstore.NewRepository(cfg, db))
+	workDir := t.TempDir()
+	ctx := authctx.WithPrincipal(context.Background(), &authctx.Principal{
+		UserID: "owner-1",
+		Role:   authctx.RoleOwner,
+	})
+	created, err := svc.Create(ctx, CreateInput{WorkDir: workDir, Name: "demo"})
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+
+	if _, err := svc.CreateWorkDirEntry(ctx, created.ProjectID, "docs", "directory", ""); err != nil {
+		t.Fatalf("CreateWorkDirEntry dir failed: %v", err)
+	}
+	if _, err := svc.CreateWorkDirEntry(ctx, created.ProjectID, "docs/plan.md", "file", "# v1\n"); err != nil {
+		t.Fatalf("CreateWorkDirEntry file failed: %v", err)
+	}
+	search, err := svc.SearchWorkDir(ctx, created.ProjectID, "plan", 10)
+	if err != nil || len(search.Entries) != 1 || search.Entries[0].Path != "docs/plan.md" {
+		t.Fatalf("SearchWorkDir = %+v, err=%v", search, err)
+	}
+
+	read, err := svc.ReadWorkDirFile(ctx, created.ProjectID, "docs/plan.md")
+	if err != nil || read.Content != "# v1\n" {
+		t.Fatalf("ReadWorkDirFile = %+v, err=%v", read, err)
+	}
+	stale := "sha256:stale"
+	if _, err := svc.WriteWorkDirFile(ctx, created.ProjectID, "docs/plan.md", "# conflict", &stale); !errors.Is(err, workspacesvc.ErrFileRevisionConflict) {
+		t.Fatalf("expected ErrFileRevisionConflict, got %v", err)
+	}
+	written, err := svc.WriteWorkDirFile(ctx, created.ProjectID, "docs/plan.md", "# v2\n", &read.Revision)
+	if err != nil || written.Content != "# v2\n" {
+		t.Fatalf("WriteWorkDirFile = %+v, err=%v", written, err)
+	}
+
+	if _, err := svc.RenameWorkDirEntry(ctx, created.ProjectID, "docs/plan.md", "docs/spec.md"); err != nil {
+		t.Fatalf("RenameWorkDirEntry failed: %v", err)
+	}
+	uploaded, err := svc.UploadWorkDirFile(ctx, created.ProjectID, "note.txt", "docs", strings.NewReader("hello"))
+	if err != nil || uploaded.Path != "docs/note.txt" {
+		t.Fatalf("UploadWorkDirFile = %+v, err=%v", uploaded, err)
+	}
+	if _, err := svc.DeleteWorkDirEntry(ctx, created.ProjectID, "docs/spec.md"); err != nil {
+		t.Fatalf("DeleteWorkDirEntry failed: %v", err)
+	}
+	if _, err := svc.ReadWorkDirFile(ctx, created.ProjectID, "docs/spec.md"); !errors.Is(err, workspacesvc.ErrFileNotFound) {
+		t.Fatalf("expected ErrFileNotFound after delete, got %v", err)
 	}
 }

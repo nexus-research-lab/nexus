@@ -28,9 +28,14 @@ type MainWindows interface {
 	EnsureDirectRoom(context.Context, string) (*protocol.ConversationContextAggregate, error)
 }
 
-// MainThreads 列出主窗口的后台线程（带 session key 与标题）。
+// MainThreads 列出主窗口或项目的后台线程（带 session key 与标题）。
 type MainThreads interface {
 	List(ctx context.Context, ownerUserID string, scope protocol.ThreadScope) ([]protocol.ThreadView, error)
+}
+
+// Projects 读取当前 owner 下项目的协调者会话信息。
+type Projects interface {
+	Get(ctx context.Context, projectID string) (protocol.ProjectView, error)
 }
 
 // Service 是交付记录服务。
@@ -40,6 +45,7 @@ type Service struct {
 	agents      MainAgents
 	mainWindows MainWindows
 	threads     MainThreads
+	projects    Projects
 	// changed 在主智能体有新交付时通知前端重读；未注入时不通知。
 	changed func(ctx context.Context, ownerUserID string)
 }
@@ -52,6 +58,11 @@ func NewService(repo *deliverystore.Repository) *Service {
 // SetMainWindow 注入主窗口事实；未注入时 ListMain 为空。
 func (s *Service) SetMainWindow(agents MainAgents, mainWindows MainWindows, threads MainThreads) {
 	s.agents, s.mainWindows, s.threads = agents, mainWindows, threads
+}
+
+// SetProjects 注入项目查询，供项目工作台列出协调者与项目线程交付过的文件。
+func (s *Service) SetProjects(projects Projects) {
+	s.projects = projects
 }
 
 // SetChangedNotifier 注入交付变化的实时通知。
@@ -84,7 +95,25 @@ func (s *Service) ListMain(ctx context.Context, ownerUserID string) ([]protocol.
 	if err != nil || mainAgentID == "" {
 		return []protocol.DeliveryView{}, err
 	}
-	rows, err := s.repo.ListByAgent(ctx, ownerUserID, mainAgentID, listScanLimit)
+	return s.listForSources(ctx, ownerUserID, mainAgentID, sources)
+}
+
+// ListProject 列出项目协调者与项目线程交付过的文件，新的在前；同一路径只留最近一次。
+func (s *Service) ListProject(ctx context.Context, ownerUserID string, projectID string) ([]protocol.DeliveryView, error) {
+	sources, mainAgentID, err := s.projectSources(ctx, ownerUserID, projectID)
+	if err != nil || mainAgentID == "" {
+		return []protocol.DeliveryView{}, err
+	}
+	return s.listForSources(ctx, ownerUserID, mainAgentID, sources)
+}
+
+func (s *Service) listForSources(
+	ctx context.Context,
+	ownerUserID string,
+	agentID string,
+	sources map[string]protocol.ThreadView,
+) ([]protocol.DeliveryView, error) {
+	rows, err := s.repo.ListByAgent(ctx, ownerUserID, agentID, listScanLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +134,35 @@ func (s *Service) ListMain(ctx context.Context, ownerUserID string) ([]protocol.
 		}
 	}
 	return views, nil
+}
+
+// projectSources 把项目协调者与项目线程的 session key 映射到来源；协调者自身的来源为空线程。
+func (s *Service) projectSources(ctx context.Context, ownerUserID string, projectID string) (map[string]protocol.ThreadView, string, error) {
+	if s.agents == nil || s.projects == nil || s.threads == nil {
+		return nil, "", nil
+	}
+	projectView, err := s.projects.Get(ctx, projectID)
+	if err != nil {
+		return nil, "", err
+	}
+	agent, err := s.agents.GetDefaultAgent(ctx)
+	if err != nil || agent == nil {
+		return nil, "", err
+	}
+	sources := make(map[string]protocol.ThreadView)
+	if projectView.CoordinatorSessionKey != "" {
+		sources[projectView.CoordinatorSessionKey] = protocol.ThreadView{}
+	}
+	threads, err := s.threads.List(ctx, ownerUserID, protocol.ProjectThreadScope(projectView.ProjectID))
+	if err != nil {
+		return nil, "", err
+	}
+	for _, thread := range threads {
+		if thread.SessionKey != "" {
+			sources[thread.SessionKey] = thread
+		}
+	}
+	return sources, agent.AgentID, nil
 }
 
 // mainSources 把主窗口与主窗口线程的 session key 映射到来源；主窗口自身的来源为空线程。

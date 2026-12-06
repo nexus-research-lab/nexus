@@ -44,12 +44,13 @@ func New(
 	}
 }
 
-// HandleCreateTerminal 在指定 Agent 的 workspace 内启动新的 PTY 终端会话。
+// HandleCreateTerminal 在指定 Agent 的 workspace（或指定项目的工作目录）内启动新的 PTY 终端会话。
 func (h *Handlers) HandleCreateTerminal(writer http.ResponseWriter, request *http.Request) {
 	var payload struct {
-		Cwd  string `json:"cwd"`
-		Cols int    `json:"cols"`
-		Rows int    `json:"rows"`
+		ProjectID string `json:"project_id"`
+		Cwd       string `json:"cwd"`
+		Cols      int    `json:"cols"`
+		Rows      int    `json:"rows"`
 	}
 	if request.ContentLength > 0 {
 		if !h.api.BindJSON(writer, request, &payload) {
@@ -57,10 +58,11 @@ func (h *Handlers) HandleCreateTerminal(writer http.ResponseWriter, request *htt
 		}
 	}
 	info, err := h.terminal.Create(request.Context(), terminalpkg.CreateParams{
-		AgentID: chi.URLParam(request, "agent_id"),
-		Cwd:     payload.Cwd,
-		Cols:    payload.Cols,
-		Rows:    payload.Rows,
+		AgentID:   chi.URLParam(request, "agent_id"),
+		ProjectID: payload.ProjectID,
+		Cwd:       payload.Cwd,
+		Cols:      payload.Cols,
+		Rows:      payload.Rows,
 	})
 	if errors.Is(err, agentpkg.ErrAgentNotFound) {
 		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
