@@ -104,10 +104,18 @@ func (s *Service) RevealFileInFolder(ctx context.Context, agentID string, relati
 	if err != nil {
 		return "", err
 	}
-	if err = revealFileInFolder(ctx, filePath); err != nil {
+	if err = RevealLocalFileInFolder(ctx, s.config.AppMode, filePath); err != nil {
 		return "", err
 	}
 	return filePath, nil
+}
+
+// RevealLocalFileInFolder 仅在桌面模式下于本机文件管理器定位已校验的文件路径。
+func RevealLocalFileInFolder(ctx context.Context, appMode string, filePath string) error {
+	if !strings.EqualFold(strings.TrimSpace(appMode), "desktop") {
+		return ErrLocalFileRevealUnavailable
+	}
+	return revealFileInFolder(ctx, filePath)
 }
 
 func revealFileInFolder(ctx context.Context, filePath string) error {

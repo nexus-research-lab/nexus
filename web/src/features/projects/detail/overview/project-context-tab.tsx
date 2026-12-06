@@ -3,29 +3,36 @@
  * OUTPUT: 「上下文」tab，没有顶栏：根目录下先是项目指令（一行预览，点开编辑）与附加上下文（拖入或点 + 上传），再是工作目录文件表（名称 / 修改时间，逐层进入、子目录与预览顶部有返回、只读预览）。
  * POS: 项目概览的上下文面；资源归 use-project-work-dir-browser / use-project-context-items，本文件只编排视图。
  */
-import { ArrowLeft, FileText, Folder, FolderSearch, Pencil, Plus, RefreshCw, ScrollText, Trash2 } from "lucide-react";
+import { ArrowLeft, Code2, Download, Eye, FileText, Folder, FolderOpen, FolderSearch, Pencil, Plus, RefreshCw, ScrollText, Trash2 } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 
+import { HtmlFilePreview } from "@/features/conversation/shared/editor/media/html-file-preview";
+import { useWorkspaceFileExternalAction } from "@/hooks/agent/use-workspace-file-external-action";
+import { getProjectWorkDirFilePreviewUrl } from "@/lib/api/project/project-api";
 import { formatRelativeTime } from "@/lib/format/relative-time";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { getIntlLocale } from "@/shared/i18n/locale-settings";
 import { UiButton, UiIconButton } from "@/shared/ui/button/button";
 import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
+import { FeedbackBannerViewport } from "@/shared/ui/feedback/feedback-banner-viewport";
 import { UiInlineNotice } from "@/shared/ui/feedback/inline-notice";
 import { UiListActionButton } from "@/shared/ui/list/list-action";
 import { UiListRow } from "@/shared/ui/list/list-row";
+import { UiMarkdownContent } from "@/shared/ui/markdown/markdown-content";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
 
 import { formatProjectFileSize } from "../../directory/project-display-model";
 import { useProjectContextItems } from "./use-project-context-items";
-import { useProjectWorkDirBrowser } from "./use-project-work-dir-browser";
+import { useProjectWorkDirBrowser, type WorkDirPreview } from "./use-project-work-dir-browser";
 
 interface ProjectContextTabProps {
   instructions: string;
   onEditInstructions: () => void;
   onRepickWorkDir: () => void;
   projectId: string;
+  requestedFile?: { path: string; token: number } | null;
+  visible?: boolean;
   workDirMissing: boolean;
 }
 
@@ -34,10 +41,12 @@ export function ProjectContextTab({
   onEditInstructions,
   onRepickWorkDir,
   projectId,
+  requestedFile = null,
+  visible = true,
   workDirMissing,
 }: ProjectContextTabProps) {
   const { t } = useI18n();
-  const browser = useProjectWorkDirBrowser(projectId);
+  const browser = useProjectWorkDirBrowser(projectId, requestedFile);
   const context = useProjectContextItems(projectId);
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -99,7 +108,7 @@ export function ProjectContextTab({
             tone="warning"
           />
         ) : (
-          <WorkDirFiles browser={browser} />
+          <WorkDirFiles browser={browser} projectId={projectId} visible={visible} />
         )}
       </div>
     </div>
@@ -218,35 +227,123 @@ function ContextItems({
   );
 }
 
-function WorkDirFiles({ browser }: { browser: ReturnType<typeof useProjectWorkDirBrowser> }) {
-  const { locale, t } = useI18n();
-  const { listing, preview } = browser;
+function WorkDirFilePreview({
+  onClose,
+  preview,
+  projectId,
+  visible,
+}: {
+  onClose: () => void;
+  preview: WorkDirPreview;
+  projectId: string;
+  visible: boolean;
+}) {
+  const { t } = useI18n();
+  const [showSource, setShowSource] = useState(false);
+  const fileName = preview.path.split("/").at(-1) ?? preview.path;
+  const external = useWorkspaceFileExternalAction({
+    agentId: null,
+    fileName,
+    path: preview.path,
+    sourceKey: `project-preview:${projectId}`,
+  });
+  const ExternalIcon = external.copy.mode === "reveal" ? FolderOpen : Download;
+  const canToggleSource = preview.kind === "html" || preview.kind === "markdown";
+  const previewUrl = getProjectWorkDirFilePreviewUrl(projectId, preview.path);
 
-  if (preview) {
-    return (
-      <div className="flex min-h-0 flex-col gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <UiButton onClick={browser.closeFile} size="xs" variant="ghost">
-            <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
-            {t("login.skip")}
-          </UiButton>
-          <span className={cn("min-w-0 truncate font-mono", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
-            {preview.path}
-          </span>
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <UiButton onClick={onClose} size="xs" variant="ghost">
+          <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
+          {t("login.skip")}
+        </UiButton>
+        <span className={cn("min-w-0 flex-1 truncate font-mono", getUiTypographyClassName({ role: "metadata", tone: "muted" }))}>
+          {preview.path}
+        </span>
+        {canToggleSource ? (
+          <UiIconButton
+            aria-label={showSource ? t("workspace_file.preview") : t("markdown.mermaid.source")}
+            aria-pressed={showSource}
+            onClick={() => setShowSource((value) => !value)}
+            size="xs"
+            tooltip={showSource ? t("workspace_file.preview") : t("markdown.mermaid.source")}
+            variant="ghost"
+          >
+            {showSource ? <Eye aria-hidden className="h-3.5 w-3.5" /> : <Code2 aria-hidden className="h-3.5 w-3.5" />}
+          </UiIconButton>
+        ) : null}
+        <UiIconButton
+          aria-label={external.copy.ariaLabel}
+          disabled={external.disabled}
+          onClick={external.onAction}
+          size="xs"
+          tooltip={external.copy.label}
+          variant="ghost"
+        >
+          <ExternalIcon aria-hidden className="h-3.5 w-3.5" />
+        </UiIconButton>
+      </div>
+      <FeedbackBannerViewport item={external.failure} />
+      {preview.errorKey ? (
+        <UiInlineNotice message={t(preview.errorKey)} tone="danger" />
+      ) : preview.kind === "image" ? (
+        <div className="flex min-h-[40vh] flex-1 items-center justify-center overflow-auto surface-radius-md bg-(--surface-control-background) p-4">
+          <img alt={fileName} className="max-h-full max-w-full object-contain" src={previewUrl} />
         </div>
-        {preview.errorKey ? (
-          <UiInlineNotice message={t(preview.errorKey)} tone="danger" />
-        ) : preview.content ? (
+      ) : preview.kind === "pdf" ? (
+        <div className="min-h-[60vh] flex-1 overflow-hidden surface-radius-md border border-(--divider-subtle-color)">
+          <iframe className="block h-full min-h-[60vh] w-full border-0" sandbox="allow-downloads allow-same-origin" src={previewUrl} title={fileName} />
+        </div>
+      ) : preview.content ? (
+        preview.kind === "html" && !showSource ? (
+          <div className="flex min-h-[60vh] flex-1 flex-col overflow-hidden surface-radius-md border border-(--divider-subtle-color)">
+            <HtmlFilePreview content={preview.content.content} isVisible={visible} title={fileName} />
+          </div>
+        ) : preview.kind === "markdown" && !showSource ? (
+          <div className="soft-scrollbar min-h-0 flex-1 overflow-y-auto surface-radius-md bg-(--surface-control-background) p-3">
+            <UiMarkdownContent
+              content={preview.content.content}
+              getFilePreviewUrl={(path) => getProjectWorkDirFilePreviewUrl(projectId, path)}
+              mermaidShowHeader={false}
+            />
+          </div>
+        ) : (
           <pre className={cn(
             "soft-scrollbar max-h-[60vh] overflow-auto whitespace-pre-wrap break-words surface-radius-md bg-(--surface-control-background) p-3",
             getUiTypographyClassName({ role: "code" }),
           )}>
             {preview.content.content}
           </pre>
-        ) : (
-          <UiResourceState size="sm" state="loading" title={t("common.loading")} variant="plain" />
-        )}
-      </div>
+        )
+      ) : (
+        <UiResourceState size="sm" state="loading" title={t("common.loading")} variant="plain" />
+      )}
+    </div>
+  );
+}
+
+function WorkDirFiles({
+  browser,
+  projectId,
+  visible,
+}: {
+  browser: ReturnType<typeof useProjectWorkDirBrowser>;
+  projectId: string;
+  visible: boolean;
+}) {
+  const { locale, t } = useI18n();
+  const { listing, preview } = browser;
+
+  if (preview) {
+    return (
+      <WorkDirFilePreview
+        key={preview.path}
+        onClose={browser.closeFile}
+        preview={preview}
+        projectId={projectId}
+        visible={visible}
+      />
     );
   }
 

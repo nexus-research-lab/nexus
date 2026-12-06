@@ -11,6 +11,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/config"
 	"github.com/nexus-research-lab/nexus/internal/handler/handlertest"
 	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
+	artifactmcp "github.com/nexus-research-lab/nexus/internal/mcp/artifact"
 	terminalmcp "github.com/nexus-research-lab/nexus/internal/mcp/terminal"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
@@ -72,4 +73,41 @@ func TestNewTerminalToolBuilderDesktopGate(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("expected clean empty terminal result, err=%v res=%+v", err, res)
 	}
+}
+
+type stubArtifactService struct {
+	workspacePath string
+}
+
+func (s *stubArtifactService) ValidateDeliverables(_ context.Context, _ string, workspacePath string, paths []string) ([]string, error) {
+	s.workspacePath = workspacePath
+	return paths, nil
+}
+
+func TestNewArtifactToolBuilderPrefersRoundWorkspacePath(t *testing.T) {
+	svc := &stubArtifactService{}
+	builder := NewArtifactToolBuilder(svc, nil)
+	round := nexusmcp.RoundContext{
+		SessionKey:    "agent:nexus:ws:dm:tconv_1",
+		WorkspacePath: "/Users/demo/Projects/nexus",
+	}
+	round.CommandContext.Agent = &protocol.Agent{
+		AgentID:       "nexus",
+		OwnerUserID:   "owner-1",
+		WorkspacePath: "/Users/demo/.nexus/users/owner-1/workspace/nexus",
+	}
+	round.CommandContext.AgentRoundID = "round-1"
+
+	tools := builder(context.Background(), round)
+	if len(tools) != 1 || tools[0].Name != "deliver_files" {
+		t.Fatalf("unexpected tools: %+v", tools)
+	}
+	res, err := tools[0].Handler(context.Background(), map[string]any{"paths": []string{"output/demo.html"}})
+	if err != nil || res.IsError {
+		t.Fatalf("deliver_files failed: err=%v res=%+v", err, res)
+	}
+	if svc.workspacePath != "/Users/demo/Projects/nexus" {
+		t.Fatalf("workspacePath = %q, want %q", svc.workspacePath, "/Users/demo/Projects/nexus")
+	}
+	var _ artifactmcp.Service = svc
 }

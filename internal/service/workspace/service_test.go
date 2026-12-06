@@ -622,12 +622,36 @@ func TestDeliverableServiceEnforcesAgentOwner(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(agent.WorkspacePath, "report.pdf"), []byte("completed script output"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ValidateDeliverables(ctx, agent.AgentID, []string{"report.pdf"}); err != nil {
+	if _, err := svc.ValidateDeliverables(ctx, agent.AgentID, "", []string{"report.pdf"}); err != nil {
 		t.Fatal(err)
 	}
 	other := authctx.WithPrincipal(ctx, &authctx.Principal{UserID: "other-owner", Role: authctx.RoleOwner})
-	if _, err := svc.ValidateDeliverables(other, agent.AgentID, []string{"report.pdf"}); err == nil {
+	if _, err := svc.ValidateDeliverables(other, agent.AgentID, "", []string{"report.pdf"}); err == nil {
 		t.Fatal("cross-owner delivery accepted")
+	}
+
+	// 项目会话覆盖为外部工作目录时，deliver_files 应按项目 WorkDir 校验相对路径与绝对路径，同时拒绝越界。
+	projectDir := t.TempDir()
+	outDir := filepath.Join(projectDir, "output")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	targetFile := filepath.Join(outDir, "qinshi.html")
+	if err := os.WriteFile(targetFile, []byte("<html></html>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.ValidateDeliverables(ctx, agent.AgentID, projectDir, []string{"output/qinshi.html", targetFile})
+	if err != nil {
+		t.Fatalf("external project deliverable rejected: %v", err)
+	}
+	if len(got) != 1 || got[0] != "output/qinshi.html" {
+		t.Fatalf("unexpected canonical deliverables: %#v", got)
+	}
+	if _, err := svc.ValidateDeliverables(ctx, agent.AgentID, projectDir, []string{"../escape.txt"}); err == nil {
+		t.Fatal("escaping deliverable in external workspace accepted")
+	}
+	if _, err := svc.ValidateDeliverables(other, agent.AgentID, projectDir, []string{"output/qinshi.html"}); err == nil {
+		t.Fatal("cross-owner external project delivery accepted")
 	}
 }
 

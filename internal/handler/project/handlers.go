@@ -211,6 +211,7 @@ var projectFailures = []shared.FailureRule{
 	{Target: workspacesvc.ErrFileTooLarge, Status: http.StatusRequestEntityTooLarge, Code: "workspace.file_too_large", Category: protocol.FailureCategoryValidation},
 	{Target: workspacesvc.ErrPathInvalid, Status: http.StatusBadRequest, Code: "workspace.path_invalid", Category: protocol.FailureCategoryValidation},
 	{Target: workspacesvc.ErrMutationInvalid, Status: http.StatusBadRequest, Code: "workspace.mutation_invalid", Category: protocol.FailureCategoryValidation},
+	{Target: workspacesvc.ErrLocalFileRevealUnavailable, Status: http.StatusBadRequest, Code: "workspace.reveal_unavailable", Category: protocol.FailureCategoryValidation},
 }
 
 func (h *Handlers) writeError(writer http.ResponseWriter, request *http.Request, err error) {

@@ -63,6 +63,8 @@ users/<owner>/
 | `GET/POST /projects/work-dir-candidates` | 列出 / 新建 `workspace/.projects/` 下的目录 |
 | `GET /projects/{project_id}/files/tree?dir=` | 工作目录单层只读列举，隐藏规则与 Agent workspace 相同（`.git`、`node_modules` 等） |
 | `GET /projects/{project_id}/files/file?path=` | 读取工作目录里的文本文件，返回 `content` 与 `revision` |
+| `GET /projects/{project_id}/files/download?path=&disposition=` | 下载或内联预览工作目录里的普通文件（`disposition=inline` 支持图片、PDF 预览，非 PDF 上限 15 MiB） |
+| `POST /projects/{project_id}/files/reveal` | 桌面端在本机文件管理器中定位工作目录里的文件 |
 | `GET /projects/{project_id}/memory` | 项目记忆快照（与 Agent 记忆同形状） |
 | `GET/PUT /projects/{project_id}/memory/file` | 读取 / 按 `expected_revision` 条件写入记忆文件 |
 | `DELETE /projects/{project_id}/memory?path=` | 删除 `memory/` 下的记忆文档并同步清理 `MEMORY.md` 索引行 |

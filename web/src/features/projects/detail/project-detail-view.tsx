@@ -5,10 +5,11 @@
  * POS: 项目详情编排层；项目资源归 use-project-detail，对话、概览与设置各自独立；右栏几何复用 Room 的 RoomSidePanelContainer，不另造宽度规则。
  */
 import { CircleAlert, FolderSearch, PanelRight, RefreshCw, Settings } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { RoomSidePanelContainer } from "@/features/conversation/room/surface/layout/room-side-panel-container";
+import { WorkspaceFileScopeProvider } from "@/hooks/agent/workspace-file-scope";
 import { useI18n } from "@/shared/i18n/i18n-context";
 import { useMediaQuery } from "@/shared/lib/react/dom-hooks";
 import { AppRouteBuilders } from "@/shared/navigation/route-paths";
@@ -85,6 +86,22 @@ function ProjectDetailLayout({
   const [expanded, setExpanded] = useState(false);
   const [settingsSection, setSettingsSection] = useState<ProjectSettingsSection | null>(null);
   const [repicking, setRepicking] = useState(false);
+  const [requestedFile, setRequestedFile] = useState<{ path: string; token: number } | null>(null);
+  const fileScope = useMemo(
+    () => ({ kind: "project" as const, projectId: project.project_id }),
+    [project.project_id],
+  );
+  const handleOpenWorkDirFile = useCallback((rawPath: string) => {
+    const normalizedWorkDir = project.work_dir.replace(/\\/g, "/").replace(/\/+$/, "");
+    let nextPath = rawPath.trim().replace(/\\/g, "/");
+    if (normalizedWorkDir && nextPath.startsWith(`${normalizedWorkDir}/`)) {
+      nextPath = nextPath.slice(normalizedWorkDir.length + 1);
+    }
+    nextPath = nextPath.replace(/^\/+/, "");
+    if (!nextPath) return;
+    setOverviewPreference(true);
+    setRequestedFile((current) => ({ path: nextPath, token: (current?.token ?? 0) + 1 }));
+  }, [project.work_dir]);
   // 宽屏默认展开概览，窄屏默认只看对话；用户切换后以用户选择为准。
   const overviewOpen = overviewPreference ?? !narrow;
   const workDirMissing = project.work_dir_state === "missing";
@@ -101,13 +118,16 @@ function ProjectDetailLayout({
       narrow={narrow}
       onClose={() => setOverviewPreference(false)}
       onEditInstructions={() => setSettingsSection("memory")}
+      onOpenWorkspaceFile={handleOpenWorkDirFile}
       onRepickWorkDir={() => setRepicking(true)}
       onToggleExpand={() => setExpanded((value) => !value)}
       project={project}
+      requestedFile={requestedFile}
     />
   );
 
   return (
+    <WorkspaceFileScopeProvider scope={fileScope}>
     <div className="flex min-h-0 min-w-0 flex-1 bg-(--surface-canvas-background)">
       {narrow && overviewOpen ? null : (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -156,7 +176,7 @@ function ProjectDetailLayout({
             </div>
           ) : null}
           <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t("project.coordinator_title")}>
-            <ProjectCoordinatorPanel project={project} />
+            <ProjectCoordinatorPanel onOpenWorkspaceFile={handleOpenWorkDirFile} project={project} />
           </section>
         </div>
       )}
@@ -192,5 +212,6 @@ function ProjectDetailLayout({
         project={repicking ? project : null}
       />
     </div>
+    </WorkspaceFileScopeProvider>
   );
 }

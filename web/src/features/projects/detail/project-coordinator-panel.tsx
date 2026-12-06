@@ -12,7 +12,13 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import type { Project } from "@/types/project/project";
 
-export function ProjectCoordinatorPanel({ project }: { project: Project }) {
+export function ProjectCoordinatorPanel({
+  onOpenWorkspaceFile,
+  project,
+}: {
+  onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
+  project: Project;
+}) {
   const { t } = useI18n();
   const { status: authStatus } = useAuth();
   // 显示名优先，其次登录名；本机免登录时没有名字，只说 Hi。
@@ -42,5 +48,12 @@ export function ProjectCoordinatorPanel({ project }: { project: Project }) {
     );
   }
   // 协调者是项目的前厅：与主窗口一样只给结论，不显示思考、工具过程与自动审核等系统事件；过程留在项目线程里看。
-  return <MainAgentSessionPanel hideProcess introduction={introduction} sessionKey={sessionKey} />;
+  return (
+    <MainAgentSessionPanel
+      hideProcess
+      introduction={introduction}
+      onOpenWorkspaceFile={onOpenWorkspaceFile}
+      sessionKey={sessionKey}
+    />
+  );
 }

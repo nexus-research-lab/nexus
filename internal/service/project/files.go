@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/appfs"
@@ -36,6 +37,36 @@ func (s *Service) ReadWorkDirFile(ctx context.Context, projectID string, path st
 		return err
 	})
 	return content, err
+}
+
+// OpenWorkDirFileForDownload 无符号链接地打开项目工作目录里的普通文件，供下载与内联预览（调用方关闭 fd）。
+func (s *Service) OpenWorkDirFileForDownload(ctx context.Context, projectID string, path string) (*os.File, string, error) {
+	var (
+		file     *os.File
+		fileName string
+	)
+	err := s.withWorkDir(ctx, projectID, func(files workspacesvc.Files) (err error) {
+		file, fileName, err = files.OpenFileForDownload(path)
+		return err
+	})
+	return file, fileName, err
+}
+
+// RevealWorkDirFileInFolder 在桌面端文件管理器中定位项目工作目录里的文件。
+func (s *Service) RevealWorkDirFileInFolder(ctx context.Context, projectID string, path string) (string, error) {
+	var filePath string
+	err := s.withWorkDir(ctx, projectID, func(files workspacesvc.Files) error {
+		resolved, _, err := files.ResolveFileForDownload(path)
+		if err != nil {
+			return err
+		}
+		if err = workspacesvc.RevealLocalFileInFolder(ctx, s.appMode, resolved); err != nil {
+			return err
+		}
+		filePath = resolved
+		return nil
+	})
+	return filePath, err
 }
 
 // MemorySnapshot 读取项目记忆目录的记忆布局。

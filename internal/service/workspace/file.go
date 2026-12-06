@@ -160,16 +160,21 @@ func (s *Service) GetFileForDownload(ctx context.Context, agentID string, relati
 	if err != nil {
 		return "", "", err
 	}
-	targetPath, normalizedPath, err := resolveWorkspacePath(agentValue.WorkspacePath, relativePath)
-	if err != nil {
-		return "", "", err
-	}
 	confinedRoot, err := s.openAgentWorkspace(agentValue, false)
 	if err != nil {
 		return "", "", err
 	}
 	defer confinedRoot.Close()
-	info, err := confinedRoot.Stat(normalizedPath)
+	return NewFiles(confinedRoot, agentValue.WorkspacePath).ResolveFileForDownload(relativePath)
+}
+
+// ResolveFileForDownload 在根下校验并返回真实文件路径与文件名（只允许普通文件）。
+func (f Files) ResolveFileForDownload(relativePath string) (string, string, error) {
+	targetPath, normalizedPath, err := resolveWorkspacePath(f.rootPath, relativePath)
+	if err != nil {
+		return "", "", err
+	}
+	info, err := f.root.Stat(normalizedPath)
 	if os.IsNotExist(err) {
 		return "", "", ErrFileNotFound
 	}
@@ -194,17 +199,22 @@ func (s *Service) OpenFileForDownload(ctx context.Context, agentID string, relat
 	if err != nil {
 		return nil, "", err
 	}
-	_, normalizedPath, err := resolveWorkspacePath(agentValue.WorkspacePath, relativePath)
-	if err != nil {
-		return nil, "", err
-	}
 	confinedRoot, err := s.openAgentWorkspace(agentValue, false)
 	if err != nil {
 		return nil, "", err
 	}
-	file, err := confinedRoot.OpenFileNoSymlink(normalizedPath, os.O_RDONLY, 0)
+	defer confinedRoot.Close()
+	return NewFiles(confinedRoot, agentValue.WorkspacePath).OpenFileForDownload(relativePath)
+}
+
+// OpenFileForDownload 在根下无符号链接地打开普通文件并返回 fd 与文件名；调用方负责关闭返回的文件。
+func (f Files) OpenFileForDownload(relativePath string) (*os.File, string, error) {
+	_, normalizedPath, err := resolveWorkspacePath(f.rootPath, relativePath)
 	if err != nil {
-		confinedRoot.Close()
+		return nil, "", err
+	}
+	file, err := f.root.OpenFileNoSymlink(normalizedPath, os.O_RDONLY, 0)
+	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, "", ErrFileNotFound
 		}
@@ -212,20 +222,15 @@ func (s *Service) OpenFileForDownload(ctx context.Context, agentID string, relat
 	}
 	info, err := file.Stat()
 	if err != nil {
-		file.Close()
-		confinedRoot.Close()
+		_ = file.Close()
 		return nil, "", err
 	}
 	if !info.Mode().IsRegular() {
-		file.Close()
-		confinedRoot.Close()
+		_ = file.Close()
 		if info.IsDir() {
 			return nil, "", errors.New("不能下载目录")
 		}
 		return nil, "", errors.New("只能下载普通文件")
 	}
-	// 文件已经由根 fd 校验并打开；后续 HTTP 读取直接使用文件 fd，
-	// 因此可以释放目录根而不重新解析用户可控路径。
-	_ = confinedRoot.Close()
 	return file, filepath.Base(normalizedPath), nil
 }

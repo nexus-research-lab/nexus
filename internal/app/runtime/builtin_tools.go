@@ -30,10 +30,16 @@ func NewArtifactToolBuilder(service artifactmcp.Service, recorder artifactmcp.Re
 		if agent == nil {
 			return nil
 		}
+		workspacePath := strings.TrimSpace(round.WorkspacePath)
+		if workspacePath == "" {
+			workspacePath = strings.TrimSpace(agent.WorkspacePath)
+		}
 		return artifactmcp.BuildTools(service, recorder, artifactmcp.Context{
-			OwnerUserID: agent.OwnerUserID, AgentID: agent.AgentID,
-			AgentRoundID: round.CommandContext.AgentRoundID,
-			SessionKey:   round.SessionKey,
+			OwnerUserID:   agent.OwnerUserID,
+			AgentID:       agent.AgentID,
+			AgentRoundID:  round.CommandContext.AgentRoundID,
+			SessionKey:    round.SessionKey,
+			WorkspacePath: workspacePath,
 		})
 	}
 }

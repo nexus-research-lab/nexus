@@ -3,8 +3,10 @@
  * OUTPUT: `/projects` 系列接口的类型化客户端：项目增删改查、附加文件、候选工作目录、工作目录浏览与项目记忆读写；项目线程在 `lib/api/conversation/thread-api.ts`。
  * POS: Project HTTP 传输边界；不读取 Store，不解释状态或错误文案。
  */
+import { isDesktopRuntime } from "@/config/desktop-runtime";
 import { getAgentApiBaseUrl } from "@/config/runtime-endpoints";
 import { requestApi } from "@/lib/api/core/http";
+import { triggerBrowserDownload } from "@/shared/lib/browser/dom-helpers";
 import type {
   WorkspaceDirectoryListing,
   WorkspaceFileContent,
@@ -100,6 +102,51 @@ export async function getProjectWorkDirFileApi(projectId: string, path: string):
     withQuery(projectUrl(projectId, "/files/file"), { path }),
     { method: "GET" },
   );
+}
+
+function buildProjectWorkDirFileTransferUrl(
+  projectId: string,
+  path: string,
+  disposition: "attachment" | "inline",
+): string {
+  return withQuery(projectUrl(projectId, "/files/download"), { path, disposition });
+}
+
+export function getProjectWorkDirFileDownloadUrl(projectId: string, path: string): string {
+  return buildProjectWorkDirFileTransferUrl(projectId, path, "attachment");
+}
+
+export function getProjectWorkDirFilePreviewUrl(projectId: string, path: string): string {
+  return buildProjectWorkDirFileTransferUrl(projectId, path, "inline");
+}
+
+async function revealProjectWorkDirFileInFolderApi(
+  projectId: string,
+  path: string,
+): Promise<{ path: string }> {
+  return requestApi<{ path: string }>(
+    projectUrl(projectId, "/files/reveal"),
+    {
+      method: "POST",
+      body: { path },
+    },
+  );
+}
+
+/** 桌面端在文件夹中定位项目文件，浏览器端下载文件，避免 HTML 触发桌面壳顶层导航。 */
+export async function downloadProjectWorkDirFileApi(
+  projectId: string,
+  path: string,
+  fileName?: string,
+): Promise<void> {
+  if (isDesktopRuntime()) {
+    await revealProjectWorkDirFileInFolderApi(projectId, path);
+    return;
+  }
+  const normalizedName = fileName?.trim()
+    || path.trim().replace(/\\/g, "/").split("/").filter(Boolean).at(-1)
+    || "download";
+  triggerBrowserDownload(getProjectWorkDirFileDownloadUrl(projectId, path), normalizedName);
 }
 
 export async function getProjectMemorySnapshotApi(projectId: string): Promise<MemorySnapshot> {

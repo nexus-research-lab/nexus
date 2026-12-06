@@ -5,15 +5,20 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import {
+  getWorkspaceFilePreviewKind,
+  type WorkspaceFilePreviewKind,
+} from "@/features/conversation/shared/editor/workspace-file-preview-kind";
 import { getProjectWorkDirFileApi, listProjectWorkDirApi } from "@/lib/api/project/project-api";
 import type { TranslationKey } from "@/shared/i18n/messages";
 import type { WorkspaceFileContent, WorkspaceFileEntry } from "@/types/agent/agent";
 
 import { getProjectErrorKey } from "../../directory/project-display-model";
 
-interface WorkDirPreview {
+export interface WorkDirPreview {
   content: WorkspaceFileContent | null;
   errorKey: TranslationKey | null;
+  kind: WorkspaceFilePreviewKind;
   path: string;
 }
 
@@ -33,12 +38,21 @@ function sortEntries(entries: WorkspaceFileEntry[]): WorkspaceFileEntry[] {
   ));
 }
 
-export function useProjectWorkDirBrowser(projectId: string) {
+function parentDirectoryOf(path: string): string {
+  const parts = path.trim().replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts.length > 1 ? parts.slice(0, -1).join("/") : "";
+}
+
+export function useProjectWorkDirBrowser(
+  projectId: string,
+  requestedFile?: { path: string; token: number } | null,
+) {
   const [dir, setDir] = useState("");
   const [listing, setListing] = useState<WorkDirListing>(LOADING);
   const [preview, setPreview] = useState<WorkDirPreview | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const previewRequestRef = useRef(0);
+  const lastRequestedTokenRef = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -57,16 +71,28 @@ export function useProjectWorkDirBrowser(projectId: string) {
 
   const openFile = useCallback(async (path: string) => {
     const id = ++previewRequestRef.current;
-    setPreview({ content: null, errorKey: null, path });
+    const kind = getWorkspaceFilePreviewKind(path);
+    if (kind === "image" || kind === "pdf") {
+      setPreview({ content: null, errorKey: null, kind, path });
+      return;
+    }
+    setPreview({ content: null, errorKey: null, kind, path });
     try {
       const content = await getProjectWorkDirFileApi(projectId, path);
-      if (id === previewRequestRef.current) setPreview({ content, errorKey: null, path });
+      if (id === previewRequestRef.current) setPreview({ content, errorKey: null, kind, path });
     } catch (error) {
       if (id === previewRequestRef.current) {
-        setPreview({ content: null, errorKey: getProjectErrorKey(error, "project.file_preview_failed"), path });
+        setPreview({ content: null, errorKey: getProjectErrorKey(error, "project.file_preview_failed"), kind, path });
       }
     }
   }, [projectId]);
+
+  useEffect(() => {
+    if (!requestedFile || requestedFile.token === lastRequestedTokenRef.current) return;
+    lastRequestedTokenRef.current = requestedFile.token;
+    setDir(parentDirectoryOf(requestedFile.path));
+    void openFile(requestedFile.path);
+  }, [openFile, requestedFile]);
 
   const closeFile = useCallback(() => {
     previewRequestRef.current += 1;

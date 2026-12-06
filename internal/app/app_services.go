@@ -248,6 +248,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	workspaceService := workspacepkg.NewService(cfg, core.Agent)
 	sharedWorkspaceService := sharedworkspacesvc.NewService(cfg)
 	projectService := projectsvc.NewService(projectstore.NewRepository(cfg, db))
+	projectService.SetAppMode(cfg.AppMode)
 	threadService := threadsvc.NewService(threadstore.NewRepository(cfg, db))
 	deliveryService := deliverysvc.NewService(deliverystore.NewRepository(cfg, db))
 	skillService := skillsvc.NewServiceWithDB(cfg, db, core.Agent, workspaceService)

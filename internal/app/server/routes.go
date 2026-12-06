@@ -212,6 +212,8 @@ func (s *Server) mountProjectRoutes() {
 	s.router.Post(s.prefixPath("/main/threads/{thread_id}/close"), s.handlers.thread.HandleCloseMain)
 	s.router.Get(s.prefixPath("/projects/{project_id}/files/tree"), s.handlers.project.HandleListWorkDir)
 	s.router.Get(s.prefixPath("/projects/{project_id}/files/file"), s.handlers.project.HandleWorkDirFile)
+	s.router.Get(s.prefixPath("/projects/{project_id}/files/download"), s.handlers.project.HandleDownloadWorkDirFile)
+	s.router.Post(s.prefixPath("/projects/{project_id}/files/reveal"), s.handlers.project.HandleRevealWorkDirFile)
 	s.router.Get(s.prefixPath("/projects/{project_id}/memory"), s.handlers.project.HandleMemory)
 	s.router.Delete(s.prefixPath("/projects/{project_id}/memory"), s.handlers.project.HandleDeleteMemory)
 	s.router.Get(s.prefixPath("/projects/{project_id}/memory/file"), s.handlers.project.HandleMemoryFile)

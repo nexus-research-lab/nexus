@@ -8,10 +8,24 @@ import { useMemo, useState } from "react";
 import { ResidentThreadsPanel } from "@/features/conversation/room/resident-threads/resident-threads-panel";
 import type { ThreadScope } from "@/types/conversation/conversation";
 
-export function ProjectThreadsTab({ projectId, visible }: { projectId: string; visible: boolean }) {
+export function ProjectThreadsTab({
+  onOpenWorkspaceFile,
+  projectId,
+  visible,
+}: {
+  onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
+  projectId: string;
+  visible: boolean;
+}) {
   const scope = useMemo<ThreadScope>(() => ({ kind: "project", projectId }), [projectId]);
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   return (
-    <ResidentThreadsPanel onOpenThread={setOpenThreadId} openThreadId={openThreadId} scope={scope} visible={visible} />
+    <ResidentThreadsPanel
+      onOpenThread={setOpenThreadId}
+      onOpenWorkspaceFile={onOpenWorkspaceFile}
+      openThreadId={openThreadId}
+      scope={scope}
+      visible={visible}
+    />
   );
 }

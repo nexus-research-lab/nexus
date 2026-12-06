@@ -4,7 +4,7 @@
  * POS: 项目概览编排层；默认打开任务 tab；各 tab 自管资源，首次打开才挂载、之后切换只隐藏，保留浏览与编辑状态；切换项目时整面板按 projectId 重挂载。
  */
 import { BookOpen, CalendarClock, Maximize2, Minimize2, PanelRight, Split, type LucideIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import type { TranslationKey } from "@/shared/i18n/messages";
 import { useI18n } from "@/shared/i18n/i18n-context";
@@ -31,9 +31,11 @@ interface ProjectOverviewPanelProps {
   narrow: boolean;
   onClose: () => void;
   onEditInstructions: () => void;
+  onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
   onRepickWorkDir: () => void;
   onToggleExpand: () => void;
   project: Project;
+  requestedFile?: { path: string; token: number } | null;
 }
 
 export function ProjectOverviewPanel({
@@ -41,9 +43,11 @@ export function ProjectOverviewPanel({
   narrow,
   onClose,
   onEditInstructions,
+  onOpenWorkspaceFile,
   onRepickWorkDir,
   onToggleExpand,
   project,
+  requestedFile = null,
 }: ProjectOverviewPanelProps) {
   const { t } = useI18n();
   const idPrefix = useId();
@@ -54,6 +58,11 @@ export function ProjectOverviewPanel({
     setTab(next);
     setVisited((current) => (current.has(next) ? current : new Set(current).add(next)));
   };
+  useEffect(() => {
+    if (!requestedFile) return;
+    setTab("context");
+    setVisited((current) => (current.has("context") ? current : new Set(current).add("context")));
+  }, [requestedFile]);
   const tabId = (value: ProjectOverviewTab) => `${idPrefix}-tab-${value}`;
   const panelId = (value: ProjectOverviewTab) => `${idPrefix}-panel-${value}`;
 
@@ -115,13 +124,19 @@ export function ProjectOverviewPanel({
           role="tabpanel"
         >
           {value === "threads" ? (
-            <ProjectThreadsTab projectId={project.project_id} visible={tab === "threads"} />
+            <ProjectThreadsTab
+              onOpenWorkspaceFile={onOpenWorkspaceFile}
+              projectId={project.project_id}
+              visible={tab === "threads"}
+            />
           ) : value === "context" ? (
             <ProjectContextTab
               instructions={project.instructions}
               onEditInstructions={onEditInstructions}
               onRepickWorkDir={onRepickWorkDir}
               projectId={project.project_id}
+              requestedFile={requestedFile}
+              visible={tab === "context"}
               workDirMissing={project.work_dir_state === "missing"}
             />
           ) : (
