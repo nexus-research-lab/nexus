@@ -114,3 +114,26 @@ func TestNexusRuntimeCLIRequestRequiresExactManagedInvocation(t *testing.T) {
 		}
 	}
 }
+
+// TestManagedRuntimeAutoApprovalLeavesBrowserToReview 锁定内置浏览器不进托管白名单：它执行任意 JS，
+// 还能驱动用户带登录态的 Chrome，必须交给 auto 模型审核或人工确认。
+func TestManagedRuntimeAutoApprovalLeavesBrowserToReview(t *testing.T) {
+	fallbackCalls := 0
+	handler := WithManagedRuntimeAutoApproval(func(
+		_ context.Context,
+		_ sdkpermission.Request,
+	) (sdkpermission.Decision, error) {
+		fallbackCalls++
+		return sdkpermission.Deny("needs review", false), nil
+	})
+	decision, err := handler(context.Background(), sdkpermission.Request{
+		ToolName: "mcp__nexus__browser",
+		Input:    map[string]any{"target": "extension", "code": "document.cookie"},
+	})
+	if err != nil || decision.Behavior != sdkpermission.BehaviorDeny || fallbackCalls != 1 {
+		t.Fatalf("browser must reach review: decision=%+v err=%v fallback=%d", decision, err, fallbackCalls)
+	}
+	if Contains(NormalizeSet(WithManagedRuntimeAllowedTools([]string{"Read"}, true)), "mcp__nexus__browser") {
+		t.Fatal("browser must not be in the managed allowlist")
+	}
+}

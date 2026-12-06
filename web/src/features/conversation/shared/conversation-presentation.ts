@@ -9,8 +9,10 @@ import { createContext, useContext } from "react";
 export interface ConversationPresentation {
   /** 主窗口与它的后台任务：个人助理呈现。普通 Agent DM 与 Room 保持开发态。 */
   personal: boolean;
-  /** 只有主窗口本身不显示过程（工具、思考、中间叙述）；后台任务详情保留过程，便于查看它怎么做的。 */
+  /** 前厅（主窗口与项目协调者）不显示过程（工具、思考、中间叙述、系统事件）；后台任务详情保留过程，便于查看它怎么做的。 */
   hideProcess?: boolean;
+  /** 主智能体常驻对话（含项目线程）不显示系统事件（自动审核、长期记忆、状态更新、重试等），进展由活动行与清单表达。 */
+  hideSystemEvents?: boolean;
   /** 打开一条主窗口后台任务（右侧任务面板）；缺省时任务卡不可点。 */
   onOpenThread?: (threadId: string) => void;
 }

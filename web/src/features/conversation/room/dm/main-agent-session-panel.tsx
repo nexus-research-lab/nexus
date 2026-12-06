@@ -1,6 +1,6 @@
 /**
  * INPUT: 主智能体常驻对话（项目协调者或后台线程）的 session key、可选空态、呈现方式与打开工作区文件的回调、主智能体目录。
- * OUTPUT: 以主智能体身份复用主窗口 DM 面板（Composer、时间线、inbox 输入、宿主 run 投影、进度条）的对话；主智能体未加载时是加载态。
+ * OUTPUT: 以主智能体身份复用主窗口 DM 面板（不显示系统事件）（Composer、时间线、inbox 输入、宿主 run 投影、进度条）的对话；主智能体未加载时是加载态。
  * POS: 主窗口之外的主智能体常驻对话装配（项目协调者、项目与主窗口的后台线程）；对话协议与投影全部归 DM 面板，这里只装配身份。
  */
 import { useEffect, useMemo } from "react";
@@ -15,6 +15,8 @@ import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { useAgentStore } from "@/store/agent";
 
 interface MainAgentSessionPanelProps {
+  /** 前厅（项目协调者）与主窗口一样不显示过程：思考、工具、中间叙述与系统事件；后台线程保留过程。 */
+  hideProcess?: boolean;
   introduction?: ConversationIntroductionContent;
   /** 有它时交付文件卡可「预览」，在工作台打开文件。 */
   onOpenWorkspaceFile?: (path: string, workspaceAgentId?: string | null) => void;
@@ -22,7 +24,7 @@ interface MainAgentSessionPanelProps {
   sessionKey: string;
 }
 
-export function MainAgentSessionPanel({ introduction, onOpenWorkspaceFile, personal, sessionKey }: MainAgentSessionPanelProps) {
+export function MainAgentSessionPanel({ hideProcess, introduction, onOpenWorkspaceFile, personal, sessionKey }: MainAgentSessionPanelProps) {
   const { t } = useI18n();
   const agentId = getDefaultAgentId();
   const agent = useAgentStore((state) => state.agents.find((item) => item.agent_id === agentId));
@@ -45,6 +47,9 @@ export function MainAgentSessionPanel({ introduction, onOpenWorkspaceFile, perso
     <DmChatPanel
       currentAgent={agent}
       executionResource={executionResource}
+      hideProcess={hideProcess}
+      // 这里装配的都是主智能体常驻对话（项目协调者、项目与主窗口的后台线程）：系统事件一律不显示。
+      hideSystemEvents
       introduction={introduction}
       key={sessionKey}
       layout="desktop"

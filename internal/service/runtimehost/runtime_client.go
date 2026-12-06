@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
+	sdkhook "github.com/nexus-research-lab/nexus-agent-sdk-bridge/hook"
 	sdkmcp "github.com/nexus-research-lab/nexus-agent-sdk-bridge/mcp"
 	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	nexusmcp "github.com/nexus-research-lab/nexus/internal/mcp"
@@ -18,6 +19,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/runtime/clientopts"
 	preferencessvc "github.com/nexus-research-lab/nexus/internal/service/preferences"
 	runtimeselectionsvc "github.com/nexus-research-lab/nexus/internal/service/runtimeselection"
+	"github.com/nexus-research-lab/nexus/internal/service/toolpolicy"
 	workspacepkg "github.com/nexus-research-lab/nexus/internal/service/workspace"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
 )
@@ -202,10 +204,22 @@ func (h *Host) WithAgentRuntimeHooks(
 	options = h.Runtime.WithGuidanceHook(options, sessionKey)
 	options = h.Runtime.WithSubagentAdmissionHooks(options, sessionKey)
 	options = h.Runtime.WithWorkResultHook(options, sessionKey)
+	options = runtimectx.WithPreToolUseGuardFor(options, toolpolicy.HumanOnlyToolMatcher, humanOnlyAuthorizationGuard)
 	for _, hook := range extra {
 		options = hook(options)
 	}
 	return WithRuntimeDiagnosticsLogger(options, logger)
+}
+
+const humanOnlyAuthorizationReason = "Starting an authorization flow must be confirmed by the user."
+
+// humanOnlyAuthorizationGuard 让发起 Connector / Channel 授权的调用总是交给用户本人确认，auto 模型审核不能代答。
+func humanOnlyAuthorizationGuard(_ context.Context, input sdkhook.Input, _ string) (sdkhook.Output, error) {
+	fields, _ := input.ToolInput.(map[string]any)
+	if !toolpolicy.RequiresUserConfirmation(input.ToolName, fields) {
+		return sdkhook.Output{}, nil
+	}
+	return runtimectx.AskToolUse(humanOnlyAuthorizationReason), nil
 }
 
 // RetireRuntimeClient 退休启动中的 runtime client，不受调用方取消影响。

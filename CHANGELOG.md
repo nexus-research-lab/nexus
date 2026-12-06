@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- auto 模式下发起 Connector 与 Channel 授权（`action=start`、`request_verification_code`）的调用总是交给用户本人确认：宿主在所有 Agent runtime 上为这两个工具挂 PreToolUse `ask`，为 nxs 把 MCP 工具纳入模型审核做准备，模型审核不能代答。
+- 项目协调者对话与主窗口一样不再显示思考过程与自动审核、长期记忆等系统事件；项目线程与主窗口后台任务也不再显示系统事件，执行过程照常可展开。普通 Agent DM 与 Room 不变。
 - 项目协调者与项目线程的会话文件（`meta.json`、`overlay.jsonl`、`input_queue.jsonl`）从主智能体 workspace 的 `.agents/sessions/` 移到 `users/<owner>/state/projects/<project_id>/sessions/`，随项目删除一起清理；transcript 位置不变，DM 与 Room 会话不变。启动恢复会扫描项目目录里的待发送队列。项目尚未发布，不迁移旧位置的数据。
 - nxs 对不支持 `tool_reference` 的模型改用 `proxy_call` 懒加载工具后，模型经 `CallTool` 代理调用延迟加载的工具（多为外部 MCP）。工具卡片现在直接显示真实工具名和参数：后端在投影消息时把 `CallTool{tool_name, arguments}` 解包成目标工具（流式时 `tool_name` 一闭合就换名），保留 `source_name: "CallTool"` 标记；图标、待办、任务等按工具名分派的展示无需改动。
 - 项目协调者对齐主窗口前厅架构，并收掉主智能体四类常驻对话（主窗口、项目协调者、主窗口线程、项目线程）的 Goal / Execution 编排提示词与对应命令域（存量已绑定 Goal 续跑保留兜底）：项目协调者改用前厅底座提示词（不再复用 nxs 内置编码底座）、默认思考强度 `low`、收窄写文件 / 子智能体 / 浏览器与后台命令，写代码与多步活统一通过 `start_thread` / `message_thread` 交给项目线程；同时将「活泼打趣与偶尔 emoji」从共享人设拆到主窗口专属，项目与线程保持干脆靠谱、说人话的工作搭档口吻。
@@ -57,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 在弹窗里再打开确认框（如项目设置里删除记忆）时，底下的弹窗不再变半透明露出后面的页面，只由确认框自己的遮罩压暗。
 - 修复编辑最后一条消息重跑后，Nexus 说「线程只在主窗口可用」开不了后台任务、被改写的旧消息还留在对话里的问题：编辑重跑没有带上「用户本人从网页发起」的标记，这一轮被当成不可信来源，主智能体丢掉了 `start_thread` / `message_thread` 与 thread 命令域；工具面一变，runtime 续接时还会从旧 transcript fork 出新 SDK session，旧消息的 UUID 在新 transcript 里删不掉。现在编辑重跑与普通发送同样可信，工具面不变；工具面因别的原因（如 Connector 选择变化）在两轮之间变了、runtime 连接时 fork 出新 SDK session 时，编辑重跑也会在新 transcript 里重新定位被改写的轮次再删除。
 - 修复主窗口与项目协调者在线程回报、定时任务等宿主事件轮次里拿不到 `start_thread` / `message_thread`（也开不了 thread 命令域）的问题：线程工具原先只在可信用户轮次挂载，宿主事件轮次被卸掉，协调者无法据线程回报续用线程，工具面指纹还会在两类轮次间来回变化，触发 runtime 续接时 fork。现在线程工具与 command 收窄按会话拓扑挂载，逐轮来源只在调用时鉴权（未通过用户认证的输入拒绝），符合 permission-runtime-spec §6。
 - 修复项目对话、后台线程等非聊天域会话的回复误记入左侧「聊天」未读角标并触发无效聊天目录刷新的问题，并在加载时清理残留的历史误记条目。
