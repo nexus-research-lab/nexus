@@ -119,12 +119,11 @@ func (s *AgentHistoryStore) readHistoryRowPartsContext(
 	if len(sessionIDs) == 0 {
 		return parts, nil
 	}
-	transcriptWorkspace := protocol.SessionTranscriptWorkspace(workspacePath, sessionValue)
 	segmented, _ := sessionValue.Options[protocol.OptionRuntimeSegmentedTranscript].(bool)
 	if segmented {
 		parts.Transcript, err = s.readSegmentedTranscriptMessagesContext(
 			ctx,
-			transcriptWorkspace,
+			workspacePath,
 			sessionValue.SessionKey,
 			sessionValue.AgentID,
 			sessionIDs,
@@ -135,7 +134,7 @@ func (s *AgentHistoryStore) readHistoryRowPartsContext(
 	_, forkMessageID := pendingForkTranscript(sessionValue)
 	rows, readErr := s.readTranscriptProjectionContext(
 		ctx,
-		transcriptWorkspace,
+		workspacePath,
 		sessionValue.SessionKey,
 		sessionValue.AgentID,
 		sessionIDs[0],
@@ -187,7 +186,7 @@ func (s *AgentHistoryStore) readSegmentedTranscriptMessagesContext(
 		if err != nil {
 			return nil, err
 		}
-		root, relative, _, err := s.openProjectTranscriptPath(workspacePath, transcriptPath)
+		root, relative, _, err := s.openTranscriptPath(workspacePath, transcriptPath)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				continue
@@ -327,7 +326,7 @@ func (s *AgentHistoryStore) readTranscriptProjectionContext(
 	if err != nil {
 		return nil, err
 	}
-	root, relative, _, err := s.openProjectTranscriptPath(workspacePath, transcriptPath)
+	root, relative, _, err := s.openTranscriptPath(workspacePath, transcriptPath)
 	if err != nil {
 		return nil, err
 	}

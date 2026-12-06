@@ -159,7 +159,7 @@ func (s *Service) prepareConnectorRuntime(
 	}
 	decision := sessionresumesvc.NewPolicy(
 		s.History.ForOwner(agentValue.OwnerUserID),
-	).CanResume(protocol.SessionTranscriptWorkspace(agentValue.WorkspacePath, current), sourceSessionID)
+	).CanResume(agentValue.WorkspacePath, sourceSessionID)
 	if !decision.Allowed {
 		if decision.Err != nil {
 			return fmt.Errorf("检查 Connector 预备源 transcript: %w", decision.Err)

@@ -39,9 +39,6 @@ func dmConversationHistoryIdentity(sessionValue protocol.Session) (string, bool)
 	}
 	segmented, _ := sessionValue.Options[protocol.OptionRuntimeSegmentedTranscript].(bool)
 	parts := []string{"dm", strings.TrimSpace(sessionValue.AgentID), fmt.Sprintf("segmented=%t", segmented)}
-	if runtimeCWD := protocol.SessionTranscriptWorkspace("", sessionValue); runtimeCWD != "" {
-		parts = append(parts, "cwd="+runtimeCWD)
-	}
 	parts = append(parts, historyTranscriptSessionIDs(sessionValue)...)
 	return strings.Join(parts, "\x00"), true
 }

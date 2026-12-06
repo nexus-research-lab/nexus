@@ -33,18 +33,6 @@ func (s *AgentHistoryStore) ResolveTranscriptRoundTail(
 	sessionID string,
 	targetRoundID string,
 ) (TranscriptRoundTail, error) {
-	return s.ResolveTranscriptRoundTailAt(workspacePath, workspacePath, sessionKey, sessionID, targetRoundID)
-}
-
-// ResolveTranscriptRoundTailAt 分别按 overlayWorkspacePath 与 transcriptWorkspacePath 解析 round 尾部，
-// 供项目对话等运行 cwd 独立于 Agent workspace 的会话使用。
-func (s *AgentHistoryStore) ResolveTranscriptRoundTailAt(
-	overlayWorkspacePath string,
-	transcriptWorkspacePath string,
-	sessionKey string,
-	sessionID string,
-	targetRoundID string,
-) (TranscriptRoundTail, error) {
 	sessionID = strings.TrimSpace(sessionID)
 	targetRoundID = strings.TrimSpace(targetRoundID)
 	if sessionID == "" {
@@ -53,19 +41,16 @@ func (s *AgentHistoryStore) ResolveTranscriptRoundTailAt(
 	if targetRoundID == "" {
 		return TranscriptRoundTail{}, errors.New("target round id is required")
 	}
-	if strings.TrimSpace(transcriptWorkspacePath) == "" {
-		transcriptWorkspacePath = overlayWorkspacePath
-	}
 
-	overlayState, err := s.readOverlayHistoryState(overlayWorkspacePath, sessionKey)
+	overlayState, err := s.readOverlayHistoryState(workspacePath, sessionKey)
 	if err != nil {
 		return TranscriptRoundTail{}, err
 	}
-	transcriptPath, err := s.resolveTranscriptPath(transcriptWorkspacePath, sessionID)
+	transcriptPath, err := s.resolveTranscriptPath(workspacePath, sessionID)
 	if err != nil {
 		return TranscriptRoundTail{}, err
 	}
-	root, relative, _, err := s.openProjectTranscriptPath(transcriptWorkspacePath, transcriptPath)
+	root, relative, _, err := s.openTranscriptPath(workspacePath, transcriptPath)
 	if err != nil {
 		return TranscriptRoundTail{}, err
 	}

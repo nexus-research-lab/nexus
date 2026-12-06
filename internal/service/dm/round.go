@@ -37,7 +37,6 @@ type roundRunner struct {
 	runtimehost.GoalRoundState
 	service                     *Service
 	workspacePath               string
-	transcriptWorkspacePath     string
 	session                     protocol.Session
 	agent                       *protocol.Agent
 	sessionKey                  string
@@ -242,7 +241,6 @@ func (r *roundRunner) executeRound(
 				r.runtimeProvider,
 				r.runtimeModel,
 				r.toolSurfaceFingerprint,
-				sdkSessionSyncConstraint{transcriptWorkspacePath: r.transcriptWorkspacePath},
 			)
 			if syncErr != nil {
 				return syncErr
@@ -474,7 +472,6 @@ func (r *roundRunner) refreshSessionMetaAfterMessage(message protocol.Message) e
 	updated, err := r.service.refreshSessionMetaAfterMessageForOwner(
 		r.ownerUserID,
 		r.workspacePath,
-		r.transcriptWorkspacePath,
 		r.session,
 		message,
 	)
