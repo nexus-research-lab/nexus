@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 主窗口与项目工作台的「产出」改为按本作用域的会话在库里筛选交付记录：此前先取主智能体最近 500 条再过滤，主窗口与各项目共用主智能体，别处交付一多，较早的产出会从列表里消失。
 - 修复项目线程与项目协调者调用 `deliver_files` 登记项目产物时报错「不存在 / 超出 workspace 范围」的问题：`deliver_files` 现在按当前会话的有效工作目录（项目 `WorkDir`）校验，并补齐项目文件下载 / 内联预览与桌面定位接口，项目对话与项目线程的交付卡片可直接预览 HTML / 图片 / Markdown / PDF 并在文件夹中显示或下载。
 - 在弹窗里再打开确认框（如项目设置里删除记忆）时，底下的弹窗不再变半透明露出后面的页面，只由确认框自己的遮罩压暗。
 - 修复编辑最后一条消息重跑后，Nexus 说「线程只在主窗口可用」开不了后台任务、被改写的旧消息还留在对话里的问题：编辑重跑没有带上「用户本人从网页发起」的标记，这一轮被当成不可信来源，主智能体丢掉了 `start_thread` / `message_thread` 与 thread 命令域；工具面一变，runtime 续接时还会从旧 transcript fork 出新 SDK session，旧消息的 UUID 在新 transcript 里删不掉。现在编辑重跑与普通发送同样可信，工具面不变；工具面因别的原因（如 Connector 选择变化）在两轮之间变了、runtime 连接时 fork 出新 SDK session 时，编辑重跑也会在新 transcript 里重新定位被改写的轮次再删除。

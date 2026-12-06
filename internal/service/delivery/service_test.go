@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"testing"
 	"time"
 
@@ -14,9 +15,13 @@ import (
 
 type fakeMainAgents struct{ agent *protocol.Agent }
 
-func (f fakeMainAgents) GetDefaultAgent(context.Context) (*protocol.Agent, error) { return f.agent, nil }
+func (f fakeMainAgents) GetDefaultAgent(context.Context) (*protocol.Agent, error) {
+	return f.agent, nil
+}
 
-type fakeProjects struct{ byID map[string]protocol.ProjectView }
+type fakeProjects struct {
+	byID map[string]protocol.ProjectView
+}
 
 func (f fakeProjects) Get(_ context.Context, projectID string) (protocol.ProjectView, error) {
 	return f.byID[projectID], nil
@@ -79,5 +84,43 @@ func TestListProjectFiltersCoordinatorAndProjectThreads(t *testing.T) {
 		if view.Path == "output/b.html" && (view.ThreadID != "thr-1" || view.ThreadTitle != "画图") {
 			t.Fatalf("expected thread provenance on output/b.html: %+v", view)
 		}
+	}
+}
+
+func TestListProjectIsNotCrowdedOutByOtherScopes(t *testing.T) {
+	cfg := handlertest.NewConfig(t)
+	handlertest.MigrateSQLite(t, cfg.DatabaseURL)
+	db, err := sql.Open("sqlite", cfg.DatabaseURL)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	svc := NewService(deliverystore.NewRepository(cfg, db))
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time {
+		now = now.Add(time.Second)
+		return now
+	}
+	svc.SetMainWindow(fakeMainAgents{agent: &protocol.Agent{AgentID: "main"}}, nil, fakeThreads{})
+	svc.SetProjects(fakeProjects{byID: map[string]protocol.ProjectView{
+		"proj-1": {ProjectID: "proj-1", CoordinatorSessionKey: "agent:main:ws:dm:pconv_1"},
+	}})
+
+	ctx := context.Background()
+	svc.RecordDeliveries(ctx, "owner-1", "main", "agent:main:ws:dm:pconv_1", "r-project", []string{"output/report.html"})
+	// 主窗口与其他项目共用主智能体；之后的大量交付不应把本项目的记录挤出扫描窗口。
+	others := make([]string, 0, listScanLimit+10)
+	for index := 0; index < listScanLimit+10; index++ {
+		others = append(others, fmt.Sprintf("other/%03d.md", index))
+	}
+	svc.RecordDeliveries(ctx, "owner-1", "main", "agent:main:ws:dm:pconv_other", "r-other", others)
+
+	views, err := svc.ListProject(ctx, "owner-1", "proj-1")
+	if err != nil {
+		t.Fatalf("ListProject failed: %v", err)
+	}
+	if len(views) != 1 || views[0].Path != "output/report.html" {
+		t.Fatalf("project deliverables crowded out: %+v", views)
 	}
 }

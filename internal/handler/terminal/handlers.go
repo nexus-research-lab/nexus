@@ -16,6 +16,7 @@ import (
 	handlershared "github.com/nexus-research-lab/nexus/internal/handler/shared"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	agentpkg "github.com/nexus-research-lab/nexus/internal/service/agent"
+	projectsvc "github.com/nexus-research-lab/nexus/internal/service/project"
 	terminalpkg "github.com/nexus-research-lab/nexus/internal/service/terminal"
 )
 
@@ -66,6 +67,23 @@ func (h *Handlers) HandleCreateTerminal(writer http.ResponseWriter, request *htt
 	})
 	if errors.Is(err, agentpkg.ErrAgentNotFound) {
 		h.api.WriteFailure(writer, http.StatusNotFound, "资源不存在")
+		return
+	}
+	if errors.Is(err, projectsvc.ErrNotFound) {
+		h.api.WriteError(writer, request, http.StatusNotFound, handlershared.FailureSpec{
+			Code:     "project.not_found",
+			Category: protocol.FailureCategoryNotFound,
+			Effect:   protocol.FailureEffectNotApplied,
+		})
+		return
+	}
+	if errors.Is(err, terminalpkg.ErrProjectWorkDirUnavailable) {
+		h.api.WriteError(writer, request, http.StatusConflict, handlershared.FailureSpec{
+			Code:     "project.work_dir_missing",
+			Category: protocol.FailureCategoryConflict,
+			Effect:   protocol.FailureEffectNotApplied,
+			Detail:   "项目工作目录已失效，请先重新指定目录",
+		})
 		return
 	}
 	if errors.Is(err, terminalpkg.ErrSandboxUnavailable) {

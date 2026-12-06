@@ -38,6 +38,9 @@ function normalizeProjectRelativePath(rawPath: string | null, workDir: string): 
   let nextPath = rawPath.trim().replace(/\\/g, "/");
   if (normalizedWorkDir && nextPath.startsWith(`${normalizedWorkDir}/`)) {
     nextPath = nextPath.slice(normalizedWorkDir.length + 1);
+  } else if (nextPath.startsWith("/") || /^[A-Za-z]:\//.test(nextPath)) {
+    // 工作目录之外的绝对路径（如 Agent workspace）不在项目文件面里，退回工作目录根，而不是拼成一个不存在的相对路径。
+    return null;
   }
   nextPath = nextPath.replace(/^\/+/, "");
   return nextPath || null;

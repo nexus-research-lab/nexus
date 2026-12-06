@@ -328,3 +328,34 @@ func TestTerminalServiceReapsDetachedSessions(t *testing.T) {
 		t.Fatalf("超过空闲上限应回收, got %v", err)
 	}
 }
+
+type stubProjectResolver struct {
+	view protocol.ProjectView
+	err  error
+}
+
+func (s stubProjectResolver) Get(context.Context, string) (protocol.ProjectView, error) {
+	return s.view, s.err
+}
+
+func TestTerminalServiceProjectWorkDirFailures(t *testing.T) {
+	svc, _, agentID := newTestTerminalService(t, "off")
+	ctx := context.Background()
+
+	if _, err := svc.Create(ctx, CreateParams{AgentID: agentID, ProjectID: "proj-1"}); !errors.Is(err, ErrProjectWorkDirUnavailable) {
+		t.Fatalf("未注入项目解析时应返回 ErrProjectWorkDirUnavailable, got %v", err)
+	}
+
+	notFound := errors.New("project not found")
+	svc.SetProjects(stubProjectResolver{err: notFound})
+	if _, err := svc.Create(ctx, CreateParams{AgentID: agentID, ProjectID: "proj-1"}); !errors.Is(err, notFound) {
+		t.Fatalf("项目不存在应原样返回项目错误, got %v", err)
+	}
+
+	svc.SetProjects(stubProjectResolver{view: protocol.ProjectView{
+		ProjectID: "proj-1", WorkDir: t.TempDir(), WorkDirState: protocol.ProjectWorkDirMissing,
+	}})
+	if _, err := svc.Create(ctx, CreateParams{AgentID: agentID, ProjectID: "proj-1"}); !errors.Is(err, ErrProjectWorkDirUnavailable) {
+		t.Fatalf("工作目录失效应返回 ErrProjectWorkDirUnavailable, got %v", err)
+	}
+}

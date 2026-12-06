@@ -4,9 +4,7 @@
 package project
 
 import (
-	"mime"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -14,12 +12,6 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 
 	"github.com/go-chi/chi/v5"
-)
-
-const (
-	projectFileDispositionAttachment = "attachment"
-	projectFileDispositionInline     = "inline"
-	projectInlinePreviewMaxBytes     = 15 * 1024 * 1024
 )
 
 // HandleListWorkDir 列举工作目录里的一个目录（query dir，空为根）。
@@ -152,27 +144,9 @@ func (h *Handlers) HandleDownloadWorkDirFile(writer http.ResponseWriter, request
 		return
 	}
 	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
+	if err = h.api.ServeFileTransfer(writer, request, file, fileName); err != nil {
 		h.writeError(writer, request, err)
-		return
 	}
-	requestedDisposition := request.URL.Query().Get("disposition")
-	if requestedDisposition == projectFileDispositionInline &&
-		!strings.EqualFold(filepath.Ext(fileName), ".pdf") &&
-		info.Size() > projectInlinePreviewMaxBytes {
-		h.api.WriteError(writer, request, http.StatusRequestEntityTooLarge, shared.FailureSpec{
-			Code: "workspace.inline_preview_too_large", Category: protocol.FailureCategoryValidation,
-			Effect: protocol.FailureEffectNotApplicable, Detail: "文件过大，无法内置预览，请下载后查看",
-		})
-		return
-	}
-	disposition := projectFileDispositionAttachment
-	if requestedDisposition == projectFileDispositionInline {
-		disposition = projectFileDispositionInline
-	}
-	writer.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": fileName}))
-	http.ServeContent(writer, request, fileName, info.ModTime(), file)
 }
 
 // HandleRevealWorkDirFile 在桌面端文件管理器中定位工作目录里的文件。

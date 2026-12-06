@@ -5,6 +5,7 @@ package delivery
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/nexus-research-lab/nexus/internal/infra/logx"
@@ -13,7 +14,7 @@ import (
 )
 
 const (
-	// listScanLimit 是读取的最近交付行数上限；去重后最多返回 listLimit 个文件。
+	// listScanLimit 是在本作用域会话里读取的最近交付行数上限；去重后最多返回 listLimit 个文件。
 	listScanLimit = 500
 	listLimit     = 200
 )
@@ -113,7 +114,12 @@ func (s *Service) listForSources(
 	agentID string,
 	sources map[string]protocol.ThreadView,
 ) ([]protocol.DeliveryView, error) {
-	rows, err := s.repo.ListByAgent(ctx, ownerUserID, agentID, listScanLimit)
+	sessionKeys := make([]string, 0, len(sources))
+	for sessionKey := range sources {
+		sessionKeys = append(sessionKeys, sessionKey)
+	}
+	sort.Strings(sessionKeys)
+	rows, err := s.repo.ListBySessions(ctx, ownerUserID, agentID, sessionKeys, listScanLimit)
 	if err != nil {
 		return nil, err
 	}
