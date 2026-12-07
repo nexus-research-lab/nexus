@@ -15,7 +15,10 @@ import {
   type AssistantFooterState,
   type MessageAssistantSectionProps,
 } from "./assistant-message-model";
-import { AssistantMessageStats } from "./assistant-message-stats";
+import {
+  AssistantMessageStats,
+  AssistantMessageToolbar,
+} from "./assistant-message-stats";
 
 export function MessageAssistantSection({
   assistant,
@@ -52,6 +55,9 @@ export function MessageAssistantSection({
     Boolean(assistantHeaderAction || assistantReplyTarget),
   ));
 
+  // 消息头右侧有自己的动作（Room 的 Thread / 停止）时，浮在右上角的工具条会正好盖住它们，改排进消息头。
+  const toolbarInHeader = headerVisible && Boolean(assistantHeaderAction);
+
   if (assistant.hidden && !showEmptyState) {
     return null;
   }
@@ -68,6 +74,16 @@ export function MessageAssistantSection({
               canStop={assistant.header.canStop}
               echo={assistant.header.echo}
               headerAction={assistantHeaderAction}
+              hoverToolbar={toolbarInHeader && assistant.footer.visible ? (
+                <AssistantMessageToolbar
+                  copied={assistant.footer.copied}
+                  memories={assistant.footer.memories}
+                  model={assistant.model}
+                  onCopy={assistant.footer.onCopy}
+                  placement="header"
+                  stats={assistant.footer.stats}
+                />
+              ) : null}
               replyTarget={assistantReplyTarget}
               handoffReplySourceAgentId={
                 assistant.header.handoffReply?.source_agent_id ?? null
@@ -119,6 +135,7 @@ export function MessageAssistantSection({
           <AssistantFooter
             footer={assistant.footer}
             model={assistant.model}
+            showToolbar={!toolbarInHeader}
             timestamp={layout.showMetadata ? undefined : assistant.header.timestamp}
           />
         </div>
@@ -173,10 +190,12 @@ function useOpenAgentContact(
 function AssistantFooter({
   footer,
   model,
+  showToolbar,
   timestamp,
 }: {
   footer: AssistantFooterState;
   model?: string;
+  showToolbar: boolean;
   timestamp?: number;
 }) {
   if (!footer.visible) {
@@ -188,6 +207,7 @@ function AssistantFooter({
       goalCompletionReceipt={footer.goalCompletionReceipt}
       memories={footer.memories}
       onCopy={footer.onCopy}
+      showToolbar={showToolbar}
       stats={footer.stats}
       model={model}
       timestamp={timestamp}

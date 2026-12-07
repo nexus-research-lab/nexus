@@ -48,3 +48,14 @@ it("continues only the exact stopped work round and hides stale or replaced resp
   rendered.rerender(renderState("quill-round"));
   expect(screen.queryByRole("button", { name: "Continue this task" })).toBeNull();
 });
+
+it("lines the finished reply's hover actions up before Thread instead of floating over it", () => {
+  const reply: Props["messages"][number] = { ...detailMessage, stream_status: "done",
+    content: [{ type: "thinking", thinking: "Private process" }, { type: "text", text: "Done." }] };
+  render(view({ status: "done", messages: [reply] }));
+  const copy = screen.getAllByRole("button", { name: MESSAGES.en["message.copy_reply"] });
+  const thread = screen.getByRole("button", { name: "View Thread for Nova" });
+
+  expect(copy).toHaveLength(1);
+  expect(copy[0].compareDocumentPosition(thread) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

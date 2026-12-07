@@ -1,6 +1,7 @@
 /**
  * INPUT: Assistant 时间、统计、Goal 完成回执、模型与记忆引用投影。
- * OUTPUT: 消息尾部时间（桌面 hover/焦点才显现；Goal 回执常显）与右上角悬浮动作工具条（记忆、复制、详情）；
+ * OUTPUT: 消息尾部时间（桌面 hover/焦点才显现；Goal 回执常显）与悬浮动作工具条（记忆、复制、详情）；
+ *         工具条默认浮在右上角，消息头右侧有动作时由消息头接管，排在那些动作左侧；
  *         耗时 / token / 费用 / 缓存 / 模型不铺在尾部，只收进工具条「详情」图标的悬停提示。
  * POS: Assistant 消息正文下方的唯一统计与回执展示面。
  */
@@ -35,9 +36,22 @@ import type {
 } from "@/types/conversation/message/entity";
 
 import { formatMessageTime } from "../../../message-content-model";
-import { MessageHoverToolbar } from "../message-hover-toolbar";
+import {
+  MessageHoverToolbar,
+  type MessageHoverToolbarPlacement,
+} from "../message-hover-toolbar";
 import type { AssistantFooterStats } from "./assistant-message-model";
 import { buildGoalCompletionReceiptItems } from "./goal-completion-receipt";
+
+interface AssistantMessageToolbarProps {
+  copied: boolean;
+  memories?: RecalledMemoryReference[];
+  model?: string;
+  onCopy?: () => Promise<void>;
+  /** float：浮在消息右上角；header：消息头右侧已有自己的动作时，排进消息头、紧挨在那些动作左侧。 */
+  placement?: MessageHoverToolbarPlacement;
+  stats: AssistantFooterStats | null;
+}
 
 export function AssistantMessageStats({
   copied,
@@ -45,41 +59,29 @@ export function AssistantMessageStats({
   memories = [],
   model,
   onCopy,
+  showToolbar = true,
   stats,
   timestamp,
-}: {
-  copied: boolean;
+}: Omit<AssistantMessageToolbarProps, "placement"> & {
   goalCompletionReceipt: GoalCompletionReceipt | null;
-  memories: RecalledMemoryReference[];
-  model?: string;
-  onCopy?: () => Promise<void>;
-  stats: AssistantFooterStats | null;
+  /** 工具条已排进消息头时，尾部只留时间与回执。 */
+  showToolbar?: boolean;
   timestamp?: number;
 }) {
   const { locale, t } = useI18n();
-  const telemetry = [
-    stats?.duration,
-    stats?.tokens,
-    stats?.cost,
-    stats?.cacheReadTokens
-      ? t("message.cache_read", { count: stats.cacheReadTokens })
-      : null,
-    model?.trim() || null,
-  ].filter((item): item is string => Boolean(item));
-  // 尾部只留时间；技术遥测（耗时、token、费用、缓存、模型）收进工具条「详情」图标的悬停提示，按需查看。
-  const details = telemetry.join(" · ");
   const time = timestamp ? formatMessageTime(timestamp) : null;
   const receiptItems = goalCompletionReceipt
     ? buildGoalCompletionReceiptItems(goalCompletionReceipt, locale, t)
     : [];
-  const toolbar = (
-    <AssistantToolbar
+  const toolbar = showToolbar ? (
+    <AssistantMessageToolbar
       copied={copied}
-      details={details}
       memories={memories}
+      model={model}
       onCopy={onCopy}
+      stats={stats}
     />
-  );
+  ) : null;
 
   return (
     <div className="nexus-chat-message-stats min-w-0 pt-1 text-xs tabular-nums text-(--text-muted)">
@@ -121,22 +123,31 @@ export function AssistantMessageStats({
   );
 }
 
-function AssistantToolbar({
+export function AssistantMessageToolbar({
   copied,
-  details,
-  memories,
+  memories = [],
+  model,
   onCopy,
-}: {
-  copied: boolean;
-  details: string;
-  memories: RecalledMemoryReference[];
-  onCopy?: () => Promise<void>;
-}) {
+  placement = "float",
+  stats,
+}: AssistantMessageToolbarProps) {
+  const { t } = useI18n();
+  const telemetry = [
+    stats?.duration,
+    stats?.tokens,
+    stats?.cost,
+    stats?.cacheReadTokens
+      ? t("message.cache_read", { count: stats.cacheReadTokens })
+      : null,
+    model?.trim() || null,
+  ].filter((item): item is string => Boolean(item));
+  // 尾部只留时间；技术遥测（耗时、token、费用、缓存、模型）收进工具条「详情」图标的悬停提示，按需查看。
+  const details = telemetry.join(" · ");
   if (memories.length === 0 && !onCopy && !details) {
     return null;
   }
   return (
-    <MessageHoverToolbar>
+    <MessageHoverToolbar placement={placement}>
       {memories.length > 0 ? (
         <AssistantMemoryReferences memories={memories} />
       ) : null}

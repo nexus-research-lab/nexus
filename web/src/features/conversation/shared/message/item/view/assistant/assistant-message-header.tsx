@@ -1,6 +1,7 @@
 /**
  * INPUT: Assistant 身份、结算元数据与宿主 public handoff reply 来源。
- * OUTPUT: 消息头部（DM 可省略头像与名称）、不可点击的“回应 @Agent”标注与可选停止动作。
+ * OUTPUT: 消息头部（DM 可省略头像与名称）、不可点击的“回应 @Agent”标注、可选停止动作，
+ *         以及右侧有动作时接管的消息悬浮工具条。
  * POS: Assistant 消息头视图，不解析正文 mention 也不发起通讯。
  */
 import type { ReactNode } from "react";
@@ -26,6 +27,8 @@ interface AssistantMessageHeaderProps {
   echo: boolean;
   agentMentionDirectory?: AgentMentionDirectory;
   headerAction?: ReactNode;
+  /** 消息头接管的悬浮动作工具条，排在 headerAction 左侧。 */
+  hoverToolbar?: ReactNode;
   replyTarget?: {name: string; avatar?: string | null; message?: string};
   handoffReplySourceAgentId?: string | null;
   model?: string;
@@ -44,6 +47,7 @@ export function AssistantMessageHeader({
   echo,
   agentMentionDirectory,
   headerAction,
+  hoverToolbar,
   replyTarget,
   handoffReplySourceAgentId,
   model,
@@ -89,6 +93,7 @@ export function AssistantMessageHeader({
         </>
       ) : null}
       <div className="flex-1" />
+      {hoverToolbar}
       <AssistantHeaderAction action={headerAction} />
       <AssistantStopAction canStop={canStop} onStop={onStop} />
     </div>
