@@ -2432,6 +2432,18 @@
       transition: opacity var(--motion-duration-fast);
     }
 
+    /*
+     * 消息头右侧已有自己的动作（Room 的 Thread / 停止）时，右上角正是那些动作的位置；
+     * 工具条改排在消息头行内、紧挨在它们左侧，保留同样的悬停显隐，但不再浮起、不画浮层外壳。
+     */
+    .nexus-chat-hover-toolbar[data-placement="header"] {
+      position: static;
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+
     .group:hover .nexus-chat-hover-toolbar,
     .group:focus-within .nexus-chat-hover-toolbar {
       opacity: 1;
