@@ -489,3 +489,24 @@ func TestProjectSessionPinsNXSDataDirAndRejectsOtherRuntimes(t *testing.T) {
 		t.Fatalf("claude project session error = %v, want %v", err, ErrSessionWorkspaceRequiresNXS)
 	}
 }
+
+// TestMaintenanceTranscriptDirAlwaysPinsSessionDir 覆盖后台整理的隔离输入目录：cwd 是 Agent workspace 时也下发为会话目录，
+// 并作为只读根授予，使整理只看到宿主放进去的会话。
+func TestMaintenanceTranscriptDirAlwaysPinsSessionDir(t *testing.T) {
+	workspacePath, inputsDir := t.TempDir(), t.TempDir()
+	options, err := BuildAgentClientOptions(t.Context(), fakeRuntimeConfigResolver{}, AgentClientOptionsInput{
+		RuntimeKind:              runtimeKindNXS,
+		WorkspacePath:            workspacePath,
+		SessionDataDir:           filepath.Join(t.TempDir(), "projects", "agent"),
+		MaintenanceTranscriptDir: inputsDir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options.Session.Dir != inputsDir {
+		t.Fatalf("session dir = %q, want maintenance inputs %q", options.Session.Dir, inputsDir)
+	}
+	if !slices.Contains(options.AdditionalDirectories, inputsDir) {
+		t.Fatalf("additional directories = %v, want maintenance inputs granted", options.AdditionalDirectories)
+	}
+}

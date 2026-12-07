@@ -29,10 +29,21 @@ var memoryIndexLinkPattern = regexp.MustCompile(`\[[^\]]+\]\(([^)]+\.md)(?:#[^)]
 
 // MemorySnapshot 是 SDK 文件式记忆在记忆目录（Agent workspace 或项目记忆目录）中的只读投影。
 type MemorySnapshot struct {
-	Documents []MemoryDocument `json:"documents"`
-	Index     *MemoryDocument  `json:"index,omitempty"`
-	Layout    string           `json:"layout"`
-	Truncated bool             `json:"truncated"`
+	Documents   []MemoryDocument         `json:"documents"`
+	Index       *MemoryDocument          `json:"index,omitempty"`
+	Layout      string                   `json:"layout"`
+	Maintenance *MemoryMaintenanceStatus `json:"maintenance,omitempty"`
+	Truncated   bool                     `json:"truncated"`
+}
+
+// MemoryMaintenanceStatus 描述最近一次自动记忆整理的时间与结果；失败只记稳定原因码，不落原始错误（可能带本机路径）。
+type MemoryMaintenanceStatus struct {
+	LastRunAt        string   `json:"last_run_at"`
+	Reason           string   `json:"reason,omitempty"`
+	SessionsReviewed int      `json:"sessions_reviewed,omitempty"`
+	Status           string   `json:"status"`
+	Summary          string   `json:"summary,omitempty"`
+	WrittenPaths     []string `json:"written_paths,omitempty"`
 }
 
 // MemoryDocument 描述一个可视化记忆文件，不承载正文内容。

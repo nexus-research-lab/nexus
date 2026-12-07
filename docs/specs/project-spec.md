@@ -2,7 +2,7 @@
 
 Project 是一个人在一个工作目录里的一段长期工作。协调者（主智能体在项目语境中运行）和它开的线程都在这个目录里干活。
 
-本文只记录已落地的行为。分期方案见 #377；尚未实现的阶段（按项目整理记忆）在落地时再写入本文。
+本文只记录已落地的行为。分期方案见 #377。
 
 ## 1. 已实现范围
 
@@ -10,7 +10,8 @@ Project 是一个人在一个工作目录里的一段长期工作。协调者（
 - P1b：会话级运行环境覆盖（cwd、项目记忆、写入根），见 §7。
 - P1c：协调者对话、每轮项目头部、项目定时任务与跟进、生命周期闸门，见 §8、§9。
 - P1d：前端入口、列表、新建、详情与设置，以及工作目录浏览与项目记忆读写接口，见 §5、§10。
-- P2a：线程后端——线程表、生命周期、协调者与线程的往来、协调者的线程工具与线程接口，见 §11。
+- P2a / P2b：线程前后端——线程表、生命周期、协调者与线程的往来、协调者的线程工具与线程接口、右侧工作台任务面板，见 §10、§11。
+- P3：按 Project 的自动记忆整理与 dreaming——独立整理边界、输入隔离与记忆栏状态展示，见 §12。
 
 ## 2. 数据
 
@@ -30,9 +31,12 @@ Project 是一个人在一个工作目录里的一段长期工作。协调者（
 users/<owner>/
   workspace/.projects/<name>/        # 服务端部署的工作目录可选根
   state/projects/<project_id>/
-    memory/                          # 协调者的项目记忆（MEMORY.md 与主题文件）
+    memory/                          # 协调者与线程共用的项目记忆（MEMORY.md 与主题文件）
     context/                         # 附加上下文文件副本
+    dream/                           # 按项目隔离的自动记忆整理状态（last_run.json）与输入会话目录（sessions/）
     sessions/<session>/              # 协调者与项目线程的 meta.json、overlay.jsonl、input_queue.jsonl
+  state/agents/<agent_id>/dream/sessions/  # 主智能体个人整理的隔离输入（已排除全部项目会话，见 §12）
+  runtime/projects/<agent_workspace>/      # 主智能体全部会话的 transcript，项目协调者与项目线程也在这里
 ```
 
 - 项目状态目录随项目创建、随项目删除；宿主全部经 `confinedfs` 从 owner 数据根逐级进入。
@@ -69,7 +73,7 @@ users/<owner>/
 | `GET /projects/{project_id}/files/download?path=&disposition=` | 下载或内联预览工作目录里的普通文件（`disposition=inline` 支持图片、PDF、Office 与 Range 分段预览，非 PDF 上限 15 MiB） |
 | `POST /projects/{project_id}/files/reveal` | 桌面端在本机文件管理器中定位工作目录里的文件 |
 | `GET /projects/{project_id}/deliverables` | 列出项目协调者与项目线程交付过的文件（`DeliveryView`，新的在前，同一路径只留最近一次） |
-| `GET /projects/{project_id}/memory` | 项目记忆快照（与 Agent 记忆同形状） |
+| `GET /projects/{project_id}/memory` | 项目记忆快照（与 Agent 记忆同形状，额外带最近一次自动整理状态 `maintenance`） |
 | `GET/PUT /projects/{project_id}/memory/file` | 读取 / 按 `expected_revision` 条件写入记忆文件 |
 | `DELETE /projects/{project_id}/memory?path=` | 删除 `memory/` 下的记忆文档并同步清理 `MEMORY.md` 索引行 |
 | `GET /projects/{project_id}/threads` | 按开线程先后列出线程（`ThreadView`：状态、`session_key`、最近回复） |
@@ -138,7 +142,7 @@ users/<owner>/
   - 文件：复用 `RoomWorkspaceView` 与 `WorkspaceFilePreviewPanel`（经 `WorkspaceFileScopeProvider` 切到 `/projects/{project_id}/files/*`），与主智能体共享同一套树形目录、搜索、新建/重命名/删除/上传与全格式预览/编辑（HTML、Markdown、代码、大文本分段、图片、PDF、Office）；目录失效时在文件标签提示重新指定。项目页里消息区的文件解析一律按项目工作目录（与主窗口按 Agent workspace 对应）：回复里提到的工作目录文件（工作目录内的绝对路径、带目录的相对产物路径如 `output/x.html`，以及已加载目录快照里的裸文件名；进入项目时与主窗口一样浅层预载工作目录根）渲染为可点的文件标签，在「文件」标签打开预览；图片内容块、Markdown 图片与生成式 UI 的 `nexus://workspace/` 图片都从项目工作目录取图；协调者对话里的用户附件存在主智能体 workspace（`tmp/attachments/`），不在项目文件面里，只显示为静态标签；指向工作目录之外的绝对路径打开时退回工作目录根；
   - 终端与浏览器：复用工作台终端（`POST /agents/{id}/terminals` 带 `project_id`，以项目工作目录为 cwd）与内置浏览器；项目不存在返回 `project.not_found`，工作目录失效返回 `project.work_dir_missing`；
   - 定时：复用工作台共享「定时」标签（`ScheduledTasksPanel`），只读列出绑定到项目协调者会话的定时任务，管理跳到定时任务页。
-- **设置**：头部齿轮打开，左侧分常规、附加上下文、记忆、工作目录四栏。附加上下文栏支持拖放或点选上传、查看与删除项目附加参考文件（实时生效）；记忆栏上半是项目指令（多行输入与字数），下半是自动记忆：`features/memory` 的文件式目录（「每次都会读取」的 MEMORY.md 与「记忆文件」列表，逐行是文件名、摘要与更新时间），点文件在原处打开正文，可编辑与删除，读写项目记忆目录，没有实时推送。界面不再提供「目标」，接口的 `goal` 字段保留、前端不再写入。名称、指令按 revision 保存；重新指定目录；暂停 / 恢复、归档 / 取消归档；删除需二次确认并说明工作目录不会被删除。`settings` 里的协调者模型等字段运行时尚未使用，界面暂不提供。
+- **设置**：头部齿轮打开，左侧分常规、附加上下文、记忆、工作目录四栏。附加上下文栏支持拖放或点选上传、查看与删除项目附加参考文件（实时生效）；记忆栏上半是项目指令（多行输入与字数），下半是自动记忆：`features/memory` 的文件式目录（顶部显示最近一次自动整理的时间、结果与摘要，下方是「每次都会读取」的 MEMORY.md 与「记忆文件」列表，逐行是文件名、摘要与更新时间），点文件在原处打开正文，可编辑与删除，读写项目记忆目录，没有实时推送。界面不再提供「目标」，接口的 `goal` 字段保留、前端不再写入。名称、指令按 revision 保存；重新指定目录；暂停 / 恢复、归档 / 取消归档；删除需二次确认并说明工作目录不会被删除。`settings` 里的协调者模型等字段运行时尚未使用，界面暂不提供。
 - **一致性**：详情资源绑定 owner 代次与 `projectId`，旧响应丢弃；owner 切换时清空共享项目目录。版本冲突不自动重放，读回最新项目后由用户再次提交。
 
 ## 11. 线程
@@ -160,3 +164,12 @@ users/<owner>/
 - **实时刷新**：线程开合、改名、起轮、一轮结束、人工交互请求出现或收口，以及项目暂停恢复时，宿主广播 `resource_changed{resource: "threads", scope: "project", project_id}`（主窗口线程为 `scope: "main"`）（人工交互经 permission Context 的待处理请求观察者），前端据此重读线程列表，不轮询。
 - **提示词**：线程追加 `prompt_project_thread.md`，对齐 Claude Projects 的线程：任务到了不寒暄，直接列 TodoWrite 开工；只做这条线程的事，不属于它的请协调者另开线程；同目录里可能有别的线程在改文件；协调者与其他线程的消息是同事的请求，不算用户的批准；不旁白，连续两次回复都不需要用户做什么后只更新清单，默认 2–4 句先给结论、长内容写进文件不贴对话；不提 inbox、轮次、会话、ID 与输入标签；每条回复都会交给协调者，所以要能独立看懂；目标变了就改标题；学到就写项目记忆；办完再调用 `close_thread`，等审阅、回答或合并时不收尾。`<cited author="user">` 是用户本人的话。协调者提示词的 Threads 一节对齐 Claude Projects 的协调者：何时开线程（一条消息里几件不相干的事可各开一条）、标题写目标不写步骤、任务要能独立成立；转交用户的要求时带 `quote_user`；开了线程就交给线程，只用一句话告诉用户是哪条线程接了；线程带来结果、阻塞或问题时用一两句话转告用户；线程自己收尾，`close_thread` 只在用户要放弃时用 `stopped`。协调者同样有回复额度、不提内部机制、提问时先按推荐选项往下做。
 
+## 12. 按 Project 的记忆整理与 dreaming（P3）
+
+- **触发与门控**：沿用 `memorymaintenance.Coordinator` 的宿主时钟、并发信号量与 `host` 唤醒模式，与用户 AutoDream 总开关及主智能体的 `memory.dream`（`enabled` / `minHours`）保持一致；只扫描 `status=active` 的项目，暂停（`paused`）与归档（`archived`）项目不触发整理。
+- **输入隔离**：每次整理前经 `confinedfs` 在 `state/projects/<project_id>/dream/sessions/` 准备仅属于本项目的输入目录——只同步本项目协调者会话的 transcript（按 size + mtime 跳过未变更文件）与本项目线程交回的结果摘要（`thread-<id>.jsonl`），并清理过期 `.jsonl`。线程摘要只在任务或回复变化时重写，线程改名或状态变化不产生新输入。
+- **宿主预检**：输入准备好后，宿主按 nxs 同口径判断——项目记忆的完成标记（`memory/memory/.consolidated-at`）距今不足 `minHours`，或完成之后没有变化的输入——直接跳过、不启动 runtime；满足条件才启动一次性 nxs，nxs 仍会再判断一次。
+- **读写边界**：整理 run 以 `SessionWorkspace{CWD: memoryDir, MemoryDir: memoryDir, MemoryMode: read_write}`、`IsMainAgent: false` 启动一次性 `nxs` AutoDream（`minSessions=1`），隔离输入目录经 `MaintenanceTranscriptDir` 作为会话目录只读授予；写入仅限本项目 `memory/`，不加载主智能体个人记忆，也不暴露个人工作区或其他项目目录；工作目录存在时仅作只读根供核对事实。
+- **个人整理排除项目会话**：协调者与线程都以主智能体身份运行，transcript 落在主智能体的 `runtime/projects/` 目录。主智能体的个人整理因此不直接读该目录，而是读宿主准备的 `state/agents/<agent_id>/dream/sessions/`：只放上次个人整理后有变化、且不属于 owner 任何项目（含暂停与归档）协调者或线程会话的 transcript，同样做宿主预检。项目会话归属无法确认时本轮不整理，不把项目内容写进个人记忆。
+- **线程记忆权限**：线程按 §11 与协调者共用 `read_write` 项目记忆；P3 不改变这一点，整理只是项目记忆的又一个写入方。
+- **状态记录与展示**：nxs 整理运行的真实结果（`completed` / `failed`，含时间、更新文件相对路径、摘要或稳定原因码）原子写入 `state/projects/<project_id>/dream/last_run.json`，随 `GET /projects/{project_id}/memory` 的 `maintenance` 字段返回，在项目设置「记忆」栏顶部展示。常规门控跳过（`skipped`）与宿主准备阶段的临时错误不覆盖最近一次结果；失败只记原因码，不落原始错误文本（可能带本机路径），界面显示本地化的「下次巡检会自动重试」。

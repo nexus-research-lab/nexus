@@ -75,6 +75,22 @@ func (r *Repository) List(ctx context.Context, ownerUserID string) ([]Project, e
 		return nil, err
 	}
 	defer rows.Close()
+	return scanProjects(rows)
+}
+
+// ListAllActiveForMaintenance 跨 owner 列出全部处于 active 状态的项目，供后台自动记忆整理使用。
+// 暂停与归档项目在此过滤掉，不进入整理调度。
+func (r *Repository) ListAllActiveForMaintenance(ctx context.Context) ([]Project, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE status = `+
+		r.dialect.Bind(1)+` ORDER BY updated_at DESC, project_id`, protocol.ProjectStatusActive)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanProjects(rows)
+}
+
+func scanProjects(rows *sql.Rows) ([]Project, error) {
 	result := make([]Project, 0)
 	for rows.Next() {
 		value, scanErr := scanProject(rows)

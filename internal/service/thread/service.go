@@ -240,6 +240,46 @@ func (s *Service) mainAgentID(ctx context.Context) string {
 	return agent.AgentID
 }
 
+// MaintenanceThreadSummary 是项目后台自动记忆整理消费的线程快照：结果摘要作为项目整理输入，
+// 对话 ID 用于把线程 transcript 排除出主智能体的个人整理。
+type MaintenanceThreadSummary struct {
+	ThreadID       string
+	ConversationID string
+	Title          string
+	State          protocol.ThreadState
+	Task           string
+	LastReply      string
+	UpdatedAt      time.Time
+}
+
+// ListProjectThreadsForMaintenance 列出项目下的全部线程（含尚无交回结果的线程），供后台记忆整理读取。
+func (s *Service) ListProjectThreadsForMaintenance(
+	ctx context.Context,
+	ownerUserID string,
+	projectID string,
+) ([]MaintenanceThreadSummary, error) {
+	if s == nil || s.repo == nil || ownerUserID == "" || projectID == "" {
+		return nil, nil
+	}
+	items, err := s.repo.List(ctx, ownerUserID, protocol.ProjectThreadScope(projectID))
+	if err != nil {
+		return nil, err
+	}
+	summaries := make([]MaintenanceThreadSummary, 0, len(items))
+	for _, item := range items {
+		summaries = append(summaries, MaintenanceThreadSummary{
+			ThreadID:       item.ThreadID,
+			ConversationID: item.ConversationID,
+			Title:          item.Title,
+			State:          item.State,
+			Task:           item.Task,
+			LastReply:      item.LastReply,
+			UpdatedAt:      item.UpdatedAt,
+		})
+	}
+	return summaries, nil
+}
+
 // sessionKeyOf 是主智能体在某个对话里的 session key；任一为空时为空。
 func sessionKeyOf(mainAgentID string, conversationID string) string {
 	if mainAgentID == "" || conversationID == "" {

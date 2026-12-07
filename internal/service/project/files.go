@@ -153,14 +153,20 @@ func (s *Service) RevealWorkDirFileInFolder(ctx context.Context, projectID strin
 	return filePath, err
 }
 
-// MemorySnapshot 读取项目记忆目录的记忆布局。
+// MemorySnapshot 读取项目记忆目录的记忆布局与最近一次自动整理状态。
 func (s *Service) MemorySnapshot(ctx context.Context, projectID string) (*workspacesvc.MemorySnapshot, error) {
 	var snapshot *workspacesvc.MemorySnapshot
 	err := s.withMemoryDir(ctx, projectID, func(files workspacesvc.Files) error {
 		snapshot = files.MemorySnapshot(ctx)
 		return nil
 	})
-	return snapshot, err
+	if err != nil {
+		return nil, err
+	}
+	if status, statusErr := s.ReadMemoryMaintenanceStatus(authctx.OwnerUserID(ctx), projectID); statusErr == nil && status != nil {
+		snapshot.Maintenance = status
+	}
+	return snapshot, nil
 }
 
 // ReadMemoryFile 读取一份项目记忆文档。
