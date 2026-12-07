@@ -240,17 +240,19 @@ func (s *Service) mainAgentID(ctx context.Context) string {
 	return agent.AgentID
 }
 
-// MaintenanceThreadSummary 是项目后台自动记忆整理消费的线程结果摘要。
+// MaintenanceThreadSummary 是项目后台自动记忆整理消费的线程快照：结果摘要作为项目整理输入，
+// 对话 ID 用于把线程 transcript 排除出主智能体的个人整理。
 type MaintenanceThreadSummary struct {
-	ThreadID  string
-	Title     string
-	State     protocol.ThreadState
-	Task      string
-	LastReply string
-	UpdatedAt time.Time
+	ThreadID       string
+	ConversationID string
+	Title          string
+	State          protocol.ThreadState
+	Task           string
+	LastReply      string
+	UpdatedAt      time.Time
 }
 
-// ListProjectThreadsForMaintenance 列出项目下已有交回结果摘要的线程，供项目记忆整理读取。
+// ListProjectThreadsForMaintenance 列出项目下的全部线程（含尚无交回结果的线程），供后台记忆整理读取。
 func (s *Service) ListProjectThreadsForMaintenance(
 	ctx context.Context,
 	ownerUserID string,
@@ -265,16 +267,14 @@ func (s *Service) ListProjectThreadsForMaintenance(
 	}
 	summaries := make([]MaintenanceThreadSummary, 0, len(items))
 	for _, item := range items {
-		if item.LastReply == "" {
-			continue
-		}
 		summaries = append(summaries, MaintenanceThreadSummary{
-			ThreadID:  item.ThreadID,
-			Title:     item.Title,
-			State:     item.State,
-			Task:      item.Task,
-			LastReply: item.LastReply,
-			UpdatedAt: item.UpdatedAt,
+			ThreadID:       item.ThreadID,
+			ConversationID: item.ConversationID,
+			Title:          item.Title,
+			State:          item.State,
+			Task:           item.Task,
+			LastReply:      item.LastReply,
+			UpdatedAt:      item.UpdatedAt,
 		})
 	}
 	return summaries, nil

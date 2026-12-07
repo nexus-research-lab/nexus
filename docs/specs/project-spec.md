@@ -35,6 +35,8 @@ users/<owner>/
     context/                         # 附加上下文文件副本
     dream/                           # 按项目隔离的自动记忆整理状态（last_run.json）与输入会话目录（sessions/）
     sessions/<session>/              # 协调者与项目线程的 meta.json、overlay.jsonl、input_queue.jsonl
+  state/agents/<agent_id>/dream/sessions/  # 主智能体个人整理的隔离输入（已排除全部项目会话，见 §12）
+  runtime/projects/<agent_workspace>/      # 主智能体全部会话的 transcript，项目协调者与项目线程也在这里
 ```
 
 - 项目状态目录随项目创建、随项目删除；宿主全部经 `confinedfs` 从 owner 数据根逐级进入。
@@ -165,7 +167,9 @@ users/<owner>/
 ## 12. 按 Project 的记忆整理与 dreaming（P3）
 
 - **触发与门控**：沿用 `memorymaintenance.Coordinator` 的宿主时钟、并发信号量与 `host` 唤醒模式，与用户 AutoDream 总开关及主智能体的 `memory.dream`（`enabled` / `minHours`）保持一致；只扫描 `status=active` 的项目，暂停（`paused`）与归档（`archived`）项目不触发整理。
-- **输入隔离**：每次整理前经 `confinedfs` 在 `state/projects/<project_id>/dream/sessions/` 准备仅属于本项目的输入目录——仅同步本项目协调者会话的 transcript（按 size + mtime 跳过未变更文件）与本项目线程交回的结果摘要（`thread-<id>.jsonl`），并清理过期 `.jsonl`；没有新输入时直接跳过而不启动运行时。
-- **读写边界**：整理 run 以 `SessionWorkspace{CWD: memoryDir, MemoryDir: memoryDir, MemoryMode: read_write}`、`SessionDataDir: dream/sessions/` 与 `IsMainAgent: false` 启动一次性 `nxs` AutoDream（`minSessions=1`），写入仅限本项目 `memory/`，不加载主智能体个人记忆，也不暴露个人工作区或其他项目目录；工作目录存在时仅作只读根供核对事实。
-- **状态记录与展示**：真实执行结果（`completed` / `failed`，含时间、更新文件相对路径、摘要或失败原因）原子写入 `state/projects/<project_id>/dream/last_run.json`（常规门控跳过 `skipped` 不覆盖最近一次真实结果），随 `GET /projects/{project_id}/memory` 的 `maintenance` 字段返回，在项目设置「记忆」栏顶部展示。
-
+- **输入隔离**：每次整理前经 `confinedfs` 在 `state/projects/<project_id>/dream/sessions/` 准备仅属于本项目的输入目录——只同步本项目协调者会话的 transcript（按 size + mtime 跳过未变更文件）与本项目线程交回的结果摘要（`thread-<id>.jsonl`），并清理过期 `.jsonl`。线程摘要只在任务或回复变化时重写，线程改名或状态变化不产生新输入。
+- **宿主预检**：输入准备好后，宿主按 nxs 同口径判断——项目记忆的完成标记（`memory/memory/.consolidated-at`）距今不足 `minHours`，或完成之后没有变化的输入——直接跳过、不启动 runtime；满足条件才启动一次性 nxs，nxs 仍会再判断一次。
+- **读写边界**：整理 run 以 `SessionWorkspace{CWD: memoryDir, MemoryDir: memoryDir, MemoryMode: read_write}`、`IsMainAgent: false` 启动一次性 `nxs` AutoDream（`minSessions=1`），隔离输入目录经 `MaintenanceTranscriptDir` 作为会话目录只读授予；写入仅限本项目 `memory/`，不加载主智能体个人记忆，也不暴露个人工作区或其他项目目录；工作目录存在时仅作只读根供核对事实。
+- **个人整理排除项目会话**：协调者与线程都以主智能体身份运行，transcript 落在主智能体的 `runtime/projects/` 目录。主智能体的个人整理因此不直接读该目录，而是读宿主准备的 `state/agents/<agent_id>/dream/sessions/`：只放上次个人整理后有变化、且不属于 owner 任何项目（含暂停与归档）协调者或线程会话的 transcript，同样做宿主预检。项目会话归属无法确认时本轮不整理，不把项目内容写进个人记忆。
+- **线程记忆权限**：线程按 §11 与协调者共用 `read_write` 项目记忆；P3 不改变这一点，整理只是项目记忆的又一个写入方。
+- **状态记录与展示**：nxs 整理运行的真实结果（`completed` / `failed`，含时间、更新文件相对路径、摘要或稳定原因码）原子写入 `state/projects/<project_id>/dream/last_run.json`，随 `GET /projects/{project_id}/memory` 的 `maintenance` 字段返回，在项目设置「记忆」栏顶部展示。常规门控跳过（`skipped`）与宿主准备阶段的临时错误不覆盖最近一次结果；失败只记原因码，不落原始错误文本（可能带本机路径），界面显示本地化的「下次巡检会自动重试」。

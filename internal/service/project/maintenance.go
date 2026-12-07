@@ -6,6 +6,8 @@ package project
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -19,6 +21,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/infra/confinedfs"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	workspacesvc "github.com/nexus-research-lab/nexus/internal/service/workspace"
+	projectstore "github.com/nexus-research-lab/nexus/internal/storage/project"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
 )
 
@@ -63,24 +66,57 @@ func (s *Service) ListProjectsForMemoryMaintenance(ctx context.Context) ([]Maint
 		if item.Status != protocol.ProjectStatusActive {
 			continue
 		}
-		memoryDir := filepath.Join(appfs.UserDataRoot(item.OwnerUserID), stateRelative(item.ProjectID, stateMemoryDir))
-		result = append(result, MaintenanceProject{
-			ProjectID:      item.ProjectID,
-			OwnerUserID:    item.OwnerUserID,
-			Name:           item.Name,
-			WorkDir:        item.WorkDir,
-			Status:         item.Status,
-			ConversationID: item.ConversationID,
-			MemoryDir:      memoryDir,
-		})
+		result = append(result, maintenanceProjectOf(item))
 	}
 	return result, nil
 }
 
+// ListOwnerProjectsForMemoryIsolation 返回 owner 的全部项目（含暂停与归档）。
+// 主智能体个人整理据此排除所有项目对话的 transcript，项目内容不进入个人记忆。
+func (s *Service) ListOwnerProjectsForMemoryIsolation(ctx context.Context, ownerUserID string) ([]MaintenanceProject, error) {
+	if s == nil || s.repo == nil || ownerUserID == "" {
+		return nil, nil
+	}
+	items, err := s.repo.List(ctx, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]MaintenanceProject, 0, len(items))
+	for _, item := range items {
+		result = append(result, maintenanceProjectOf(item))
+	}
+	return result, nil
+}
+
+func maintenanceProjectOf(item projectstore.Project) MaintenanceProject {
+	return MaintenanceProject{
+		ProjectID:      item.ProjectID,
+		OwnerUserID:    item.OwnerUserID,
+		Name:           item.Name,
+		WorkDir:        item.WorkDir,
+		Status:         item.Status,
+		ConversationID: item.ConversationID,
+		MemoryDir:      filepath.Join(appfs.UserDataRoot(item.OwnerUserID), stateRelative(item.ProjectID, stateMemoryDir)),
+	}
+}
+
+// DreamInputs 是项目整理的隔离输入目录与宿主预检数据。
+type DreamInputs struct {
+	// Dir 是输入目录的绝对路径，作为一次性 nxs 整理的会话目录。
+	Dir string
+	// Total 是输入目录里的会话总数（协调者 transcript 与有结果的线程摘要）。
+	Total int
+	// Pending 是项目记忆上次整理后有变化的会话数，口径与 nxs 的会话门槛一致。
+	Pending int
+	// ConsolidatedAt 是项目记忆最近一次整理完成时间；零值表示尚未整理过。
+	ConsolidatedAt time.Time
+}
+
 // PrepareDreamSessionsDir 在项目状态目录下准备仅包含本项目输入的隔离 transcript 目录：
 // 1. 仅复制本项目协调者会话的 transcript（按 size + mtime 跳过未变更文件，保持 mtime 稳定）；
-// 2. 将本项目线程交回的结果摘要写入 thread-<id>.jsonl（正文不变时不重写）；
-// 3. 清理不属于当前集合的过期 .jsonl 文件，确保 nxs AutoDream 不会读到其他项目或个人会话。
+// 2. 将本项目线程交回的结果摘要写入 thread-<id>.jsonl（任务与回复不变时不重写，改名或状态变化不触发整理）；
+// 3. 清理不属于当前集合的过期 .jsonl 文件，确保 nxs AutoDream 不会读到其他项目或个人会话；
+// 4. 读取项目记忆的整理完成时间并统计之后有变化的输入，供宿主在启动 runtime 前预检。
 func (s *Service) PrepareDreamSessionsDir(
 	ctx context.Context,
 	ownerUserID string,
@@ -88,33 +124,33 @@ func (s *Service) PrepareDreamSessionsDir(
 	mainAgentWorkspace string,
 	coordinatorSessionIDs []string,
 	threads []ThreadDreamSummary,
-) (string, int, error) {
+) (DreamInputs, error) {
 	if err := ctx.Err(); err != nil {
-		return "", 0, err
+		return DreamInputs{}, err
 	}
 	if ownerUserID == "" || projectID == "" {
-		return "", 0, ErrInvalidInput
+		return DreamInputs{}, ErrInvalidInput
 	}
 	ownerRoot, err := openOwnerRoot(ownerUserID)
 	if err != nil {
-		return "", 0, err
+		return DreamInputs{}, err
 	}
 	defer ownerRoot.Close()
 
 	// 项目已被删除时不重新建出其状态目录。
 	if _, err = ownerRoot.Stat(stateRelative(projectID)); err != nil {
-		return "", 0, err
+		return DreamInputs{}, err
 	}
 	dirMode := appfs.RuntimeCollaborativeDirectoryMode(0o700)
 	fileMode := appfs.RuntimeCollaborativeFileMode(0o600)
 	// 确保记忆目录存在，避免新项目首次整理前缺目录。
 	if err = ownerRoot.MkdirAll(stateRelative(projectID, stateMemoryDir), dirMode); err != nil {
-		return "", 0, err
+		return DreamInputs{}, err
 	}
 	sessionsRel := stateRelative(projectID, stateDreamDir, stateDreamSessionsDir)
 	sessionsRoot, err := ownerRoot.OpenOrCreateRootNoSymlink(sessionsRel, dirMode)
 	if err != nil {
-		return "", 0, err
+		return DreamInputs{}, err
 	}
 	defer sessionsRoot.Close()
 
@@ -122,19 +158,19 @@ func (s *Service) PrepareDreamSessionsDir(
 	inputCount := 0
 
 	if mainAgentWorkspace != "" && len(coordinatorSessionIDs) > 0 {
-		projectSlug := workspacestore.TranscriptProjectDirectoryName(mainAgentWorkspace)
+		transcriptsRel := workspacestore.TranscriptSessionDataRelDir(mainAgentWorkspace)
 		for _, sessionID := range coordinatorSessionIDs {
 			if err = ctx.Err(); err != nil {
-				return "", 0, err
+				return DreamInputs{}, err
 			}
 			if !isSingleSafeSegment(sessionID) {
 				continue
 			}
 			fileName := sessionID + ".jsonl"
-			srcRel := filepath.Join("runtime", "projects", projectSlug, fileName)
-			copied, copyErr := syncTranscriptFile(ownerRoot, srcRel, sessionsRoot, fileName, fileMode)
+			srcRel := filepath.Join(transcriptsRel, fileName)
+			copied, copyErr := workspacestore.SyncDreamTranscript(ownerRoot, srcRel, sessionsRoot, fileName, fileMode)
 			if copyErr != nil {
-				return "", 0, copyErr
+				return DreamInputs{}, copyErr
 			}
 			if copied {
 				expected[fileName] = struct{}{}
@@ -145,28 +181,36 @@ func (s *Service) PrepareDreamSessionsDir(
 
 	for _, summary := range threads {
 		if err = ctx.Err(); err != nil {
-			return "", 0, err
+			return DreamInputs{}, err
 		}
 		if !isSingleSafeSegment(summary.ThreadID) || strings.TrimSpace(summary.LastReply) == "" {
 			continue
 		}
 		fileName := "thread-" + summary.ThreadID + ".jsonl"
-		payload, marshalErr := marshalThreadDreamJSONL(summary)
-		if marshalErr != nil {
-			return "", 0, marshalErr
-		}
-		if err = syncBytesIfChanged(sessionsRoot, fileName, payload, fileMode); err != nil {
-			return "", 0, err
+		if err = syncThreadDreamSummary(sessionsRoot, fileName, summary, fileMode); err != nil {
+			return DreamInputs{}, err
 		}
 		expected[fileName] = struct{}{}
 		inputCount++
 	}
 
-	if err = pruneStaleDreamSessions(sessionsRoot, expected); err != nil {
-		return "", 0, err
+	if err = workspacestore.PruneDreamInputs(sessionsRoot, expected); err != nil {
+		return DreamInputs{}, err
 	}
-	absDir := filepath.Join(appfs.UserDataRoot(ownerUserID), sessionsRel)
-	return absDir, inputCount, nil
+	consolidatedAt, err := workspacestore.DreamConsolidatedAt(ownerRoot, stateRelative(projectID, stateMemoryDir))
+	if err != nil {
+		return DreamInputs{}, err
+	}
+	pending, err := workspacestore.CountDreamInputsSince(sessionsRoot, consolidatedAt)
+	if err != nil {
+		return DreamInputs{}, err
+	}
+	return DreamInputs{
+		Dir:            filepath.Join(appfs.UserDataRoot(ownerUserID), sessionsRel),
+		Total:          inputCount,
+		Pending:        pending,
+		ConsolidatedAt: consolidatedAt,
+	}, nil
 }
 
 // RecordMemoryMaintenanceStatus 原子写入项目最近一次自动记忆整理的时间与结果。
@@ -246,79 +290,15 @@ func (s *Service) ReadMemoryMaintenanceStatus(
 	return &status, nil
 }
 
-// syncTranscriptFile 仅在源文件存在且大小或修改时间发生变化时流式同步，避免无变更时刷新 mtime 触发误整理。
-func syncTranscriptFile(
-	ownerRoot *confinedfs.Root,
-	srcRel string,
-	dstRoot *confinedfs.Root,
-	dstName string,
-	perm os.FileMode,
-) (bool, error) {
-	srcInfo, err := ownerRoot.Lstat(srcRel)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if !srcInfo.Mode().IsRegular() || srcInfo.Size() == 0 {
-		return false, nil
-	}
-	if dstInfo, dstErr := dstRoot.Lstat(dstName); dstErr == nil &&
-		dstInfo.Mode().IsRegular() &&
-		dstInfo.Size() == srcInfo.Size() &&
-		!srcInfo.ModTime().After(dstInfo.ModTime()) {
-		return true, nil
-	}
-	srcFile, err := ownerRoot.OpenFileNoSymlink(srcRel, os.O_RDONLY, 0)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	defer srcFile.Close()
-	if err = dstRoot.WriteFileAtomicFrom(dstName, srcFile, perm); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
-// syncBytesIfChanged 仅在正文变化时重写，保持文件 mtime 在无变更时稳定。
-func syncBytesIfChanged(root *confinedfs.Root, name string, payload []byte, perm os.FileMode) error {
-	if existing, err := root.ReadFile(name); err == nil && bytes.Equal(existing, payload) {
-		return nil
-	}
-	return root.WriteFileAtomic(name, payload, perm)
-}
-
-func pruneStaleDreamSessions(root *confinedfs.Root, expected map[string]struct{}) error {
-	entries, err := fs.ReadDir(root.FS(), ".")
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if !strings.HasSuffix(name, ".jsonl") {
-			continue
-		}
-		if _, keep := expected[name]; keep {
-			continue
-		}
-		if removeErr := root.Remove(name); removeErr != nil && !errors.Is(removeErr, fs.ErrNotExist) {
-			return removeErr
-		}
-	}
-	return nil
-}
-
 type threadDreamRecord struct {
-	Type      string            `json:"type"`
-	ThreadID  string            `json:"thread_id"`
-	Title     string            `json:"title,omitempty"`
-	State     string            `json:"state,omitempty"`
-	Timestamp string            `json:"timestamp,omitempty"`
-	Message   threadDreamMsgDoc `json:"message"`
+	Type     string `json:"type"`
+	ThreadID string `json:"thread_id"`
+	// ContentDigest 只覆盖任务与回复：线程改名或状态变化不改变它，摘要文件也就不重写、不触发整理。
+	ContentDigest string            `json:"content_digest,omitempty"`
+	Title         string            `json:"title,omitempty"`
+	State         string            `json:"state,omitempty"`
+	Timestamp     string            `json:"timestamp,omitempty"`
+	Message       threadDreamMsgDoc `json:"message"`
 }
 
 type threadDreamMsgDoc struct {
@@ -326,7 +306,29 @@ type threadDreamMsgDoc struct {
 	Content string `json:"content"`
 }
 
-func marshalThreadDreamJSONL(summary ThreadDreamSummary) ([]byte, error) {
+// syncThreadDreamSummary 只在任务或回复变化时重写线程摘要；标题、状态与时间保留回复落地时的值。
+func syncThreadDreamSummary(root *confinedfs.Root, name string, summary ThreadDreamSummary, perm os.FileMode) error {
+	digest := threadDreamContentDigest(summary)
+	if existing, err := root.ReadFile(name); err == nil {
+		firstLine, _, _ := bytes.Cut(existing, []byte("\n"))
+		var record threadDreamRecord
+		if json.Unmarshal(firstLine, &record) == nil && record.ContentDigest == digest {
+			return nil
+		}
+	}
+	payload, err := marshalThreadDreamJSONL(summary, digest)
+	if err != nil {
+		return err
+	}
+	return root.WriteFileAtomic(name, payload, perm)
+}
+
+func threadDreamContentDigest(summary ThreadDreamSummary) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(summary.Task) + "\x00" + strings.TrimSpace(summary.LastReply)))
+	return hex.EncodeToString(sum[:])
+}
+
+func marshalThreadDreamJSONL(summary ThreadDreamSummary, digest string) ([]byte, error) {
 	ts := ""
 	if !summary.UpdatedAt.IsZero() {
 		ts = summary.UpdatedAt.UTC().Format(time.RFC3339)
@@ -345,12 +347,13 @@ func marshalThreadDreamJSONL(summary ThreadDreamSummary) ([]byte, error) {
 	}
 	records := []threadDreamRecord{
 		{
-			Type:      "user",
-			ThreadID:  summary.ThreadID,
-			Title:     summary.Title,
-			State:     string(summary.State),
-			Timestamp: ts,
-			Message:   threadDreamMsgDoc{Role: "user", Content: promptBuilder.String()},
+			Type:          "user",
+			ThreadID:      summary.ThreadID,
+			ContentDigest: digest,
+			Title:         summary.Title,
+			State:         string(summary.State),
+			Timestamp:     ts,
+			Message:       threadDreamMsgDoc{Role: "user", Content: promptBuilder.String()},
 		},
 		{
 			Type:      "assistant",

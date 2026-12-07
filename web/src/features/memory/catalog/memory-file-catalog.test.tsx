@@ -82,12 +82,13 @@ it("renders last completed consolidation time, updated file count, and summary",
   expect(screen.getByText("Merged billing v2 API decisions into billing.md.")).toBeTruthy();
 });
 
-it("renders failure status and error reason when the last consolidation failed", () => {
+it("renders failure status with a retry hint instead of the raw error when the last consolidation failed", () => {
   renderCatalog({
-    error: "provider timeout",
     last_run_at: "2026-12-07T09:45:00Z",
+    reason: "execution_failed",
     status: "failed",
   });
   expect(screen.getByText(/Failed/)).toBeTruthy();
-  expect(screen.getByText("provider timeout")).toBeTruthy();
+  expect(screen.getByText("The consolidation run failed. It will retry on the next check.")).toBeTruthy();
+  expect(screen.queryByText("execution_failed")).toBeNull();
 });

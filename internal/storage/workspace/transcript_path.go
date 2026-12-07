@@ -184,11 +184,7 @@ func TranscriptProjectDirectoryName(workspacePath string) string {
 // Agent workspace 对应的项目目录。它与运行 cwd 无关，项目会话改用项目工作目录时
 // transcript 也仍落在这里，宿主按 Agent workspace 即可找到。
 func TranscriptSessionDataDir(ownerUserID string, workspacePath string) string {
-	return filepath.Join(
-		appfs.UserRuntimeRoot(ownerUserID),
-		"projects",
-		TranscriptProjectDirectoryName(workspacePath),
-	)
+	return filepath.Join(appfs.UserDataRoot(ownerUserID), TranscriptSessionDataRelDir(workspacePath))
 }
 
 // TranscriptProjectDirectoryNames 返回迁移场景下可能出现的项目目录名。

@@ -131,7 +131,7 @@ func TestPrepareDreamSessionsDirIsolatesProjectInputsAndRecordsStatus(t *testing
 		},
 	}
 
-	dreamDir, count, err := svc.PrepareDreamSessionsDir(
+	inputs, err := svc.PrepareDreamSessionsDir(
 		ctx,
 		ownerID,
 		projA.ProjectID,
@@ -142,8 +142,9 @@ func TestPrepareDreamSessionsDirIsolatesProjectInputsAndRecordsStatus(t *testing
 	if err != nil {
 		t.Fatalf("PrepareDreamSessionsDir: %v", err)
 	}
-	if count != 2 {
-		t.Fatalf("inputCount = %d, want 2 (coordinator + 1 non-empty thread)", count)
+	dreamDir := inputs.Dir
+	if inputs.Total != 2 || inputs.Pending != 2 || !inputs.ConsolidatedAt.IsZero() {
+		t.Fatalf("inputs = %+v, want 2 total/pending (coordinator + 1 non-empty thread) and never consolidated", inputs)
 	}
 
 	entries, err := os.ReadDir(dreamDir)
@@ -166,7 +167,7 @@ func TestPrepareDreamSessionsDirIsolatesProjectInputsAndRecordsStatus(t *testing
 		t.Fatal(err)
 	}
 	time.Sleep(15 * time.Millisecond)
-	_, count2, err := svc.PrepareDreamSessionsDir(
+	inputs2, err := svc.PrepareDreamSessionsDir(
 		ctx,
 		ownerID,
 		projA.ProjectID,
@@ -177,8 +178,8 @@ func TestPrepareDreamSessionsDirIsolatesProjectInputsAndRecordsStatus(t *testing
 	if err != nil {
 		t.Fatalf("second PrepareDreamSessionsDir: %v", err)
 	}
-	if count2 != 1 {
-		t.Fatalf("second inputCount = %d, want 1", count2)
+	if inputs2.Total != 1 {
+		t.Fatalf("second inputs = %+v, want 1 total", inputs2)
 	}
 	coordStatAfter, err := os.Stat(filepath.Join(dreamDir, "proj-a-coord.jsonl"))
 	if err != nil {
@@ -246,7 +247,100 @@ func TestPrepareDreamSessionsDirIsolatesProjectInputsAndRecordsStatus(t *testing
 	if _, err := os.Stat(filepath.Join(appfs.UserDataRoot(ownerID), stateRelative(projA.ProjectID))); !os.IsNotExist(err) {
 		t.Fatalf("deleted project state dir was recreated: err=%v", err)
 	}
-	if _, _, err := svc.PrepareDreamSessionsDir(ctx, ownerID, projA.ProjectID, mainWorkspace, []string{"proj-a-coord"}, nil); err == nil || !strings.Contains(err.Error(), "no such file") && !os.IsNotExist(err) {
+	if _, err := svc.PrepareDreamSessionsDir(ctx, ownerID, projA.ProjectID, mainWorkspace, []string{"proj-a-coord"}, nil); err == nil || !strings.Contains(err.Error(), "no such file") && !os.IsNotExist(err) {
 		t.Fatalf("PrepareDreamSessionsDir for deleted project err = %v, want not exist", err)
+	}
+}
+
+func TestPrepareDreamSessionsDirCountsOnlyChangesSinceConsolidation(t *testing.T) {
+	cfg := handlertest.NewConfig(t)
+	handlertest.MigrateSQLite(t, cfg.DatabaseURL)
+	db, err := sql.Open("sqlite", cfg.DatabaseURL)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	svc := NewService(projectstore.NewRepository(cfg, db))
+	ownerID := "owner-1"
+	ctx := authctx.WithPrincipal(context.Background(), &authctx.Principal{UserID: ownerID, Role: authctx.RoleOwner})
+	proj, err := svc.Create(ctx, CreateInput{WorkDir: t.TempDir(), Name: "project"})
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	mainWorkspace := filepath.Join(appfs.UserDataRoot(ownerID), "workspace", "main-agent")
+	if err = os.MkdirAll(mainWorkspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	thread := ThreadDreamSummary{
+		ThreadID:  "thr_1",
+		Title:     "Original title",
+		State:     protocol.ThreadOpen,
+		Task:      "Do the thing",
+		LastReply: "Did the thing.",
+		UpdatedAt: time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC),
+	}
+	inputs, err := svc.PrepareDreamSessionsDir(ctx, ownerID, proj.ProjectID, mainWorkspace, nil, []ThreadDreamSummary{thread})
+	if err != nil {
+		t.Fatalf("PrepareDreamSessionsDir: %v", err)
+	}
+	summaryPath := filepath.Join(inputs.Dir, "thread-thr_1.jsonl")
+	before, err := os.Stat(summaryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// nxs 在项目记忆根下记录整理完成时间（memory/.consolidated-at）。
+	marker := filepath.Join(appfs.UserDataRoot(ownerID), stateRelative(proj.ProjectID, stateMemoryDir), "memory", ".consolidated-at")
+	if err = os.MkdirAll(filepath.Dir(marker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	consolidatedAt := before.ModTime().Add(time.Second)
+	if err = os.Chtimes(marker, consolidatedAt, consolidatedAt); err != nil {
+		t.Fatal(err)
+	}
+
+	// 改名与状态变化不改变任务与回复：摘要文件不重写，也就没有新输入。
+	thread.Title = "Renamed"
+	thread.State = protocol.ThreadDone
+	thread.UpdatedAt = thread.UpdatedAt.Add(time.Hour)
+	inputs, err = svc.PrepareDreamSessionsDir(ctx, ownerID, proj.ProjectID, mainWorkspace, nil, []ThreadDreamSummary{thread})
+	if err != nil {
+		t.Fatalf("PrepareDreamSessionsDir after rename: %v", err)
+	}
+	after, err := os.Stat(summaryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.ModTime().Equal(before.ModTime()) {
+		t.Fatalf("rename rewrote thread summary: before=%v after=%v", before.ModTime(), after.ModTime())
+	}
+	if inputs.Total != 1 || inputs.Pending != 0 || !inputs.ConsolidatedAt.Equal(consolidatedAt) {
+		t.Fatalf("inputs after rename = %+v, want 1 total, 0 pending, consolidated at %v", inputs, consolidatedAt)
+	}
+
+	// 新回复会重写摘要，成为整理后的新输入。
+	thread.LastReply = "Did the thing and the follow-up."
+	inputs, err = svc.PrepareDreamSessionsDir(ctx, ownerID, proj.ProjectID, mainWorkspace, nil, []ThreadDreamSummary{thread})
+	if err != nil {
+		t.Fatalf("PrepareDreamSessionsDir after reply: %v", err)
+	}
+	// 文件系统 mtime 精度可能低于测试间隔：把标记挪回去，只验证摘要正文已经更新。
+	if err = os.Chtimes(marker, before.ModTime(), before.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	inputs, err = svc.PrepareDreamSessionsDir(ctx, ownerID, proj.ProjectID, mainWorkspace, nil, []ThreadDreamSummary{thread})
+	if err != nil {
+		t.Fatalf("PrepareDreamSessionsDir recount: %v", err)
+	}
+	content, err := os.ReadFile(summaryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(content), "follow-up") || inputs.Pending != 1 {
+		t.Fatalf("new reply not staged: pending=%d content=%s", inputs.Pending, content)
 	}
 }

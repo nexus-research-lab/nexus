@@ -49,9 +49,12 @@ func (w *SessionWorkspace) validate() error {
 	return nil
 }
 
-// sessionDataDir 返回需要下发给 nxs 的会话数据目录：只有 cwd 偏离 Agent workspace 时才固定，
-// 否则 runtime 按 cwd 推导出的默认目录本来就是这里。
+// sessionDataDir 返回需要下发给 nxs 的会话数据目录：后台整理的隔离输入目录总是下发；
+// 其余只有 cwd 偏离 Agent workspace 时才固定，否则 runtime 按 cwd 推导出的默认目录本来就是这里。
 func (input AgentClientOptionsInput) sessionDataDir(isNXS bool) string {
+	if maintenanceDir := strings.TrimSpace(input.MaintenanceTranscriptDir); isNXS && maintenanceDir != "" {
+		return maintenanceDir
+	}
 	dataDir := strings.TrimSpace(input.SessionDataDir)
 	if !isNXS || dataDir == "" || input.SessionWorkspace == nil {
 		return ""
@@ -70,9 +73,12 @@ func (input AgentClientOptionsInput) runtimeCWD() string {
 	return strings.TrimSpace(input.WorkspacePath)
 }
 
-// readOnlyRoots 是 cwd 之外只读授予的根：Skill 库、会话额外只读根与只读记忆目录。
+// readOnlyRoots 是 cwd 之外只读授予的根：Skill 库、后台整理输入目录、会话额外只读根与只读记忆目录。
 func (input AgentClientOptionsInput) readOnlyRoots() []string {
 	roots := slices.Clone(input.SkillDirectories)
+	if maintenanceDir := strings.TrimSpace(input.MaintenanceTranscriptDir); maintenanceDir != "" {
+		roots = append(roots, maintenanceDir)
+	}
 	if ws := input.SessionWorkspace; ws != nil {
 		roots = append(roots, ws.ReadRoots...)
 		if ws.MemoryMode == MemoryReadOnly {

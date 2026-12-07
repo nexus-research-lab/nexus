@@ -105,7 +105,10 @@ type AgentClientOptionsInput struct {
 	// SessionDataDir 是 nxs 会话文件的固定数据目录（绝对路径），与 cwd 无关；其他 runtime 忽略。
 	// 只在 cwd 被覆盖时下发：cwd 就是 Agent workspace 时默认目录与它相同，不必要求 runtime 新能力。
 	SessionDataDir string
-	SettingSources []string
+	// MaintenanceTranscriptDir 是宿主为一次性后台记忆整理准备的隔离输入目录（绝对路径）：
+	// 设置时总是作为 nxs 会话目录下发并只读授予，覆盖 SessionDataDir，使整理只看到宿主放进去的会话。
+	MaintenanceTranscriptDir string
+	SettingSources           []string
 	// BaseSystemPrompt 只替换 nxs 内置的静态底座提示词，保留记忆、环境等动态段；其他 runtime 忽略。
 	BaseSystemPrompt          string
 	AppendSystemPrompt        string
