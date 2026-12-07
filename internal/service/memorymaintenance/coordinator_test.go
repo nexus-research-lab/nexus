@@ -5,8 +5,10 @@ package memorymaintenance
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -14,9 +16,12 @@ import (
 	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
 	"github.com/nexus-research-lab/nexus/internal/config"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
+	"github.com/nexus-research-lab/nexus/internal/runtime/clientopts"
 	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
 	preferencessvc "github.com/nexus-research-lab/nexus/internal/service/preferences"
+	projectsvc "github.com/nexus-research-lab/nexus/internal/service/project"
 	runtimeselectionsvc "github.com/nexus-research-lab/nexus/internal/service/runtimeselection"
+	workspacepkg "github.com/nexus-research-lab/nexus/internal/service/workspace"
 )
 
 type fakeAgentCatalog struct {
@@ -174,4 +179,257 @@ func waitForCallCount(t *testing.T, runner *fakeDreamRunner, want int) {
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatalf("call count = %d, want %d", runner.callCount(), want)
+}
+
+type fakeProjectCatalog struct {
+	mu       sync.Mutex
+	projects []projectsvc.MaintenanceProject
+	recorded map[string][]workspacepkg.MemoryMaintenanceStatus
+}
+
+func (f *fakeProjectCatalog) ListProjectsForMemoryMaintenance(context.Context) ([]projectsvc.MaintenanceProject, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]projectsvc.MaintenanceProject(nil), f.projects...), nil
+}
+
+func (f *fakeProjectCatalog) PrepareDreamSessionsDir(
+	context.Context, string, string, string, []string, []projectsvc.ThreadDreamSummary,
+) (string, int, error) {
+	return "", 0, nil
+}
+
+func (f *fakeProjectCatalog) RecordMemoryMaintenanceStatus(
+	_ context.Context,
+	_ string,
+	projectID string,
+	status workspacepkg.MemoryMaintenanceStatus,
+) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.recorded == nil {
+		f.recorded = map[string][]workspacepkg.MemoryMaintenanceStatus{}
+	}
+	f.recorded[projectID] = append(f.recorded[projectID], status)
+	return nil
+}
+
+func (f *fakeProjectCatalog) statuses(projectID string) []workspacepkg.MemoryMaintenanceStatus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]workspacepkg.MemoryMaintenanceStatus(nil), f.recorded[projectID]...)
+}
+
+type fakeProjectDreamRunner struct {
+	fakeDreamRunner
+	mu           sync.Mutex
+	projectCalls []string
+	projectRes   map[string]agentclient.AutoDreamResult
+	projectErr   map[string]error
+	projectDone  chan string
+}
+
+func (f *fakeProjectDreamRunner) tryProjectAutoDream(
+	_ context.Context,
+	projectValue projectsvc.MaintenanceProject,
+	_ protocol.Agent,
+	_ float64,
+) (agentclient.AutoDreamResult, error) {
+	f.mu.Lock()
+	f.projectCalls = append(f.projectCalls, projectValue.ProjectID)
+	res := f.projectRes[projectValue.ProjectID]
+	err := f.projectErr[projectValue.ProjectID]
+	f.mu.Unlock()
+	select {
+	case f.projectDone <- projectValue.ProjectID:
+	default:
+	}
+	return res, err
+}
+
+type fakeProviderResolver struct{}
+
+func (fakeProviderResolver) ResolveRuntimeConfig(
+	_ context.Context,
+	provider string,
+	model string,
+) (*clientopts.RuntimeConfig, error) {
+	return &clientopts.RuntimeConfig{
+		Provider:  provider,
+		Model:     model,
+		AuthToken: "test-key",
+		BaseURL:   "https://example.invalid",
+	}, nil
+}
+
+func TestCoordinatorRunOnceTriggersOnlyActiveProjectsAndPreservesStatus(t *testing.T) {
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	mainAgent := newDreamTestAgent(t, "main-agent", true)
+	mainAgent.IsMain = true
+
+	projects := &fakeProjectCatalog{
+		projects: []projectsvc.MaintenanceProject{
+			{ProjectID: "proj-active", OwnerUserID: "owner-1", Status: protocol.ProjectStatusActive, MemoryDir: t.TempDir()},
+			{ProjectID: "proj-paused", OwnerUserID: "owner-1", Status: protocol.ProjectStatusPaused, MemoryDir: t.TempDir()},
+			{ProjectID: "proj-archived", OwnerUserID: "owner-1", Status: protocol.ProjectStatusArchived, MemoryDir: t.TempDir()},
+			{ProjectID: "proj-failing", OwnerUserID: "owner-1", Status: protocol.ProjectStatusActive, MemoryDir: t.TempDir()},
+		},
+	}
+	runner := &fakeProjectDreamRunner{
+		fakeDreamRunner: fakeDreamRunner{
+			done: make(chan struct{}, 4),
+			result: agentclient.AutoDreamResult{
+				Status:        agentclient.AutoDreamStatusSkipped,
+				Reason:        "time_gate",
+				NextCheckAtMS: now.Add(time.Hour).UnixMilli(),
+			},
+		},
+		projectDone: make(chan string, 8),
+		projectRes: map[string]agentclient.AutoDreamResult{
+			"proj-active": {
+				Status:           agentclient.AutoDreamStatusCompleted,
+				Reason:           "completed",
+				SessionsReviewed: 2,
+				Summary:          "Updated architecture notes.",
+				WrittenPaths:     []string{"memory/arch.md"},
+				NextCheckAtMS:    now.Add(10 * time.Minute).UnixMilli(),
+			},
+		},
+		projectErr: map[string]error{
+			"proj-failing": errors.New("provider timeout"),
+		},
+	}
+
+	coordinator := newCoordinator(config.MemoryMaintenanceConfig{
+		MaxConcurrent: 2,
+		RunTimeout:    time.Minute,
+		SweepInterval: 10 * time.Minute,
+	}, fakeAgentCatalog{agents: []protocol.Agent{mainAgent}}, fakePreferencesService{}, runner)
+	coordinator.projects = projects
+	coordinator.projectRunner = runner
+	coordinator.now = func() time.Time { return now }
+
+	if err := coordinator.runOnce(context.Background()); err != nil {
+		t.Fatalf("runOnce() error = %v", err)
+	}
+	coordinator.Stop()
+
+	runner.mu.Lock()
+	gotCalls := append([]string(nil), runner.projectCalls...)
+	runner.mu.Unlock()
+	slices.Sort(gotCalls)
+	wantCalls := []string{"proj-active", "proj-failing"}
+	if !slices.Equal(gotCalls, wantCalls) {
+		t.Fatalf("projectCalls = %v, want only active projects %v", gotCalls, wantCalls)
+	}
+
+	activeStatuses := projects.statuses("proj-active")
+	if len(activeStatuses) != 1 || activeStatuses[0].Status != "completed" || activeStatuses[0].Summary != "Updated architecture notes." {
+		t.Fatalf("proj-active statuses = %+v, want 1 completed status", activeStatuses)
+	}
+	failingStatuses := projects.statuses("proj-failing")
+	if len(failingStatuses) != 1 || failingStatuses[0].Status != "failed" || failingStatuses[0].Error != "provider timeout" {
+		t.Fatalf("proj-failing statuses = %+v, want 1 failed status", failingStatuses)
+	}
+
+	// 推进时钟后再次扫描，若返回 skipped（未到时间/无新会话），不得覆盖先前已记录的 completed 结果。
+	runner.mu.Lock()
+	runner.projectRes["proj-active"] = agentclient.AutoDreamResult{
+		Status:        agentclient.AutoDreamStatusSkipped,
+		Reason:        "session_gate",
+		NextCheckAtMS: now.Add(2 * time.Hour).UnixMilli(),
+	}
+	runner.mu.Unlock()
+	coordinator.now = func() time.Time { return now.Add(15 * time.Minute) }
+	if err := coordinator.runOnce(context.Background()); err != nil {
+		t.Fatalf("second runOnce() error = %v", err)
+	}
+	coordinator.Stop()
+	if got := len(projects.statuses("proj-active")); got != 1 {
+		t.Fatalf("skipped run unexpectedly overwrote status: count = %d, want 1", got)
+	}
+}
+
+func TestBuildProjectDreamOptionsIsolatesMemoryAndTranscripts(t *testing.T) {
+	stateRoot := t.TempDir()
+	t.Setenv("NEXUS_STATE_ROOT", stateRoot)
+	cfg := config.Config{WorkspacePath: filepath.Join(stateRoot, "users")}
+
+	mainWorkspace := agentsvc.ResolveWorkspacePath(cfg, "owner-1", "main-agent")
+	if err := os.MkdirAll(mainWorkspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	projectWorkDir := t.TempDir()
+	projectMemoryDir := filepath.Join(stateRoot, "users", "owner-1", "state", "projects", "proj-1", "memory")
+	dreamSessionsDir := filepath.Join(stateRoot, "users", "owner-1", "state", "projects", "proj-1", "dream", "sessions")
+	otherProjectDir := filepath.Join(stateRoot, "users", "owner-1", "state", "projects", "proj-2", "memory")
+	for _, dir := range []string{projectMemoryDir, dreamSessionsDir, otherProjectDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	runner := &runtimeDreamRunner{
+		config:    cfg,
+		providers: fakeProviderResolver{},
+	}
+	projectValue := projectsvc.MaintenanceProject{
+		ProjectID:      "proj-1",
+		OwnerUserID:    "owner-1",
+		Name:           "Proj 1",
+		WorkDir:        projectWorkDir,
+		Status:         protocol.ProjectStatusActive,
+		ConversationID: "pconv_1",
+		MemoryDir:      projectMemoryDir,
+	}
+	mainAgent := protocol.Agent{
+		AgentID:       "main-agent",
+		OwnerUserID:   "owner-1",
+		WorkspacePath: mainWorkspace,
+		IsMain:        true,
+	}
+	ownerCtx := contextForOwner(context.Background(), "owner-1")
+	options, _, err := runner.buildProjectDreamOptions(
+		ownerCtx,
+		projectValue,
+		mainAgent,
+		runtimeselectionsvc.Selection{Provider: "openai", Model: "gpt-5"},
+		"openai",
+		"gpt-5",
+		dreamSessionsDir,
+		2.0,
+	)
+	if err != nil {
+		t.Fatalf("buildProjectDreamOptions() error = %v", err)
+	}
+
+	if options.CWD != projectMemoryDir {
+		t.Fatalf("CWD = %q, want project memory dir %q", options.CWD, projectMemoryDir)
+	}
+	if options.Env["NEXUS_MEMORY_DIR"] != projectMemoryDir {
+		t.Fatalf("NEXUS_MEMORY_DIR = %q, want %q", options.Env["NEXUS_MEMORY_DIR"], projectMemoryDir)
+	}
+	if options.Session.Dir != dreamSessionsDir {
+		t.Fatalf("Session.Dir = %q, want isolated dream sessions dir %q", options.Session.Dir, dreamSessionsDir)
+	}
+	if _, leaked := options.Env["NEXUSCTL_WORKSPACE_PATH"]; leaked {
+		t.Fatalf("NEXUSCTL_WORKSPACE_PATH must not be exposed to project dream run: %q", options.Env["NEXUSCTL_WORKSPACE_PATH"])
+	}
+	if slices.Contains(options.AdditionalDirectories, mainWorkspace) {
+		t.Fatalf("AdditionalDirectories must not contain personal workspace: %v", options.AdditionalDirectories)
+	}
+	if slices.Contains(options.AdditionalDirectories, otherProjectDir) {
+		t.Fatalf("AdditionalDirectories must not contain other project dir: %v", options.AdditionalDirectories)
+	}
+	if !slices.Contains(options.AdditionalDirectories, dreamSessionsDir) {
+		t.Fatalf("AdditionalDirectories = %v, want dreamSessionsDir %q", options.AdditionalDirectories, dreamSessionsDir)
+	}
+	if options.RuntimeConfig == nil || options.RuntimeConfig.Memory == nil || options.RuntimeConfig.Memory.AutoDream == nil || !*options.RuntimeConfig.Memory.AutoDream {
+		t.Fatalf("RuntimeConfig.Memory.AutoDream must be true, got %+v", options.RuntimeConfig)
+	}
+	memObj, _ := options.SettingsObject["memory"].(map[string]any)
+	dreamObj, _ := memObj["dream"].(map[string]any)
+	if dreamObj["enabled"] != true || dreamObj["minHours"] != 2.0 || dreamObj["minSessions"] != 1 {
+		t.Fatalf("SettingsObject memory.dream = %+v, want enabled=true minHours=2 minSessions=1", dreamObj)
+	}
 }

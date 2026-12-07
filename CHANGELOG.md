@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **按 Project 的自动记忆整理与 dreaming（#440）**：`memorymaintenance` 支持按项目独立运行 AutoDream，沿用 AutoDream 总开关与宿主唤醒模式，暂停或归档的项目不触发整理；每次整理仅以本项目协调者会话 transcript 与线程交回的结果摘要作为隔离输入，写入范围严格限定在本项目 `memory/` 目录，不加载个人记忆也不触碰其他项目；项目设置「记忆」栏顶部新增最近一次自动整理的时间、结果与摘要展示。
+
 ## [0.3.2] - 2026-12-07
 
 ### 升级提示

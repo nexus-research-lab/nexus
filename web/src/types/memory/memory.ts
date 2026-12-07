@@ -16,9 +16,20 @@ export interface MemoryDocument {
   type?: MemoryDocumentType;
 }
 
+export interface MemoryMaintenanceStatus {
+  error?: string;
+  last_run_at: string;
+  reason?: string;
+  sessions_reviewed?: number;
+  status: "completed" | "failed";
+  summary?: string;
+  written_paths?: string[];
+}
+
 export interface MemorySnapshot {
   documents: MemoryDocument[];
   index?: MemoryDocument | null;
   layout: MemoryLayout;
+  maintenance?: MemoryMaintenanceStatus | null;
   truncated: boolean;
 }

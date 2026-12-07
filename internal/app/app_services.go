@@ -430,6 +430,7 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 	deliveryService.SetMainWindow(core.Agent, core.Room, threadService)
 	deliveryService.SetProjects(projectService)
 	memoryMaintenance := memorymaintenancesvc.NewCoordinator(cfg, core.Agent, providerService, preferencesService, authService, runtimeManager)
+	memoryMaintenance.SetProjectMaintenance(projectService, threadService, core.Session)
 	memoryMaintenance.SetLogger(logger.With("component", "memory.maintenance"))
 	configurationService := configurationsvc.NewService(
 		cfg,

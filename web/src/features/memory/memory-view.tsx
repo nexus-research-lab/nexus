@@ -157,6 +157,7 @@ function MemoryContent({
       <div className="nexus-memory-layout min-h-0 min-w-0 flex-1">
         {catalog === "files" ? (
           <MemoryFileCatalog
+            maintenance={memory.resource.snapshot?.maintenance ?? null}
             onSelectDocument={memory.document.selectDocument}
             sections={memory.catalog.sections}
             truncated={memory.catalog.truncated}

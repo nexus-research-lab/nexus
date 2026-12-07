@@ -8,22 +8,24 @@ import { useI18n } from "@/shared/i18n/i18n-context";
 import { cn } from "@/shared/ui/class-name";
 import { UiResourceState } from "@/shared/ui/display/resource-state";
 import { getUiTypographyClassName } from "@/shared/ui/typography/typography-styles";
-import type { MemoryDocument } from "@/types/memory/memory";
+import type { MemoryDocument, MemoryMaintenanceStatus } from "@/types/memory/memory";
 
 import type { MemoryCatalogSection } from "./memory-catalog-model";
 
 interface MemoryFileCatalogProps {
+  maintenance?: MemoryMaintenanceStatus | null;
   onSelectDocument: (path: string) => void;
   sections: MemoryCatalogSection[];
   truncated: boolean;
 }
 
-export function MemoryFileCatalog({ onSelectDocument, sections, truncated }: MemoryFileCatalogProps) {
+export function MemoryFileCatalog({ maintenance, onSelectDocument, sections, truncated }: MemoryFileCatalogProps) {
   const { t } = useI18n();
   const index = sections.find((section) => section.key === "index")?.rows ?? [];
   const documents = sections.find((section) => section.key === "documents")?.rows ?? [];
   return (
     <div className="nexus-memory-catalog flex min-w-0 flex-col gap-8 pb-3">
+      <MaintenanceStatusRow maintenance={maintenance ?? null} />
       {index.length > 0 ? (
         <FileGroup label={t("capability.memory_files_always_read")}>
           {index.map(({ document }) => (
@@ -42,6 +44,57 @@ export function MemoryFileCatalog({ onSelectDocument, sections, truncated }: Mem
       {truncated ? (
         <p className={cn("px-3", getUiTypographyClassName({ role: "caption", tone: "soft" }))}>
           {t("capability.memory_truncated")}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function MaintenanceStatusRow({ maintenance }: { maintenance: MemoryMaintenanceStatus | null }) {
+  const { locale, t } = useI18n();
+  if (!maintenance) {
+    return (
+      <div className="flex items-center justify-between gap-4 border-b border-(--divider-subtle-color) px-3 pb-3">
+        <span className={getUiTypographyClassName({ role: "supporting", tone: "muted" })}>
+          {t("capability.memory_maintenance_label")}
+        </span>
+        <span className={getUiTypographyClassName({ role: "supporting", tone: "muted" })}>
+          {t("capability.memory_maintenance_never")}
+        </span>
+      </div>
+    );
+  }
+  const timestamp = Date.parse(maintenance.last_run_at);
+  const relativeTime = Number.isFinite(timestamp) ? formatRelativeTime(timestamp, locale) : maintenance.last_run_at;
+  const updatedCount = maintenance.written_paths?.length ?? 0;
+  const failed = maintenance.status === "failed";
+  const resultLabel = failed
+    ? t("capability.memory_maintenance_failed")
+    : updatedCount > 0
+      ? t("capability.memory_maintenance_completed_files", { count: updatedCount })
+      : t("capability.memory_maintenance_completed_unchanged");
+  const detail = failed
+    ? (maintenance.error || maintenance.reason || maintenance.summary || "")
+    : (maintenance.summary || "");
+  return (
+    <div className="flex flex-col gap-1 border-b border-(--divider-subtle-color) px-3 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <span className={getUiTypographyClassName({ role: "supporting", tone: "muted" })}>
+          {t("capability.memory_maintenance_label")}
+        </span>
+        <span
+          className={cn(
+            "tabular-nums",
+            getUiTypographyClassName({ role: "supporting", tone: failed ? "danger" : "default" }),
+          )}
+          title={maintenance.last_run_at}
+        >
+          {relativeTime} · {resultLabel}
+        </span>
+      </div>
+      {detail ? (
+        <p className={cn("line-clamp-2", getUiTypographyClassName({ role: "supporting", tone: failed ? "danger" : "muted" }))}>
+          {detail}
         </p>
       ) : null}
     </div>
