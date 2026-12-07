@@ -17,7 +17,6 @@ export interface MemoryDocument {
 }
 
 export interface MemoryMaintenanceStatus {
-  error?: string;
   last_run_at: string;
   reason?: string;
   sessions_reviewed?: number;

@@ -1356,6 +1356,7 @@ export const enCapabilityMessages = {
   "capability.memory_maintenance_completed_files": "Completed · {count} files updated",
   "capability.memory_maintenance_completed_unchanged": "Completed · No changes",
   "capability.memory_maintenance_failed": "Failed",
+  "capability.memory_maintenance_failed_detail": "The consolidation run failed. It will retry on the next check.",
   "capability.memory_select_title": "Select a memory file",
   "capability.memory_select_description": "Open the index, a topic memory, or a daily log from the list.",
   "capability.memory_runtime_writing": "Runtime writing",

@@ -74,7 +74,7 @@ function MaintenanceStatusRow({ maintenance }: { maintenance: MemoryMaintenanceS
       ? t("capability.memory_maintenance_completed_files", { count: updatedCount })
       : t("capability.memory_maintenance_completed_unchanged");
   const detail = failed
-    ? (maintenance.error || maintenance.reason || maintenance.summary || "")
+    ? (maintenance.summary || t("capability.memory_maintenance_failed_detail"))
     : (maintenance.summary || "");
   return (
     <div className="flex flex-col gap-1 border-b border-(--divider-subtle-color) px-3 pb-3">

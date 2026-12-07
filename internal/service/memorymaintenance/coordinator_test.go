@@ -6,9 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -55,7 +57,7 @@ func (f fakePreferencesService) Get(context.Context, string) (preferencessvc.Pre
 	return f.preferences, nil
 }
 
-func (f *fakeDreamRunner) tryAutoDream(_ context.Context, agentValue protocol.Agent) (agentclient.AutoDreamResult, error) {
+func (f *fakeDreamRunner) tryAutoDream(_ context.Context, agentValue protocol.Agent, _ dreamGate) (agentclient.AutoDreamResult, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, agentValue.AgentID)
 	f.mu.Unlock()
@@ -125,7 +127,7 @@ func TestRuntimeDreamRunnerMaintainsClaudeAgentThroughNXS(t *testing.T) {
 		selector:    runtimeselectionsvc.NewService(prefs),
 	}
 
-	result, err := runner.tryAutoDream(context.Background(), agentValue)
+	result, err := runner.tryAutoDream(context.Background(), agentValue, dreamGate{minHours: 1, minSessions: 5})
 	if err != nil {
 		t.Fatalf("tryAutoDream() error = %v", err)
 	}
@@ -183,6 +185,7 @@ func waitForCallCount(t *testing.T, runner *fakeDreamRunner, want int) {
 
 type fakeProjectCatalog struct {
 	mu       sync.Mutex
+	inputs   projectsvc.DreamInputs
 	projects []projectsvc.MaintenanceProject
 	recorded map[string][]workspacepkg.MemoryMaintenanceStatus
 }
@@ -195,8 +198,14 @@ func (f *fakeProjectCatalog) ListProjectsForMemoryMaintenance(context.Context) (
 
 func (f *fakeProjectCatalog) PrepareDreamSessionsDir(
 	context.Context, string, string, string, []string, []projectsvc.ThreadDreamSummary,
-) (string, int, error) {
-	return "", 0, nil
+) (projectsvc.DreamInputs, error) {
+	return f.inputs, nil
+}
+
+func (f *fakeProjectCatalog) ListOwnerProjectsForMemoryIsolation(context.Context, string) ([]projectsvc.MaintenanceProject, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]projectsvc.MaintenanceProject(nil), f.projects...), nil
 }
 
 func (f *fakeProjectCatalog) RecordMemoryMaintenanceStatus(
@@ -273,6 +282,7 @@ func TestCoordinatorRunOnceTriggersOnlyActiveProjectsAndPreservesStatus(t *testi
 			{ProjectID: "proj-paused", OwnerUserID: "owner-1", Status: protocol.ProjectStatusPaused, MemoryDir: t.TempDir()},
 			{ProjectID: "proj-archived", OwnerUserID: "owner-1", Status: protocol.ProjectStatusArchived, MemoryDir: t.TempDir()},
 			{ProjectID: "proj-failing", OwnerUserID: "owner-1", Status: protocol.ProjectStatusActive, MemoryDir: t.TempDir()},
+			{ProjectID: "proj-prep-error", OwnerUserID: "owner-1", Status: protocol.ProjectStatusActive, MemoryDir: t.TempDir()},
 		},
 	}
 	runner := &fakeProjectDreamRunner{
@@ -296,7 +306,8 @@ func TestCoordinatorRunOnceTriggersOnlyActiveProjectsAndPreservesStatus(t *testi
 			},
 		},
 		projectErr: map[string]error{
-			"proj-failing": errors.New("provider timeout"),
+			"proj-failing":    fmt.Errorf("%w: provider timeout at /Users/someone/.nexus", errDreamExecution),
+			"proj-prep-error": errors.New("selector unavailable"),
 		},
 	}
 
@@ -318,7 +329,7 @@ func TestCoordinatorRunOnceTriggersOnlyActiveProjectsAndPreservesStatus(t *testi
 	gotCalls := append([]string(nil), runner.projectCalls...)
 	runner.mu.Unlock()
 	slices.Sort(gotCalls)
-	wantCalls := []string{"proj-active", "proj-failing"}
+	wantCalls := []string{"proj-active", "proj-failing", "proj-prep-error"}
 	if !slices.Equal(gotCalls, wantCalls) {
 		t.Fatalf("projectCalls = %v, want only active projects %v", gotCalls, wantCalls)
 	}
@@ -328,8 +339,15 @@ func TestCoordinatorRunOnceTriggersOnlyActiveProjectsAndPreservesStatus(t *testi
 		t.Fatalf("proj-active statuses = %+v, want 1 completed status", activeStatuses)
 	}
 	failingStatuses := projects.statuses("proj-failing")
-	if len(failingStatuses) != 1 || failingStatuses[0].Status != "failed" || failingStatuses[0].Error != "provider timeout" {
+	if len(failingStatuses) != 1 || failingStatuses[0].Status != "failed" || failingStatuses[0].Reason != "execution_failed" {
 		t.Fatalf("proj-failing statuses = %+v, want 1 failed status", failingStatuses)
+	}
+	if strings.Contains(failingStatuses[0].Summary, "/Users/") {
+		t.Fatalf("failed status leaked raw error: %+v", failingStatuses[0])
+	}
+	// 准备阶段的错误不是一次整理运行，不能覆盖最近结果。
+	if got := projects.statuses("proj-prep-error"); len(got) != 0 {
+		t.Fatalf("proj-prep-error statuses = %+v, want none", got)
 	}
 
 	// 推进时钟后再次扫描，若返回 skipped（未到时间/无新会话），不得覆盖先前已记录的 completed 结果。
@@ -397,7 +415,7 @@ func TestBuildProjectDreamOptionsIsolatesMemoryAndTranscripts(t *testing.T) {
 		"openai",
 		"gpt-5",
 		dreamSessionsDir,
-		2.0,
+		dreamGate{minHours: 2.0, minSessions: projectDreamMinSessions},
 	)
 	if err != nil {
 		t.Fatalf("buildProjectDreamOptions() error = %v", err)

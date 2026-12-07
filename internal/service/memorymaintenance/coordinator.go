@@ -4,6 +4,7 @@ package memorymaintenance
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -23,7 +24,17 @@ const (
 	autoDreamProviderUnavailableReason        = "provider_unavailable"
 	autoDreamProviderUnavailableRetryInterval = time.Hour
 	defaultProjectDreamMinHours               = 1.0
+	// defaultAgentDreamMinSessions 与 nxs 默认会话门槛一致；Agent settings 未配置时宿主预检按它判断。
+	defaultAgentDreamMinSessions = 5
+	// projectDreamMinSessions：项目协调者常驻单一会话加线程结果摘要，门槛设为 1 才不会卡住。
+	projectDreamMinSessions = 1
 )
+
+// dreamGate 是宿主预检与 nxs 共用的整理阈值。
+type dreamGate struct {
+	minHours    float64
+	minSessions int
+}
 
 type agentCatalog interface {
 	ListAllAgentRecordsForMaintenance(context.Context) ([]protocol.Agent, error)
@@ -40,7 +51,8 @@ type projectCatalog interface {
 		mainAgentWorkspace string,
 		coordinatorSessionIDs []string,
 		threads []projectsvc.ThreadDreamSummary,
-	) (string, int, error)
+	) (projectsvc.DreamInputs, error)
+	ListOwnerProjectsForMemoryIsolation(context.Context, string) ([]projectsvc.MaintenanceProject, error)
 	RecordMemoryMaintenanceStatus(
 		ctx context.Context,
 		ownerUserID string,
@@ -62,7 +74,7 @@ type sessionReader interface {
 }
 
 type dreamRunner interface {
-	tryAutoDream(context.Context, protocol.Agent) (agentclient.AutoDreamResult, error)
+	tryAutoDream(context.Context, protocol.Agent, dreamGate) (agentclient.AutoDreamResult, error)
 }
 
 type projectDreamRunner interface {
@@ -74,30 +86,40 @@ type preferencesService interface {
 }
 
 // autoDreamSettings 只做宿主侧廉价预检，nxs 仍会再次执行完整 gate 判断。
-func autoDreamSettings(catalog agentCatalog, agentValue protocol.Agent) (bool, float64, error) {
+func autoDreamSettings(catalog agentCatalog, agentValue protocol.Agent) (bool, dreamGate, error) {
+	gate := dreamGate{minHours: defaultProjectDreamMinHours, minSessions: defaultAgentDreamMinSessions}
 	if err := catalog.EnsureRuntimeSettingsProjection(agentValue); err != nil {
-		return false, 0, err
+		return false, gate, err
 	}
 	settings, err := catalog.LoadRuntimeSettingsProjection(agentValue)
 	if err != nil {
-		return false, 0, err
+		return false, gate, err
 	}
 	// 只认 memory.dream.enabled；旧键已被 nxs 在加载时拒绝，这里不再兜底。
 	memorySettings, _ := settings["memory"].(map[string]any)
 	dreamSettings, _ := memorySettings["dream"].(map[string]any)
 	enabled, _ := dreamSettings["enabled"].(bool)
-	minHours := defaultProjectDreamMinHours
-	switch raw := dreamSettings["minHours"].(type) {
+	if minHours := positiveNumber(dreamSettings["minHours"]); minHours > 0 {
+		gate.minHours = minHours
+	}
+	if minSessions := positiveNumber(dreamSettings["minSessions"]); minSessions >= 1 {
+		gate.minSessions = int(minSessions)
+	}
+	return enabled, gate, nil
+}
+
+func positiveNumber(raw any) float64 {
+	switch value := raw.(type) {
 	case float64:
-		if raw > 0 {
-			minHours = raw
+		if value > 0 {
+			return value
 		}
 	case int:
-		if raw > 0 {
-			minHours = float64(raw)
+		if value > 0 {
+			return float64(value)
 		}
 	}
-	return enabled, minHours, nil
+	return 0
 }
 
 // Coordinator 是 Nexus 托管模式下唯一的 AutoDream 唤醒者（同时覆盖 Agent 与活跃 Project）。
@@ -254,7 +276,7 @@ func (c *Coordinator) runOnce(ctx context.Context) error {
 		if !ownerDreamAllowed(agentValue.OwnerUserID, agentValue.AgentID) {
 			continue
 		}
-		enabled, minHours, settingsErr := autoDreamSettings(c.agents, agentValue)
+		enabled, gate, settingsErr := autoDreamSettings(c.agents, agentValue)
 		if settingsErr != nil {
 			c.logger.Warn("读取 Agent AutoDream 设置失败", "agent_id", agentValue.AgentID, "err", settingsErr)
 			continue
@@ -263,14 +285,14 @@ func (c *Coordinator) runOnce(ctx context.Context) error {
 			mainAgents[agentValue.OwnerUserID] = mainAgentDreamState{
 				agent:    agentValue,
 				enabled:  enabled,
-				minHours: minHours,
+				minHours: gate.minHours,
 			}
 		}
 		if !enabled || !c.claimKey(agentKey(agentValue), now) {
 			continue
 		}
 		c.wg.Add(1)
-		go c.runAgent(ctx, agentValue)
+		go c.runAgent(ctx, agentValue, gate)
 	}
 
 	if c.projects == nil || c.projectRunner == nil {
@@ -322,7 +344,7 @@ func (c *Coordinator) runLoop(ctx context.Context) {
 	}
 }
 
-func (c *Coordinator) runAgent(parent context.Context, agentValue protocol.Agent) {
+func (c *Coordinator) runAgent(parent context.Context, agentValue protocol.Agent, gate dreamGate) {
 	defer c.wg.Done()
 	key := agentKey(agentValue)
 	defer c.release(key)
@@ -341,7 +363,7 @@ func (c *Coordinator) runAgent(parent context.Context, agentValue protocol.Agent
 	}
 	defer cancel()
 
-	result, err := c.runner.tryAutoDream(ctx, agentValue)
+	result, err := c.runner.tryAutoDream(ctx, agentValue, gate)
 	if err != nil {
 		c.scheduleNext(key, c.nowTime().Add(c.config.SweepInterval))
 		c.logger.Error("唤醒 Agent AutoDream 失败", "agent_id", agentValue.AgentID, "err", err)
@@ -397,12 +419,15 @@ func (c *Coordinator) runProject(
 	if err != nil {
 		c.scheduleNext(key, now.Add(c.config.SweepInterval))
 		c.logger.Error("唤醒 Project AutoDream 失败", "project_id", projectValue.ProjectID, "err", err)
-		c.recordProjectStatus(parent, projectValue, workspacepkg.MemoryMaintenanceStatus{
-			LastRunAt: now.UTC().Format(time.RFC3339),
-			Status:    "failed",
-			Reason:    "execution_failed",
-			Error:     err.Error(),
-		})
+		// 只有整理运行本身失败才算一次整理结果；准备阶段的临时错误只记日志，不覆盖最近结果。
+		// 原始错误可能带本机绝对路径，界面只拿稳定的原因码。
+		if errors.Is(err, errDreamExecution) {
+			c.recordProjectStatus(parent, projectValue, workspacepkg.MemoryMaintenanceStatus{
+				LastRunAt: now.UTC().Format(time.RFC3339),
+				Status:    "failed",
+				Reason:    "execution_failed",
+			})
+		}
 		return
 	}
 	nextCheck := c.nextCheckTime(now, result)

@@ -36,9 +36,8 @@ type MemorySnapshot struct {
 	Truncated   bool                     `json:"truncated"`
 }
 
-// MemoryMaintenanceStatus 描述最近一次自动记忆整理的时间与结果。
+// MemoryMaintenanceStatus 描述最近一次自动记忆整理的时间与结果；失败只记稳定原因码，不落原始错误（可能带本机路径）。
 type MemoryMaintenanceStatus struct {
-	Error            string   `json:"error,omitempty"`
 	LastRunAt        string   `json:"last_run_at"`
 	Reason           string   `json:"reason,omitempty"`
 	SessionsReviewed int      `json:"sessions_reviewed,omitempty"`
