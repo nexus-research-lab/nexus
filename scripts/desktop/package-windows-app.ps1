@@ -438,7 +438,7 @@ $nxsRuntimeRelease = if ($env:NEXUS_DESKTOP_NXS_RELEASE) {
 } elseif ($env:NEXUS_NXS_RUNTIME_RELEASE) {
   $env:NEXUS_NXS_RUNTIME_RELEASE
 } else {
-  "nxs-v0.3.1"
+  "nxs-v0.3.2"
 }
 $signingKind = "unsigned"
 $signingTimestampServer = $null

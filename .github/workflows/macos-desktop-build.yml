@@ -146,7 +146,7 @@ jobs:
       - name: Fetch paired nxs runtime
         if: matrix.target_arch == 'arm64' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
-          NEXUS_DESKTOP_NXS_RELEASE: "nxs-v0.3.1"
+          NEXUS_DESKTOP_NXS_RELEASE: "nxs-v0.3.2"
           NEXUS_DESKTOP_NXS_DOWNLOAD_TOKEN: ${{ secrets.NEXUS_NXS_RUNTIME_RELEASE_TOKEN }}
         run: |
           node scripts/desktop/fetch-nxs-runtime.js \

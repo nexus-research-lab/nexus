@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-raw_release="${1:-${NEXUS_NXS_RUNTIME_RELEASE:-nxs-v0.3.1}}"
+raw_release="${1:-${NEXUS_NXS_RUNTIME_RELEASE:-nxs-v0.3.2}}"
 case "${raw_release}" in
   "" | "stable" | "nxs-stable")
     release="nxs-stable"
