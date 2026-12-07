@@ -2324,12 +2324,12 @@
     overflow-wrap: anywhere;
   }
 
-  /* 正文墨色取最强与次级之间（浅色主题约 #20201f）：纯黑在大段中文里发闷，次级灰又显得发虚；标题与加粗保留最强墨色。 */
+  /* 正文墨色取最强与次级之间（浅色主题约 #20201f）：纯黑在大段中文里发闷，次级灰又显得发虚；标题与加粗保留最强墨色。
+   * 正文不用 text-wrap: pretty：WebKit（桌面端 WKWebView）会为匀齐整段把每一行都提前折行，回复右侧留出一条空白。 */
   .nexus-chat-feed .nexus-markdown-body [data-markdown-anchor] {
     margin: 0;
     color: color-mix(in srgb, var(--text-strong) 65%, var(--text-default));
     line-height: var(--chat-line-height, 1.6);
-    text-wrap: pretty;
   }
 
   .nexus-chat-feed .nexus-markdown-body :is(h1, h2, h3, h4, h5, h6)[data-markdown-anchor] {
