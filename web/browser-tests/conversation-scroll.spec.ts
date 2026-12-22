@@ -1236,3 +1236,163 @@ for (const renderer of ["static", "virtual", "handoff"] as const) {
     expect(down.current.conflicts).toEqual(up.current.conflicts);
   });
 }
+
+async function mountArchivedToolScroll(roundCount: number): Promise<void> {
+  const reactPath = "/node_modules/.vite-browser-test/deps/react.js";
+  const domPath = "/node_modules/.vite-browser-test/deps/react-dom_client.js";
+  const i18nPath = "/src/shared/i18n/i18n-provider.tsx";
+  const layoutPath = "/src/features/conversation/shared/conversation-panel-layout.tsx";
+  const feedPath = "/src/features/conversation/shared/feed/conversation-feed.tsx";
+  const scrollPath = "/src/features/conversation/shared/timeline/scroll/use-follow-scroll.ts";
+  const { default: React } = await import(reactPath);
+  const { default: { createRoot } } = await import(domPath);
+  const { I18nProvider } = await import(i18nPath);
+  const {
+    ConversationPanelBottomArea,
+    ConversationPanelLayout,
+    ConversationPanelViewport,
+    ConversationPanelViewportArea,
+  } = await import(layoutPath);
+  const { ConversationFeed } = await import(feedPath);
+  const { useFollowScroll } = await import(scrollPath);
+  const h = React.createElement;
+
+  const sessionKey = "agent:fixture:ws:dm:archived-tools";
+  const roundIds = Array.from({ length: roundCount }, (_, index) => `archived-${index + 1}`);
+  const tools = Array.from({ length: 24 }, (_, index) => {
+    const id = `fixture-tool-${index + 1}`;
+    return [
+      { type: "tool_use", id, name: "Bash", input: { command: `echo fixture-step-${index + 1}` } },
+      {
+        type: "tool_result",
+        tool_use_id: id,
+        content: index === 1
+          ? Array.from({ length: 80 }, (_, line) => `Long tool output line ${line + 1}`).join("\n")
+          : "Short tool output",
+      },
+    ];
+  }).flat();
+  const messageGroups = new Map(roundIds.map((roundId, index) => {
+    const latest = index === roundCount - 1;
+    const timestamp = Date.UTC(2026, 10, 1, 8, index);
+    const identity = { agent_id: "fixture", round_id: roundId, session_key: sessionKey };
+    return [roundId, [
+      { ...identity, message_id: `${roundId}-request`, role: "user", timestamp, content: `Request ${index + 1}` },
+      {
+        ...identity,
+        message_id: `${roundId}-reply`,
+        role: "assistant",
+        timestamp: timestamp + 1,
+        stream_status: "done",
+        stop_reason: "end_turn",
+        is_complete: true,
+        content: latest
+          ? [...tools, { type: "text", text: "Latest archived answer" }]
+          : [{ type: "text", text: `Earlier reply ${index + 1}\n\nConversation history stays above the latest answer.` }],
+      },
+    ]];
+  }));
+
+  function Harness() {
+    const scroll = useFollowScroll({ messageCount: roundCount * 2, sessionKey, topologyKey: sessionKey });
+    return h(I18nProvider, null,
+      h(ConversationPanelLayout, null,
+        h(ConversationPanelViewportArea, null,
+          h(ConversationPanelViewport, { isMobileLayout: false, viewport: { ...scroll, ariaLabel: "Archived conversation", isHistoryLoading: false } },
+            h(ConversationFeed, {
+              isMobileLayout: false,
+              refs: scroll,
+              renderer: { currentAgentName: "Nexus" },
+              source: { liveLayoutActive: false, liveRoundIds: [], messageGroups, pendingPermissions: [], roundIds, scopeKey: sessionKey },
+            }),
+          ),
+        ),
+        h(ConversationPanelBottomArea, {
+          isMobileLayout: false,
+          isReconciling: false,
+          onReconcile: () => undefined,
+          providerWarningVisible: false,
+          reliability: { failure: null, provider_retry: null, transport_phase: "healthy" },
+          scrollToLatest: {
+            isGenerating: false,
+            onClick: () => scroll.scrollToBottom("auto"),
+            visible: scroll.showScrollToBottom,
+          },
+        }, h("textarea", { "aria-label": "Fixture composer", style: { height: 100, width: "100%" } })),
+      ),
+    );
+  }
+
+  localStorage.setItem("nexus-locale", "en");
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;inset:0;z-index:99999;background:var(--background)";
+  document.body.append(host);
+  createRoot(host).render(h(Harness));
+}
+
+for (const roundCount of [8, 80]) {
+  test(`archived execution process never creates a blank tail with ${roundCount} rounds`, async ({ page }) => {
+    await page.route("https://**", (route) => route.abort());
+    await page.goto("/ui-gallery.html?locale=en");
+    await page.evaluate(mountArchivedToolScroll, roundCount);
+
+    const viewport = page.getByRole("region", { name: "Archived conversation" });
+    const latest = viewport.locator(`[data-conversation-round-id="archived-${roundCount}"]`);
+    if (roundCount === 80) {
+      await viewport.hover({ position: { x: 20, y: 100 } });
+      await page.mouse.wheel(0, -6000);
+      await page.getByRole("button", { name: "Back to latest", exact: true }).click();
+    }
+
+    // Measure the tail at the browser's reported bottom even when the virtual
+    // renderer is still preserving the reader's current position.
+    const tailGap = () => viewport.evaluate((element, id) => {
+      const lastRound = element.querySelector(`[data-conversation-round-id="${id}"]`);
+      if (!lastRound) return Infinity;
+      const remaining = element.scrollHeight - element.clientHeight - element.scrollTop;
+      return Math.abs(element.getBoundingClientRect().bottom - lastRound.getBoundingClientRect().bottom + remaining);
+    }, `archived-${roundCount}`);
+    const expectRealTail = (stage: string) => expect.poll(tailGap, { message: stage }).toBeLessThan(20);
+    await expect.poll(() => viewport.evaluate((element) => (
+      element.scrollHeight - element.clientHeight - element.scrollTop
+    ))).toBeLessThanOrEqual(1);
+    await expect(latest.getByText("Latest archived answer")).toBeInViewport();
+    await expectRealTail("Collapsed archive");
+
+    const process = latest.getByRole("button", { name: /^Run command: .*fixture-step-24/ });
+    const group = latest.getByRole("button", { name: "Execution trace", exact: true });
+    await process.click();
+    await expect(group).toBeVisible();
+    await expectRealTail("Only the process is expanded");
+    await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", "true");
+    await expectRealTail("Expanded group of collapsed tools");
+
+    for (const [index, output] of [[1, "Short tool output"], [2, "Long tool output line 80"]] as const) {
+      const row = latest.getByRole("button", { name: new RegExp(`^Run command .*fixture-step-${index}\\b`) });
+      const result = latest.getByText(output, { exact: index === 1 });
+      await row.click();
+      await expect(result).toBeVisible();
+      await expectRealTail(`Tool ${index} expanded`);
+      if (index === 2) {
+        const details = latest.locator("[data-message-detail-scroll]");
+        const previous = await details.evaluate((element) => element.scrollTop);
+        await details.hover({ position: { x: 30, y: 100 } });
+        await page.mouse.wheel(0, 200);
+        await expect.poll(() => details.evaluate((element) => element.scrollTop)).toBeGreaterThan(previous);
+        await expectRealTail("Long output scrolled within the details");
+      }
+      await latest.getByRole("button", { name: /^Run command Completed/, expanded: true }).click();
+      await expect(result).toHaveCount(0);
+      await expectRealTail(`Tool ${index} collapsed`);
+    }
+
+    await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", "false");
+    await expectRealTail("Execution group collapsed");
+    await process.click();
+    await expect(group).toHaveCount(0);
+    await expect(latest.getByText("Latest archived answer")).toBeInViewport();
+    await expectRealTail("Process collapsed");
+  });
+}

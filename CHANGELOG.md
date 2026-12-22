@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **执行过程展开后的对话留白**：修复桌面和 Web 聊天中展开较长的执行过程或工具输出后，最后一条回复与输入框之间出现大段空白的问题。
+
 ## [0.3.4] - 2026-12-22
 
 ### Fixed
