@@ -411,9 +411,12 @@ def run_assist_case(client: NativeClient, theme: str, locale: str, width: int) -
     client.evaluate(f"({launch}).click()")
     pid = eventually(child, "signed companion launch")
     client.evaluate("window.dispatchEvent(new Event('nexus-assist-launch'))")
-    time.sleep(1)
+    # Keep observing through the child handshake and deferred history reads.
+    time.sleep(2)
     require(pid.isdigit() and child() == pid, "Repeated launch did not reuse the companion")
     require(client.evaluate("window.qaErrors") == [], "Unexpected Assist browser error")
+    client.command("route", query=urlencode({"qa_case": "assist-detached"}))
+    eventually(lambda: not child(), "companion teardown on document replacement")
     return {"case": "assist-sidebar-and-reopen", "passed": True}
 
 

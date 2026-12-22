@@ -19,6 +19,7 @@ const READS = new Map([
   ["/nexus/v1/agents", AGENTS],
   ["/nexus/v1/main/threads", []],
   ["/nexus/v1/capability/scheduled/tasks", []],
+  ["/nexus/v1/executions/latest", null],
   ["/nexus/v1/sessions/messages", { items: [], has_more: false }],
   ["/nexus/v1/sessions/rounds", { items: [] }],
   ["/nexus/v1/runtime/options", { default_agent_id: "qa-main" }],
