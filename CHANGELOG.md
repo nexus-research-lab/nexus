@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- macOS 内部预览构建可在当前私聊从侧栏或按 ⌘⇧Space 打开「桌面助手」，在浮窗发送文字、查看回复、请求停止并返回 Nexus。默认构建关闭入口。
+- macOS 内部预览构建可在登录后按 ⌘⇧Space 打开「桌面助手」专用私聊，或从普通私聊侧栏继续当前对话。浮窗支持文字、回复、停止与回看，子应用重连时恢复当前绑定的最近状态。默认构建关闭入口。
 
 ## [0.3.3] - 2026-12-07
 

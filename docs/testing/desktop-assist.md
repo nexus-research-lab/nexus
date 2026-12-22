@@ -9,8 +9,9 @@
 ```sh
 scripts/desktop/build-macos-assist.sh
 scripts/desktop/test-macos-assist.sh
-swift test --package-path desktop/macos --filter AssistWireTests
-corepack pnpm@9.15.2 --dir web test use-desktop-assist use-input-queue-client-message-ids dm-chat-panel-projection
+swift test --package-path desktop/macos --filter Assist
+python3 scripts/desktop/check-macos-ui.py --suite assist
+corepack pnpm@9.15.2 --dir web test desktop-assist desktop-bridge/assist.test app-layout.test use-input-queue-client-message-ids dm-chat-panel-projection
 make check-web PNPM="corepack pnpm@9.15.2"
 NEXUS_DESKTOP_APP_NAME='Nexus Assist Preview' \
 NEXUS_DESKTOP_BUNDLE_IDENTIFIER=dev.nexus.assistpreview \
@@ -23,9 +24,13 @@ codesign --verify --deep --strict 'desktop/macos/.build/app/Nexus Assist Preview
 
 也可通过 NEXUS_DESKTOP_NXS_RUNTIME_PATH 指定已验证且同目录含 rg 的本机 nxs。单独构建产物用于嵌套，Finder 直接打开会退出。测试宿主使用临时目录和本地签名，检查非宿主启动、真实子应用握手及管道关闭后退出。发布签名、公证和跨版本升级须另验。去掉 NEXUS_DESKTOP_ENABLE_ASSIST 重新构建即关闭入口及快捷键，普通 Agent 的 Computer Use 保持原路径。
 
+## 自动验证边界
+
+`--suite assist` 使用独立签名测试宿主、真实 WKWebView、当前 Web 源码与实际助手子应用。通过 DOM 点击和快捷键对应的唤起事件检查按需启动、子进程复用和专用会话绑定。账号、目录、历史和 WebSocket 由本机只读夹具提供。物理键盘、输入法、模型与系统授权需要另验。
+
 ## 联调路径
 
-1. 空白账号和未登录状态检查无私聊绑定。登录测试账号，禁用 Computer Use。先打开主 Agent 私聊，再分别验证普通 Agent。宽侧栏点击「桌面助手」或按 ⌘⇧Space。反复唤起只出现一个浮窗，原主窗快捷键仍可用。检查无语音入口、麦克风或采屏提示。
+1. 空白账号和未登录状态检查无私聊绑定。登录测试账号，禁用 Computer Use。在首页、项目页或普通私聊按 ⌘⇧Space，检查均进入同一专用私聊，回看时显示独立对话框。普通私聊通过宽侧栏「用桌面助手继续当前私聊」显式委派。项目、后台线程、外部渠道和嵌入式编辑器不能被自动委派。反复唤起只出现一个浮窗，原主窗快捷键仍可用。检查无语音入口、麦克风或采屏提示。
 2. 隐藏主窗，输入中文并用回车选词，Shift+Enter 换行。发送「请只用一句话回答，法国的首都是哪里」，再追问「它在哪里」。检查原私聊每轮只有一条用户消息，浮窗只显示本轮回复末尾，点击回看能打开原窗口。
 3. 长回复期间收起并停止，或在助手有焦点且无输入法组合时一秒内按两次 Esc。核对原会话终态。在另一轮已开始、历史加载及队列占用时检查拒绝行为。停止请求发出不代表中断完成。
 4. 切私聊、切账号、退出登录、重载页面和退出宿主。确认旧草稿、回复与待取命令无法进入新会话。断网、杀掉子应用再打开，检查原会话回执，禁止重发未确认请求。退出浮窗不会撤回已提交的普通聊天。
@@ -37,6 +42,6 @@ codesign --verify --deep --strict 'desktop/macos/.build/app/Nexus Assist Preview
 | --- | --- | --- |
 | A01 / A02 | Swift 双目标、嵌套签名、父进程与包校验、继承管道、版本及请求 ID | 补发布身份及篡改测试、跨语言夹具、重连对账。当前只有 Swift 两端消费管道 |
 | A03 / N01 | 原生文字面板、收起、停止、回看、固定快捷键 | 验证输入法和焦点，补可配置快捷键、冲突提示及直接打开子应用时唤醒可信宿主 |
-| N02 / I01 | 绑定已打开的私聊，沿用主 Agent 队列或普通私聊提交。按客户端消息 ID 和服务端轮次关联回复 | 完成专用私聊路由和账号策略，执行上述真机矩阵。当前无私聊时无法全局唤起，不能将当前路径当成专用助手会话 |
+| N02 / I01 | 全局快捷键进入主 Agent 专用 ws DM，按组织、账号、主 Agent 派生稳定引用。侧栏可委派当前私聊。按客户端消息 ID 和服务端轮次核对结果 | 执行真实模型、输入法和账号策略验收。未确认提交不重放，子应用断开后仅在同一宿主绑定存活时恢复最后状态 |
 | V01 / M2 | [真实应用调查](https://github.com/nexus-research-lab/nexus-cua/tree/5424cf6/tools/live-assist)独立进行 | 三款软件各十项实测后再选定位路线。浮窗未接屏幕授权和指示层，原 Agent 工具权限继续生效 |
 | M3–M5 | 暂未开放 | 共用停止与写锁先于桌面代做。Windows 独立验收。语音在文字链路验收后开发，默认隐藏 |
