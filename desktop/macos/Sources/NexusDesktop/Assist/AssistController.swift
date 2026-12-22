@@ -6,6 +6,7 @@ import AssistContract
 
 @MainActor
 final class AssistController {
+  private var host: String?
   private var binding: String?
   private var label = ""
   private var child: Process?
@@ -14,26 +15,28 @@ final class AssistController {
   private var handshake: Task<Void, Never>?
   private var connection = UUID()
   private var ready = false
-  private var current: UUID?
+  private var turn = AssistTurn()
   private var accepted = Set<UUID>()
   private var command: AssistFrame?
   private var shortcut: GlobalShortcutMonitor?
+  private let launch: () -> Void
   private let wake: () -> Void
   private let review: () -> Void
 
-  init(wake: @escaping () -> Void, review: @escaping () -> Void) {
+  init(launch: @escaping () -> Void, wake: @escaping () -> Void, review: @escaping () -> Void) {
+    self.launch = launch
     self.wake = wake
     self.review = review
   }
 
-  func bind(_ key: String, agent: String) throws {
-    guard UUID(uuidString: key) != nil, !agent.isEmpty else { throw AssistFrame.Failure.invalid }
-    if binding != key { detach() }
-    binding = key
-    label = String(agent.prefix(80))
+  func register(_ id: String) throws {
+    guard UUID(uuidString: id) != nil else { throw AssistFrame.Failure.invalid }
+    if host != id { unregister() }
+    host = id
     if shortcut == nil {
       let monitor = GlobalShortcutMonitor(id: 2) { [weak self] in
-        do { try self?.open() } catch { self?.review() }
+        guard self?.host == id else { return }
+        self?.launch()
       }
       do {
         try monitor.start(definition: GlobalShortcutDefinition.parse("Command+Shift+Space"))
@@ -42,17 +45,34 @@ final class AssistController {
     }
   }
 
-  func detach(_ key: String? = nil) {
-    guard key == nil || binding == key else { return }
-    binding = nil
-    label = ""
+  func unregister(_ id: String? = nil) {
+    guard id == nil || id == host else { return }
+    host = nil
     shortcut?.stop()
     shortcut = nil
+    if let binding { detach(binding) }
+  }
+
+  func detach(_ key: String) {
+    guard key == binding else { return }
+    binding = nil
+    label = ""
+    turn = AssistTurn()
+    accepted.removeAll()
     close()
   }
 
-  func open() throws {
-    guard binding != nil else { throw AssistFrame.Failure.invalid }
+  func open(host id: String, binding key: String, agent: String) throws {
+    guard host == id, UUID(uuidString: key) != nil, !agent.isEmpty else {
+      throw AssistFrame.Failure.invalid
+    }
+    if let binding, binding != key {
+      // Never silently discard a running request to serve another chat.
+      guard turn.id == nil else { throw AssistFrame.Failure.invalid }
+      detach(binding)
+    }
+    binding = key
+    label = String(agent.prefix(80))
     if child != nil {
       if ready { try write(.init(.show, id: connection)) }
       return
@@ -93,21 +113,22 @@ final class AssistController {
       guard frame.kind == .ready, frame.id == connection else { throw AssistFrame.Failure.invalid }
       ready = true
       handshake?.cancel()
+      for snapshot in turn.recovery { try write(snapshot) }
       return
     }
     switch frame.kind {
     case .review where frame.id == connection:
       review()
       return
-    case .submit where current == nil && !frame.text.isEmpty && frame.text.utf8.count <= 4096:
+    case .submit where turn.id == nil && !frame.text.isEmpty && frame.text.utf8.count <= 4096:
       guard accepted.count < 4096, accepted.insert(frame.id).inserted else {
         throw AssistFrame.Failure.invalid
       }
-      current = frame.id
-    case .stop where current == frame.id:
+      turn.begin(frame.id)
+    case .stop where turn.id == frame.id:
       if command?.kind == .submit {
         command = nil
-        current = nil
+        turn = AssistTurn()
         try write(.init(.result, id: frame.id, text: "已取消发送"))
         return
       }
@@ -125,11 +146,9 @@ final class AssistController {
   }
 
   func update(_ key: String, id: String, state: String, text: String) throws {
-    guard binding == key, let current, current.uuidString == id,
-          let kind = AssistFrame.Kind(rawValue: state), [.progress,.result,.failure].contains(kind)
-    else { return }
-    if kind != .progress { self.current = nil; command = nil }
-    try write(.init(kind, id: current, text: text))
+    guard binding == key, let frame = turn.accept(id: id, state: state, text: text) else { return }
+    if turn.id == nil { command = nil }
+    if ready { try write(frame) }
   }
 
   private func write(_ frame: AssistFrame) throws {
@@ -142,11 +161,10 @@ final class AssistController {
     reader?.cancel()
     try? writer?.close()
     if let child, child.isRunning { child.terminate() }
-    accepted.removeAll()
+    if command?.kind == .submit { turn = AssistTurn() }
     child = nil
     writer = nil
     ready = false
-    current = nil
     command = nil
   }
 }

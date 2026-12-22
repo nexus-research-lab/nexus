@@ -74,6 +74,9 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
       reply = "消息将发送到当前 Nexus 私聊"
       send(.init(.ready, id: frame.id))
       show()
+    case .restore where connection != nil && pending == nil:
+      pending = frame.id
+      reply = frame.text
     case .show where frame.id == connection: show()
     case .progress, .result, .failure:
       guard pending == frame.id else { return }

@@ -2,6 +2,7 @@ import type { MessageSegment } from "../message-segment";
 import type { zhNavigationMessages } from "../zh/navigation";
 
 export const enNavigationMessages = {
+  "nav.desktop_assist_delegate": "Continue this chat in Nexus Assist",
   "nav.desktop_assist": "Desktop assistant",
   "nav.desktop_assist_failed": "Could not open the desktop assistant. Check your Nexus installation.",
   "auth_guard.logout_failed": "Sign out failed. Please try again.",

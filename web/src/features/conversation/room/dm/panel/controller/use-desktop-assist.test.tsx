@@ -5,7 +5,8 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { canLaunchAssist, type AssistCommand } from "@/lib/desktop-bridge/assist";
+import { RequestAcceptanceUnknownError } from "@/hooks/agent/actions/use-pending-request-acks";
+import { canLaunchAssist, launchAssist, registerAssistHost, type AssistCommand } from "@/lib/desktop-bridge/assist";
 import { AUTH_CONTEXT, type AuthContextValue } from "@/shared/auth/auth-context";
 
 import { useDesktopAssist } from "./use-desktop-assist";
@@ -15,7 +16,8 @@ vi.mock("@/lib/desktop-bridge/desktop-bridge", () => ({ invokeDesktopBridge: inv
 vi.mock("@/config/desktop-runtime", () => ({ getDesktopPlatform: () => "macos" }));
 vi.mock("@/config/runtime-options", () => ({ isMainAgent: (id: string) => id === "main" }));
 
-afterEach(() => { cleanup(); invoke.mockReset(); });
+let unregister: (() => void) | undefined;
+afterEach(() => { cleanup(); unregister?.(); invoke.mockReset(); });
 
 async function wake(command: AssistCommand) {
   invoke.mockResolvedValueOnce(command);
@@ -24,22 +26,24 @@ async function wake(command: AssistCommand) {
 
 async function setup(enabled = true, agentId = "agent") {
   invoke.mockResolvedValue({ enabled });
+  if (enabled) unregister = registerAssistHost("host", vi.fn());
   const auth = { status: { authenticated: true, user_id: "u" } } as AuthContextValue;
   const send = vi.fn(async (_, options) => { options.onPrepared("client"); });
   const stop = vi.fn();
   const enqueue = vi.fn(async (...args: unknown[]) => {
     (args[5] as (id: string) => void)("client");
   });
-  const hook = renderHook(({ key, messages }: { key: string; messages: unknown[] }) => {
+  const hook = renderHook(({ key, messages, connected = true }: { key: string; messages: unknown[]; connected?: boolean }) => {
     useDesktopAssist(key, { agent_id: agentId, name: "A" }, {
+      live_round_ids: [], pending_permissions: [], session_key: key, ws_state: connected ? "connected" : "reconnecting",
       send_message: send, enqueue_input_queue_message: enqueue, stop_generation: stop, messages, input_queue_items: [],
     } as unknown as Parameters<typeof useDesktopAssist>[2]);
   }, {
-    initialProps: { key: "dm", messages: [] as unknown[] },
+    initialProps: { key: "dm", messages: [] } as { key: string; messages: unknown[]; connected?: boolean },
     wrapper: ({ children }: { children: ReactNode }) =>
       <AUTH_CONTEXT.Provider value={auth}>{children}</AUTH_CONTEXT.Provider>,
   });
-  await act(async () => {});
+  await act(async () => { await launchAssist(false); });
   return { ...hook, enqueue, send, stop };
 }
 
@@ -92,4 +96,37 @@ it("uses the main inbox and refuses to interrupt a newer round", async () => {
   await wake({ op: "stop", id: "1" });
   expect(stop).not.toHaveBeenCalled();
   expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "failure" }));
+});
+
+it("reconciles after a disconnect without replaying the original submission", async () => {
+  const { rerender, send } = await setup();
+  await wake({ op: "submit", id: "1", text: "hello" });
+  rerender({ key: "dm", connected: false, messages: [user] });
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "progress" }));
+  rerender({ key: "dm", connected: true, messages: [user, { ...answer, stream_status: "done" }] });
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "result", text: "ok" }));
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it("rejects new input while offline", async () => {
+  const { rerender, send } = await setup();
+  rerender({ key: "dm", connected: false, messages: [] });
+  await wake({ op: "submit", id: "1", text: "hello" });
+  expect(send).not.toHaveBeenCalled();
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "failure" }));
+});
+
+it("keeps the original turn after a lost ACK and intermediate tool message", async () => {
+  const { rerender, send } = await setup();
+  send.mockImplementationOnce(async (_, options) => {
+    options.onPrepared("client");
+    throw new RequestAcceptanceUnknownError("timeout");
+  });
+  await wake({ op: "submit", id: "1", text: "hello" });
+  const tool = { ...answer, stream_status: "done", stop_reason: "tool_use" };
+  rerender({ key: "dm", messages: [user, tool] });
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "progress" }));
+  rerender({ key: "dm", messages: [user, tool, { ...answer, stream_status: "done" }] });
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "result", id: "1" }));
+  expect(send).toHaveBeenCalledOnce();
 });

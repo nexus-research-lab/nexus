@@ -28,6 +28,7 @@ export interface DmEmbeddedEditorIntroduction {
 }
 
 export interface DmChatPanelProps {
+  desktopAssist?: boolean;
   currentAgent: Agent;
   executionResource: ExecutionResource;
   sessionIdentity: AgentConversationIdentity | null;

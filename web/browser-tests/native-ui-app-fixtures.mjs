@@ -5,8 +5,8 @@
 import { WebSocketServer } from "ws";
 
 const AGENTS = [
-  { id: "qa-main", name: "Nexus", description: "Local UI fixture" },
-  { id: "qa-reader", name: "Research", description: "Read-only directory fixture" },
+  { id: "qa-main", agent_id: "qa-main", name: "Nexus", description: "Local UI fixture" },
+  { id: "qa-reader", agent_id: "qa-reader", name: "Research", description: "Read-only directory fixture" },
 ];
 
 const READS = new Map([
@@ -17,6 +17,10 @@ const READS = new Map([
     password_login_enabled: false, setup_required: false, username: "ui-fixture",
     user_id: "ui-fixture", display_name: "UI Fixture", role: "admin", auth_method: "desktop_local" }],
   ["/nexus/v1/agents", AGENTS],
+  ["/nexus/v1/main/threads", []],
+  ["/nexus/v1/capability/scheduled/tasks", []],
+  ["/nexus/v1/sessions/messages", { items: [], has_more: false }],
+  ["/nexus/v1/sessions/rounds", { items: [] }],
   ["/nexus/v1/runtime/options", { default_agent_id: "qa-main" }],
   ["/nexus/v1/launcher/bootstrap", { agents: AGENTS, rooms: [], conversations: [] }],
   ["/nexus/v1/settings/providers/options", { default_provider: "qa", default_model: "qa-model",
@@ -77,7 +81,10 @@ export function attachAppShellSocket(httpServer, observations) {
         let message;
         try { message = JSON.parse(raw.toString()); } catch { message = {}; }
         const type = message?.type;
-        if (!["ping", "subscribe_app_events", "unsubscribe_app_events"].includes(type)) {
+        const assistRead = (["subscribe_workspace", "unsubscribe_workspace"].includes(type) &&
+          message.agent_id === "qa-main") || (["bind_session", "unbind_session"].includes(type) &&
+          /^agent:qa-main:ws:dm:desktop-assist-[0-9a-f]{64}$/.test(message.session_key));
+        if (!assistRead && !["ping", "subscribe_app_events", "unsubscribe_app_events"].includes(type)) {
           observations.rejected.push(`WS ${String(type)}`);
           client.close(1008, "Unsupported fixture command");
           return;

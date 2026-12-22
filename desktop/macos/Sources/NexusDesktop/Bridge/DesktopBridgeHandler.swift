@@ -20,8 +20,10 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
   private let browserPaneManager = BrowserPaneManager()
   private var pendingAttentionCount = 0
   @MainActor private lazy var assist = AssistController(
+    launch: { [weak self] in self?.evaluate("window.dispatchEvent(new Event('nexus-assist-launch'))") },
     wake: { [weak self] in self?.evaluate("window.dispatchEvent(new Event('nexus-assist-wake'))") },
     review: { [weak self] in
+      self?.evaluate("window.dispatchEvent(new Event('nexus-assist-review'))")
       NSApp.activate(ignoringOtherApps: true)
       self?.webView?.window?.makeKeyAndOrderFront(nil)
     })
@@ -57,7 +59,7 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
   }
 
   @MainActor func destroyBrowserPanes() {
-    assist.detach()
+    assist.unregister()
     browserPaneManager.destroyAll()
   }
 
@@ -130,9 +132,11 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
       else { return ["enabled": false] }
       let key = request.stringPayload("binding")
       switch request.stringPayload("op") {
-      case "bind": try assist.bind(key, agent: request.stringPayload("agent"))
+      case "register": try assist.register(key)
+      case "unregister": assist.unregister(key)
       case "detach": assist.detach(key)
-      case "open": try assist.open()
+      case "open": try assist.open(host: request.stringPayload("host"), binding: key,
+                                   agent: request.stringPayload("agent"))
       case "take": return assist.take(key)
       case "update":
         try assist.update(key, id: request.stringPayload("id"),

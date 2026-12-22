@@ -1,4 +1,5 @@
 export const zhNavigationMessages = {
+  "nav.desktop_assist_delegate": "用桌面助手继续当前私聊",
   "nav.desktop_assist": "桌面助手",
   "nav.desktop_assist_failed": "桌面助手未能启动，请检查 Nexus 安装。",
   "auth_guard.logout_failed": "退出失败，请重试。",
