@@ -82,6 +82,23 @@ export interface UseAgentConversationOptions {
   on_room_event?: (eventType: string, data: RoomEventPayload) => void;
 }
 
+/** 读者在驻留窗口中的位置；窗口超出预算时围绕它淘汰。 */
+export interface HistoryReadingPosition {
+  /** 优先让出的一端：head 为最旧，tail 为最新。 */
+  evict: "head" | "tail";
+  /** 视口内的 round；它们与两侧紧邻的一轮不会被淘汰。 */
+  roundIds: readonly string[];
+}
+
+/** 一次窗口扩展的结果；null 表示没有提交（失败、取消或无需请求）。 */
+export type HistoryWindowExtension = {
+  /**
+   * 阅读位置不变时再请求也不会有进展的窗口端：这一端没能向外扩展，
+   * 或刚为对侧的扩展让出了内容。
+   */
+  settledEdges: ReadonlyArray<"newer" | "older">;
+} | null;
+
 export interface UseAgentConversationReturn {
   messages: Message[];
   session_key: string | null;
@@ -128,15 +145,16 @@ export interface UseAgentConversationReturn {
   bind_session_key: (key: string | null) => void;
   start_session: () => void;
   load_session: (key: string) => Promise<void>;
-  load_older_messages: () => Promise<boolean>;
+  /** 把窗口向更早的一侧扩展一页。 */
+  load_older_messages: () => Promise<HistoryWindowExtension>;
   /** 断点存在时把窗口向更新的一侧扩展一页。 */
-  load_newer_messages: () => Promise<boolean>;
+  load_newer_messages: () => Promise<HistoryWindowExtension>;
   /** 丢弃脱离最新的旧窗口并重新接上最新一页。 */
-  return_to_latest_messages: () => Promise<boolean>;
+  return_to_latest_messages: () => Promise<HistoryWindowExtension>;
   /** 围绕目标 round 重建驻留窗口，供导航跳转使用。 */
   load_round_window: (roundId: string) => Promise<boolean>;
-  /** 声明阅读视口远离的窗口端；实时写入超出预算时从该端让出。 */
-  set_history_eviction_edge: (edge: "head" | "tail") => void;
+  /** 声明读者当前的阅读位置，供窗口淘汰使用。 */
+  set_history_reading_position: (position: HistoryReadingPosition) => void;
   clear_session: () => void;
   reset_session: () => void;
   stop_generation: (agentRoundId?: string) => void;

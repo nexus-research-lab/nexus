@@ -28,7 +28,7 @@ import (
 const (
 	conversationHistoryFileName       = "conversation-history.v1.sqlite"
 	conversationHistoryLegacyFileName = "history-read-model.v1.sqlite"
-	conversationHistorySchemaVersion  = 2
+	conversationHistorySchemaVersion  = 3
 	// conversationHistoryLiveSeq 传给 applyRows 表示实时写入；负值是回填批次首行的顺序号。
 	conversationHistoryLiveSeq       int64 = 0
 	conversationHistoryBatchRows           = 500
@@ -264,12 +264,14 @@ func initializeConversationHistory(ctx context.Context, db *sql.DB) error {
 			timestamp INTEGER NOT NULL,
 			guided_source TEXT NOT NULL,
 			seq INTEGER NOT NULL,
+			has_task INTEGER NOT NULL,
 			payload BLOB NOT NULL,
 			PRIMARY KEY (scope, message_id)
 		) WITHOUT ROWID`,
 		`CREATE INDEX IF NOT EXISTS conversation_history_rows_round ON conversation_history_rows(scope, round_key, seq)`,
 		`CREATE INDEX IF NOT EXISTS conversation_history_rows_seq ON conversation_history_rows(scope, seq)`,
 		`CREATE INDEX IF NOT EXISTS conversation_history_rows_guided ON conversation_history_rows(scope, guided_source) WHERE guided_source <> ''`,
+		`CREATE INDEX IF NOT EXISTS conversation_history_rows_task ON conversation_history_rows(scope, round_key) WHERE has_task = 1`,
 		`CREATE TABLE IF NOT EXISTS conversation_history_rounds (
 			scope TEXT NOT NULL,
 			round_key TEXT NOT NULL,
@@ -603,6 +605,7 @@ func applyConversationHistoryRowsTx(
 		liveSeq = max(liveSeq, 0)
 	}
 	touched := make(map[string]struct{})
+	roundBytes := make(map[string]int)
 	for index, row := range rows {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -655,7 +658,17 @@ func applyConversationHistoryRowsTx(
 		if roundKey == "" {
 			continue
 		}
-		skeleton, details := projectConversationHistoryDetails(scope.key, messageID, merged)
+		if _, loaded := roundBytes[roundKey]; !loaded {
+			if roundBytes[roundKey], err = conversationHistoryRoundBytes(ctx, tx, scope.key, roundKey); err != nil {
+				return err
+			}
+		}
+		// 本行即将被重写，旧内容不再占用所在轮次的额度。
+		if _, loaded := roundBytes[previousKey]; loaded {
+			roundBytes[previousKey] -= len(previousPayload)
+		}
+		budget := historyInlineBudget(historyRoundInlineBytes - roundBytes[roundKey])
+		skeleton, details := projectConversationHistoryDetails(scope.key, messageID, merged, budget)
 		if err = replaceConversationHistoryDetails(ctx, tx, scope.key, messageID, skeleton, details); err != nil {
 			return err
 		}
@@ -663,18 +676,20 @@ func applyConversationHistoryRowsTx(
 		if err != nil {
 			return err
 		}
+		roundBytes[roundKey] += len(payload)
 		guidedSource := ""
 		if stringFromAny(skeleton["role"]) == "user" {
 			guidedSource = strings.TrimSpace(stringFromAny(skeleton["source_round_id"]))
 		}
 		if _, err = tx.ExecContext(
 			ctx,
-			`INSERT INTO conversation_history_rows (scope, message_id, round_key, kind, timestamp, guided_source, seq, payload)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			`INSERT INTO conversation_history_rows (scope, message_id, round_key, kind, timestamp, guided_source, seq, has_task, payload)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(scope, message_id) DO UPDATE SET round_key = excluded.round_key, kind = excluded.kind,
 			   timestamp = excluded.timestamp, guided_source = excluded.guided_source, seq = excluded.seq,
-			   payload = excluded.payload`,
-			scope.key, messageID, roundKey, kind, messageTimestamp(skeleton), guidedSource, seq, payload,
+			   has_task = excluded.has_task, payload = excluded.payload`,
+			scope.key, messageID, roundKey, kind, messageTimestamp(skeleton), guidedSource, seq,
+			message.HasSubagentTaskEvent(skeleton), payload,
 		); err != nil {
 			return err
 		}
@@ -755,19 +770,34 @@ func conversationHistoryReceiptRoundKey(
 	return candidates[len(candidates)-1], nil
 }
 
-// projectConversationHistoryDetails 把大块工具输出和内联图片拆成 detail，行里只留骨架；判定阈值与旧读模型相同。
+// conversationHistoryRoundBytes 是一个轮次已落表的骨架总大小；SQLite 的 length(BLOB) 不读取溢出页，成本只取决于行数。
+func conversationHistoryRoundBytes(ctx context.Context, q conversationHistoryQuerier, scope, roundKey string) (int, error) {
+	var size int
+	err := q.QueryRowContext(
+		ctx,
+		`SELECT COALESCE(SUM(length(payload)), 0) FROM conversation_history_rows INDEXED BY conversation_history_rows_round
+		 WHERE scope = ? AND round_key = ?`,
+		scope, roundKey,
+	).Scan(&size)
+	return size, err
+}
+
+// projectConversationHistoryDetails 把超出单块上限或轮次剩余额度 budget 的工具输出和内联图片拆成 detail，行里只留骨架。
 // 已经是骨架的块（带 detail_ref 的预览）会原样保留。拆分失败（例如单块超过上限）时整条消息原样落表。
-func projectConversationHistoryDetails(scope, messageID string, row protocol.Message) (protocol.Message, []historyReadModelDetail) {
+func projectConversationHistoryDetails(
+	scope, messageID string,
+	row protocol.Message,
+	budget historyInlineBudget,
+) (protocol.Message, []historyReadModelDetail) {
 	content, exists := row["content"]
 	if !exists {
 		return row, nil
 	}
-	budget := historyToolResultBudget(historyMessageDetailThresholdBytes)
 	projected, details, err := projectHistoryDetailValue(content, historyDetailProjectionContext{
-		toolBudget: &budget,
-		scope:      scope,
-		messageID:  messageID,
-		path:       "content",
+		budget:    &budget,
+		scope:     scope,
+		messageID: messageID,
+		path:      "content",
 	})
 	if err != nil {
 		return row, nil
@@ -986,6 +1016,41 @@ func canonicalHistoryFallback(ctx context.Context, label string, err error) bool
 	}
 	logx.FromContext(ctx).Warn("会话历史读模型不可用，退回 canonical 读取", "scope", label, "err", err)
 	return true
+}
+
+// readThroughConversationHistory 是所有查表读取的统一流程：就绪后查表；就绪检查与读取之间会话可能被并发写入标记失效，
+// 重新就绪一次；会话不在读模型覆盖范围内、或表不可用时改按 canonical 读取。
+func readThroughConversationHistory[T any](
+	ctx context.Context,
+	label string,
+	ready func() (scope conversationHistoryScope, identity string, covered bool, err error),
+	project func(scope conversationHistoryScope, identity string) (T, bool, error),
+	canonical func() (T, error),
+) (T, error) {
+	failure := errConversationHistoryNotReady
+	for attempt := 0; attempt < 2; attempt++ {
+		scope, identity, covered, err := ready()
+		if err != nil {
+			failure = err
+			break
+		}
+		if !covered {
+			return canonical()
+		}
+		result, ok, err := project(scope, identity)
+		if err != nil {
+			failure = err
+			break
+		}
+		if ok {
+			return result, nil
+		}
+	}
+	if !canonicalHistoryFallback(ctx, label, failure) {
+		var zero T
+		return zero, failure
+	}
+	return canonical()
 }
 
 // ensure 同步执行 key 对应的回填/补齐任务：同一 key 同时只跑一个，后到的读取等待同一结果；失败后在退避窗口内

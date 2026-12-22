@@ -27,7 +27,6 @@ import {
   sortMessages,
 } from "../message/message-collection-model";
 import type { ConversationReliabilityController } from "../reliability/use-conversation-reliability";
-import { boundLoadedMessages } from "../message/message-window-model";
 
 interface AgentConversationLifecycleRefs {
   activeSessionKey: RefObject<string | null>;
@@ -182,9 +181,7 @@ function commitSessionMessages(
   const sortedMessages = sortMessages(page.items);
   let mergedMessages = sortedMessages;
   context.state.setMessages((currentMessages) => {
-    mergedMessages = boundLoadedMessages(
-      mergeLoadedMessages(sortedMessages, currentMessages),
-    );
+    mergedMessages = mergeLoadedMessages(sortedMessages, currentMessages);
     return mergedMessages;
   });
   context.state.reliability.reconcileSession(

@@ -1,6 +1,6 @@
 /**
- * INPUT: 已去重的历史/实时消息、窗口断点和需要让出预算的窗口端。
- * OUTPUT: 受 round/估算内存双预算约束、只从一端整轮丢弃的连续消息窗口及其断点。
+ * INPUT: 已去重的历史/实时消息、窗口断点、阅读位置和优先让出预算的窗口端。
+ * OUTPUT: 受 round/估算内存双预算约束、围绕阅读位置整轮保留的连续消息窗口及其断点。
  * POS: 浏览器消息内存边界；只淘汰完整根 round，canonical 历史与导航索引不受影响。
  */
 import type { Message } from "@/types/conversation/message/entity";
@@ -15,7 +15,7 @@ interface MessageWindowGroup {
   pinned: boolean;
 }
 
-/** 超出预算时被整轮丢弃的窗口端：head 为最旧一端，tail 为最新一端。 */
+/** 超出预算时优先被整轮丢弃的窗口端：head 为最旧一端，tail 为最新一端。 */
 export type MessageWindowEdge = "head" | "tail";
 
 /**
@@ -29,12 +29,14 @@ export interface LoadedMessageWindow {
 }
 
 export interface MessageWindowOptions {
+  /** 读者正在看的 round；窗口从这里向外保留，不在窗口内的 id 被忽略。 */
+  anchorRoundIds?: readonly string[];
   evict?: MessageWindowEdge;
   maxBytes?: number;
   maxRounds?: number;
 }
 
-/** 只需要消息数组的写入方（实时快照、会话恢复）使用的预算入口。 */
+/** 没有阅读位置的写入方（后台会话的消息缓存）使用的预算入口。 */
 export function boundLoadedMessages(
   messages: Message[],
   options: MessageWindowOptions = {},
@@ -45,12 +47,19 @@ export function boundLoadedMessages(
   ).messages;
 }
 
+/** 闭区间 [start, end]：同一段连续 round 中被保留的部分。 */
+interface RetainedRun {
+  end: number;
+  start: number;
+}
+
 /**
- * 超出 round/字节预算时从指定窗口端整轮丢弃，未落库与流式中的 round 永不丢弃。
- * 结果始终是「一段连续窗口 + 至多一处断点 + 连到最新的尾部」：
- * - 丢弃 tail：保留窗口起点开始的连续前缀，断点移到前缀末尾；断点后的尾部
- *   只在预算有余时保留其最新的连续后缀。
- * - 丢弃 head：保留整体最新的连续后缀；后缀没有覆盖到断点时断点随之消失。
+ * 超出 round/字节预算时整轮丢弃，未落库与流式中的 round 永不丢弃。
+ * 保留范围从阅读位置向外生长：正在看的 round 与两侧紧邻的一轮无条件保留，
+ * 剩余预算先给 evict 的对侧，再给 evict 一侧。紧邻一轮不受预算约束，因此单个
+ * 超出预算的 round 也总能滚动到；没有阅读位置时从 evict 的对侧端点开始生长。
+ *
+ * 结果始终是「一段连续窗口 + 至多一处断点 + 连到最新的尾部」。
  */
 export function boundMessageWindow(
   window: LoadedMessageWindow,
@@ -79,40 +88,70 @@ export function boundMessageWindow(
       selectedBytes += group.bytes;
     }
   };
-  /** 按给定顺序连续保留，遇到第一个放不下的 round 即停止；返回保留数量。 */
-  const selectRun = (run: MessageWindowGroup[], forceFirst: boolean): number => {
-    let count = 0;
-    for (const group of run) {
-      const fits = selected.has(group) || (
-        selected.size < maxRounds && selectedBytes + group.bytes <= maxBytes
-      );
-      // 单个 round 自身可能超过字节预算，但不会因此拆开或让窗口变空。
-      if (!fits && !(forceFirst && count === 0)) {
-        break;
-      }
+  const selectIfFits = (group: MessageWindowGroup | undefined): boolean => {
+    if (!group) {
+      return false;
+    }
+    const fits = selected.has(group) || (
+      selected.size < maxRounds && selectedBytes + group.bytes <= maxBytes
+    );
+    if (fits) {
       select(group);
+    }
+    return fits;
+  };
+  const growRun = (segment: MessageWindowGroup[], seed: RetainedRun): RetainedRun => {
+    let { end, start } = seed;
+    segment.slice(start, end + 1).forEach(select);
+    const growHead = (): void => {
+      while (selectIfFits(segment[start - 1])) {
+        start -= 1;
+      }
+    };
+    const growTail = (): void => {
+      while (selectIfFits(segment[end + 1])) {
+        end += 1;
+      }
+    };
+    (evict === "tail" ? [growHead, growTail] : [growTail, growHead])
+      .forEach((grow) => grow());
+    return { end, start };
+  };
+  /** 从最新一侧开始连续保留，遇到第一个放不下的 round 即停止；返回保留数量。 */
+  const selectNewest = (segment: MessageWindowGroup[]): number => {
+    let count = 0;
+    while (selectIfFits(segment[segment.length - 1 - count])) {
       count += 1;
     }
     return count;
   };
 
   groups.filter((group) => group.pinned).forEach(select);
-  const windowGroups = gapIndex < 0 ? groups : groups.slice(0, gapIndex + 1);
-  const tailGroups = gapIndex < 0 ? [] : groups.slice(gapIndex + 1).reverse();
+  const detached = gapIndex < 0 ? groups : groups.slice(0, gapIndex + 1);
+  const latest = gapIndex < 0 ? [] : groups.slice(gapIndex + 1);
+  const anchor = new Set(options.anchorRoundIds);
+  const detachedAnchor = findAnchorRun(detached, anchor);
+  const latestAnchor = findAnchorRun(latest, anchor);
+  const readsLatest = latest.length > 0 && !detachedAnchor && (
+    latestAnchor !== null || evict === "head"
+  );
 
   let nextGapAfterRoundId: string | null;
-  if (evict === "tail") {
-    const kept = selectRun(windowGroups, true);
-    selectRun(tailGroups, false);
-    nextGapAfterRoundId = kept < windowGroups.length
-      ? windowGroups[kept - 1]?.key ?? null
-      : gapAfterRoundId;
+  if (readsLatest) {
+    const run = growRun(latest, latestAnchor ?? edgeRun(latest, evict));
+    if (run.end < latest.length - 1) {
+      // 尾部自身在阅读位置之后断开：断点只能有一处，旧窗口整段让出。
+      nextGapAfterRoundId = latest[run.end].key;
+    } else {
+      const keptDetached = run.start === 0 ? selectNewest(detached) : 0;
+      nextGapAfterRoundId = keptDetached > 0 ? gapAfterRoundId : null;
+    }
   } else {
-    const keptTail = selectRun(tailGroups, true);
-    const keptWindow = keptTail < tailGroups.length
-      ? 0
-      : selectRun([...windowGroups].reverse(), tailGroups.length === 0);
-    nextGapAfterRoundId = keptWindow > 0 ? gapAfterRoundId : null;
+    const run = growRun(detached, detachedAnchor ?? edgeRun(detached, evict));
+    selectNewest(latest);
+    nextGapAfterRoundId = run.end < detached.length - 1
+      ? detached[run.end].key
+      : gapAfterRoundId;
   }
 
   return {
@@ -121,6 +160,30 @@ export function boundMessageWindow(
       .filter((group) => selected.has(group))
       .flatMap((group) => group.messages),
   };
+}
+
+/** 阅读位置及其两侧紧邻的一轮；段内没有任何可见 round 时为 null。 */
+function findAnchorRun(
+  segment: MessageWindowGroup[],
+  anchor: ReadonlySet<string>,
+): RetainedRun | null {
+  const first = segment.findIndex((group) => anchor.has(group.key));
+  if (first < 0) {
+    return null;
+  }
+  const last = segment.findLastIndex((group) => anchor.has(group.key));
+  return {
+    end: Math.min(segment.length - 1, last + 1),
+    start: Math.max(0, first - 1),
+  };
+}
+
+function edgeRun(
+  segment: MessageWindowGroup[],
+  evict: MessageWindowEdge,
+): RetainedRun {
+  const edge = evict === "tail" ? 0 : segment.length - 1;
+  return { end: edge, start: edge };
 }
 
 /**

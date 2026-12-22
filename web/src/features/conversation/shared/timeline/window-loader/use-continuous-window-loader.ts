@@ -1,6 +1,6 @@
 /**
- * INPUT: 滚动/Feed 容器、驻留 round 顺序、窗口断点和四个历史窗口命令。
- * OUTPUT: 按阅读方向扩展连续窗口的 React 调度，以及对外的加载状态。
+ * INPUT: 滚动/Feed 容器、驻留 round 顺序、窗口断点和历史窗口命令。
+ * OUTPUT: 按阅读方向扩展连续窗口的 React 调度、读者的阅读位置，以及对外的加载状态。
  * POS: 会话历史的唯一自动加载入口；同一时刻只有一个边界请求，不直接写 scrollTop。
  */
 import {
@@ -11,6 +11,11 @@ import {
   useState,
   type RefObject,
 } from "react";
+
+import type {
+  HistoryReadingPosition,
+  HistoryWindowExtension,
+} from "@/types/agent/agent-conversation";
 
 import {
   CONVERSATION_ROUND_SELECTOR,
@@ -34,14 +39,14 @@ interface UseContinuousWindowLoaderOptions {
   isBottomScrollActive: () => boolean;
   isFollowingLatest: () => boolean;
   isSessionLoading: boolean;
-  loadNewerMessages: () => Promise<boolean>;
-  loadOlderMessages: () => Promise<boolean>;
-  returnToLatestMessages: () => Promise<boolean>;
+  loadNewerMessages: () => Promise<HistoryWindowExtension>;
+  loadOlderMessages: () => Promise<HistoryWindowExtension>;
+  returnToLatestMessages: () => Promise<HistoryWindowExtension>;
   /** 驻留内容每次提交后变化的代次，用于在新布局上重新评估边界。 */
   revision: string;
   scopeKey: string | null;
   scrollRef: RefObject<HTMLDivElement | null>;
-  setEvictionEdge: (edge: "head" | "tail") => void;
+  setReadingPosition: (position: HistoryReadingPosition) => void;
   /** 窗口变更请求在途时，让滚动所有者在窗口起点也保留阅读锚点。 */
   setWindowChangePending: (pending: boolean) => void;
   windowRoundIds: string[];
@@ -54,6 +59,13 @@ interface WindowLoaderRuntime {
   generation: number;
   inFlight: boolean;
   lastScrollTop: number;
+  /** 首尾可见 round；它不变就说明读者停在原处。 */
+  readingKey: string;
+  /**
+   * 在当前阅读位置上已经没有进展的窗口端。只有读者移动才会清空：请求耗时可以
+   * 长于任何冷却时间，靠计时无法阻止两端轮流淘汰又互相补页。
+   */
+  settledEdges: Set<"newer" | "older">;
 }
 
 function createRuntime(generation: number): WindowLoaderRuntime {
@@ -64,6 +76,8 @@ function createRuntime(generation: number): WindowLoaderRuntime {
     generation,
     inFlight: false,
     lastScrollTop: 0,
+    readingKey: "",
+    settledEdges: new Set(),
   };
 }
 
@@ -84,33 +98,48 @@ export function useContinuousWindowLoader(
     if (!latest.enabled || !container) {
       return;
     }
-    if (runtime.inFlight || latest.isSessionLoading) {
-      return;
-    }
+    const isBlocked = runtime.inFlight || latest.isSessionLoading;
     if (
       getConversationRoundNavigationTarget(container)
       || latest.isBottomScrollActive()
     ) {
       // 导航定位和回到底部事务结束时不一定再有 scroll 事件，逐帧等待它们交还所有权；
       // 否则跳转页末尾的断点要等到下一次滚动才会被确认或接上最新。
-      runtime.frame = requestAnimationFrame(check);
+      runtime.frame = isBlocked ? null : requestAnimationFrame(check);
       return;
     }
-    latest.setEvictionEdge(resolveWindowEvictionEdge({
-      clientHeight: container.clientHeight,
-      followingLatest: latest.isFollowingLatest(),
-      scrollHeight: container.scrollHeight,
-      scrollTop: container.scrollTop,
-    }));
+    // 请求在途时读者仍在滚动：页面落地时必须围绕最新的位置淘汰，所以先于互斥判断更新。
+    const visible = resolveVisibleRoundIndexes(
+      container,
+      latest.feedRef.current,
+      latest.windowRoundIds,
+    );
+    const readingRoundIds = visible.first < 0
+      ? []
+      : latest.windowRoundIds.slice(visible.first, visible.last + 1);
+    const followingLatest = latest.isFollowingLatest();
+    latest.setReadingPosition({
+      evict: resolveWindowEvictionEdge({
+        clientHeight: container.clientHeight,
+        followingLatest,
+        scrollHeight: container.scrollHeight,
+        scrollTop: container.scrollTop,
+      }),
+      // FOLLOW 中最新一轮就是阅读位置，即使贴底尚未完成、它还不可见。
+      roundIds: followingLatest
+        ? [...readingRoundIds, ...latest.windowRoundIds.slice(-1)]
+        : readingRoundIds,
+    });
+    const readingKey = `${readingRoundIds[0] ?? ""}|${readingRoundIds.at(-1) ?? ""}`;
+    if (readingKey !== runtime.readingKey) {
+      runtime.readingKey = readingKey;
+      runtime.settledEdges.clear();
+    }
+    if (isBlocked) {
+      return;
+    }
 
     const now = performance.now();
-    const visible = latest.gapAfterRoundId === null
-      ? NO_VISIBLE_ROUNDS
-      : resolveVisibleRoundIndexes(
-        container,
-        latest.feedRef.current,
-        latest.windowRoundIds,
-      );
     const edge = resolveWindowEdgeLoad({
       clientHeight: container.clientHeight,
       direction: runtime.direction,
@@ -119,9 +148,13 @@ export function useContinuousWindowLoader(
         ? null
         : latest.windowRoundIds.indexOf(latest.gapAfterRoundId),
       lastVisibleIndex: visible.last,
-      newerUnavailable: now < runtime.cooldownUntil.newer,
+      newerUnavailable: (
+        runtime.settledEdges.has("newer") || now < runtime.cooldownUntil.newer
+      ),
       olderUnavailable: (
-        !latest.hasOlderHistory || now < runtime.cooldownUntil.older
+        !latest.hasOlderHistory
+        || runtime.settledEdges.has("older")
+        || now < runtime.cooldownUntil.older
       ),
       scrollHeight: container.scrollHeight,
       scrollTop: container.scrollTop,
@@ -134,13 +167,14 @@ export function useContinuousWindowLoader(
     runtime.inFlight = true;
     setIsLoading(true);
     latest.setWindowChangePending(true);
-    void runEdgeLoad(edge, latest).then((progressed) => {
+    void runEdgeLoad(edge, latest).then((extension) => {
       if (runtimeRef.current.generation !== generation) {
         return;
       }
       runtime.inFlight = false;
       setIsLoading(false);
-      if (!progressed) {
+      extension?.settledEdges.forEach((settled) => runtime.settledEdges.add(settled));
+      if (!extension) {
         // 没有提交就没有布局变化：立即释放锚点并让该端冷却，等待下一次滚动。
         latestRef.current.setWindowChangePending(false);
         runtime.cooldownUntil[edge === "older" ? "older" : "newer"] = (
@@ -166,6 +200,7 @@ export function useContinuousWindowLoader(
     runtimeRef.current = createRuntime(previous.generation + 1);
     setIsLoading(false);
     setWindowChangePending(false);
+    latestRef.current.setReadingPosition({ evict: "head", roundIds: [] });
     return () => {
       const current = runtimeRef.current;
       if (current.frame !== null) {
@@ -209,14 +244,14 @@ export function useContinuousWindowLoader(
 function runEdgeLoad(
   edge: WindowEdgeLoad,
   options: UseContinuousWindowLoaderOptions,
-): Promise<boolean> {
+): Promise<HistoryWindowExtension> {
   const load = edge === "older"
     ? options.loadOlderMessages
     : edge === "newer"
       ? options.loadNewerMessages
       : options.returnToLatestMessages;
-  // 命令自身已记录并上报失败；这里只需要把异常收敛为“没有进展”。
-  return load().catch(() => false);
+  // 命令自身已记录并上报失败；这里只需要把异常收敛为“没有提交”。
+  return load().catch(() => null);
 }
 
 const NO_VISIBLE_ROUNDS = { first: -1, last: -1 } as const;

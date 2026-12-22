@@ -97,7 +97,7 @@ interface BuildAgentConversationResultOptions {
   contextUsageByAgent: Readonly<Record<string, ContextUsageData>>;
   historyWindow: {
     gapAfterRoundId: string | null;
-    setEvictionEdge: UseAgentConversationReturn["set_history_eviction_edge"];
+    setReadingPosition: UseAgentConversationReturn["set_history_reading_position"];
   };
   messages: Message[];
   reliability: ConversationReliabilitySnapshot;
@@ -145,7 +145,7 @@ export function buildAgentConversationResult({
     resolved_history_round_ids: session.resolvedHistoryRoundIds,
     reset_session: session.resetSession,
     return_to_latest_messages: session.returnToLatestMessages,
-    set_history_eviction_edge: historyWindow.setEvictionEdge,
+    set_history_reading_position: historyWindow.setReadingPosition,
     rewrite_last_user_message: actions.rewriteLastMessage,
     runtime_phase: runtime.snapshot.phase,
     send_message: actions.sendMessage,

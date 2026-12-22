@@ -10,7 +10,10 @@ import type {
 
 import { getRoomConversationMessages } from "@/lib/api/conversation/conversation-resources-api";
 import { getSessionMessagesApi } from "@/lib/api/conversation/session-api";
-import type { AgentConversationIdentity } from "@/types/agent/agent-conversation";
+import type {
+  AgentConversationIdentity,
+  HistoryWindowExtension,
+} from "@/types/agent/agent-conversation";
 import type { ConversationMessagePage } from "@/types/conversation/conversation";
 import type { Message } from "@/types/conversation/message/entity";
 
@@ -20,14 +23,13 @@ import {
 } from "../message/message-collection-model";
 import {
   advanceWindowGap,
-  boundMessageWindow,
   isPinnedWindowMessage,
   loadedMessageRoundIds,
   messageWindowKey,
   pinnedWindowRounds,
   type LoadedMessageWindow,
 } from "../message/message-window-model";
-import type { MessageWindowUpdater } from "../message/use-agent-message-collection";
+import type { UpdateMessageWindow } from "../message/use-agent-message-collection";
 import {
   planLatestHistoryRequest,
   planNewerHistoryRequest,
@@ -46,7 +48,7 @@ interface AgentConversationHistoryContext {
   historyCursorRef: RefObject<AgentConversationHistoryCursor>;
   identity: AgentConversationIdentity | null;
   signal: AbortSignal;
-  updateMessageWindow: (updater: MessageWindowUpdater) => void;
+  updateMessageWindow: UpdateMessageWindow;
   windowRef: RefObject<LoadedMessageWindow>;
 }
 
@@ -111,10 +113,24 @@ function commitPageCursor(
   }, hasMore);
 }
 
+/** 对比提交前后的窗口边界：页面非空不代表窗口真的向外扩展了。 */
+function compareWindowEdges(
+  before: LoadedMessageWindow,
+  after: LoadedMessageWindow,
+): { headExtended: boolean; headTrimmed: boolean; tailMoved: boolean } {
+  const beforeHead = loadedMessageRoundIds(before.messages)[0];
+  const headIndex = loadedMessageRoundIds(after.messages).indexOf(beforeHead);
+  return {
+    headExtended: headIndex > 0,
+    headTrimmed: headIndex < 0,
+    tailMoved: after.gapAfterRoundId !== before.gapAfterRoundId,
+  };
+}
+
 function commitOlderHistoryPage(
   page: ConversationMessagePage,
   context: LoadOlderAgentConversationMessagesParams,
-): boolean {
+): HistoryWindowExtension {
   const sortedMessages = sortMessages(page.items);
   if (sortedMessages.length === 0) {
     // 空页说明请求游标之前已无历史：把当前窗口起点记为会话起点。
@@ -124,19 +140,23 @@ function commitOlderHistoryPage(
       start_round_id:
         loadedMessageRoundIds(context.windowRef.current.messages)[0] ?? null,
     }, false);
-    return false;
+    return null;
   }
 
   // 向前扩展时读者位于窗口起点一侧，超出预算从最新一端让出。
-  context.updateMessageWindow((current) => boundMessageWindow(
-    {
-      gapAfterRoundId: current.gapAfterRoundId,
-      messages: mergeLoadedMessages(sortedMessages, current.messages),
-    },
-    { evict: "tail" },
-  ));
+  const before = context.windowRef.current;
+  context.updateMessageWindow((current) => ({
+    gapAfterRoundId: current.gapAfterRoundId,
+    messages: mergeLoadedMessages(sortedMessages, current.messages),
+  }), { evict: "tail" });
   commitPageCursor(context, page, sortedMessages, page.has_more);
-  return true;
+  const { headExtended, tailMoved } = compareWindowEdges(before, context.windowRef.current);
+  return {
+    settledEdges: [
+      ...(headExtended ? [] : ["older" as const]),
+      ...(tailMoved ? ["newer" as const] : []),
+    ],
+  };
 }
 
 /**
@@ -154,19 +174,16 @@ function commitRoundWindowHistoryPage(
   }
 
   const pageRoundIds = loadedMessageRoundIds(sortedMessages);
+  const pageRoundIdSet = new Set(pageRoundIds);
   context.updateMessageWindow((current) => {
-    const pageRoundIdSet = new Set(pageRoundIds);
     const overlaps = current.messages.some(
       (message) => pageRoundIdSet.has(messageWindowKey(message)),
     );
     if (overlaps) {
-      return boundMessageWindow(
-        {
-          gapAfterRoundId: advanceWindowGap(current, pageRoundIds),
-          messages: mergeLoadedMessages(sortedMessages, current.messages),
-        },
-        { evict: resolveFarEdge(current.messages, pageRoundIdSet) },
-      );
+      return {
+        gapAfterRoundId: advanceWindowGap(current, pageRoundIds),
+        messages: mergeLoadedMessages(sortedMessages, current.messages),
+      };
     }
     return {
       gapAfterRoundId: pageRoundIds.at(-1) ?? null,
@@ -175,6 +192,9 @@ function commitRoundWindowHistoryPage(
         pinnedWindowRounds(current.messages),
       ),
     };
+  }, {
+    evict: resolveFarEdge(context.windowRef.current.messages, pageRoundIdSet),
+    roundIds: [context.roundId],
   });
   commitPageCursor(context, page, sortedMessages, page.next_before_round_id !== null);
   return true;
@@ -199,13 +219,14 @@ function commitNewerHistoryPage(
   page: ConversationMessagePage,
   gapRoundId: string,
   context: LoadWindowEdgeMessagesParams,
-): boolean {
+): HistoryWindowExtension {
   const sortedMessages = sortMessages(page.items);
   if (sortedMessages.length === 0) {
-    return false;
+    return null;
   }
 
   const pageRoundIds = loadedMessageRoundIds(sortedMessages);
+  const before = context.windowRef.current;
   context.updateMessageWindow((current) => {
     if (current.gapAfterRoundId !== gapRoundId) {
       return current;
@@ -214,22 +235,25 @@ function commitNewerHistoryPage(
     const newerRoundIds = pageRoundIds.slice(pageRoundIds.indexOf(gapRoundId) + 1);
     const reachedTail = newerRoundIds.length === 0
       || newerRoundIds.some((roundId) => residentRoundIds.has(roundId));
-    return boundMessageWindow(
-      {
-        gapAfterRoundId: reachedTail ? null : newerRoundIds.at(-1) ?? null,
-        messages: mergeLoadedMessages(sortedMessages, current.messages),
-      },
-      { evict: "head" },
-    );
-  });
-  return true;
+    return {
+      gapAfterRoundId: reachedTail ? null : newerRoundIds.at(-1) ?? null,
+      messages: mergeLoadedMessages(sortedMessages, current.messages),
+    };
+  }, { evict: "head" });
+  const { headTrimmed, tailMoved } = compareWindowEdges(before, context.windowRef.current);
+  return {
+    settledEdges: [
+      ...(tailMoved ? [] : ["newer" as const]),
+      ...(headTrimmed ? ["older" as const] : []),
+    ],
+  };
 }
 
 /** 回到最新：丢弃断点及其之前的旧窗口，保留实时尾部并接上最新一页。 */
 function commitLatestHistoryPage(
   page: ConversationMessagePage,
   context: LoadWindowEdgeMessagesParams,
-): boolean {
+): HistoryWindowExtension {
   const sortedMessages = sortMessages(page.items);
   context.updateMessageWindow((current) => {
     const gapRoundId = current.gapAfterRoundId;
@@ -246,9 +270,9 @@ function commitLatestHistoryPage(
       gapAfterRoundId: null,
       messages: mergeLoadedMessages(sortedMessages, tail),
     };
-  });
+  }, { evict: "head" });
   commitPageCursor(context, page, sortedMessages, page.has_more);
-  return true;
+  return { settledEdges: [] };
 }
 
 function reportHistoryLoadError(
@@ -260,7 +284,7 @@ function reportHistoryLoadError(
 
 export async function loadOlderAgentConversationMessages(
   context: LoadOlderAgentConversationMessagesParams,
-): Promise<boolean> {
+): Promise<HistoryWindowExtension> {
   const request = planOlderHistoryRequest({
     activeSessionKey: context.activeSessionKeyRef.current,
     cursor: context.historyCursorRef.current,
@@ -272,7 +296,7 @@ export async function loadOlderAgentConversationMessages(
     ),
   });
   if (!request) {
-    return false;
+    return null;
   }
 
   context.setHistoryLoading(true);
@@ -283,19 +307,19 @@ export async function loadOlderAgentConversationMessages(
     );
     return isCurrentHistoryRequest(request, context.activeSessionKeyRef)
       ? commitOlderHistoryPage(page, context)
-      : false;
+      : null;
   } catch (error) {
     if (context.signal.aborted) {
-      return false;
+      return null;
     }
     if (!isCurrentHistoryRequest(request, context.activeSessionKeyRef)) {
-      return false;
+      return null;
     }
     reportHistoryLoadError(
       error,
       "[useAgentConversation] 加载更早消息失败:",
     );
-    return false;
+    return null;
   } finally {
     if (isCurrentHistoryRequest(request, context.activeSessionKeyRef)) {
       context.setHistoryLoading(false);
@@ -347,7 +371,7 @@ export async function loadAgentConversationMessagesAroundRound(
 /** 把窗口向更新的一侧扩展一页；窗口已连到最新时不发请求。 */
 export async function loadNewerAgentConversationMessages(
   context: LoadWindowEdgeMessagesParams,
-): Promise<boolean> {
+): Promise<HistoryWindowExtension> {
   const gapRoundId = context.windowRef.current.gapAfterRoundId;
   const request = planNewerHistoryRequest({
     activeSessionKey: context.activeSessionKeyRef.current,
@@ -356,7 +380,7 @@ export async function loadNewerAgentConversationMessages(
     isLoading: context.isRoundWindowLoadingRef.current,
   });
   if (!request || gapRoundId === null) {
-    return false;
+    return null;
   }
   return runWindowEdgeRequest(
     request,
@@ -369,7 +393,7 @@ export async function loadNewerAgentConversationMessages(
 /** 读者回到底部时丢弃脱离最新的旧窗口，重新接上最新一页。 */
 export async function returnToLatestAgentConversationMessages(
   context: LoadWindowEdgeMessagesParams,
-): Promise<boolean> {
+): Promise<HistoryWindowExtension> {
   const request = planLatestHistoryRequest({
     activeSessionKey: context.activeSessionKeyRef.current,
     gapRoundId: context.windowRef.current.gapAfterRoundId,
@@ -377,7 +401,7 @@ export async function returnToLatestAgentConversationMessages(
     isLoading: context.isRoundWindowLoadingRef.current,
   });
   if (!request) {
-    return false;
+    return null;
   }
   return runWindowEdgeRequest(
     request,
@@ -390,15 +414,15 @@ export async function returnToLatestAgentConversationMessages(
 async function runWindowEdgeRequest(
   request: ConversationHistoryRequest,
   context: LoadWindowEdgeMessagesParams,
-  commit: (page: ConversationMessagePage) => boolean,
+  commit: (page: ConversationMessagePage) => HistoryWindowExtension,
   logMessage: string,
-): Promise<boolean> {
+): Promise<HistoryWindowExtension> {
   context.isRoundWindowLoadingRef.current = true;
   try {
     const page = await requestHistoryPage(request, context.signal);
     return isCurrentHistoryRequest(request, context.activeSessionKeyRef)
       ? commit(page)
-      : false;
+      : null;
   } catch (error) {
     if (
       !context.signal.aborted
@@ -406,7 +430,7 @@ async function runWindowEdgeRequest(
     ) {
       reportHistoryLoadError(error, logMessage);
     }
-    return false;
+    return null;
   } finally {
     context.isRoundWindowLoadingRef.current = false;
   }

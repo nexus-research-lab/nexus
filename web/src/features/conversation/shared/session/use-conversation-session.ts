@@ -157,7 +157,7 @@ export function useConversationSession({
     revision: `${feedRoundIds.length}:${feedRoundIds[0] ?? ""}:${feedRoundIds.at(-1) ?? ""}`,
     scopeKey: sessionKey,
     scrollRef: scroll.scrollRef,
-    setEvictionEdge: conversation.set_history_eviction_edge,
+    setReadingPosition: conversation.set_history_reading_position,
     setWindowChangePending: scroll.setWindowChangePending,
     windowRoundIds: feedRoundIds,
   });
