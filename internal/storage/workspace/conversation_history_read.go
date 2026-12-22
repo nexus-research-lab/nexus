@@ -54,6 +54,11 @@ func readConversationHistoryRounds(ctx context.Context, q conversationHistoryQue
 		 WHERE scope = ? ORDER BY first_timestamp, first_seq`, scope)
 }
 
+// conversationHistoryRoundRowsQuery 必须按 round_key 定位：不指定索引时，规划器为了省掉 ORDER BY seq 的排序会选
+// (scope, seq) 索引，每翻一页都要逐行回表扫完整个会话。索引与表在同一处建立，缺失时直接报错而不是悄悄变慢。
+const conversationHistoryRoundRowsQuery = `SELECT payload FROM conversation_history_rows INDEXED BY conversation_history_rows_round
+	 WHERE scope = ? AND round_key IN (SELECT value FROM json_each(?)) ORDER BY seq`
+
 // loadConversationHistoryRoundRows 取出若干轮次的全部行（含投递回执），并去掉已被 durable 引导用户行
 // 覆盖的 guided_input 系统行：这是规范化里唯一跨轮次的规则，靠一次 guided_source 查询完成。
 func loadConversationHistoryRoundRows(
@@ -67,11 +72,7 @@ func loadConversationHistoryRoundRows(
 	if err != nil {
 		return nil, err
 	}
-	payloads, err := queryHistoryList(ctx, q, scanHistoryBytes,
-		`SELECT payload FROM conversation_history_rows
-		 WHERE scope = ? AND round_key IN (SELECT value FROM json_each(?)) ORDER BY seq`,
-		scope, string(encodedKeys),
-	)
+	payloads, err := queryHistoryList(ctx, q, scanHistoryBytes, conversationHistoryRoundRowsQuery, scope, string(encodedKeys))
 	if err != nil {
 		return nil, err
 	}
@@ -172,6 +173,37 @@ func (h *conversationHistoryStore) readPage(
 		NextBeforeRoundID:        selection.NextBeforeRoundID,
 		NextBeforeRoundTimestamp: selection.NextBeforeRoundTimestamp,
 	}, true, nil
+}
+
+// conversationHistoryTaskRoundsQuery 只扫描带任务事件的行；指定索引的理由同 conversationHistoryRoundRowsQuery。
+const conversationHistoryTaskRoundsQuery = `SELECT DISTINCT round_key FROM conversation_history_rows INDEXED BY conversation_history_rows_task
+	 WHERE scope = ? AND has_task = 1`
+
+// readTaskRounds 返回所有含 subagent 任务事件的完整轮次，与 canonical 同序；大块内容保持骨架。必须整轮读取：
+// 任务的收口可能来自同轮的 tool_result，也可能是规范化为中断轮次补出的回执。
+func (h *conversationHistoryStore) readTaskRounds(
+	ctx context.Context,
+	scope conversationHistoryScope,
+	identity string,
+	activeRoundIDs []string,
+) ([]protocol.Message, bool, error) {
+	tx, ok, err := h.beginConversationHistoryRead(ctx, scope.key, identity)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	defer tx.Rollback()
+	keys, err := queryHistoryList(ctx, tx, scanHistoryString, conversationHistoryTaskRoundsQuery, scope.key)
+	if err != nil {
+		return nil, false, err
+	}
+	rows, err := loadConversationHistoryRoundRows(ctx, tx, scope.key, keys)
+	if err != nil {
+		return nil, false, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, false, err
+	}
+	return normalizeHistoryRows(rows, normalizeActiveRoundIDs(activeRoundIDs)), true, nil
 }
 
 // readRoundIndex 返回轮次导航；条目在写入时按轮重算，这里只排序并标记正在运行的轮次。

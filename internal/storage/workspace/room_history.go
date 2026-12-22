@@ -170,27 +170,37 @@ func (s *RoomHistoryStore) ReadMessagesPageContext(
 		CollapseRoomRounds:   true,
 		ActiveRoundIDs:       activeRoundIDs,
 	}
-	failure := errConversationHistoryNotReady
-	for attempt := 0; attempt < 2; attempt++ {
-		scope, err := s.readyConversationHistory(ctx, ownerUserID, conversationID)
-		if err != nil {
-			failure = err
-			break
-		}
-		// 就绪检查与读取之间会话可能被并发写入标记失效，重新就绪一次。
-		page, ok, err := s.history.readPage(ctx, scope, "", request)
-		if err != nil {
-			failure = err
-			break
-		}
-		if ok {
-			return page, nil
-		}
-	}
-	if !canonicalHistoryFallback(ctx, "room:"+conversationID, failure) {
-		return protocol.MessagePage{}, failure
-	}
-	return s.readCanonicalHistoryPage(ctx, ownerUserID, conversationID, request)
+	return readThroughConversationHistory(ctx, "room:"+conversationID,
+		s.roomConversationHistoryReadiness(ctx, ownerUserID, conversationID),
+		func(scope conversationHistoryScope, identity string) (protocol.MessagePage, bool, error) {
+			return s.history.readPage(ctx, scope, identity, request)
+		},
+		func() (protocol.MessagePage, error) {
+			return s.readCanonicalHistoryPage(ctx, ownerUserID, conversationID, request)
+		},
+	)
+}
+
+// ReadTaskMessagesContext 读取 Room 公区里含 subagent 任务事件的轮次，语义同 AgentHistoryStore.ReadTaskMessagesContext。
+func (s *RoomHistoryStore) ReadTaskMessagesContext(
+	ctx context.Context,
+	ownerUserID string,
+	conversationID string,
+	activeRoundIDs []string,
+) ([]protocol.Message, error) {
+	return readThroughConversationHistory(ctx, "room:"+conversationID,
+		s.roomConversationHistoryReadiness(ctx, ownerUserID, conversationID),
+		func(scope conversationHistoryScope, identity string) ([]protocol.Message, bool, error) {
+			return s.history.readTaskRounds(ctx, scope, identity, activeRoundIDs)
+		},
+		func() ([]protocol.Message, error) {
+			rows, err := s.readResolvedRowsContext(ctx, ownerUserID, conversationID)
+			if err != nil {
+				return nil, err
+			}
+			return normalizeHistoryRows(rows, normalizeActiveRoundIDs(activeRoundIDs)), nil
+		},
+	)
 }
 
 // readCanonicalHistoryPage 是表不可用时的兜底分页：按 canonical 解析整段公区历史后切页，页面不带 detail 引用。

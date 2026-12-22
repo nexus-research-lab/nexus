@@ -17,11 +17,13 @@ func TestStageAgentDreamInputsKeepsOnlyChangesSinceConsolidation(t *testing.T) {
 	t.Setenv(appfs.NexusStateRootEnvName, stateRoot)
 	owner := "owner-1"
 	workspacePath := filepath.Join(appfs.UserDataRoot(owner), "workspace", "main")
+	if err := os.MkdirAll(filepath.Join(workspacePath, "memory"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 目录名取自解析符号链接后的 workspace；macOS 的临时目录在 /var 下，必须先建好 workspace 才能得到与运行时相同的名字。
 	transcripts := TranscriptSessionDataDir(owner, workspacePath)
-	for _, dir := range []string{filepath.Join(workspacePath, "memory"), transcripts} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.MkdirAll(transcripts, 0o755); err != nil {
+		t.Fatal(err)
 	}
 	consolidatedAt := time.Now().Add(-time.Hour)
 	marker := filepath.Join(workspacePath, "memory", ".consolidated-at")

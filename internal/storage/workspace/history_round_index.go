@@ -60,29 +60,15 @@ func (s *AgentHistoryStore) ReadRoundIndexPageContext(
 	sessionValue protocol.Session,
 	activeRoundIDs []string,
 ) (protocol.SessionRoundIndex, error) {
-	failure := errConversationHistoryNotReady
-	for attempt := 0; attempt < 2; attempt++ {
-		scope, identity, covered, err := s.readyDMConversationHistory(ctx, workspacePath, sessionValue)
-		if err != nil {
-			failure = err
-			break
-		}
-		if !covered {
+	return readThroughConversationHistory(ctx, sessionValue.SessionKey,
+		s.dmConversationHistoryReadiness(ctx, workspacePath, sessionValue),
+		func(scope conversationHistoryScope, identity string) (protocol.SessionRoundIndex, bool, error) {
+			return s.history.readRoundIndex(ctx, scope, identity, activeRoundIDs)
+		},
+		func() (protocol.SessionRoundIndex, error) {
 			return s.readCanonicalRoundIndexContext(ctx, workspacePath, sessionValue, activeRoundIDs)
-		}
-		index, ok, err := s.history.readRoundIndex(ctx, scope, identity, activeRoundIDs)
-		if err != nil {
-			failure = err
-			break
-		}
-		if ok {
-			return index, nil
-		}
-	}
-	if !canonicalHistoryFallback(ctx, sessionValue.SessionKey, failure) {
-		return protocol.SessionRoundIndex{}, failure
-	}
-	return s.readCanonicalRoundIndexContext(ctx, workspacePath, sessionValue, activeRoundIDs)
+		},
+	)
 }
 
 func (s *AgentHistoryStore) readCanonicalRoundIndexContext(
@@ -111,26 +97,15 @@ func (s *RoomHistoryStore) ReadRoundIndexPageContext(
 	conversationID string,
 	activeRoundIDs []string,
 ) (protocol.SessionRoundIndex, error) {
-	failure := errConversationHistoryNotReady
-	for attempt := 0; attempt < 2; attempt++ {
-		scope, err := s.readyConversationHistory(ctx, ownerUserID, conversationID)
-		if err != nil {
-			failure = err
-			break
-		}
-		index, ok, err := s.history.readRoundIndex(ctx, scope, "", activeRoundIDs)
-		if err != nil {
-			failure = err
-			break
-		}
-		if ok {
-			return index, nil
-		}
-	}
-	if !canonicalHistoryFallback(ctx, "room:"+conversationID, failure) {
-		return protocol.SessionRoundIndex{}, failure
-	}
-	return s.readCanonicalRoundIndexContext(ctx, ownerUserID, conversationID, activeRoundIDs)
+	return readThroughConversationHistory(ctx, "room:"+conversationID,
+		s.roomConversationHistoryReadiness(ctx, ownerUserID, conversationID),
+		func(scope conversationHistoryScope, identity string) (protocol.SessionRoundIndex, bool, error) {
+			return s.history.readRoundIndex(ctx, scope, identity, activeRoundIDs)
+		},
+		func() (protocol.SessionRoundIndex, error) {
+			return s.readCanonicalRoundIndexContext(ctx, ownerUserID, conversationID, activeRoundIDs)
+		},
+	)
 }
 
 // readCanonicalRoundIndexContext 是表不可用时 Room 导航的兜底：直接扫描公区 ledger。

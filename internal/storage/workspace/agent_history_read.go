@@ -48,29 +48,40 @@ func (s *AgentHistoryStore) ReadMessagesPageContext(
 			AroundLimit:          query.AroundLimit,
 			ActiveRoundIDs:       activeRoundIDs,
 		}
-		failure := errConversationHistoryNotReady
-		for attempt := 0; attempt < 2; attempt++ {
-			scope, identity, covered, err := s.readyDMConversationHistory(ctx, workspacePath, sessionValue)
-			if err != nil {
-				failure = err
-				break
-			}
-			if !covered {
+		return readThroughConversationHistory(ctx, sessionValue.SessionKey,
+			s.dmConversationHistoryReadiness(ctx, workspacePath, sessionValue),
+			func(scope conversationHistoryScope, identity string) (protocol.MessagePage, bool, error) {
+				return s.history.readPage(ctx, scope, identity, request)
+			},
+			func() (protocol.MessagePage, error) {
 				return s.readCanonicalHistoryPage(ctx, workspacePath, sessionValue, request)
-			}
-			page, ok, err := s.history.readPage(ctx, scope, identity, request)
-			if err != nil {
-				failure = err
-				break
-			}
-			if ok {
-				return page, nil
-			}
-		}
-		if !canonicalHistoryFallback(ctx, sessionValue.SessionKey, failure) {
-			return protocol.MessagePage{}, failure
-		}
-		return s.readCanonicalHistoryPage(ctx, workspacePath, sessionValue, request)
+			},
+		)
+	})
+}
+
+// ReadTaskMessagesContext 读取 DM 历史里含 subagent 任务事件的轮次；大块工具输出可能只有预览。
+// 读模型不可用时返回整段 canonical 历史，任务事件与顺序不变。
+func (s *AgentHistoryStore) ReadTaskMessagesContext(
+	ctx context.Context,
+	workspacePath string,
+	sessionValue protocol.Session,
+	activeRoundIDs []string,
+) ([]protocol.Message, error) {
+	return withRuntimePermissionRepair(s, func() ([]protocol.Message, error) {
+		return readThroughConversationHistory(ctx, sessionValue.SessionKey,
+			s.dmConversationHistoryReadiness(ctx, workspacePath, sessionValue),
+			func(scope conversationHistoryScope, identity string) ([]protocol.Message, bool, error) {
+				return s.history.readTaskRounds(ctx, scope, identity, activeRoundIDs)
+			},
+			func() ([]protocol.Message, error) {
+				rows, err := s.readHistoryRowsContext(ctx, workspacePath, sessionValue)
+				if err != nil {
+					return nil, err
+				}
+				return normalizeHistoryRows(rows, normalizeActiveRoundIDs(activeRoundIDs)), nil
+			},
+		)
 	})
 }
 

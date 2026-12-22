@@ -72,6 +72,54 @@ describe("bounded continuous message window", () => {
   });
 });
 
+describe("eviction around the reading position", () => {
+  const heavy = (index: number) => round(index, { content: "x".repeat(2_000) });
+  const tight = { maxBytes: 512, maxRounds: 10 };
+
+  it("keeps the visible rounds and one neighbour on each side even when each exceeds the budget", () => {
+    const window = { gapAfterRoundId: null, messages: [1, 2, 3, 4, 5, 6].map(heavy) };
+    for (const evict of ["head", "tail"] as const) {
+      const kept = boundMessageWindow(window, { ...tight, anchorRoundIds: ["round-3"], evict });
+      expect(roundIds(kept.messages)).toEqual(["round-2", "round-3", "round-4"]);
+      expect(kept.gapAfterRoundId).toBe("round-4");
+      // 同一阅读位置上再次写入不会继续淘汰，否则实时消息会反复触发补页。
+      expect(boundMessageWindow(kept, { ...tight, anchorRoundIds: ["round-3"], evict })).toEqual(kept);
+    }
+  });
+
+  it("spends the remaining budget on the side opposite to the evicted edge", () => {
+    const window = { gapAfterRoundId: null, messages: rounds(1, 9) };
+    const options = { ...budget, anchorRoundIds: ["round-5"] };
+    expect(roundIds(boundMessageWindow(window, { ...options, evict: "tail" }).messages))
+      .toEqual(["round-3", "round-4", "round-5", "round-6"]);
+    expect(roundIds(boundMessageWindow(window, { ...options, evict: "head" }).messages))
+      .toEqual(["round-4", "round-5", "round-6", "round-7"]);
+  });
+
+  it("keeps a single gap when the reader is inside the latest segment", () => {
+    const window = {
+      gapAfterRoundId: "round-2",
+      messages: [...rounds(1, 2), ...rounds(5, 9)],
+    };
+    const kept = boundMessageWindow(window, {
+      ...budget,
+      anchorRoundIds: ["round-6"],
+      evict: "tail",
+    });
+    expect(roundIds(kept.messages)).toEqual(["round-5", "round-6", "round-7", "round-8"]);
+    expect(kept.gapAfterRoundId).toBe("round-8");
+  });
+
+  it("ignores a reading position that is no longer resident", () => {
+    const kept = boundMessageWindow(
+      { gapAfterRoundId: null, messages: rounds(1, 6) },
+      { ...budget, anchorRoundIds: ["round-99"], evict: "head" },
+    );
+    expect(roundIds(kept.messages)).toEqual(["round-3", "round-4", "round-5", "round-6"]);
+    expect(kept.gapAfterRoundId).toBeNull();
+  });
+});
+
 describe("navigator jump into a detached window", () => {
   const detached = { gapAfterRoundId: "round-4", messages: [...rounds(1, 4), round(9)] };
   const pageRoundIds = (from: number, to: number) => roundIds(rounds(from, to));

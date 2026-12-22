@@ -6,6 +6,7 @@ package message
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -20,6 +21,34 @@ const shellToolProgressThrottleSeconds = 30
 type SubagentTaskUsage struct {
 	TaskID      string
 	TotalTokens int64
+}
+
+var subagentTaskSubtypes = map[string]struct{}{
+	"task_started":      {},
+	"task_progress":     {},
+	"task_notification": {},
+	"task_updated":      {},
+}
+
+// IsSubagentTaskSubtype 判断 metadata.subtype 是否属于 subagent 任务事件。
+func IsSubagentTaskSubtype(subtype string) bool {
+	_, ok := subagentTaskSubtypes[strings.TrimSpace(subtype)]
+	return ok
+}
+
+// HasSubagentTaskEvent 判断一条消息能否建立或更新 subagent 任务：任务 system 消息，或携带 task_progress 块的 assistant。
+func HasSubagentTaskEvent(message protocol.Message) bool {
+	if IsSubagentTaskSubtype(textutil.AnyString(mapValue(message["metadata"])["subtype"])) {
+		return true
+	}
+	isProgress := func(block map[string]any) bool { return textutil.AnyString(block["type"]) == "task_progress" }
+	switch content := message["content"].(type) {
+	case []map[string]any:
+		return slices.ContainsFunc(content, isProgress)
+	case []any:
+		return slices.ContainsFunc(content, func(block any) bool { return isProgress(mapValue(block)) })
+	}
+	return false
 }
 
 // SubagentTaskUsageSnapshots 从 durable task 消息读取全部有正数证据的 nxs child token 快照。

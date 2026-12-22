@@ -258,6 +258,18 @@ func (s *RoomHistoryStore) readyConversationHistory(
 	return scope, errConversationHistoryNotReady
 }
 
+// roomConversationHistoryReadiness：Room 公区始终在读模型覆盖范围内，来源身份已在就绪检查里比对。
+func (s *RoomHistoryStore) roomConversationHistoryReadiness(
+	ctx context.Context,
+	ownerUserID string,
+	conversationID string,
+) func() (conversationHistoryScope, string, bool, error) {
+	return func() (conversationHistoryScope, string, bool, error) {
+		scope, err := s.readyConversationHistory(ctx, ownerUserID, conversationID)
+		return scope, "", true, err
+	}
+}
+
 // deleteRoomConversationHistory 在删除 Room 会话时清掉表里的数据。
 func deleteRoomConversationHistory(h *conversationHistoryStore, ownerUserID, conversationID string) error {
 	if _, err := os.Stat(h.path); errors.Is(err, os.ErrNotExist) {

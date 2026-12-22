@@ -1074,7 +1074,9 @@ for (const renderer of ["static", "virtual", "handoff"] as const) {
           const current = windowRef.current;
           const result = next(current);
           setRoundWindow(result);
-          return result.first !== current.first || result.last !== current.last;
+          return result.first !== current.first || result.last !== current.last
+            ? { settledEdges: [] }
+            : null;
         }, []);
         useContinuousWindowLoader({
           enabled: loaded,
@@ -1097,7 +1099,7 @@ for (const renderer of ["static", "virtual", "handoff"] as const) {
           revision,
           scopeKey: "continuous-window",
           scrollRef: scroll.scrollRef,
-          setEvictionEdge: () => undefined,
+          setReadingPosition: () => undefined,
           setWindowChangePending: scroll.setWindowChangePending,
           windowRoundIds: roundIds,
         });

@@ -246,6 +246,36 @@ func TestConversationHistoryRoomBackfillAndLiveWritesMatchCanonical(t *testing.T
 	}
 }
 
+// 翻页成本只能取决于所选轮次：退化成按 scope 扫描时，每翻一页都会读完整个会话。
+func TestConversationHistoryPageSeeksSelectedRounds(t *testing.T) {
+	ctx := context.Background()
+	h := newRoomHistoryTestStore(t, t.TempDir())
+	db, err := h.history.database(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+conversationHistoryRoundRowsQuery, "scope", `["round:1"]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	plan := make([]string, 0)
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err = rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(plan, "\n"), "(scope=? AND round_key=?)") {
+		t.Fatalf("分页没有按轮次定位: %q", plan)
+	}
+}
+
 func TestConversationHistoryDefersLargeImages(t *testing.T) {
 	ctx := context.Background()
 	h := newRoomHistoryTestStore(t, t.TempDir())
@@ -281,6 +311,197 @@ func TestConversationHistoryDefersLargeImages(t *testing.T) {
 	if err != nil || parityDump(rows) != parityDump(canonical) {
 		t.Fatalf("图片会话的成员上下文没有回退 canonical: %v", err)
 	}
+}
+
+// 一轮可以有几百次工具调用，每次都不大；分页以整轮为单位，所以上限必须落在轮次上，超出的内容仍能按引用取回。
+func TestConversationHistoryBoundsRoundInlineBytes(t *testing.T) {
+	const calls = 60
+	output := func(index int) string { return fmt.Sprintf("result-%02d ", index) + strings.Repeat("x", 100*1024) }
+	appendRound := func(t *testing.T, h *RoomHistoryStore, owner, conversation string) {
+		t.Helper()
+		for index := range calls {
+			if err := h.AppendInlineMessage(owner, conversation, protocol.Message{
+				"role": "assistant", "message_id": fmt.Sprintf("step-%02d", index), "round_id": "round-big", "agent_id": "amy",
+				"timestamp": int64(1000 + index),
+				"content": []any{
+					map[string]any{"type": "tool_result", "tool_use_id": fmt.Sprintf("read-%02d", index), "content": output(index),
+						"structured_output": map[string]any{"file": strings.Repeat("y", 100*1024)}},
+					map[string]any{"type": "tool_result", "tool_use_id": fmt.Sprintf("task-%02d", index), "content": "ok",
+						"structured_output": map[string]any{"taskId": index}},
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, live := range []bool{false, true} {
+		t.Run(fmt.Sprintf("live=%t", live), func(t *testing.T) {
+			ctx := context.Background()
+			h := newRoomHistoryTestStore(t, t.TempDir())
+			owner, conversation := testRoomOwnerUserID, "projection-round-budget"
+			readPage := func() []protocol.Message {
+				t.Helper()
+				page, err := h.ReadMessagesPageContext(ctx, owner, conversation, nil, HistoryPageQuery{Limit: 1})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return page.Items
+			}
+			if live {
+				readPage()
+			}
+			appendRound(t, h, owner, conversation)
+			readPage()
+			// 额度用完后每条消息再来一份快照：骨架重新投影，引用不能改指截断后的预览。
+			// 从后往前写：先写最早的消息会把它拆出、腾出额度，后面的骨架就遇不到额度不足。
+			for index := calls - 1; index >= 0; index-- {
+				if err := h.AppendInlineMessage(owner, conversation, protocol.Message{
+					"role": "assistant", "message_id": fmt.Sprintf("step-%02d", index), "round_id": "round-big", "agent_id": "amy",
+					"timestamp": int64(1000 + index), "content": []any{map[string]any{"type": "text", "text": "done"}},
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			items := readPage()
+			if size := len(parityDump(items)); size > historyRoundInlineBytes+256*1024 {
+				t.Fatalf("一轮响应 %d 字节，超过轮次额度", size)
+			}
+			inline, deferred := 0, 0
+			for _, item := range items {
+				for _, block := range normalizeMessageContentBlocks(item["content"]) {
+					id := stringFromAny(block["tool_use_id"])
+					if strings.HasPrefix(id, "task-") && (block["content"] != "ok" || block["structured_output"] == nil) {
+						t.Fatalf("小结果没有内联: %#v", block)
+					}
+					if !strings.HasPrefix(id, "read-") {
+						continue
+					}
+					var index int
+					if _, err := fmt.Sscanf(id, "read-%d", &index); err != nil {
+						t.Fatal(err)
+					}
+					content := block["content"]
+					if ref := stringFromAny(block["detail_ref"]); ref != "" {
+						deferred++
+						detail, err := h.ReadMessageDetailContext(ctx, owner, conversation, ref)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if err = json.Unmarshal(detail.Payload, &content); err != nil {
+							t.Fatal(err)
+						}
+					} else {
+						inline++
+					}
+					if content != output(index) {
+						t.Fatalf("%s 的正文不完整", id)
+					}
+				}
+			}
+			if inline == 0 || deferred == 0 || inline+deferred != calls {
+				t.Fatalf("inline=%d deferred=%d", inline, deferred)
+			}
+
+			// 成员上下文不受页面额度影响，正文全部还原。
+			rows, err := h.ReadRuntimeHistoryContext(ctx, owner, conversation, "step-00", "", "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			restored := parityDump(rows)
+			for index := range calls {
+				if !strings.Contains(restored, output(index)) {
+					t.Fatalf("成员上下文缺少第 %d 次结果", index)
+				}
+			}
+		})
+	}
+}
+
+// 任务列表只读含任务事件的轮次，但这些轮次必须与 canonical 完全一致：同轮工具结果会改变任务状态。
+func TestConversationHistoryTaskRoundsMatchCanonical(t *testing.T) {
+	ctx := context.Background()
+	taskRow := func(roundID string, timestamp int64) protocol.Message {
+		return protocol.Message{
+			"message_id": "task-" + roundID, "role": "system", "round_id": roundID, "agent_id": "amy", "timestamp": timestamp,
+			"content":  "task started",
+			"metadata": map[string]any{"subtype": "task_started", "task_id": "task-" + roundID, "agent_type": "Explore", "tool_use_id": "agent-" + roundID},
+		}
+	}
+	assertRounds := func(t *testing.T, got, canonical []protocol.Message, rounds ...string) {
+		t.Helper()
+		want := make([]protocol.Message, 0)
+		for _, row := range canonical {
+			for _, round := range rounds {
+				if stringFromAny(row["round_id"]) == round {
+					want = append(want, row)
+				}
+			}
+		}
+		if len(want) == 0 || parityDump(got) != parityDump(want) {
+			t.Fatalf("任务轮次不一致:\n got  %s\n want %s", parityDump(got), parityDump(want))
+		}
+	}
+
+	t.Run("room", func(t *testing.T) {
+		h := newRoomHistoryTestStore(t, t.TempDir())
+		owner, conversation := testRoomOwnerUserID, "projection-tasks"
+		appendRound := func(index int, rows ...protocol.Message) {
+			t.Helper()
+			roundID := fmt.Sprintf("round-%d", index)
+			base := int64(index * 1000)
+			rows = append([]protocol.Message{{"message_id": "ask-" + roundID, "role": "user", "round_id": roundID, "content": "go", "timestamp": base}}, rows...)
+			// 末尾的工具调用没有回执：规范化会为中断的轮次补出结果。
+			rows = append(rows, protocol.Message{
+				"message_id": "answer-" + roundID, "role": "assistant", "round_id": roundID, "agent_id": "amy", "timestamp": base + 900,
+				"content": []any{map[string]any{"type": "tool_use", "id": "agent-" + roundID, "name": "Agent", "input": map[string]any{}}},
+			})
+			for _, row := range rows {
+				if err := h.AppendInlineMessage(owner, conversation, row); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		appendRound(1)
+		appendRound(2, taskRow("round-2", 2100))
+		appendRound(3)
+		if _, err := h.ReadTaskMessagesContext(ctx, owner, conversation, nil); err != nil {
+			t.Fatal(err)
+		}
+		// 就绪后实时写入的任务，由 assistant 里的 task_progress 块带入。
+		appendRound(4, protocol.Message{
+			"message_id": "progress-round-4", "role": "assistant", "round_id": "round-4", "agent_id": "amy", "timestamp": int64(4100),
+			"content": []any{map[string]any{"type": "task_progress", "task_id": "task-4", "description": "running"}},
+		})
+		for _, active := range [][]string{nil, {"round-4"}} {
+			got, err := h.ReadTaskMessagesContext(ctx, owner, conversation, active)
+			if err != nil {
+				t.Fatal(err)
+			}
+			canonical, err := h.ReadMessages(owner, conversation, active)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertRounds(t, got, canonical, "round-2", "round-4")
+		}
+	})
+
+	t.Run("dm", func(t *testing.T) {
+		fixture := newLongSessionFixture(t, 6, 64)
+		if err := fixture.history.AppendOverlayMessage(fixture.workspacePath, fixture.session.SessionKey,
+			taskRow("round-00002", 1_700_000_000_000+20_500)); err != nil {
+			t.Fatal(err)
+		}
+		got, err := fixture.history.ReadTaskMessagesContext(ctx, fixture.workspacePath, fixture.session, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		canonical, err := fixture.history.ReadMessages(fixture.workspacePath, fixture.session, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertRounds(t, got, canonical, "round-00002")
+	})
 }
 
 func newDMConversationHistoryFixture(t *testing.T) (*AgentHistoryStore, string) {

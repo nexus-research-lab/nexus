@@ -72,8 +72,8 @@ export function useAgentConversation(
   const {
     gapAfterRoundId,
     messages,
-    setEvictionEdge,
     setMessages,
+    setReadingPosition,
     updateMessageWindow,
     windowRef: messageWindowRef,
   } = useAgentMessageCollection();
@@ -344,7 +344,7 @@ export function useAgentConversation(
     commandCatalog,
     contextUsage: agentId ? contextUsageByAgent[agentId] ?? null : null,
     contextUsageByAgent,
-    historyWindow: { gapAfterRoundId, setEvictionEdge },
+    historyWindow: { gapAfterRoundId, setReadingPosition },
     messages,
     reliability: reliability.projectSnapshot(session.sessionKey),
     runtime: {

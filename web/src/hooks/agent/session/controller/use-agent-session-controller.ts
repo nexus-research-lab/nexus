@@ -21,7 +21,7 @@ import {
   loadedMessageRoundIds,
   type LoadedMessageWindow,
 } from "../../message/message-window-model";
-import type { MessageWindowUpdater } from "../../message/use-agent-message-collection";
+import type { UpdateMessageWindow } from "../../message/use-agent-message-collection";
 import { hasOlderHistory } from "../conversation-history-model";
 import { useAgentConversationHistory } from "../use-agent-conversation-history";
 import { useAgentConversationSession } from "../use-agent-conversation-session";
@@ -38,7 +38,7 @@ interface AgentSessionState {
   setMessages: Dispatch<SetStateAction<Message[]>>;
   setPendingAgentSlots: Dispatch<SetStateAction<RoomPendingAgentSlotState[]>>;
   setPendingPermissions: Dispatch<SetStateAction<PendingPermission[]>>;
-  updateMessageWindow: (updater: MessageWindowUpdater) => void;
+  updateMessageWindow: UpdateMessageWindow;
 }
 
 interface AgentSessionRuntime {

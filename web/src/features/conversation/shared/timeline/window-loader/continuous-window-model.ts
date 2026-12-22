@@ -9,7 +9,7 @@ export type WindowEdgeLoad = "older" | "newer" | "latest";
 const OLDER_EDGE_VIEWPORTS = 1;
 /** 断点距最后一个可见 round 不超过该数量时向后扩展。 */
 const NEWER_EDGE_ROUND_MARGIN = 2;
-/** 边界请求失败或没有进展后，同一端在该时间内不再自动重试。 */
+/** 边界请求失败后，同一端在该时间内不再自动重试。 */
 export const WINDOW_EDGE_COOLDOWN_MS = 1_500;
 
 export interface WindowEdgeContext {

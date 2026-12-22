@@ -205,6 +205,16 @@ func (s *AgentHistoryStore) readyDMConversationHistory(
 	return scope, "", true, errConversationHistoryNotReady
 }
 
+func (s *AgentHistoryStore) dmConversationHistoryReadiness(
+	ctx context.Context,
+	workspacePath string,
+	sessionValue protocol.Session,
+) func() (conversationHistoryScope, string, bool, error) {
+	return func() (conversationHistoryScope, string, bool, error) {
+		return s.readyDMConversationHistory(ctx, workspacePath, sessionValue)
+	}
+}
+
 // readCanonicalHistoryPage 是读模型不覆盖的会话的分页：按 canonical 读取整段历史后切页。
 func (s *AgentHistoryStore) readCanonicalHistoryPage(
 	ctx context.Context,

@@ -327,7 +327,8 @@ summary 文案：
   - 淘汰以完整 root round 为单位。
   - around 请求必须保留目标锚点；实时、乐观与最新 round 优先于可再次分页取得的历史。
   - 单个不可拆 round 可独自超过字节预算，但不得因此保留更早的大 round。
-- canonical 历史保存完整 Tool result 与内联图片。读模型对单个 `>=256 KiB` 的 Tool result 或图片只在消息骨架里保存内容摘要、大小和 opaque detail ref，完整内容 gzip 后单独存放；同一条消息里的 Tool result 共用 256 KiB 内联预算，预算耗尽后保留步骤和详情引用，预览最多使用剩余额度。内容相同的多次快照只存一份。Tool 展开或图片实际渲染时读取完整 detail。
+- canonical 历史保存完整 Tool result 与内联图片。读模型对单个 `>=256 KiB` 的 Tool result 或图片只在消息骨架里保存内容摘要、大小和 opaque detail ref，完整内容 gzip 后单独存放；分页以整轮为单位，所以内联预算按根轮次计算：同一轮已落表的消息共用 1 MiB，耗尽后保留步骤和详情引用，预览最多使用剩余额度。`<=4 KiB` 的块总是内联，任务列表、线程卡等直接读取这些小结果。正文、thinking 与 Tool input 不拆分，但计入轮次占用。内容相同的多次快照只存一份。Tool 展开或图片实际渲染时读取完整 detail。
+- Tool result 的 `structured_output` 计入同一预算，超过 16 KiB 或额度不足时不进读模型（多为 Read/Edit/Write 携带的文件原文，界面不读取），canonical 仍保留完整副本。
 - detail 绑定会话 scope（含 owner）、消息、内容位置和 payload digest；scope 不匹配、已删除或数据损坏一律返回 unavailable，不回退猜测旧内容。
 - 图片 detail 只以受限 raster MIME 和 `nosniff` 响应；桌面客户端必须通过带会话令牌的 fetch 生成临时 Blob URL，不能把认证 URL 直接交给 `<img>`。
 - Feed 和定位只使用消息 round 页与读模型里的 `SessionRoundIndex`。`ConversationTurn`、`TurnPage` 与 turn-index HTTP 投影已删除，禁止恢复先全量读取再切片的第二套历史 API。
