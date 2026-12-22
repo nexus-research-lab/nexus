@@ -19,6 +19,12 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
   private let updateStarter: () -> String
   private let browserPaneManager = BrowserPaneManager()
   private var pendingAttentionCount = 0
+  @MainActor private lazy var assist = AssistController(
+    wake: { [weak self] in self?.evaluate("window.dispatchEvent(new Event('nexus-assist-wake'))") },
+    review: { [weak self] in
+      NSApp.activate(ignoringOtherApps: true)
+      self?.webView?.window?.makeKeyAndOrderFront(nil)
+    })
   private var permissionWizard: ComputerUsePermissionWizard?
 
   init(
@@ -50,7 +56,8 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
     }
   }
 
-  func destroyBrowserPanes() {
+  @MainActor func destroyBrowserPanes() {
+    assist.detach()
     browserPaneManager.destroyAll()
   }
 
@@ -66,7 +73,7 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
     NSApp.dockTile.badgeLabel = pendingAttentionCount > 0 && background ? String(pendingAttentionCount) : nil
   }
 
-  func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+  @MainActor func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
     if let reason = DesktopWebOriginPolicy.rejectionReason(message: message, runtime: runtime) {
       var metadata = DesktopWebOriginPolicy.metadata(message: message, runtime: runtime)
       metadata["reason"] = reason
@@ -116,8 +123,23 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
     }
   }
 
-  private func handle(_ request: DesktopBridgeRequest) throws -> [String: Any] {
+  @MainActor private func handle(_ request: DesktopBridgeRequest) throws -> [String: Any] {
     switch request.kind {
+    case "app.assist":
+      guard Bundle.main.object(forInfoDictionaryKey: "NexusAssistEnabled") as? Bool == true
+      else { return ["enabled": false] }
+      let key = request.stringPayload("binding")
+      switch request.stringPayload("op") {
+      case "bind": try assist.bind(key, agent: request.stringPayload("agent"))
+      case "detach": assist.detach(key)
+      case "open": try assist.open()
+      case "take": return assist.take(key)
+      case "update":
+        try assist.update(key, id: request.stringPayload("id"),
+                          state: request.stringPayload("state"), text: request.stringPayload("text"))
+      default: throw DesktopBridgeError.unsupportedKind(request.kind)
+      }
+      return ["enabled": true]
     case "app.get_app_version":
       return [
         "app_mode": runtime.appMode,

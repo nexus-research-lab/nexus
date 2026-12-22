@@ -17,6 +17,7 @@ import {
   type DmChatPanelViewModel,
 } from "../view/dm-chat-panel-view-model";
 import { buildDmChatPanelViewModel } from "./dm-chat-panel-projection";
+import { useDesktopAssist } from "./use-desktop-assist";
 import { useDmChatComposerModel } from "./use-dm-chat-composer-model";
 
 export function useDmChatPanelModel({
@@ -57,6 +58,8 @@ export function useDmChatPanelModel({
     onRoomEvent,
     visibleAfterUnixMilli: embeddedEditor?.visibleAfterUnixMilli,
   });
+
+  useDesktopAssist(embeddedEditor ? null : sessionKey, currentAgent, session.conversation);
 
   useEffect(() => { onBusyChange?.(session.conversation.is_loading); }, [onBusyChange, session.conversation.is_loading]);
   useEffect(() => { onExecutionTaskRunsChange?.(session.taskRuns); }, [onExecutionTaskRunsChange, session.taskRuns]);

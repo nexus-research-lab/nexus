@@ -161,7 +161,7 @@ fi
 mkdir -p "${SIDECAR_BUILD_DIR}"
 cd "${ROOT_DIR}"
 CACHED_SWIFT_BIN_DIR="${MACOS_DIR}/.build/${TARGET_ARCH}-apple-macosx/release"
-if is_enabled "${NEXUS_DESKTOP_REUSE_CACHED_SWIFT:-0}" && [[ -x "${CACHED_SWIFT_BIN_DIR}/${SWIFT_PRODUCT}" ]]; then
+if is_enabled "${NEXUS_DESKTOP_REUSE_CACHED_SWIFT:-0}" && [[ -x "${CACHED_SWIFT_BIN_DIR}/${SWIFT_PRODUCT}" && -x "${CACHED_SWIFT_BIN_DIR}/NexusAssist" ]]; then
   echo "==> Reusing cached Swift shell (${TARGET_ARCH}) and building Go sidecar"
   GOWORK="${NEXUS_DESKTOP_GO_WORK:-off}" CGO_ENABLED="${BUILD_CGO_ENABLED}" GOOS=darwin GOARCH="${TARGET_GOARCH}" go build \
     -trimpath \
@@ -202,6 +202,9 @@ rm -f "${APP_BUILD_DIR}/nexus-server" "${APP_BUILD_DIR}/.DS_Store"
 mkdir -p "${MACOS_CONTENTS_DIR}" "${RESOURCES_DIR}/bin"
 
 cp "${SWIFT_BIN_PATH}/${SWIFT_PRODUCT}" "${MACOS_CONTENTS_DIR}/${EXECUTABLE_NAME}"
+ASSIST_BUNDLE="${CONTENTS_DIR}/Helpers/Nexus Assist.app"
+NEXUS_DESKTOP_BUNDLE_IDENTIFIER="$BUNDLE_IDENTIFIER" NEXUS_DESKTOP_VERSION="$APP_VERSION" NEXUS_DESKTOP_BUILD_NUMBER="$BUILD_NUMBER" \
+  "$ROOT_DIR/scripts/desktop/build-macos-assist.sh" "$ASSIST_BUNDLE" "$SWIFT_BIN_PATH"
 cp "${SIDECAR_BUILD_PATH}" "${MACOS_CONTENTS_DIR}/nexus-server"
 # nexusctl / nexuscfg 复用 Contents/MacOS/nexus-server 的 multi-call 入口，避免打包三份完整 Go 二进制。
 ln -sf "../../MacOS/nexus-server" "${RESOURCES_DIR}/bin/nexusctl"
@@ -331,12 +334,18 @@ fi
 
 printf 'APPL????' > "${CONTENTS_DIR}/PkgInfo"
 
+if is_enabled "${NEXUS_DESKTOP_ENABLE_ASSIST:-0}"; then
+  /usr/libexec/PlistBuddy -c 'Add :NexusAssistEnabled bool true' "${CONTENTS_DIR}/Info.plist"
+fi
+
 if [[ "${NEXUS_DESKTOP_SKIP_CODESIGN:-0}" != "1" ]] && command -v codesign >/dev/null 2>&1; then
   if [[ "${CODESIGN_SIGN_VALUE}" == "-" ]]; then
     echo "==> Applying ad-hoc signature"
   else
     echo "==> Applying code signature: ${CODESIGN_IDENTITY}"
   fi
+  codesign_target "$ASSIST_BUNDLE"
+  codesign --verify --strict "$ASSIST_BUNDLE"
   codesign_target "${MACOS_CONTENTS_DIR}/nexus-server"
   if [[ -x "${RESOURCES_DIR}/bin/nxs" ]]; then
     codesign_target "${RESOURCES_DIR}/bin/nxs"

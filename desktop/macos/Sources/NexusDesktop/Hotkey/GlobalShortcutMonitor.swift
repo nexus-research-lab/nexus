@@ -1,3 +1,6 @@
+// INPUT: per-action Carbon hotkey ID and parsed accelerator.
+// OUTPUT: dispatches only matching presses and forwards other events.
+// POS: shared shortcut registration for the main window and Assist.
 import AppKit
 import Carbon.HIToolbox
 
@@ -9,7 +12,10 @@ final class GlobalShortcutMonitor {
   private var hotKeyRef: EventHotKeyRef?
   private var eventHandlerRef: EventHandlerRef?
 
-  init(handler: @escaping Handler) {
+  private let id: UInt32
+
+  init(id: UInt32 = 1, handler: @escaping Handler) {
+    self.id = id
     self.handler = handler
   }
 
@@ -37,13 +43,10 @@ final class GlobalShortcutMonitor {
           nil,
           &hotKeyID
         )
-        guard parameterStatus == noErr,
-              hotKeyID.signature == GlobalShortcutMonitor.hotKeySignature,
-              hotKeyID.id == GlobalShortcutMonitor.hotKeyID else {
-          return parameterStatus
-        }
-
+        guard parameterStatus == noErr else { return parameterStatus }
         let monitor = Unmanaged<GlobalShortcutMonitor>.fromOpaque(userData).takeUnretainedValue()
+        guard hotKeyID.signature == GlobalShortcutMonitor.hotKeySignature,
+              hotKeyID.id == monitor.id else { return OSStatus(eventNotHandledErr) }
         Task { @MainActor in
           monitor.handler()
         }
@@ -60,7 +63,7 @@ final class GlobalShortcutMonitor {
 
     let hotKeyID = EventHotKeyID(
       signature: Self.hotKeySignature,
-      id: Self.hotKeyID
+      id: id
     )
     let registerStatus = RegisterEventHotKey(
       definition.keyCode,
@@ -88,5 +91,4 @@ final class GlobalShortcutMonitor {
   }
 
   private static let hotKeySignature: OSType = 0x4E455853
-  private static let hotKeyID: UInt32 = 1
 }

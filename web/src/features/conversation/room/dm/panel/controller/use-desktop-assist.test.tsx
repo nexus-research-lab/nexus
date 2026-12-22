@@ -1,0 +1,95 @@
+// INPUT: simulated desktop wakeups and committed DM projections.
+// OUTPUT: assertions on ownership, correlated streaming and interruption.
+// POS: desktop assist adapter regression tests without native privileges.
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { type ReactNode } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { canLaunchAssist, type AssistCommand } from "@/lib/desktop-bridge/assist";
+import { AUTH_CONTEXT, type AuthContextValue } from "@/shared/auth/auth-context";
+
+import { useDesktopAssist } from "./use-desktop-assist";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/desktop-bridge/desktop-bridge", () => ({ invokeDesktopBridge: invoke }));
+vi.mock("@/config/desktop-runtime", () => ({ getDesktopPlatform: () => "macos" }));
+vi.mock("@/config/runtime-options", () => ({ isMainAgent: (id: string) => id === "main" }));
+
+afterEach(() => { cleanup(); invoke.mockReset(); });
+
+async function wake(command: AssistCommand) {
+  invoke.mockResolvedValueOnce(command);
+  await act(async () => { window.dispatchEvent(new Event("nexus-assist-wake")); });
+}
+
+async function setup(enabled = true, agentId = "agent") {
+  invoke.mockResolvedValue({ enabled });
+  const auth = { status: { authenticated: true, user_id: "u" } } as AuthContextValue;
+  const send = vi.fn(async (_, options) => { options.onPrepared("client"); });
+  const stop = vi.fn();
+  const enqueue = vi.fn(async (...args: unknown[]) => {
+    (args[5] as (id: string) => void)("client");
+  });
+  const hook = renderHook(({ key, messages }: { key: string; messages: unknown[] }) => {
+    useDesktopAssist(key, { agent_id: agentId, name: "A" }, {
+      send_message: send, enqueue_input_queue_message: enqueue, stop_generation: stop, messages, input_queue_items: [],
+    } as unknown as Parameters<typeof useDesktopAssist>[2]);
+  }, {
+    initialProps: { key: "dm", messages: [] as unknown[] },
+    wrapper: ({ children }: { children: ReactNode }) =>
+      <AUTH_CONTEXT.Provider value={auth}>{children}</AUTH_CONTEXT.Provider>,
+  });
+  await act(async () => {});
+  return { ...hook, enqueue, send, stop };
+}
+
+const user = { role: "user", client_message_id: "client", session_key: "dm", round_id: "round" };
+const answer = { role: "assistant", session_key: "dm", round_id: "round",
+  content: [{ type: "text", text: "ok" }] };
+
+it("hides the launcher when the signed host disables Assist", async () => {
+  const { send } = await setup(false);
+  expect(canLaunchAssist()).toBe(false);
+  await wake({ op: "submit", id: "1", text: "hello" });
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("projects only this request and discards delayed commands after switching DMs", async () => {
+  const { rerender, send } = await setup();
+  expect(canLaunchAssist()).toBe(true);
+  await wake({ op: "submit", id: "1", text: "hello" });
+  expect(send).toHaveBeenCalledOnce();
+  rerender({ key: "dm", messages: [user, { ...answer, session_key: "other" }] });
+  expect(invoke).not.toHaveBeenCalledWith("app.assist", expect.objectContaining({ op: "update" }));
+  rerender({ key: "dm", messages: [user, answer] });
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "progress", text: "ok" }));
+  rerender({ key: "dm", messages: [user, { ...answer, stream_status: "done" }] });
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "result", id: "1" }));
+  let resolve!: (value: AssistCommand) => void;
+  invoke.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  window.dispatchEvent(new Event("nexus-assist-wake"));
+  rerender({ key: "next", messages: [] });
+  await act(async () => { resolve({ op: "submit", id: "2", text: "late" }); });
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it("waits for the accepted round before interrupting once", async () => {
+  const { rerender, stop } = await setup();
+  await wake({ op: "submit", id: "1", text: "hello" });
+  await wake({ op: "stop", id: "1" });
+  expect(stop).not.toHaveBeenCalled();
+  rerender({ key: "dm", messages: [user] });
+  await wake({ op: "stop", id: "1" });
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+it("uses the main inbox and refuses to interrupt a newer round", async () => {
+  const { rerender, enqueue, send, stop } = await setup(true, "main");
+  await wake({ op: "submit", id: "1", text: "hello" });
+  expect(enqueue).toHaveBeenCalledWith("hello", "queue", [], [], true, expect.any(Function));
+  expect(send).not.toHaveBeenCalled();
+  rerender({ key: "dm", messages: [user, { ...user, client_message_id: "other", round_id: "new" }] });
+  await wake({ op: "stop", id: "1" });
+  expect(stop).not.toHaveBeenCalled();
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "failure" }));
+});

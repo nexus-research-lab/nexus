@@ -79,6 +79,7 @@ skills/room-playbook
 /docs/testing/evidence/**/*.c
 /docs/testing/evidence/
 /docs/testing/*
+!/docs/testing/desktop-assist.md
 !/docs/testing/desktop-sandbox-acceptance.md
 !/docs/testing/test-system.md
 
