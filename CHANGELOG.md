@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-22
+
 ### Fixed
 
 - **超大轮次导致历史消息循环加载**：单个轮次超过消息窗口内存预算时，对话不再反复请求同一批历史、持续占用 CPU；该轮次也能正常滚动查看，此前会被一直跳过。
