@@ -8,7 +8,7 @@ import type { TeamNodeJob } from "@/lib/api/conversation/team-resources-api";
 import { recoverTeamJob } from "@/lib/api/conversation/team-resources-api";
 import { ConversationThreadPanel } from "@/features/conversation/shared/thread/conversation-thread-panel";
 import { getRoomThreadMessages } from "@/features/conversation/room/group/round/round-thread-model";
-import { getRoomAgentRoundEntry, isAgentRoundActive } from "@/features/conversation/room/group/round/round-agent-model";
+import { buildRoomAgentRoundEntries, isAgentRoundActive } from "@/features/conversation/room/group/round/round-agent-model";
 import { RoomThreadEmptyState } from "@/features/conversation/room/surface/room-thread-empty-state";
 import { ComposerInteractionSurface } from "@/features/conversation/shared/composer/components/interaction/composer-interaction-surface";
 import { RoomMobileOverlayFrame } from "@/features/conversation/room/surface/mobile/room-mobile-overlay-frame";
@@ -72,12 +72,23 @@ export function TeamExecutionThread({job, name, avatar, compact, onClose, onOpen
   // 完成信号同时触发持久历史补读，修复断线或订阅晚于终态事件的情况。
   useEffect(() => { void reload(); }, [reload, settled]);
   const roundMessages = conversation.messages.filter((item) => item.round_id === job.round_id);
-  const entry = getRoomAgentRoundEntry(roundMessages, job.local_agent_id!,
-    (conversation.pending_agent_slots ?? []).filter((item) => item.round_id === job.round_id), undefined,
-    (conversation.room_agent_execution_states ?? []).filter((item) => item.round_id === job.round_id));
-  const isExecuting = !settled && Boolean(entry ? isAgentRoundActive(entry.status) : job.state === "running" || job.state === "ready");
+  const requests = settled ? [] : conversation.pending_permissions.filter(
+    (item) => item.round_id === job.round_id && item.agent_id === job.local_agent_id,
+  );
+  const entries = buildRoomAgentRoundEntries(
+    roundMessages,
+    (conversation.pending_agent_slots ?? []).filter((item) => item.round_id === job.round_id),
+    requests,
+    (conversation.room_agent_execution_states ?? []).filter((item) => item.round_id === job.round_id),
+  ).filter((item) => item.agent_id === job.local_agent_id);
+  const active = entries.filter((item) => isAgentRoundActive(item.status));
+  const entry = active.at(-1) ?? entries.at(-1);
+  const permissions = requests.filter((request) => (
+    !request.agent_round_id || active.some((item) => item.agent_round_id === request.agent_round_id)
+  ));
+  const isExecuting = !settled && (permissions.length > 0 || active.length > 0
+    || (!entry && (job.state === "running" || job.state === "ready")));
   const messages = getRoomThreadMessages(roundMessages, job.local_agent_id!);
-  const permissions = conversation.pending_permissions.filter((item) => item.round_id === job.round_id && item.agent_id === job.local_agent_id);
   const panel = <ConversationThreadPanel agentId={job.local_agent_id!} agentName={name} agentAvatar={avatar}
     headerSubtitle={null}
     roundId={job.round_id!} messages={messages} sessionKey={sessionKey} workspaceAgentId={job.local_agent_id}
@@ -104,7 +115,9 @@ export function TeamExecutionThread({job, name, avatar, compact, onClose, onOpen
     onClose={onClose}
     layout={compact ? "mobile" : "desktop"} presentation="inspector"
     isLoading={isExecuting}
-    unresolvedToolStatus={entry?.status === "cancelled" || job.state === "cancelled" ? "stopped" : job.state === "failed" || entry?.status === "error" ? "error" : undefined}
+    unresolvedToolStatus={entry?.status === "cancelled" || job.state === "cancelled"
+      ? "stopped"
+      : job.state === "failed" || entry?.status === "error" ? "round_failed" : undefined}
     emptyContent={<RoomThreadEmptyState isLoading={isExecuting || loading} />} />;
   return compact ? <RoomMobileOverlayFrame label={`${name} Thread`} onClose={onClose}>{panel}</RoomMobileOverlayFrame> : panel;
 }

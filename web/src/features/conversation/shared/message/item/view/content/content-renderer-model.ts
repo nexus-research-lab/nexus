@@ -10,7 +10,7 @@ import type {
   ToolUseContent,
 } from "@/types/conversation/message/content";
 
-import type { ToolBlockStatus } from "../../../blocks/tool/tool-block-types";
+import type { ToolBlockStatus, UnresolvedToolStatus } from "../../../blocks/tool/tool-block-types";
 import {
   isRejectedToolResult,
   isInterruptedToolResult,
@@ -80,7 +80,7 @@ export function shouldMountTextContentBlock(
 export function resolveToolBlockStatus(
   toolUse: ToolUseProjection | undefined,
   waitingForPermission: boolean,
-  unresolvedToolStatus?: Extract<ToolBlockStatus, "error" | "stopped">,
+  unresolvedToolStatus?: UnresolvedToolStatus,
 ): ToolBlockStatus {
   if (toolUse?.result) {
     if (isInterruptedToolResult(toolUse.result)) {

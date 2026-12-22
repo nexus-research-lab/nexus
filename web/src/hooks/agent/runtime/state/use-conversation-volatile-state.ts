@@ -144,6 +144,16 @@ export function useConversationVolatileState({
       );
       roomAgentExecutionStatesRef.current = next;
       if (trackRoomAgentExecutions) {
+        const stopping = stoppingAgentRoundIdsRef.current;
+        if (stopping.length > 0) {
+          const terminal = new Set(next.flatMap((state) =>
+            state.phase === "terminal" ? [state.agent_round_id] : [],
+          ));
+          const remaining = stopping.filter((id) => !terminal.has(id));
+          if (remaining.length !== stopping.length) {
+            setStoppingAgentRoundIds(remaining);
+          }
+        }
         const nextPermissions =
           filterPendingPermissionsForTerminalRoomExecutions(
             pendingPermissionsRef.current,
@@ -157,7 +167,7 @@ export function useConversationVolatileState({
       }
       setRoomAgentExecutionStatesState(next);
     },
-    [onPendingPermissionCountChange, trackRoomAgentExecutions],
+    [onPendingPermissionCountChange, setStoppingAgentRoundIds, trackRoomAgentExecutions],
   );
   const setPendingAgentSlots = useCallback(
     (nextState: SetStateAction<RoomPendingAgentSlotState[]>): void => {

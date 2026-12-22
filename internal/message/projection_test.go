@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	sdkprotocol "github.com/nexus-research-lab/nexus-agent-sdk-bridge/protocol"
+
+	"github.com/nexus-research-lab/nexus/internal/protocol"
 )
 
 func TestProcessorPreservesResultPermissionDenials(t *testing.T) {
@@ -76,6 +78,56 @@ func TestProcessorNormalizesHookStoppedResultError(t *testing.T) {
 	projected := ProjectResultMessage(nil, result)
 	if projected == nil || ExtractAssistantDisplayText(projected) != hookStoppedDisplayText {
 		t.Fatalf("hook stopped result 未投影为 assistant 正文: %+v", projected)
+	}
+}
+
+func TestRoundResultClosesProcessOnlyAssistant(t *testing.T) {
+	for _, block := range []map[string]any{
+		{"type": "thinking", "thinking": "Checking the workspace"},
+		{"type": "tool_use", "id": "tool-1", "name": "Bash", "input": map[string]any{"command": "pwd"}},
+	} {
+		for _, outcome := range []struct {
+			subtype, stopReason string
+		}{
+			{"success", "end_turn"},
+			{"interrupted", "cancelled"},
+			{"error", "error"},
+		} {
+			t.Run(block["type"].(string)+"/"+outcome.subtype, func(t *testing.T) {
+				assistant := protocol.Message{
+					"role": "assistant", "round_id": "round-1", "message_id": "assistant-1",
+					"content": []map[string]any{block},
+				}
+				result := protocol.Message{
+					"role": "result", "round_id": "round-1", "message_id": "result-1",
+					"subtype": outcome.subtype, "is_error": outcome.subtype == "error",
+				}
+
+				history := MergeHistoryResultSummaries([]protocol.Message{assistant, result})
+				if len(history) != 1 {
+					t.Fatalf("history should attach the result to the existing message: %v", history)
+				}
+				for _, projection := range []struct {
+					name string
+					row  protocol.Message
+				}{
+					{"live", ProjectResultMessage(assistant, result)},
+					{"history", history[0]},
+				} {
+					row := projection.row
+					if row["message_id"] != assistant["message_id"] || row["is_complete"] != true || row["stop_reason"] != outcome.stopReason {
+						t.Errorf("%s projection did not close the original message: %v", projection.name, row)
+					}
+					if !reflect.DeepEqual(row["content"], assistant["content"]) {
+						t.Errorf("%s projection did not preserve process content: %v", projection.name, row["content"])
+					}
+					summary, _ := row["result_summary"].(map[string]any)
+					if summary["subtype"] != outcome.subtype || summary["message_id"] != result["message_id"] {
+						t.Errorf("%s projection lost the round outcome: %v", projection.name, summary)
+					}
+				}
+			})
+		}
 	}
 }
 

@@ -988,6 +988,8 @@ export const enConversationMessages = {
   "message.tool_computer_verify_state": "Verify state",
   "message.tool_computer_close_target": "Close target",
   "message.tool_status_success": "Completed",
+  "message.tool_status_no_result": "No tool result received",
+  "message.tool_status_round_failed": "Round failed",
   "message.tool_status_waiting_permission": "Waiting for approval",
   "message.tool_field_answers": "Answers",
   "message.tool_field_command": "Command",

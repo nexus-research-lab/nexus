@@ -408,7 +408,7 @@ function ThreadRound({
         roundId={round.roundId}
         showAssistantHeader={!isInspector}
         showUserMessages={!isInspector}
-        unresolvedToolStatus={messageContext.unresolvedToolStatus}
+        unresolvedToolStatus={round.isLast ? messageContext.unresolvedToolStatus : undefined}
         workspaceAgentId={messageContext.workspaceAgentId}
       />
       {round.showDivider && !isInspector ? (

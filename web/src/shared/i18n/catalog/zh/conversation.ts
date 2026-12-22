@@ -985,6 +985,8 @@ export const zhConversationMessages = {
   "message.tool_computer_verify_state": "验证状态",
   "message.tool_computer_close_target": "关闭目标",
   "message.tool_status_success": "完成",
+  "message.tool_status_no_result": "未收到工具结果",
+  "message.tool_status_round_failed": "本轮执行失败",
   "message.tool_status_waiting_permission": "待确认",
   "message.tool_field_answers": "回答",
   "message.tool_field_command": "命令",

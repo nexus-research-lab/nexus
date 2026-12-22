@@ -15,6 +15,7 @@ import type {
   AssistantMessage,
   AssistantMessageStatus,
   ResultSummary,
+  TerminalRoundStatus,
   Usage,
 } from "./entity";
 
@@ -26,11 +27,7 @@ export interface ChatAckData extends Omit<ProtocolChatAckData, "pending"> {
   pending: ChatAckPendingSlot[];
 }
 
-export type RoundLifecycleStatus =
-  | "running"
-  | "finished"
-  | "interrupted"
-  | "error";
+export type RoundLifecycleStatus = "running" | TerminalRoundStatus;
 
 export interface RoundStatusEventPayload {
   round_id: string;

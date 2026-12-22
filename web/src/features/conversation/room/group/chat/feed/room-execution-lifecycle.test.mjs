@@ -346,7 +346,6 @@ test("Room public activity survives the pause between reply text and tool work",
 
 test("Room terminal agent status keeps its slot until a message or root takes over", async () => {
   const {
-    cancelRunningAgentSlots,
     filterRoundPendingAgentSlots,
     reconcileAgentRoundPendingSlots,
     reconcilePendingSlotsWithAssistantMessage,
@@ -390,16 +389,6 @@ test("Room terminal agent status keeps its slot until a message or root takes ov
     [cancelledSlot],
     "迟到的 non-terminal 事件不能把已停止槽位改回 streaming",
   );
-  const doneSlot = {
-    ...runningSlot,
-    status: "done",
-  };
-  assert.deepEqual(
-    cancelRunningAgentSlots([doneSlot]),
-    [doneSlot],
-    "session status settlement must not downgrade a finished slot to cancelled",
-  );
-
   const terminalMessage = assistantMessage({
     agentRoundId: "agent-round-stopped",
     isComplete: true,
@@ -1151,9 +1140,9 @@ test("Room terminal execution rejects stale active evidence and late interaction
   );
 });
 
-test("Room exact stop survives slot cleanup and settles ACK/terminal races per Agent", async () => {
+test("Room exact stop survives slot cleanup and applies only to the targeted Agent", async () => {
   const { buildGroupRoundCardModel } = await import("@/features/conversation/room/group/thread/round-card/group-round-card-model.ts");
-  const { confirmRoomAgentExecutionStop } = await import("@/hooks/agent/runtime/model/room-agent-execution-state.ts");
+  const { applyRoomAgentExecutionStatus } = await import("@/hooks/agent/runtime/model/room-agent-execution-state.ts");
   const {
     addStoppingAgentRoundId,
     removeStoppingAgentRoundId,
@@ -1217,17 +1206,21 @@ test("Room exact stop survives slot cleanup and settles ACK/terminal races per A
     "terminal-before-ACK settlement must be idempotent and preserve Agent B",
   );
 
-  const stoppedStates = confirmRoomAgentExecutionStop(
-    [stateA, stateB],
-    stateA.agent_round_id,
-  );
+  const interruption = {
+    agent_id: stateA.agent_id,
+    agent_round_id: stateA.agent_round_id,
+    is_terminal: true,
+    round_id: roundId,
+    status: "interrupted",
+  };
+  const stoppedStates = applyRoomAgentExecutionStatus([stateA, stateB], interruption, 3);
   assert.equal(stoppedStates[0].phase, "terminal");
   assert.equal(stoppedStates[0].status, "cancelled");
   assert.strictEqual(stoppedStates[1], stateB);
   assert.strictEqual(
-    confirmRoomAgentExecutionStop(stoppedStates, stateA.agent_round_id),
+    applyRoomAgentExecutionStatus(stoppedStates, interruption, 3),
     stoppedStates,
-    "ACK-before-terminal and terminal-before-ACK must converge idempotently",
+    "replaying the same terminal event must preserve both execution states",
   );
   assert.deepEqual(
     parseInterruptAckData({

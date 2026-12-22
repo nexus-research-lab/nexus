@@ -49,7 +49,6 @@ interface UseAgentConversationActionsParams {
   actionContext: AgentConversationActionContext;
   beginAgentRoundStop: (agentRoundId: string) => boolean;
   clearOutboundRequest: (clientRequestId: string) => void;
-  confirmAgentRoundStop: (agentRoundId: string) => void;
   discardPendingRequestAck: (clientRequestId: string) => void;
   handleRequestAckTimeout: (
     clientRequestId: string,
@@ -57,6 +56,7 @@ interface UseAgentConversationActionsParams {
     options?: RequestAckTimeoutOptions,
   ) => void;
   readStoppingAgentRoundIds: () => string[];
+  refreshRoomSnapshot: () => void;
   rejectPendingRequestAck: (
     clientRequestId: string,
     cause: string | Error,
@@ -117,10 +117,10 @@ export function useAgentConversationActions({
   actionContext,
   beginAgentRoundStop,
   clearOutboundRequest,
-  confirmAgentRoundStop,
   discardPendingRequestAck,
   handleRequestAckTimeout,
   readStoppingAgentRoundIds,
+  refreshRoomSnapshot,
   rejectPendingRequestAck,
   resolvePendingRequestAck,
   settleAgentRoundStop,
@@ -453,6 +453,8 @@ export function useAgentConversationActions({
 
   const stopGeneration = useCallback(
     (agentRoundId?: string): void => {
+      const context = actionContextRef.current;
+      const sessionKey = context.activeSessionKeyRef.current ?? context.sessionKey;
       const normalizedAgentRoundId = agentRoundId?.trim() ?? "";
       if (
         normalizedAgentRoundId
@@ -461,7 +463,7 @@ export function useAgentConversationActions({
         return;
       }
       const request = stopSessionGeneration(
-        actionContextRef.current,
+        context,
         normalizedAgentRoundId || undefined,
       );
       if (!request) {
@@ -480,15 +482,23 @@ export function useAgentConversationActions({
         },
         { timeoutMessage: "停止请求未被后端确认，请重试" },
       ).then(() => {
-        if (normalizedAgentRoundId) {
-          confirmAgentRoundStop(normalizedAgentRoundId);
+        const currentContext = actionContextRef.current;
+        const currentSessionKey = currentContext.activeSessionKeyRef.current ?? currentContext.sessionKey;
+        // 目标自然结束也会收到幂等 ACK，终态只由 lifecycle 或权威快照决定。
+        if (
+          sessionKey
+          && currentSessionKey
+          && areEquivalentSessionKeys(sessionKey, currentSessionKey)
+          && readStoppingAgentRoundIds().includes(normalizedAgentRoundId)
+        ) {
+          refreshRoomSnapshot();
         }
       }).catch(() => undefined);
     },
     [
       beginAgentRoundStop,
-      confirmAgentRoundStop,
       readStoppingAgentRoundIds,
+      refreshRoomSnapshot,
       sendWithAck,
       settleAgentRoundStop,
       settleRequestAckWaitFailure,
