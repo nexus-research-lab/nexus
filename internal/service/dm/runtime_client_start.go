@@ -508,6 +508,9 @@ func (c *dmClientStart) withGuidanceHook(options agentclient.Options) agentclien
 		}
 		return runtimectx.WithPostToolUseGuidanceHook(options, c.s.mainInboxGuidanceHook(*c.resident))
 	}
+	if c.desktopAssist() {
+		options = withDesktopAssistWriteGuard(options, c.agent.WorkspacePath)
+	}
 	return c.s.withInputQueueGuidanceHook(options, c.sessionKey, workspacestore.InputQueueLocation{
 		OwnerUserID:   c.agent.OwnerUserID,
 		Scope:         protocol.InputQueueScopeDM,

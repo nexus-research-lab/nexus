@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
+	sdkhook "github.com/nexus-research-lab/nexus-agent-sdk-bridge/hook"
 	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	conversationsvc "github.com/nexus-research-lab/nexus/internal/service/conversation"
@@ -97,6 +99,28 @@ func TestDesktopAssistStartsWithTheScreen(t *testing.T) {
 	} {
 		if _, shown := run(change); shown || looks != 0 {
 			t.Errorf("%s looked at the screen", name)
+		}
+	}
+}
+
+func TestDesktopAssistWritesOnlyItsOwnFilesDirectly(t *testing.T) {
+	options := withDesktopAssistWriteGuard(agentclient.Options{}, "/home/me/workspace")
+	matchers := options.Hooks.Matchers[sdkhook.EventPreToolUse]
+	if len(matchers) != 1 || matchers[0].Matcher != "Write|Edit|NotebookEdit" {
+		t.Fatalf("matchers = %+v", matchers)
+	}
+	for path, denied := range map[string]bool{
+		"/home/me/workspace/memory/likes.md": false,
+		"MEMORY.md":                          false,
+		"/home/me/Library/scratch_1.py":      true,
+		"/home/me/workspace-other/a.py":      true,
+		"../a.py":                            true,
+	} {
+		output, err := matchers[0].Hooks[0](context.Background(), sdkhook.Input{
+			ToolName: "Write", ToolInput: map[string]any{"file_path": path},
+		}, "")
+		if err != nil || (output.SpecificOutput != nil) != denied {
+			t.Errorf("%s denied = %v, want %v (%v)", path, output.SpecificOutput != nil, denied, err)
 		}
 	}
 }

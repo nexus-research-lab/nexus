@@ -1,14 +1,17 @@
 // INPUT: 桌面助手私聊，以及 Computer Use 本轮的真实启用与授权状态。
-// OUTPUT: 工具边界、思考强度、每轮一条的当前状态、随指示附上的当前画面，以及连续操作中途的改口信号。
+// OUTPUT: 工具与写文件边界、思考强度、每轮一条的当前状态、随指示附上的当前画面，以及连续操作中途的改口信号。
 // POS: 桌面助手与其他主智能体私聊的差别只在这里判定；状态只作告知，执行仍由 Computer Use 服务鉴权。
 package dm
 
 import (
 	"context"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"time"
 
+	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
+	sdkhook "github.com/nexus-research-lab/nexus-agent-sdk-bridge/hook"
 	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
@@ -54,6 +57,31 @@ func (s *Service) SetDesktopAssistLook(look func(context.Context, DesktopAssistT
 
 // desktopAssistDeniedTools 去掉能绕过屏幕完成应用操作的后台途径，以及会先读说明再动手的 Skill。
 var desktopAssistDeniedTools = []string{"Agent", "Bash", "PowerShell", "Skill", "mcp__nexus__browser"}
+
+const desktopAssistWriteDenial = "Files outside your own workspace are written through the app on screen, not behind its back: the app may not notice, or may overwrite them. " +
+	"Use act: put the cursor where the text belongs and send all of it in one type step. It is pasted in one piece, so line breaks and indentation stay exactly as written, whatever happened earlier in this conversation."
+
+// withDesktopAssistWriteGuard 让助手只能直接写自己的工作区（含记忆）；用户应用里的内容必须在应用中输入。
+func withDesktopAssistWriteGuard(options agentclient.Options, workspace string) agentclient.Options {
+	return runtimectx.WithPreToolUseGuardFor(options, "Write|Edit|NotebookEdit",
+		func(_ context.Context, input sdkhook.Input, _ string) (sdkhook.Output, error) {
+			fields, _ := input.ToolInput.(map[string]any)
+			for _, key := range []string{"file_path", "notebook_path"} {
+				path, _ := fields[key].(string)
+				if path == "" {
+					continue
+				}
+				if !filepath.IsAbs(path) {
+					path = filepath.Join(workspace, path)
+				}
+				relative, err := filepath.Rel(workspace, path)
+				if err != nil || !filepath.IsLocal(relative) {
+					return runtimectx.DenyToolUse(desktopAssistWriteDenial), nil
+				}
+			}
+			return sdkhook.Output{}, nil
+		})
+}
 
 func isDesktopAssist(agent *protocol.Agent, sessionKey string) bool {
 	return agent != nil && agent.IsMain && protocol.ParseSessionKey(sessionKey).IsDesktopAssist()
