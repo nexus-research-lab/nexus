@@ -18,6 +18,8 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
   private let globalShortcutAcceleratorResetter: () -> [String: Any]
   private let updateStarter: () -> String
   private let browserPaneManager = BrowserPaneManager()
+  var initialAssist = false
+  private(set) var didOpenAssist = false
   private var pendingAttentionCount = 0
   @MainActor private lazy var assist = AssistController(
     launch: { [weak self] in self?.evaluate("window.dispatchEvent(new Event('nexus-assist-launch'))") },
@@ -132,11 +134,15 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
       else { return ["enabled": false] }
       let key = request.stringPayload("binding")
       switch request.stringPayload("op") {
-      case "register": try assist.register(key)
+      case "register":
+        try assist.register(key)
+        return ["enabled": true, "launch": initialAssist]
       case "unregister": assist.unregister(key)
       case "detach": assist.detach(key)
       case "open": try assist.open(host: request.stringPayload("host"), binding: key,
                                    agent: request.stringPayload("agent"))
+        initialAssist = false
+        didOpenAssist = true
       case "take": return assist.take(key)
       case "update":
         try assist.update(key, id: request.stringPayload("id"),

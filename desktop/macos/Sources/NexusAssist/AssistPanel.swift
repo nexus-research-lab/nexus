@@ -116,11 +116,9 @@ struct AssistPanel: View {
             Image(systemName: "arrow.up.right")
           }
         }.foregroundStyle(accent)
-        if model.pending == nil {
-          Button(action: model.dismissReply) {
-            Image(systemName: "xmark").frame(width: 22, height: 24).contentShape(Rectangle())
-          }.foregroundStyle(.secondary).help("隐藏回复").accessibilityLabel("隐藏回复")
-        }
+        Button(action: model.dismissReply) {
+          Image(systemName: "xmark").frame(width: 24, height: 24).contentShape(Rectangle())
+        }.foregroundStyle(.secondary).help("关闭卡片").accessibilityLabel("关闭卡片")
       }.font(.system(size: 12, weight: .medium)).frame(height: 49)
       ScrollView {
         Text(model.reply).font(.system(size: 14)).foregroundStyle(ink).textSelection(.enabled)

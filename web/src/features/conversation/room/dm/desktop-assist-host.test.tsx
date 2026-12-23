@@ -47,3 +47,9 @@ it("creates a private DM only on launch and isolates account changes", async () 
   expect(screen.queryByRole("status")).toBeNull();
   expect(await launch("owner1")).toBe(first);
 });
+
+it("opens the dedicated session on an explicit Assist startup", async () => {
+  invoke.mockResolvedValue({ enabled: true, launch: true });
+  render(layout("owner"));
+  expect((await screen.findByRole("status")).textContent).toContain("desktop-assist-");
+});

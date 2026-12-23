@@ -6,6 +6,7 @@ import { useContext, useLayoutEffect, useRef } from "react";
 import { getDesktopPlatform } from "@/config/desktop-runtime";
 import { isMainAgent } from "@/config/runtime-options";
 import { RequestAcceptanceUnknownError } from "@/hooks/agent/actions/use-pending-request-acks";
+import { getSessionRuntimeSettingsApi } from "@/lib/api/conversation/session-api";
 import { assistBridge, isAssistSelected, registerAssistTarget, type AssistCommand } from "@/lib/desktop-bridge/assist";
 import { AUTH_CONTEXT } from "@/shared/auth/auth-context";
 import { captureAuthOwnerScopeGeneration, isAuthOwnerScopeGenerationCurrent } from "@/shared/auth/auth-owner-generation";
@@ -25,11 +26,13 @@ interface Pending {
   interrupted?: boolean;
 }
 
-export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_id" | "name">, chat: Chat, dedicated = false) {
+export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_id" | "name">, chat: Chat, dedicated = false, missingDefault = false) {
   const auth = useContext(AUTH_CONTEXT)?.status;
   const owner = auth?.authenticated ? auth.user_id || auth.control_user_id || auth.username || "local" : null;
   const { agent_id: agentId, name } = agent;
   const latest = useRef(chat);
+  const needsModel = useRef(missingDefault);
+  useLayoutEffect(() => { needsModel.current = missingDefault; }, [missingDefault]);
   const refresh = useRef<(() => void) | null>(null);
   useLayoutEffect(() => { latest.current = chat; refresh.current?.(); }, [chat]);
 
@@ -53,6 +56,14 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
       window.removeEventListener("nexus-assist-wake", wake);
       window.removeEventListener("pagehide", detach);
     };
+    const watch = (request: Pending, milliseconds: number) => {
+      clearTimeout(deadline);
+      deadline = setTimeout(() => {
+        if (pending !== request) return;
+        publish("failure", request.stop ? "未确认停止，请在 Nexus 核对本轮状态" :
+          "尚未收到本轮结果，请在 Nexus 检查模型和待处理消息，勿重复发送");
+      }, milliseconds);
+    };
     const publish = (state: "progress" | "result" | "failure", text: string) => {
       if (!pending || !active) return;
       const id = pending.id;
@@ -60,6 +71,7 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
       if (state === "progress" && pending.last === excerpt) return;
       pending.last = excerpt;
       if (state !== "progress") { pending = undefined; clearTimeout(deadline); }
+      else if (!pending.stop) watch(pending, 180000);
       void assistBridge({ op: "update", binding, id, state, text: excerpt }).catch(detach);
     };
     const project = () => {
@@ -86,7 +98,8 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
         const finished = answer.stop_reason !== "tool_use" && !current.live_round_ids.includes(user.round_id) &&
           (status === "done" || (answer.is_complete && answer.stop_reason === "end_turn"));
         if (answer.result_summary || finished) {
-          publish("result", text || "请在 Nexus 查看本轮结果");
+          if (text.trim()) publish("result", text);
+          else publish("failure", "本轮没有返回文字，请在 Nexus 核对执行结果");
           return;
         }
         if (text && !pending.stop && !current.pending_permissions.length) publish("progress", text);
@@ -104,10 +117,12 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
         publish("progress", "已请求停止，等待会话确认");
       }
     };
-    const handle = ({ op, text, id }: AssistCommand) => {
+    const handle = async ({ op, text, id }: AssistCommand) => {
       if (!active || !id || !isAssistSelected(binding) || !isAuthOwnerScopeGenerationCurrent(generation)) return;
       if (op === "stop" && pending?.id === id) {
+        if (pending.stop) return;
         pending.stop = true;
+        watch(pending, 10000);
         project();
         return;
       }
@@ -119,6 +134,20 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
       }
       const request: Pending = { id, stop: false };
       pending = request;
+      watch(request, 30000);
+      if (needsModel.current) {
+        // A session override may still be valid without a global default.
+        const settings = await getSessionRuntimeSettingsApi(key).catch(() => null);
+        if (!active || pending !== request || !isAuthOwnerScopeGenerationCurrent(generation)) return;
+        if (request.stop || !isAssistSelected(binding)) {
+          publish("failure", "已取消发送");
+          return;
+        }
+        if (!settings?.model || !settings.provider) {
+          publish("failure", "未配置聊天模型，消息未发送。请在 Nexus 设置 → 提供商中启用模型，再到默认模型中选择聊天模型。");
+          return;
+        }
+      }
       const current = latest.current;
       if (current.session_key !== key || current.ws_state !== "connected") {
         publish("failure", "私聊尚未连接，消息未发送");
@@ -130,14 +159,12 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
         publish("failure", "会话正在处理其他输入或加载历史，请在 Nexus 查看");
         return;
       }
-      deadline = setTimeout(() => publish("failure", "尚未确认本轮结果，请在 Nexus 核对，勿重复发送"), 180000);
       const onPrepared = (message: string) => { request.message = message; };
-      const submission = isMainAgent(agentId)
-        ? current.enqueue_input_queue_message(text, "queue", [], [], true, onPrepared)
-        : current.send_message(text, { onPrepared });
-      void submission.then(() => {
+      try {
+        if (isMainAgent(agentId)) await current.enqueue_input_queue_message(text, "queue", [], [], true, onPrepared);
+        else await current.send_message(text, { onPrepared });
         if (active && pending === request) project();
-      }).catch((error: unknown) => {
+      } catch (error: unknown) {
         if (!active || pending !== request) return;
         if (error instanceof RequestAcceptanceUnknownError && request.message) {
           publish("progress", "未确认是否受理，正在核对原会话，请勿重发");
@@ -145,7 +172,7 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
           return;
         }
         publish("failure", "本轮发送未完成，请在 Nexus 核对");
-      });
+      }
     };
     function wake() {
       if (!isAssistSelected(binding)) return;

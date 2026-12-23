@@ -44,6 +44,10 @@ final class WindowManager: NSObject, NSWindowDelegate {
     super.init()
   }
 
+  func startAssist() {
+    showMainWindow(route: defaultMainRoute(), assistOnly: true)
+  }
+
   func showMainWindow() {
     showMainWindow(route: defaultMainRoute())
   }
@@ -130,7 +134,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     showMainWindow(route: route)
   }
 
-  private func showMainWindow(route: DesktopWebRoute?) {
+  private func showMainWindow(route: DesktopWebRoute?, assistOnly: Bool = false) {
     if let mainWindow {
       mainWindow.makeKeyAndOrderFront(nil)
       NSApp.activate()
@@ -200,8 +204,18 @@ final class WindowManager: NSObject, NSWindowDelegate {
         webContentView: host.webView,
         material: .windowBackground
       )
-      window.makeKeyAndOrderFront(nil)
-      NSApp.activate()
+      if assistOnly {
+        host.requestInitialAssist()
+        // Keep the authenticated web session alive without ordering its window onscreen.
+        Task { @MainActor [weak self, weak host] in
+          try? await Task.sleep(for: .seconds(15))
+          guard let host, !host.didOpenAssist, self?.mainWindow?.isVisible == false else { return }
+          self?.reopenMainWindow() // Sign-in or setup may require the full workspace.
+        }
+      } else {
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+      }
       startupTimeline.mark("main_window.created", metadata: [
         "height": Self.metadataDimension(windowSizing.frame.height),
         "material": "windowBackground",

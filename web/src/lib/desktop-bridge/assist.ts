@@ -5,6 +5,7 @@ import { invokeDesktopBridge } from "./desktop-bridge";
 
 export interface AssistCommand {
   enabled?: boolean;
+  launch?: boolean;
   op?: "submit" | "stop";
   id?: string;
   text?: string;

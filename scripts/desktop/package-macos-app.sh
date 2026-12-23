@@ -229,7 +229,7 @@ export NEXUS_DESKTOP_VERSION="${APP_VERSION}"
 export NEXUS_DESKTOP_BUILD_NUMBER="${BUILD_NUMBER}"
 export NEXUS_DESKTOP_APP_BUILD_DIR="${APP_BUILD_DIR}"
 export NEXUS_DESKTOP_BUNDLE_NXS_RUNTIME="${NEXUS_DESKTOP_BUNDLE_NXS_RUNTIME:-1}"
-export NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME="${NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME:-0}"
+export NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME="${NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME:-${NEXUS_DESKTOP_ENABLE_ASSIST:-1}}"
 export NEXUS_DESKTOP_TARGET_ARCH="${TARGET_ARCH}"
 export NEXUS_DESKTOP_NXS_GOARCH="${NEXUS_DESKTOP_NXS_GOARCH:-${TARGET_GOARCH}}"
 
@@ -257,6 +257,14 @@ if [[ -x "${NXS_RUNTIME_PATH}" ]]; then
 fi
 if [[ -x "${APP_BUNDLE}/Contents/Resources/bin/rg" ]]; then
   require_macho_architecture "${APP_BUNDLE}/Contents/Resources/bin/rg"
+fi
+if is_enabled "${NEXUS_DESKTOP_ENABLE_ASSIST:-1}"; then
+  require_macho_architecture "${APP_BUNDLE}/Contents/Helpers/Nexus Assist.app/Contents/MacOS/NexusAssist"
+  if [[ "$(/usr/libexec/PlistBuddy -c 'Print :NexusAssistEnabled' "${APP_BUNDLE}/Contents/Info.plist")" != true ]] ||
+     ! is_enabled "${NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME}"; then
+    echo "Assist packages require both the enabled helper and bundled CUA." >&2
+    exit 1
+  fi
 fi
 CUA_RUNTIME_PATH="${APP_BUNDLE}/Contents/Resources/bin/nexuscua"
 if is_enabled "${NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME}" && [[ ! -x "${CUA_RUNTIME_PATH}" ]]; then

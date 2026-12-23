@@ -11,20 +11,22 @@ import { AUTH_CONTEXT, type AuthContextValue } from "@/shared/auth/auth-context"
 
 import { useDesktopAssist } from "./use-desktop-assist";
 
+const settings = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/conversation/session-api", () => ({ getSessionRuntimeSettingsApi: settings }));
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/desktop-bridge/desktop-bridge", () => ({ invokeDesktopBridge: invoke }));
 vi.mock("@/config/desktop-runtime", () => ({ getDesktopPlatform: () => "macos" }));
 vi.mock("@/config/runtime-options", () => ({ isMainAgent: (id: string) => id === "main" }));
 
 let unregister: (() => void) | undefined;
-afterEach(() => { cleanup(); unregister?.(); invoke.mockReset(); });
+afterEach(() => { cleanup(); unregister?.(); invoke.mockReset(); vi.useRealTimers(); });
 
 async function wake(command: AssistCommand) {
   invoke.mockResolvedValueOnce(command);
   await act(async () => { window.dispatchEvent(new Event("nexus-assist-wake")); });
 }
 
-async function setup(enabled = true, agentId = "agent") {
+async function setup(enabled = true, agentId = "agent", missingDefault = false) {
   invoke.mockResolvedValue({ enabled });
   if (enabled) unregister = registerAssistHost("host", vi.fn());
   const auth = { status: { authenticated: true, user_id: "u" } } as AuthContextValue;
@@ -37,7 +39,7 @@ async function setup(enabled = true, agentId = "agent") {
     useDesktopAssist(key, { agent_id: agentId, name: "A" }, {
       live_round_ids: [], pending_permissions: [], session_key: key, ws_state: connected ? "connected" : "reconnecting",
       send_message: send, enqueue_input_queue_message: enqueue, stop_generation: stop, messages, input_queue_items: [],
-    } as unknown as Parameters<typeof useDesktopAssist>[2]);
+    } as unknown as Parameters<typeof useDesktopAssist>[2], false, missingDefault);
   }, {
     initialProps: { key: "dm", messages: [] } as { key: string; messages: unknown[]; connected?: boolean },
     wrapper: ({ children }: { children: ReactNode }) =>
@@ -129,4 +131,30 @@ it("keeps the original turn after a lost ACK and intermediate tool message", asy
   rerender({ key: "dm", messages: [user, tool, { ...answer, stream_status: "done" }] });
   expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "result", id: "1" }));
   expect(send).toHaveBeenCalledOnce();
+});
+
+it("blocks an unconfigured inbox before enqueue but respects session overrides", async () => {
+  const { enqueue } = await setup(true, "main", true);
+  settings.mockResolvedValueOnce({ model: "", provider: "" });
+  await wake({ op: "submit", id: "1", text: "hello" });
+  expect(enqueue).not.toHaveBeenCalled();
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({
+    state: "failure", text: expect.stringContaining("未配置聊天模型"),
+  }));
+  settings.mockResolvedValueOnce({ model: "m", provider: "p" });
+  await wake({ op: "submit", id: "2", text: "hello" });
+  expect(enqueue).toHaveBeenCalledOnce();
+});
+
+it("ends silent and unconfirmed stop waits without replay", async () => {
+  const { send } = await setup();
+  vi.useFakeTimers();
+  await wake({ op: "submit", id: "1", text: "hello" });
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "failure", id: "1" }));
+  await wake({ op: "submit", id: "2", text: "hello" });
+  await wake({ op: "stop", id: "2" });
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "failure", id: "2" }));
+  expect(send).toHaveBeenCalledTimes(2);
 });

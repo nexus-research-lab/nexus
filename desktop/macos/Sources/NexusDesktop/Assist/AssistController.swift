@@ -15,6 +15,9 @@ final class AssistController {
   private var handshake: Task<Void, Never>?
   private var connection = UUID()
   private var ready = false
+  private var watchdog: Task<Void, Never>?
+  private var opening: UUID?
+  private var stopping = false
   private var turn = AssistTurn()
   private var accepted = Set<UUID>()
   private var command: AssistFrame?
@@ -55,6 +58,8 @@ final class AssistController {
 
   func detach(_ key: String) {
     guard key == binding else { return }
+    watchdog?.cancel()
+    opening = nil
     binding = nil
     label = ""
     turn = AssistTurn()
@@ -125,8 +130,32 @@ final class AssistController {
         throw AssistFrame.Failure.invalid
       }
       turn.begin(frame.id)
+      stopping = false
+      if let url = AssistLaunch.resolve(frame.text) {
+        let id = frame.id
+        opening = id
+        watch(frame.id, seconds: 12)
+        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { [weak self] app, error in
+          let success = app != nil && error == nil
+          Task { @MainActor in
+            guard let self, self.opening == id, let binding = self.binding else { return }
+            try? self.update(binding, id: id.uuidString, state: success ? "result" : "failure",
+              text: success ? "" : "无法打开应用，请检查安装状态")
+          }
+        }
+        return
+      }
+      watch(frame.id, seconds: 6)
     case .stop where turn.id == frame.id:
+      guard !stopping else { return }
+      stopping = true
+      if opening == frame.id {
+        try write(.init(.progress, id: frame.id, text: "打开请求已交给系统，无法撤回"))
+        return
+      }
+      watch(frame.id, seconds: 12)
       if command?.kind == .submit {
+        watchdog?.cancel()
         command = nil
         turn = AssistTurn()
         try write(.init(.result, id: frame.id, text: "已取消发送"))
@@ -142,13 +171,35 @@ final class AssistController {
   func take(_ key: String) -> [String: Any] {
     guard binding == key, let command else { return [:] }
     self.command = nil
+    if command.kind == .submit { watch(command.id, seconds: 35) }
     return ["op":command.kind.rawValue, "id":command.id.uuidString, "text":command.text]
   }
 
   func update(_ key: String, id: String, state: String, text: String) throws {
     guard binding == key, let frame = turn.accept(id: id, state: state, text: text) else { return }
-    if turn.id == nil { command = nil }
+    if turn.id == nil {
+      watchdog?.cancel()
+      command = nil
+      opening = nil
+    } else if !stopping {
+      watch(frame.id, seconds: 185)
+    }
     if ready { try write(frame) }
+  }
+
+  // WebKit timers may be suspended when the workspace is hidden.
+  private func watch(_ id: UUID, seconds: Int) {
+    watchdog?.cancel()
+    watchdog = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+      guard let self, self.turn.id == id, let binding = self.binding else { return }
+      let message: String
+      if self.opening == id { message = "未确认应用是否打开，请检查桌面" }
+      else if self.command?.kind == .submit { message = "Nexus 未接收消息，请检查连接" }
+      else if self.stopping { message = "未确认停止，请在 Nexus 核对本轮状态" }
+      else { message = "未收到会话结果，请在 Nexus 核对，勿重复发送" }
+      try? self.update(binding, id: id.uuidString, state: "failure", text: message)
+    }
   }
 
   private func write(_ frame: AssistFrame) throws {

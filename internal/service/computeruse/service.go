@@ -1,5 +1,5 @@
 // INPUT: Nexus round identity, bounded application queries, and the pinned typed nexus-cua client.
-// OUTPUT: owner-scoped Computer Use sessions, exact-window continuity, distinct observation readiness, best-effort window state, bounded observations, and one-shot mutation reconciliation.
+// OUTPUT: active runtime installation status, owner-scoped Computer Use sessions, exact-window continuity, distinct observation readiness, best-effort window state, bounded observations, and one-shot mutation reconciliation.
 // POS: Nexus' only Computer Use service boundary; transport credentials and sidecar process details stay below this package.
 package computeruse
 
@@ -150,10 +150,13 @@ func (s *Service) InstallationStatus() CUAInstallationStatus {
 	status.Enabled = s.enabled
 	configured := s.configuredBinaryPath
 	s.mu.Unlock()
-	if !status.Installed && isExecutableRegularFile(configured) {
-		status.Installed = true
-		status.Source = "configured"
-		status.Message = ""
+	// A bundled runtime takes precedence over an older on-disk installation.
+	// Its version is checked at handshake, never inferred from installer state.
+	if isExecutableRegularFile(configured) && configured != s.installer.InstalledBinaryPath() {
+		return CUAInstallationStatus{
+			Installed: true, Enabled: status.Enabled, Source: "configured",
+			Architecture: currentCUAArchitecture(), RequiredVersion: status.RequiredVersion,
+		}
 	}
 	return status
 }

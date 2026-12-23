@@ -52,10 +52,11 @@ function AuthenticatedHost({ scope, agentId }: { scope: string; agentId: string 
       void assistBridge({ op: "unregister", binding }).catch(() => undefined);
     };
     window.addEventListener("pagehide", close);
-    void assistBridge({ op: "register", binding }).then(({ enabled }) => {
+    void assistBridge({ op: "register", binding }).then(({ enabled, launch }) => {
       if (!active || !enabled) return;
       unregister = registerAssistHost(binding, prepare);
       window.addEventListener("nexus-assist-launch", open);
+      if (launch) open();
     }).catch(close);
     return close;
   }, [agentId, scope]);

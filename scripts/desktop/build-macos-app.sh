@@ -48,7 +48,7 @@ SIDECAR_BUILD_PATH="${SIDECAR_BUILD_DIR}/nexus-server"
 SWIFT_PRODUCT="NexusDesktop"
 BUNDLE_NXS_RUNTIME="${NEXUS_DESKTOP_BUNDLE_NXS_RUNTIME:-0}"
 NXS_RUNTIME_PATH="${NEXUS_DESKTOP_NXS_RUNTIME_PATH:-}"
-BUNDLE_CUA_RUNTIME="${NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME:-0}"
+BUNDLE_CUA_RUNTIME="${NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME:-${NEXUS_DESKTOP_ENABLE_ASSIST:-1}}"
 CUA_RUNTIME_PATH="${NEXUS_DESKTOP_CUA_RUNTIME_PATH:-}"
 HOST_ARCH="$(uname -m)"
 
@@ -144,6 +144,15 @@ run_pnpm() {
     exit 1
   fi
 }
+
+if is_enabled "${NEXUS_DESKTOP_ENABLE_ASSIST:-1}" && ! is_enabled "$BUNDLE_CUA_RUNTIME"; then
+  echo "Assist requires bundled CUA. Disable both for a minimal build." >&2
+  exit 1
+fi
+if is_enabled "$BUNDLE_CUA_RUNTIME" && [[ -z "$CUA_RUNTIME_PATH" ]]; then
+  CUA_RUNTIME_PATH="$(python3 "$ROOT_DIR/scripts/desktop/prepare-macos-cua.py" "$TARGET_ARCH" "$SIDECAR_BUILD_DIR/cua-$TARGET_ARCH")"
+  NEXUS_DESKTOP_PRESERVE_CUA_SIGNATURE=1
+fi
 
 if is_enabled "${NEXUS_DESKTOP_SKIP_WEB_BUILD:-0}"; then
   echo "==> Reusing prebuilt web/dist"
@@ -334,8 +343,11 @@ fi
 
 printf 'APPL????' > "${CONTENTS_DIR}/PkgInfo"
 
-if is_enabled "${NEXUS_DESKTOP_ENABLE_ASSIST:-0}"; then
+if is_enabled "${NEXUS_DESKTOP_ENABLE_ASSIST:-1}"; then
   /usr/libexec/PlistBuddy -c 'Add :NexusAssistEnabled bool true' "${CONTENTS_DIR}/Info.plist"
+  if is_enabled "${NEXUS_DESKTOP_START_IN_ASSIST:-0}"; then
+    /usr/libexec/PlistBuddy -c 'Add :NexusStartInAssist bool true' "${CONTENTS_DIR}/Info.plist"
+  fi
 fi
 
 if [[ "${NEXUS_DESKTOP_SKIP_CODESIGN:-0}" != "1" ]] && command -v codesign >/dev/null 2>&1; then

@@ -13,16 +13,16 @@ swift test --package-path desktop/macos --filter Assist
 python3 scripts/desktop/check-macos-ui.py --suite assist
 corepack pnpm@9.15.2 --dir web test desktop-assist desktop-bridge/assist.test app-layout.test use-input-queue-client-message-ids dm-chat-panel-projection
 make check-web PNPM="corepack pnpm@9.15.2"
-NEXUS_DESKTOP_APP_NAME='Nexus Assist Preview' \
-NEXUS_DESKTOP_BUNDLE_IDENTIFIER=dev.nexus.assistpreview \
+NEXUS_DESKTOP_APP_NAME='Nexus Preview' \
+NEXUS_DESKTOP_BUNDLE_IDENTIFIER=dev.nexus.unifiedpreview \
 NEXUS_DESKTOP_REGISTER_URL_SCHEME=0 NEXUS_DESKTOP_DISABLE_UPDATE_CHECK=1 \
-NEXUS_DESKTOP_DEFAULT_STATE_ROOT="$PWD/desktop/macos/.build/assist-state" \
-NEXUS_DESKTOP_ENABLE_ASSIST=1 NEXUS_DESKTOP_BUNDLE_NXS_RUNTIME=1 \
+NEXUS_DESKTOP_DEFAULT_STATE_ROOT="$PWD/desktop/macos/.build/unified-state" \
+NEXUS_DESKTOP_START_IN_ASSIST=1 NEXUS_DESKTOP_BUNDLE_NXS_RUNTIME=1 \
 scripts/desktop/build-macos-app.sh
-codesign --verify --deep --strict 'desktop/macos/.build/app/Nexus Assist Preview.app'
+codesign --verify --deep --strict 'desktop/macos/.build/app/Nexus Preview.app'
 ```
 
-也可通过 NEXUS_DESKTOP_NXS_RUNTIME_PATH 指定已验证且同目录含 rg 的本机 nxs。单独构建产物用于嵌套，Finder 直接打开会退出。测试宿主使用临时目录和本地签名，检查非宿主启动、真实子应用握手及管道关闭后退出。发布签名、公证和跨版本升级须另验。去掉 NEXUS_DESKTOP_ENABLE_ASSIST 重新构建即关闭入口及快捷键，普通 Agent 的 Computer Use 保持原路径。
+也可通过 NEXUS_DESKTOP_NXS_RUNTIME_PATH 指定已验证且同目录含 rg 的本机 nxs。单独构建产物用于嵌套，Finder 直接打开会退出。测试宿主使用临时目录和本地签名，检查非宿主启动、真实子应用握手及管道关闭后退出。发布签名、公证和跨版本升级须另验。标准包从 Nexus 主窗口启动，侧栏与快捷键唤起浮窗。上述预览配置让主窗口在后台加载，若 15 秒内无法打开助手则展示主窗口以便登录或排查。设置 NEXUS_DESKTOP_ENABLE_ASSIST=0 可构建不含助手入口的包，单独保留 CUA 可另设 NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME=1。
 
 ## 自动验证边界
 
@@ -34,7 +34,8 @@ codesign --verify --deep --strict 'desktop/macos/.build/app/Nexus Assist Preview
 2. 隐藏主窗，输入中文并用回车选词，Shift+Enter 换行。发送「请只用一句话回答，法国的首都是哪里」，确认输入条保持展开，正文出现前下方仅有小动点，发送键切换为停止。等待时输入「它在哪里」，将光标移到句中，检查按回车不会提前发送，流式更新和回复完成后草稿、焦点和光标位置保持不变。手动回车发送追问。检查原私聊每轮只有一条用户消息，浮窗只显示本轮回复末尾，点击「Nexus 会话」能打开原窗口。空草稿时点击「展开讲讲」只填入文字，隐藏回复仍保留草稿。
 3. 长回复期间点减号收起，确认进度更新不自动展开，再点击停止，或在助手有焦点且无输入法组合时一秒内按两次 Esc。核对原会话终态。在另一轮已开始、历史加载及队列占用时检查拒绝行为。停止请求发出不代表中断完成。
 4. 切私聊、切账号、退出登录、重载页面和退出宿主。确认旧草稿、回复与待取命令无法进入新会话。断网、杀掉子应用再打开，检查原会话回执，禁止重发未确认请求。退出浮窗不会撤回已提交的普通聊天。
-5. 再用未打开构建开关的包复测入口隐藏，检查普通私聊和现有 CUA。仅在本地保存脱敏结果。
+5. 在无模型、未授权状态下输入「打开计算器」，核对应用打开、输入条恢复且无结果卡片。输入「你好」应提示设置路径，确认无新增待处理消息。确认设置页无需再下载 CUA。用关闭助手入口的包回归普通私聊。仅在本地保存脱敏结果。
+6. 模拟无输出与停止未确认。首次无进度约 30 秒、停止约 10 秒后应提示核对，不能自动重发。关闭进度卡不触发停止，后续进度不反复弹卡，终态仍可见。
 
 ## 交接与剩余门槛
 

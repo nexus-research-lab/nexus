@@ -18,11 +18,12 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
   @Published private(set) var collapsed = false
   @Published private(set) var failed = false
   @Published private(set) var editorHeight: CGFloat = 22
-  var recipient: String { agent == "Nexus Assist · Nexus" ? "Nexus Assist" : agent }
-  var thinking: Bool { pending != nil && reply.isEmpty }
+  var recipient: String { agent.lowercased() == "nexus assist · nexus" ? "Nexus Assist" : agent }
+  var thinking: Bool { pending != nil && reply.isEmpty && !hiddenProgress }
   var offersFollowUp: Bool { pending == nil && !failed && !reply.isEmpty && draft.isEmpty }
   var barHeight: CGFloat { collapsed ? 44 : 34 + editorHeight }
   @Published var pending: UUID?
+  private var hiddenProgress = false
   private var lastEscape: TimeInterval?
   private var connection: UUID?
   private var reader: Task<Void, Never>?
@@ -93,6 +94,7 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     case .show where frame.id == connection: show()
     case .progress, .result, .failure:
       guard pending == frame.id else { return }
+      if frame.kind == .progress && hiddenProgress { return }
       reply = frame.text
       failed = frame.kind == .failure
       if frame.kind != .progress { pending = nil }
@@ -154,6 +156,7 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     }
     let id = UUID()
     lastEscape = nil
+    hiddenProgress = false
     pending = id
     failed = false
     reply = ""
@@ -169,7 +172,7 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
   }
 
   func dismissReply() {
-    guard pending == nil else { return }
+    hiddenProgress = pending != nil
     reply = ""
     failed = false
     layoutPanel()

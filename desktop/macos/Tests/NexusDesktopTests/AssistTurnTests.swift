@@ -23,3 +23,14 @@ final class AssistTurnTests: XCTestCase {
     XCTAssertEqual(turn.recovery.map(\.kind), [.restore])
   }
 }
+
+extension AssistTurnTests {
+  func testOnlyDirectInstalledAppRequestsResolve() {
+    XCTAssertEqual(AssistLaunch.resolve("帮我打开计算器")?.lastPathComponent, "Calculator.app")
+    XCTAssertEqual(AssistLaunch.resolve("open Calculator")?.lastPathComponent, "Calculator.app")
+    for text in ["怎么打开计算器", "不要打开计算器", "打开计算器然后发消息", "打开/Applications/Safari.app",
+                 "open https://example.org", "open Calculator\nopen Mail", "open Calculator --args"] {
+      XCTAssertNil(AssistLaunch.resolve(text), text)
+    }
+  }
+}

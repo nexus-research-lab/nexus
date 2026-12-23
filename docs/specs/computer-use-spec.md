@@ -105,6 +105,9 @@ Input Control 同时需要事件派发和 Input Monitoring，桌面引导补充�
 
 ## 分发与安装
 
+- macOS 标准包同时包含桌面助手和固定版本的 Computer Use。构建时下载并核对归档、manifest、架构、运行文件摘要和签名，保留原始签名与许可证。启动后宿主使用包内二进制，状态投影优先显示正在使用的配置来源，旧下载记录不触发重复更新。安装不代表授权。
+- 用户在原生助手直接输入单一打开应用指令时，宿主仅对系统及公共应用目录中的唯一匹配项调用 NSWorkspace。成功时静默结束，失败或未确认时提示。此入口只处理经子应用管道提交的用户文本，不接收模型、网页或工具生成的命令，不授予输入或观察权限。模型发起的应用启动仍按既有 CUA 审批流程执行。
+
 - 安装源固定为 `github.com/nexus-research-lab/nexus-cua` 的 `v<pinnedCUAVersion>`
   Release（`internal/service/computeruse/pin.go`），必须与 `go.mod` 中的 SDK 版本一致，
   测试强制两者同步；`NEXUS_CUA_RELEASE_API_URL` 仅用于测试覆盖。
@@ -129,7 +132,7 @@ Input Control 同时需要事件派发和 Input Monitoring，桌面引导补充�
 再次启动时回落到正式版数据。预览可用 `NEXUS_DESKTOP_REGISTER_URL_SCHEME=0`
 避免接管正式版深链；此类构建不验收 OAuth 回跳。跨进程显示/退出通知按 bundle ID
 隔离。`NEXUS_DESKTOP_PRESERVE_CUA_SIGNATURE=1` 验证并保留已测试 Runtime 字节，
-随包带入它的 manifest、SBOM 和许可证；默认正式构建仍执行宿主签名流程。
+随包带入它的 manifest、SBOM 和许可证；宿主单独执行签名流程。
 
 ## 启用生命周期
 

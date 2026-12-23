@@ -64,7 +64,8 @@ export function useDmChatPanelModel({
   const eligible = desktopAssist || (!embeddedEditor && sessionIdentity?.room_id &&
     sessionIdentity.room_session_id && sessionIdentity.chat_type === "dm" &&
     sessionIdentity.agent_id === currentAgent.agent_id);
-  useDesktopAssist(eligible ? sessionKey : null, currentAgent, session.conversation, desktopAssist);
+  useDesktopAssist(eligible ? sessionKey : null, currentAgent, session.conversation, desktopAssist,
+    environment.providerWarningVisible && !currentAgent.options?.model);
 
   useEffect(() => { onBusyChange?.(session.conversation.is_loading); }, [onBusyChange, session.conversation.is_loading]);
   useEffect(() => { onExecutionTaskRunsChange?.(session.taskRuns); }, [onExecutionTaskRunsChange, session.taskRuns]);
