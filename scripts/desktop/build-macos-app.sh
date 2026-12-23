@@ -50,7 +50,7 @@ BUNDLE_NXS_RUNTIME="${NEXUS_DESKTOP_BUNDLE_NXS_RUNTIME:-0}"
 NXS_RUNTIME_PATH="${NEXUS_DESKTOP_NXS_RUNTIME_PATH:-}"
 BUNDLE_CUA_RUNTIME="${NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME:-${NEXUS_DESKTOP_ENABLE_ASSIST:-1}}"
 CUA_RUNTIME_PATH="${NEXUS_DESKTOP_CUA_RUNTIME_PATH:-}"
-# Optional pointer and annotation helper built from nexus-cua (make stage).
+# Pointer and annotation helper. Defaults to the one in the pinned CUA archive.
 CUA_STAGE_PATH="${NEXUS_DESKTOP_CUA_STAGE_PATH:-}"
 HOST_ARCH="$(uname -m)"
 
@@ -154,6 +154,9 @@ fi
 if is_enabled "$BUNDLE_CUA_RUNTIME" && [[ -z "$CUA_RUNTIME_PATH" ]]; then
   CUA_RUNTIME_PATH="$(python3 "$ROOT_DIR/scripts/desktop/prepare-macos-cua.py" "$TARGET_ARCH" "$SIDECAR_BUILD_DIR/cua-$TARGET_ARCH")"
   NEXUS_DESKTOP_PRESERVE_CUA_SIGNATURE=1
+  if [[ -z "$CUA_STAGE_PATH" && -x "$(dirname "$CUA_RUNTIME_PATH")/nexuscua-stage" ]]; then
+    CUA_STAGE_PATH="$(dirname "$CUA_RUNTIME_PATH")/nexuscua-stage"
+  fi
 fi
 
 if is_enabled "${NEXUS_DESKTOP_SKIP_WEB_BUILD:-0}"; then

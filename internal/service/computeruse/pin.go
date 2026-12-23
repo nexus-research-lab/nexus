@@ -5,21 +5,19 @@ package computeruse
 
 // pinnedCUASDKVersion must equal the github.com/nexus-research-lab/nexus-cua/sdk/go
 // version in go.mod. TestPinnedCUAVersionMatchesGoModule enforces this.
-// It is a pushed commit after v0.2.0 because no release contains sdk/go/live
-// yet. Set it back to pinnedCUAVersion when bumping to the first such release.
-const pinnedCUASDKVersion = "0.2.1-0.20261223065124-05bbc93d534e"
+const pinnedCUASDKVersion = pinnedCUAVersion
 
 // pinnedCUAVersion is the runtime release this host installs and admits.
-const pinnedCUAVersion = "0.2.0"
+const pinnedCUAVersion = "0.3.0"
 
 // pinnedCUAArchiveSHA256 binds each installable release asset to a digest
 // reviewed in source. The release's own .sha256 file only proves transport
 // integrity; this map proves the asset is the one this build was tested with.
 // Copy values from the release's SHA256SUMS when bumping pinnedCUAVersion.
 var pinnedCUAArchiveSHA256 = map[string]string{
-	"nexuscua-0.2.0-macos-arm64.tar.gz":  "1fe8d14dfad62e52626a2fb619de3d6ca48e19777b0b4c31fa8e2f5eb5459982",
-	"nexuscua-0.2.0-macos-x86_64.tar.gz": "80f3204bdf15585a7345610185299efd69ab5bd0cb2d3d9f602ad6a9d90b4d42",
-	"nexuscua-0.2.0-windows-x86_64.zip":  "75fd7f9d4bf5fc566da10490923071ab512063b7109e0dcbb87494c89b93875a",
+	"nexuscua-0.3.0-macos-arm64.tar.gz":  "6c4220d2a37414326a946de1a4947294c4f202f35fad1aabacbffbcbecd142d3",
+	"nexuscua-0.3.0-macos-x86_64.tar.gz": "e9b2d4c45eab4190f3ca27adc7659fcae22ac2f2d68f1aa0889d60df8e182409",
+	"nexuscua-0.3.0-windows-x86_64.zip":  "ba459960ef59539aa65ebffd06e20724a8137cc8cb7014e72a273c3492fb0753",
 }
 
 func pinnedCUAReleaseAPIURL() string {

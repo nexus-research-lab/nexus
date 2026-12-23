@@ -139,6 +139,17 @@ func TestPermissionReviewProjection(t *testing.T) {
 	if result == nil || (*result)["content"] != "已自动批准：已授权" {
 		t.Fatalf("message=%v", result)
 	}
+	for status, want := range map[string]string{
+		"needs_approval": "需要你批准：原因",
+		"denied":         "已自动拦截：原因",
+		"unavailable":    "审核未完成，已拦截：原因",
+		"future_status":  "自动审核：原因",
+	} {
+		message.Data["review"] = map[string]any{"status": status, "rationale": "原因"}
+		if result := p.projectPermissionReviewSystemMessage(message); result == nil || (*result)["content"] != want {
+			t.Fatalf("status=%s message=%v", status, result)
+		}
+	}
 	if got := p.projectPermissionReviewSystemMessage(sdkprotocol.SystemMessage{Subtype: "permission_review"}); got != nil {
 		t.Fatal("malformed review became a message")
 	}
