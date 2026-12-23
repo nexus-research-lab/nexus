@@ -73,6 +73,10 @@ const STATUS_META: Readonly<Record<
     labelKey: "subagents.status_failed",
     tone: "error",
   },
+  round_failed: {
+    labelKey: "message.tool_status_round_failed",
+    tone: "error",
+  },
   pending: {
     labelKey: "capability.pairing_status_pending",
     tone: "default",
@@ -96,6 +100,10 @@ const STATUS_META: Readonly<Record<
   success: {
     labelKey: "message.tool_status_success",
     tone: "success",
+  },
+  no_result: {
+    labelKey: "message.tool_status_no_result",
+    tone: "default",
   },
   waiting_permission: {
     labelKey: "message.tool_status_waiting_permission",

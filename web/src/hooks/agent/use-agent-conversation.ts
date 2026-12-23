@@ -111,7 +111,6 @@ export function useAgentConversation(
     beginAgentRoundStop,
     clearLiveRuntimeState,
     clearOutboundRequest,
-    confirmAgentRoundStop,
     pendingAgentSlots,
     pendingPermissions,
     roomAgentExecutionStates,
@@ -266,6 +265,7 @@ export function useAgentConversation(
   });
   const {
     acquireRequestTransportLease,
+    refreshRoomSnapshot,
     wsState,
     wsSend,
   } = useAgentConversationSocket({
@@ -325,10 +325,10 @@ export function useAgentConversation(
     actionContext,
     beginAgentRoundStop,
     clearOutboundRequest,
-    confirmAgentRoundStop,
     discardPendingRequestAck,
     handleRequestAckTimeout,
     readStoppingAgentRoundIds,
+    refreshRoomSnapshot,
     rejectPendingRequestAck,
     resolvePendingRequestAck,
     settleAgentRoundStop,

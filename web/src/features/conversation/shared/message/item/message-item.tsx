@@ -60,6 +60,7 @@ function MessageItemInner({
     onStopMessage,
     defaultProcessExpanded,
     assistantContentMode,
+    unresolvedToolStatus,
   });
   // 活动计时从本轮最早一条消息（通常是用户发出那一刻）起算，与活动行在哪个位置渲染无关。
   const startedAt = useMemo(() => resolveRoundStartedAt(messages), [messages]);
@@ -105,7 +106,7 @@ function MessageItemInner({
           onOpenSubagentTask={onOpenSubagentTask}
           onOpenWorkspaceFile={onOpenWorkspaceFile}
           workspaceAgentId={workspaceAgentId}
-          unresolvedToolStatus={unresolvedToolStatus}
+          unresolvedToolStatus={state.unresolvedToolStatus}
           hiddenToolNames={hiddenToolNames}
           assistantHeaderAction={assistantHeaderAction}
           assistantReplyTarget={assistantReplyTarget}

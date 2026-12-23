@@ -3,6 +3,7 @@
  * OUTPUT: keyed by root round + agent_round 的 execution 锚点；只有 live slot/lifecycle/interaction 可建活动态，历史只提供结构与终态。
  * POS: Room execution shell 连续性的纯状态转换；React 状态与协议发送只负责调用。
  */
+import { resultSummaryStatus } from "@/lib/conversation/round-outcome";
 import type {
   RoomAgentExecutionState,
   RoomPendingAgentSlotState,
@@ -133,7 +134,7 @@ function settleSupersededAgentExecutions(
   states: RoomAgentExecutionState[],
   evidence: RoomExecutionEvidence,
 ): RoomAgentExecutionState[] {
-  if (evidence.phase !== "active" && evidence.phase !== "terminal") {
+  if (evidence.phase !== "active") {
     return states;
   }
   let changed = false;
@@ -148,10 +149,11 @@ function settleSupersededAgentExecutions(
       return state;
     }
     changed = true;
+    // 后续执行只让旧活动退出运行态，迟到的明确回执仍可补全停止或失败原因。
     return {
       ...state,
       phase: "terminal" as const,
-      status: "cancelled" as const,
+      status: "done" as const,
     };
   });
   return changed ? next : states;
@@ -161,10 +163,11 @@ function mergeEvidence(
   states: RoomAgentExecutionState[],
   evidence: RoomExecutionEvidence,
 ): RoomAgentExecutionState[] {
-  const reconciled = settleSupersededAgentExecutions(states, evidence);
   const key = buildExecutionKey(evidence.roundId, evidence.agentRoundId);
-  const index = reconciled.findIndex((state) => executionKey(state) === key);
+  const index = states.findIndex((state) => executionKey(state) === key);
   if (index < 0) {
+    // 旧执行的迟到事件只能更新它自身，不能按事件到达时间结束后续执行。
+    const reconciled = settleSupersededAgentExecutions(states, evidence);
     return [
       ...reconciled,
       {
@@ -181,7 +184,7 @@ function mergeEvidence(
     ];
   }
 
-  const current = reconciled[index];
+  const current = states[index];
   const nextPhase = resolveNextPhase(current.phase, evidence.phase);
   const nextStatus = mergeMonotonicStatus(current.status, evidence.status);
   const nextHandoffId = evidence.handoffId ?? current.handoff_id;
@@ -199,9 +202,9 @@ function mergeEvidence(
     && current.phase === nextPhase
     && current.status === nextStatus
   ) {
-    return reconciled;
+    return states;
   }
-  const next = [...reconciled];
+  const next = [...states];
   next[index] = {
     ...current,
     agent_id: evidence.agentId,
@@ -410,23 +413,14 @@ function resolveObservedDisplayOrder(
 function resolveMessageStatus(
   message: AssistantMessage,
 ): AssistantMessageStatus {
-  if (!message.result_summary && message.stop_reason === "tool_use") {
+  if (message.result_summary) {
+    return resultSummaryStatus(message.result_summary);
+  }
+  if (message.stop_reason === "tool_use") {
     return "streaming";
   }
-  if (
-    message.result_summary
-    || message.is_complete
-    || message.stop_reason
-  ) {
-    if (
-      message.result_summary?.is_error
-      || message.result_summary?.subtype === "error"
-    ) {
-      return "error";
-    }
-    return message.result_summary?.subtype === "interrupted"
-      ? "cancelled"
-      : "done";
+  if (message.is_complete || message.stop_reason) {
+    return "done";
   }
   return message.stream_status ?? "streaming";
 }
@@ -629,51 +623,6 @@ export function removeRoomAgentExecutionRound(
   const normalizedRoundId = roundId.trim();
   const next = current.filter((state) => state.round_id !== normalizedRoundId);
   return next.length === current.length ? current : next;
-}
-
-export function stopRoomAgentExecutions(
-  current: RoomAgentExecutionState[],
-): RoomAgentExecutionState[] {
-  let changed = false;
-  const next = current.map((state) => {
-    if (state.phase === "terminal") {
-      return state;
-    }
-    changed = true;
-    return {
-      ...state,
-      phase: "terminal" as const,
-      status: "cancelled" as const,
-    };
-  });
-  return changed ? next : current;
-}
-
-/** interrupt_ack 可先于 terminal event 被消费；按精确身份幂等收口当前执行。 */
-export function confirmRoomAgentExecutionStop(
-  current: RoomAgentExecutionState[],
-  agentRoundId: string,
-): RoomAgentExecutionState[] {
-  const normalizedAgentRoundId = agentRoundId.trim();
-  if (!normalizedAgentRoundId) {
-    return current;
-  }
-  let changed = false;
-  const next = current.map((state) => {
-    if (
-      state.agent_round_id !== normalizedAgentRoundId
-      || state.phase === "terminal"
-    ) {
-      return state;
-    }
-    changed = true;
-    return {
-      ...state,
-      phase: "terminal" as const,
-      status: "cancelled" as const,
-    };
-  });
-  return changed ? next : current;
 }
 
 export function isVisibleRoomAgentExecutionState(

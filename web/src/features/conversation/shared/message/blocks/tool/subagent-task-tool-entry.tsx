@@ -6,6 +6,7 @@
 import { UiTooltip } from "@/shared/ui/overlay/tooltip";
 import {
   Check,
+  CircleHelp,
   Clock3,
   LoaderCircle,
   Sparkles,
@@ -33,12 +34,14 @@ const STATUS_ICON: Readonly<Record<
   { icon: LucideIcon; spinning?: boolean }
 >> = {
   error: { icon: X },
+  round_failed: { icon: X },
   pending: { icon: Sparkles },
   rejected: { icon: X },
   superseded: { icon: Square },
   running: { icon: LoaderCircle, spinning: true },
   stopped: { icon: Square },
   success: { icon: Check },
+  no_result: { icon: CircleHelp },
   waiting_permission: { icon: Clock3 },
 };
 

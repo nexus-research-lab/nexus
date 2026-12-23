@@ -5,7 +5,7 @@
 
 import { formatMessageTime } from "../../../message-content-model";
 import type { Message, MessageExternalSource, UserMessage } from "@/types/conversation/message/entity";
-import { HOST_RUN_OUTCOME_SUBTYPE } from "../../controller/projection/message-item-system-events";
+import { HOST_RUN_OUTCOME_SUBTYPE } from "@/lib/conversation/round-outcome";
 
 export interface UserMessagePresentation {
   displayContent: string;

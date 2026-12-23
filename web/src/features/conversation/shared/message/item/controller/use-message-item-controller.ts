@@ -28,6 +28,7 @@ type MessageItemControllerOptions = Pick<
   | "pendingPermissions"
   | "roundId"
   | "runtimePhase"
+  | "unresolvedToolStatus"
 >;
 
 // 默认值必须保持引用稳定，否则每次渲染都会让下游 useMemo 失效。
@@ -46,6 +47,7 @@ export function useMessageItemController({
   pendingPermissions = NO_PENDING_PERMISSIONS,
   roundId,
   runtimePhase,
+  unresolvedToolStatus,
 }: MessageItemControllerOptions) {
   const { hideProcess = false, hideSystemEvents = false, personal } = useConversationPresentation();
   const { copied: copiedAssistant, copy: copyAssistant } = useCopyToClipboard();
@@ -68,18 +70,19 @@ export function useMessageItemController({
     pendingPermissions,
     roundId,
     runtimePhase,
+    unresolvedToolStatus,
   });
   const display = resolveAssistantDisplayState({
     assistantContentMode,
     hasStopHandler: Boolean(onStopMessage),
     hideProcess,
     isLastRound: Boolean(isLastRound),
-    isLoading: Boolean(isLoading),
-    pendingPermissionCount: pendingPermissions.length,
+    isLoading: projection.isActive,
+    pendingPermissionCount: projection.pendingInteractionPermissions.length,
     projection,
   });
 
-  const hasPendingPermissions = pendingPermissions.length > 0;
+  const hasPendingPermissions = projection.pendingInteractionPermissions.length > 0;
   const wasLiveModeRef = useRef(assistantContentMode === "dm_live");
   useEffect(() => {
     if (hasPendingPermissions) setIsProcessExpanded(true);
@@ -102,6 +105,7 @@ export function useMessageItemController({
   }, [onStopMessage, projection.firstAssistantMessageId]);
   return {
     userMessages: projection.userMessages,
+    unresolvedToolStatus: projection.unresolvedToolStatus,
     assistant: {
       hidden: display.hidden,
       model: display.resultModel,

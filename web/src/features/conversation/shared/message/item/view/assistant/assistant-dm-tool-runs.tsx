@@ -70,6 +70,7 @@ export function AssistantToolRuns({
       projection,
       responseResumed,
       toolUseSummary: activity.toolUseSummary,
+      unresolvedToolStatus: environment.unresolvedToolStatus,
     }),
     [
       activity.showCursor,
@@ -77,6 +78,7 @@ export function AssistantToolRuns({
       projection,
       responseResumed,
       activity.toolUseSummary,
+      environment.unresolvedToolStatus,
     ],
   );
 
@@ -192,7 +194,7 @@ function ToolRun({
   const phase = active ? "active" : segment.phase;
   const expanded = expansion.isOpen;
   const contentId = useId();
-  const warning = phase === "error" || phase === "rejected";
+  const warning = phase === "error" || phase === "round_failed" || phase === "rejected";
   const summary = formatToolRunSummary(
     segment,
     phase,
@@ -261,12 +263,16 @@ function formatToolRunSummary(
   let statusKey: TranslationKey | null = null;
   if (phase === "error") {
     statusKey = "message.failed";
+  } else if (phase === "round_failed") {
+    statusKey = "message.tool_status_round_failed";
   } else if (phase === "stopped") {
     statusKey = "message.stopped";
   } else if (phase === "rejected") {
     statusKey = "capability.pairing_status_rejected";
   } else if (phase === "superseded") {
     statusKey = "message.tool_run_superseded";
+  } else if (phase === "no_result") {
+    statusKey = "message.tool_status_no_result";
   }
   const latestToolUse = segment.projection.content.findLast(
     (block): block is Extract<ContentBlock, { type: "tool_use" }> => (

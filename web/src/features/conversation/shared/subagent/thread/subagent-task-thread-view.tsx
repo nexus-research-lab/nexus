@@ -66,6 +66,10 @@ export function SubagentTaskThreadView({
 }: SubagentTaskThreadViewProps) {
   const { t } = useI18n();
   const taskTitle = subagentTaskTitle(model.task, t);
+  const taskStatus = getSubagentTaskStatus(model.task);
+  const active = isSubagentTaskActive(model.task);
+  const unresolvedToolStatus = taskStatus === "stopped" ? "stopped"
+    : taskStatus === "failed" ? "round_failed" : undefined;
 
   return (
     <ConversationThreadPanel
@@ -94,12 +98,12 @@ export function SubagentTaskThreadView({
           variant="humation"
           seed={subagentTaskAvatarSeed(model.task)}
           size="xs"
-          state={isSubagentTaskActive(model.task) ? "running" : "default"}
+          state={active ? "running" : "default"}
           title={taskTitle}
         />
       )}
       headerSubtitle={null}
-      isLoading={isSubagentTaskActive(model.task)}
+      isLoading={active}
       layout={layout}
       messages={model.messages}
       navigation="back"
@@ -109,6 +113,7 @@ export function SubagentTaskThreadView({
       roundId={model.task.round_id ?? model.task.task_id}
       rounds={model.rounds}
       sessionKey={model.sessionKey}
+      unresolvedToolStatus={unresolvedToolStatus}
       workspaceAgentId={model.task.host_agent_id?.trim() || null}
     />
   );

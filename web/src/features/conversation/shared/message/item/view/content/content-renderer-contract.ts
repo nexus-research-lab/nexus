@@ -4,12 +4,9 @@ import type { PendingPermission } from "@/types/conversation/interaction/permiss
 
 import type { MessageActivityState } from "../../activity/message-activity-state";
 import type { AgentMentionDirectory } from "../../../agent-mention-chip";
-import type { ToolBlockStatus } from "../../../blocks/tool/tool-block-types";
+import type { UnresolvedToolStatus } from "../../../blocks/tool/tool-block-types";
 
-export type UnresolvedToolStatus = Extract<
-  ToolBlockStatus,
-  "error" | "stopped"
->;
+export type { UnresolvedToolStatus } from "../../../blocks/tool/tool-block-types";
 
 export interface ContentRendererProps {
   canRespondToPermissions?: boolean;
@@ -31,7 +28,7 @@ export interface ContentRendererProps {
   /** 外层过程栏已拥有瞬时状态时，禁止再追加同义尾随活动。 */
   showTrailingActivity?: boolean;
   streamingBlockIndexes?: ReadonlySet<number>;
-  /** 执行已终止但 provider 未返回 tool_result 时的权威消息级收口。 */
+  /** 轮次已结束或没有活跃证据时，用于缺少 tool_result 的工具。 */
   unresolvedToolStatus?: UnresolvedToolStatus;
   workspaceAgentId?: string | null;
   agentMentions?: AgentMention[];

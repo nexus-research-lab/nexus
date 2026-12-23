@@ -1,8 +1,10 @@
 // INPUT: 本机精确轮次、历史失败与权限事件。
 // OUTPUT: Thread 复用边界的回归检查。
 // POS: 不启动运行时、不发送真实权限决定。
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import type { TeamNodeJob } from "@/lib/api/conversation/team-resources-api";
+import type { RoomAgentExecutionState } from "@/types/agent/agent-conversation";
 import { TeamExecutionObserver, TeamExecutionThread } from "./team-execution-thread";
 
 const model = vi.hoisted(() => ({ load: vi.fn(), stop: vi.fn(), panel: vi.fn(), session: vi.fn(), recover: vi.fn() }));
@@ -75,4 +77,107 @@ it("retries history and stops only the exact local Agent execution", async () =>
   expect(model.panel.mock.lastCall?.[0].messages).toHaveLength(1);
   expect(model.session.mock.lastCall?.[0].identity.chat_type).toBe("group");
   expect(model.session.mock.lastCall?.[0].identity.agent_id).toBe("local");
+});
+
+it.each([
+  { state: "cancelled", terminalAgent: false },
+  { state: "failed", terminalAgent: false },
+  { state: "completed", terminalAgent: false },
+  { state: "running", terminalAgent: true },
+] as const)("removes stale approval for job $state and terminal agent $terminalAgent", async ({
+  state,
+  terminalAgent,
+}) => {
+  const job: TeamNodeJob = {
+    id: "job",
+    agent_id: "remote",
+    conversation_id: "conversation",
+    local_agent_id: "local",
+    room_id: "room",
+    round_id: "round",
+    state: "running",
+  };
+  const execution: RoomAgentExecutionState = {
+    agent_id: "local",
+    agent_round_id: "execution",
+    display_order: 1,
+    first_seen_at: 1,
+    phase: "active",
+    round_id: "round",
+    status: "streaming",
+  };
+  model.load.mockResolvedValue(true);
+  const session = {
+    load_round_window: model.load,
+    messages: [],
+    pending_permissions: [{
+      agent_id: "local",
+      agent_round_id: "execution",
+      request_id: "approve-command",
+      round_id: "round",
+      tool_input: { command: "pwd" },
+      tool_name: "Bash",
+    }],
+    room_agent_execution_states: [execution],
+  };
+  model.session.mockReturnValue(session);
+  const view = (currentJob: TeamNodeJob) => (
+    <TeamExecutionThread job={currentJob} name="Agent" compact={false} onClose={vi.fn()} />
+  );
+  const { rerender } = render(view(job));
+  const approval = { name: "composer.interaction_permission_label" };
+  expect(await screen.findByRole("region", approval)).toBeTruthy();
+
+  if (terminalAgent) {
+    model.session.mockReturnValue({
+      ...session,
+      room_agent_execution_states: [{ ...execution, phase: "terminal", status: "cancelled" }],
+    });
+  }
+  await act(async () => rerender(view({ ...job, state })));
+
+  expect(screen.queryByRole("region", approval)).toBeNull();
+});
+
+it("retains a pending approval when the Team execution snapshot has not arrived yet", async () => {
+  model.load.mockResolvedValue(true);
+  const job: TeamNodeJob = {
+    id: "job",
+    agent_id: "remote",
+    conversation_id: "conversation",
+    local_agent_id: "local",
+    room_id: "room",
+    round_id: "round",
+    state: "running",
+  };
+  const identity = { round_id: "round", agent_id: "local", agent_round_id: "current" };
+  model.session.mockReturnValue({
+    load_round_window: model.load,
+    pending_agent_slots: [],
+    room_agent_execution_states: [],
+    messages: [{
+      ...identity,
+      role: "assistant",
+      message_id: "message",
+      session_key: "room:group:conversation",
+      timestamp: 1,
+      is_complete: true,
+      stream_status: "done",
+      stop_reason: "tool_use",
+      content: [{ type: "tool_use", id: "call1", name: "Bash", input: { command: "pwd" } }],
+    }],
+    pending_permissions: [{
+      ...identity,
+      request_id: "approval",
+      tool_use_id: "call1",
+      tool_name: "Bash",
+      tool_input: { command: "pwd" },
+    }],
+  });
+
+  await act(async () => {
+    render(<TeamExecutionThread job={job} name="Agent" compact={false} onClose={vi.fn()} />);
+  });
+
+  expect(screen.queryByRole("region", { name: "composer.interaction_permission_label" })).toBeTruthy();
 });

@@ -1,3 +1,4 @@
+import { readMessageRoundOutcome } from "@/lib/conversation/round-outcome";
 import type {
   AssistantMessage,
   AssistantMessageStatus,
@@ -252,6 +253,9 @@ export class AgentConversationRuntimeMachine {
   }
 
   public reconcileFromSnapshot(messages: Message[]): void {
+    if (this.chatType === "dm") {
+      this.reconcileSavedDmOutcomes(messages);
+    }
     const isRoundTerminal = (roundId: string) => this.isRoundTerminal(roundId);
     const nextTrackers = preserveActiveMessageTrackers(
       this.activeMessageTrackers,
@@ -266,6 +270,24 @@ export class AgentConversationRuntimeMachine {
       );
     }
     this.activeMessageTrackers = nextTrackers;
+  }
+
+  private reconcileSavedDmOutcomes(messages: Message[]): void {
+    let closedRunningRound = false;
+    for (const message of messages) {
+      const outcome = readMessageRoundOutcome(message);
+      // 合成摘要只说明快照时该轮已离线，不推断用户停止，也不覆盖实时运行信号。
+      if (!outcome || (outcome === "unconfirmed" && this.runningRoundIds.has(message.round_id))) {
+        continue;
+      }
+      this.terminalRoundIds.add(message.round_id);
+      if (this.runningRoundIds.delete(message.round_id)) {
+        closedRunningRound = true;
+      }
+    }
+    if (closedRunningRound && this.runningRoundIds.size === 0) {
+      this.runtimeStatus = null;
+    }
   }
 
   // useSyncExternalStore 的 getSnapshot，emit 之间保持引用稳定。

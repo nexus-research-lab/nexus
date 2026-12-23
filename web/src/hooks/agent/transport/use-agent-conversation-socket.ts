@@ -5,6 +5,7 @@
  */
 import {
   MutableRefObject,
+  useCallback,
   useEffect,
   useRef,
 } from "react";
@@ -215,6 +216,18 @@ export function useAgentConversationSocket({
     };
   }, [conversationId, roomId, roomSeqCursorRef, wsSend, wsState]);
 
+  const refreshRoomSnapshot = useCallback(() => {
+    if (!roomId || wsState !== "connected") {
+      return;
+    }
+    wsSend(buildRoomSubscriptionMessage({
+      type: "subscribe_room",
+      room_id: roomId,
+      conversation_id: conversationId,
+      last_seen_room_seq: roomSeqCursorRef.current,
+    }));
+  }, [conversationId, roomId, roomSeqCursorRef, wsSend, wsState]);
+
   useEffect(() => {
     if (!roomId || wsState !== "connected" || typeof document === "undefined") {
       return;
@@ -239,22 +252,18 @@ export function useAgentConversationSocket({
         return;
       }
       // 订阅在后端按 sender 幂等；这里只换取权威快照与游标之后的 durable 回放。
-      wsSend(buildRoomSubscriptionMessage({
-        type: "subscribe_room",
-        room_id: roomId,
-        conversation_id: conversationId,
-        last_seen_room_seq: roomSeqCursorRef.current,
-      }));
+      refreshRoomSnapshot();
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [conversationId, roomId, roomSeqCursorRef, wsSend, wsState]);
+  }, [refreshRoomSnapshot, roomId, wsState]);
 
   return {
     acquireRequestTransportLease,
+    refreshRoomSnapshot,
     wsSend,
     wsState,
   };
