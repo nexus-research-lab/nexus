@@ -40,7 +40,7 @@ struct AssistPanel: View {
             }.contentShape(Rectangle())
           }.help("展开")
         } else {
-          logo
+          logo.help("按住可拖动")
           DraftEditor(text: $model.draft, placeholder: model.dedicated ? "想在电脑上做什么？" : "发给 " + model.agent + "…",
                       focus: editorFocus, submit: model.submit)
             .frame(height: model.editorHeight)

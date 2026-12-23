@@ -5,7 +5,7 @@ import AppKit
 import AssistContract
 import SwiftUI
 
-private final class FloatingPanel: EditingPanel {
+private final class FloatingPanel: DraggablePanel {
   override var canBecomeKey: Bool { true }
 }
 
@@ -35,6 +35,9 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
   private var lastEscape: TimeInterval?
   private var redirected: (text: String, at: TimeInterval)?
   private var connection: UUID?
+  /// Top center of the panel. Collapsing or growing near a screen edge returns to this point.
+  private var anchor: NSPoint?
+  private static let positionKey = "panelOffset"
   private var reader: Task<Void, Never>?
   private lazy var panel = FloatingPanel(
     contentRect: NSRect(x: 0, y: 0, width: 480, height: 56),
@@ -69,7 +72,17 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     panel.backgroundColor = .clear
     panel.isOpaque = false
     panel.hasShadow = true
-    panel.isMovableByWindowBackground = true
+    panel.dragHeight = { [weak self] in
+      guard let self else { return 0 }
+      let below: CGFloat = self.collapsed ? 0 : self.thinking || self.status != nil ? 38 : self.reply.isEmpty ? 0 : 63
+      return self.barHeight + below
+    }
+    panel.moved = { [weak self] anchor, ended in
+      guard let self else { return }
+      self.anchor = anchor
+      guard ended, let area = self.panel.screen?.visibleFrame else { return }
+      UserDefaults.standard.set(NSStringFromSize(PanelPlacement.offset(of: anchor, in: area)), forKey: Self.positionKey)
+    }
     panel.hidesOnDeactivate = false
     panel.isReleasedWhenClosed = false
     panel.isFloatingPanel = true
@@ -122,13 +135,16 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
   }
 
   private func show() {
-    resize(small: false)
     if !panel.isVisible {
       let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
       if let area = screen?.visibleFrame {
-        panel.setFrameTopLeftPoint(NSPoint(x: area.midX - panel.frame.width / 2, y: area.maxY - 18))
+        let saved = UserDefaults.standard.string(forKey: Self.positionKey).map(NSSizeFromString)
+        let anchor = PanelPlacement.anchor(saved ?? NSSize(width: 0, height: 18), in: area)
+        self.anchor = anchor
+        panel.setFrame(PanelPlacement.frame(panel.frame.size, at: anchor, in: area), display: false)
       }
     }
+    resize(small: false)
     // The user's app stays active, so the assistant sees and works in that app.
     panel.makeKeyAndOrderFront(nil)
   }
@@ -165,13 +181,9 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     let size = NSSize(width: width, height: barHeight + (collapsed ? 0 : extra))
     let old = panel.frame
     guard old.size != size else { return }
-    var rect = NSRect(x: old.midX - size.width/2, y: old.maxY - size.height,
-                      width: size.width, height: size.height)
-    if let area = screen?.visibleFrame {
-      rect.origin.x = max(area.minX, min(rect.minX, area.maxX - rect.width))
-      rect.origin.y = max(area.minY, min(rect.minY, area.maxY - rect.height))
-    }
-    panel.setFrame(rect, display: true)
+    let top = anchor ?? NSPoint(x: old.midX, y: old.maxY)
+    let area = screen?.visibleFrame ?? NSRect(x: top.x - size.width / 2, y: top.y - size.height, width: size.width, height: size.height)
+    panel.setFrame(PanelPlacement.frame(size, at: top, in: area), display: true)
     panel.invalidateShadow()
   }
 

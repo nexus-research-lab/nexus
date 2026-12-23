@@ -9,6 +9,8 @@ mac=desktop/macos
 swiftc -parse-as-library "$mac"/Sources/AssistContract/*.swift "$mac/Tests/AssistHost/Smoke.swift" -o "$host/Contents/MacOS/Host"
 swiftc -parse-as-library "$mac/Sources/NexusAssist/Composer.swift" "$mac/Tests/AssistHost/ComposerCheck.swift" -o "$temp/composer"
 "$temp/composer"
+swiftc -parse-as-library "$mac/Sources/NexusAssist/"{Composer,PanelDrag}.swift "$mac/Tests/AssistHost/DragCheck.swift" -o "$temp/drag"
+"$temp/drag"
 swiftc -parse-as-library -target "$(uname -m)-apple-macos14" "$mac/Sources/NexusAssist/"{ReplyText,HtmlPreview}.swift "$mac/Tests/AssistHost/ReplyCheck.swift" -o "$temp/reply"
 "$temp/reply"
 helper="$host/Contents/Helpers/Nexus Assist.app"
