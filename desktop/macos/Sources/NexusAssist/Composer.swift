@@ -1,8 +1,29 @@
 // INPUT: keyboard and input-method text for the local draft.
-// OUTPUT: committed draft text and an explicit submit.
+// OUTPUT: committed draft text, standard editing shortcuts and an explicit submit.
 // POS: AppKit owns composition, so the placeholder yields to text that is not committed yet.
 import AppKit
 import SwiftUI
+
+/// The assistant has no menu bar, which is where macOS normally binds these shortcuts.
+class EditingPanel: NSPanel {
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if let action = Self.action(for: event), firstResponder?.tryToPerform(action, with: nil) == true { return true }
+    return super.performKeyEquivalent(with: event)
+  }
+
+  private static func action(for event: NSEvent) -> Selector? {
+    let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+    switch (event.characters?.lowercased(), flags) {
+    case ("v", .command): return #selector(NSText.paste(_:))
+    case ("c", .command): return #selector(NSText.copy(_:))
+    case ("x", .command): return #selector(NSText.cut(_:))
+    case ("a", .command): return #selector(NSResponder.selectAll(_:))
+    case ("z", .command): return Selector(("undo:"))
+    case ("z", [.command, .shift]): return Selector(("redo:"))
+    default: return nil
+    }
+  }
+}
 
 final class ComposerTextView: NSTextView {
   var placeholder = "" {

@@ -5,7 +5,7 @@ import AppKit
 import AssistContract
 import SwiftUI
 
-private final class FloatingPanel: NSPanel {
+private final class FloatingPanel: EditingPanel {
   override var canBecomeKey: Bool { true }
 }
 
