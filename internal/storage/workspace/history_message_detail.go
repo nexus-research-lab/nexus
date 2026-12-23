@@ -16,8 +16,15 @@ import (
 )
 
 const (
+	// historyMessageDetailThresholdBytes 是单块内容内联的上限，不论轮次还剩多少额度。
 	historyMessageDetailThresholdBytes = 256 * 1024
 	historyMessageDetailPreviewBytes   = 16 * 1024
+	// historyRoundInlineBytes 是一个根轮次的内联额度：分页以整轮为单位，轮次不设上限，单页体积就没有上限。
+	historyRoundInlineBytes = 1024 * 1024
+	// historyInlineFloorBytes 以下的块总是内联：换成引用省不了多少，而任务列表、线程卡等界面直接读这些小结果。
+	historyInlineFloorBytes = 4 * 1024
+	// historyStructuredOutputMaxBytes 是 structured_output 内联的上限；更大的几乎都是 Read/Edit/Write 携带的文件原文。
+	historyStructuredOutputMaxBytes    = 16 * 1024
 	historyMessageDetailMaxBytes       = 64 * 1024 * 1024
 	historyMessageDetailKindToolResult = "tool_result"
 	historyMessageDetailKindImage      = "image"
@@ -43,21 +50,26 @@ type historyReadModelDetail struct {
 	Digest    string
 }
 
-// 同一组中的多个中等输出共用预览预算，索引冷建和热读采用同一判定。
-type historyToolResultBudget int
+// historyInlineBudget 是轮次剩余的内联额度；小块总能内联，因此可以为负。
+type historyInlineBudget int
 
-func (b *historyToolResultBudget) reserve(size int) (inline bool, previewBytes int) {
-	if size < historyMessageDetailThresholdBytes && size <= int(*b) {
-		*b -= historyToolResultBudget(size)
-		return true, 0
+// take 为单块上限 limit、大小 size 的内容占用额度；返回 false 表示这块不能内联。
+func (b *historyInlineBudget) take(size int, limit int) bool {
+	if size > historyInlineFloorBytes && (size >= limit || size > int(*b)) {
+		return false
 	}
-	previewBytes = min(int(*b), historyMessageDetailPreviewBytes)
-	*b -= historyToolResultBudget(previewBytes)
-	return false, previewBytes
+	*b -= historyInlineBudget(size)
+	return true
+}
+
+func (b *historyInlineBudget) takePreview() int {
+	size := max(0, min(int(*b), historyMessageDetailPreviewBytes))
+	*b -= historyInlineBudget(size)
+	return size
 }
 
 type historyDetailProjectionContext struct {
-	toolBudget *historyToolResultBudget
+	budget     *historyInlineBudget
 	scope      string
 	generation string
 	sequence   int
@@ -102,50 +114,15 @@ func projectHistoryDetailMap(
 	value map[string]any,
 	ctx historyDetailProjectionContext,
 ) (map[string]any, []historyReadModelDetail, error) {
-	blockType := strings.TrimSpace(stringFromAny(value["type"]))
-	if blockType == "tool_result" {
-		payload, err := json.Marshal(value["content"])
-		if err != nil {
-			return nil, nil, err
-		}
-		if inline, previewBytes := ctx.toolBudget.reserve(len(payload)); !inline {
-			detail, err := newHistoryReadModelDetail(
-				ctx,
-				historyMessageDetailKindToolResult,
-				"application/json",
-				payload,
-			)
-			if err != nil {
-				return nil, nil, err
-			}
-			projected := cloneHistoryDetailMap(value)
-			projected["content"] = historyToolResultPreview(value["content"], previewBytes)
-			attachHistoryDetailReference(projected, detail)
-			return projected, []historyReadModelDetail{detail}, nil
-		}
+	// 与已落表的骨架合并后会再次投影：这里只剩预览，再拆一次会让引用指向截断的内容。
+	if strings.TrimSpace(stringFromAny(value["detail_ref"])) != "" {
+		return value, nil, nil
 	}
-	if blockType == "image" {
-		payload, mediaType, ok := decodeHistoryInlineImage(value)
-		if ok && len(payload) >= historyMessageDetailThresholdBytes {
-			detail, err := newHistoryReadModelDetail(
-				ctx,
-				historyMessageDetailKindImage,
-				mediaType,
-				payload,
-			)
-			if err != nil {
-				return nil, nil, err
-			}
-			projected := cloneHistoryDetailMap(value)
-			delete(projected, "data")
-			if source, sourceOK := projected["source"].(map[string]any); sourceOK {
-				source = cloneHistoryDetailMap(source)
-				delete(source, "data")
-				projected["source"] = source
-			}
-			attachHistoryDetailReference(projected, detail)
-			return projected, []historyReadModelDetail{detail}, nil
-		}
+	switch strings.TrimSpace(stringFromAny(value["type"])) {
+	case "tool_result":
+		return projectHistoryToolResult(value, ctx)
+	case "image":
+		return projectHistoryImage(value, ctx)
 	}
 
 	projected := cloneHistoryDetailMap(value)
@@ -166,6 +143,62 @@ func projectHistoryDetailMap(
 		details = append(details, extracted...)
 	}
 	return projected, details, nil
+}
+
+// projectHistoryToolResult 把放不下的正文拆成 detail。structured_output 是同一结果的机器可读副本，界面展开时
+// 也不读它，放不下时直接不进读模型；完整副本仍在 canonical 历史里。
+func projectHistoryToolResult(
+	value map[string]any,
+	ctx historyDetailProjectionContext,
+) (map[string]any, []historyReadModelDetail, error) {
+	payload, err := json.Marshal(value["content"])
+	if err != nil {
+		return nil, nil, err
+	}
+	projected := cloneHistoryDetailMap(value)
+	var details []historyReadModelDetail
+	if !ctx.budget.take(len(payload), historyMessageDetailThresholdBytes) {
+		detail, err := newHistoryReadModelDetail(ctx, historyMessageDetailKindToolResult, "application/json", payload)
+		if err != nil {
+			return nil, nil, err
+		}
+		projected["content"] = historyToolResultPreview(value["content"], ctx.budget.takePreview())
+		attachHistoryDetailReference(projected, detail)
+		details = append(details, detail)
+	}
+	if structured, exists := value["structured_output"]; exists {
+		encoded, err := json.Marshal(structured)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ctx.budget.take(len(encoded), historyStructuredOutputMaxBytes) {
+			delete(projected, "structured_output")
+		}
+	}
+	return projected, details, nil
+}
+
+func projectHistoryImage(
+	value map[string]any,
+	ctx historyDetailProjectionContext,
+) (map[string]any, []historyReadModelDetail, error) {
+	payload, mediaType, ok := decodeHistoryInlineImage(value)
+	if !ok || ctx.budget.take(len(payload), historyMessageDetailThresholdBytes) {
+		return value, nil, nil
+	}
+	detail, err := newHistoryReadModelDetail(ctx, historyMessageDetailKindImage, mediaType, payload)
+	if err != nil {
+		return nil, nil, err
+	}
+	projected := cloneHistoryDetailMap(value)
+	delete(projected, "data")
+	if source, sourceOK := projected["source"].(map[string]any); sourceOK {
+		source = cloneHistoryDetailMap(source)
+		delete(source, "data")
+		projected["source"] = source
+	}
+	attachHistoryDetailReference(projected, detail)
+	return projected, []historyReadModelDetail{detail}, nil
 }
 
 func newHistoryReadModelDetail(

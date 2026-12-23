@@ -22,7 +22,6 @@ import type { AgentConversationChatType } from "@/types/agent/agent-conversation
 import {
   applyTerminalAgentRoundMessageStatus,
   applyTerminalRoundMessageStatus,
-  cancelRunningAgentSlots,
   filterPendingSlotsFromSnapshot,
   filterRoundPendingAgentSlots,
   filterRoundPendingPermissions,
@@ -42,10 +41,8 @@ import {
 import {
   applyRoomAgentExecutionStatus,
   applyRoomExecutionRootStatus,
-  confirmRoomAgentExecutionStop,
   removeRoomAgentExecutionRound,
   syncRoomAgentExecutionFromLiveMessage,
-  stopRoomAgentExecutions,
   syncRoomAgentExecutionFromStream,
   syncRoomAgentExecutionsFromMessages,
 } from "./model/room-agent-execution-state";
@@ -153,9 +150,8 @@ export function useAgentConversationRuntime({
     if (agentId) {
       settleAgentWorkspaceWrites(agentId);
     }
-    setRoomAgentExecutionStates(stopRoomAgentExecutions);
+    reconcilePendingAgentSlotSnapshot([]);
     setPendingPermissions([]);
-    setPendingAgentSlots(cancelRunningAgentSlots);
     setMessages((messages) => reconcileStoppedSessionMessages(
       messages,
       snapshotBeforeReset.terminalRoundIds,
@@ -165,9 +161,8 @@ export function useAgentConversationRuntime({
     readRuntimeSnapshot,
     resetRuntimeMachine,
     setMessages,
-    setPendingAgentSlots,
+    reconcilePendingAgentSlotSnapshot,
     setPendingPermissions,
-    setRoomAgentExecutionStates,
     settleAgentWorkspaceWrites,
   ]);
 
@@ -307,10 +302,12 @@ export function useAgentConversationRuntime({
         messages,
         roundId,
         status,
+        chatType,
       ));
     },
     [
       agentId,
+      chatType,
       readRuntimeSnapshot,
       setMessages,
       setPendingAgentSlots,
@@ -353,36 +350,6 @@ export function useAgentConversationRuntime({
     ],
   );
 
-  const confirmAgentRoundStop = useCallback((agentRoundId: string): void => {
-    const normalizedAgentRoundId = agentRoundId.trim();
-    if (!normalizedAgentRoundId) {
-      return;
-    }
-    setRoomAgentExecutionStates((states) => (
-      confirmRoomAgentExecutionStop(states, normalizedAgentRoundId)
-    ));
-    setPendingAgentSlots((slots) => reconcileAgentRoundPendingSlots(
-      slots,
-      normalizedAgentRoundId,
-      "interrupted",
-    ));
-    setMessages((messages) => applyTerminalAgentRoundMessageStatus(
-      messages,
-      normalizedAgentRoundId,
-      "interrupted",
-    ));
-    setPendingPermissions((permissions) => permissions.filter(
-      (permission) => permission.agent_round_id !== normalizedAgentRoundId,
-    ));
-    settleAgentRoundStop(normalizedAgentRoundId);
-  }, [
-    setMessages,
-    setPendingAgentSlots,
-    setPendingPermissions,
-    setRoomAgentExecutionStates,
-    settleAgentRoundStop,
-  ]);
-
   return {
     acknowledgePermissionRequest,
     applyAgentRoundStatus,
@@ -390,7 +357,6 @@ export function useAgentConversationRuntime({
     beginAgentRoundStop,
     clearLiveRuntimeState,
     clearOutboundRequest,
-    confirmAgentRoundStop,
     pendingAgentSlots,
     pendingPermissions,
     readStoppingAgentRoundIds,

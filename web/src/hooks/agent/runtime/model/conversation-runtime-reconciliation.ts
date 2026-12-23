@@ -7,9 +7,10 @@ import type {
   AssistantMessage,
   AssistantMessageStatus,
   Message,
+  TerminalRoundStatus,
 } from "@/types/conversation/message/entity";
 import type { ChatAckData } from "@/types/conversation/message/event";
-import type { RoomPendingAgentSlotState } from "@/types/agent/agent-conversation";
+import type { AgentConversationChatType, RoomPendingAgentSlotState } from "@/types/agent/agent-conversation";
 import type { RoundLifecycleStatus } from "@/types/conversation/message/event";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
 import {
@@ -24,6 +25,7 @@ type MessageReconciliationAction =
       kind: "update_status";
       message: AssistantMessage;
       status: AssistantMessageStatus;
+      roundStatus?: TerminalRoundStatus;
     };
 
 const KEEP_MESSAGE: MessageReconciliationAction = { kind: "keep" };
@@ -57,7 +59,11 @@ function reconcileMessages(
     }
     hasChanges = true;
     if (action.kind === "update_status") {
-      nextMessages.push({ ...action.message, stream_status: action.status });
+      nextMessages.push({
+        ...action.message,
+        stream_status: action.status,
+        ...(action.roundStatus ? { round_terminal_status: action.roundStatus } : {}),
+      });
     }
   }
   return hasChanges ? nextMessages : messages;
@@ -251,19 +257,6 @@ export function replaceOptimisticUserMessage(
   return hasChanges ? next : messages;
 }
 
-export function cancelRunningAgentSlots(
-  slots: RoomPendingAgentSlotState[],
-): RoomPendingAgentSlotState[] {
-  return slots.map((slot) =>
-    TERMINAL_ASSISTANT_STATUSES.has(slot.status)
-      ? slot
-      : {
-          ...slot,
-          status: "cancelled",
-        },
-  );
-}
-
 export function reconcileStoppedSessionMessages(
   messages: Message[],
   terminalRoundIds: string[],
@@ -281,7 +274,7 @@ export function reconcileStoppedSessionMessages(
     ) {
       return KEEP_MESSAGE;
     }
-    return updateAssistantStatus(message, "cancelled");
+    return updateAssistantStatus(message, "done");
   });
 }
 
@@ -354,23 +347,15 @@ export function applyTerminalRoundMessageStatus(
   messages: Message[],
   roundId: string,
   status: RoundLifecycleStatus,
+  chatType: AgentConversationChatType,
 ): Message[] {
-  const terminalStatus = getTerminalMessageStatus(status);
-  return reconcileMessages(messages, (message) => {
-    if (message.round_id !== roundId) {
-      return KEEP_MESSAGE;
-    }
-    if (isEphemeralMessage(message)) {
-      return REMOVE_MESSAGE;
-    }
-    if (
-      message.role !== "assistant" ||
-      TERMINAL_ASSISTANT_STATUSES.has(message.stream_status ?? "pending")
-    ) {
-      return KEEP_MESSAGE;
-    }
-    return updateAssistantStatus(message, terminalStatus);
-  });
+  if (status === "running") return messages;
+  return applyTerminalExecutionStatus(
+    messages,
+    (message) => message.round_id === roundId,
+    (message) => chatType === "dm" || !message.agent_round_id,
+    status,
+  );
 }
 
 /**
@@ -387,22 +372,39 @@ export function applyTerminalAgentRoundMessageStatus(
   if (!normalizedAgentRoundId || status === "running") {
     return messages;
   }
-  const terminalStatus = getTerminalMessageStatus(status);
+  return applyTerminalExecutionStatus(
+    messages,
+    (message) => message.agent_round_id?.trim() === normalizedAgentRoundId,
+    () => true,
+    status,
+  );
+}
+
+function applyTerminalExecutionStatus(
+  messages: Message[],
+  matches: (message: Message) => boolean,
+  ownsOutcome: (message: AssistantMessage) => boolean,
+  status: TerminalRoundStatus,
+): Message[] {
+  const terminalStreamStatus = getTerminalMessageStatus(status);
   return reconcileMessages(messages, (message) => {
-    if (message.agent_round_id?.trim() !== normalizedAgentRoundId) {
+    if (!matches(message)) {
       return KEEP_MESSAGE;
     }
     if (isEphemeralMessage(message)) {
       return REMOVE_MESSAGE;
     }
-    if (
-      message.role !== "assistant"
-      || TERMINAL_ASSISTANT_STATUSES.has(
-        message.stream_status ?? "pending",
-      )
-    ) {
+    if (message.role !== "assistant") {
       return KEEP_MESSAGE;
     }
-    return updateAssistantStatus(message, terminalStatus);
+    const roundStatus = ownsOutcome(message) ? status : undefined;
+    const currentStreamStatus = message.stream_status;
+    const streamStatus = currentStreamStatus && TERMINAL_ASSISTANT_STATUSES.has(currentStreamStatus)
+      ? currentStreamStatus
+      : terminalStreamStatus;
+    if (currentStreamStatus === streamStatus && (!roundStatus || message.round_terminal_status === roundStatus)) {
+      return KEEP_MESSAGE;
+    }
+    return { kind: "update_status", message, status: streamStatus, roundStatus };
   });
 }

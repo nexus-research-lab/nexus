@@ -14,7 +14,7 @@ describe("continuous window loader", () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
     const container = document.createElement("div");
     setConversationRoundNavigationTarget(container, "round-9");
-    const loadNewerMessages = vi.fn(async () => true);
+    const loadNewerMessages = vi.fn(async () => ({ settledEdges: [] }));
     renderHook(() => useContinuousWindowLoader({
       enabled: true,
       feedRef: { current: null },
@@ -25,12 +25,12 @@ describe("continuous window loader", () => {
       isFollowingLatest: () => false,
       isSessionLoading: false,
       loadNewerMessages,
-      loadOlderMessages: async () => false,
-      returnToLatestMessages: async () => false,
+      loadOlderMessages: async () => null,
+      returnToLatestMessages: async () => null,
       revision: "round-8:round-9",
       scopeKey: "session",
       scrollRef: { current: container },
-      setEvictionEdge: () => undefined,
+      setReadingPosition: () => undefined,
       setWindowChangePending: () => undefined,
       windowRoundIds: ["round-8", "round-9"],
     }));

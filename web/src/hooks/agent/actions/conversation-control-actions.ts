@@ -75,13 +75,8 @@ export function stopSessionGeneration(
     reportControlFailure(context, "connection_unavailable");
     return null;
   }
-  if (agentRoundId) {
-    const normalizedAgentRoundId = agentRoundId.trim();
-    context.setPendingPermissions((permissions) => permissions.filter(
-      (permission) =>
-        permission.agent_round_id?.trim() !== normalizedAgentRoundId,
-    ));
-  } else {
+  // 精确停止的 ACK 也可能是自然结束后的幂等确认，权限随对应轮次证据收口。
+  if (!agentRoundId) {
     context.setPendingPermissions([]);
   }
   observeControlSubmission(context);

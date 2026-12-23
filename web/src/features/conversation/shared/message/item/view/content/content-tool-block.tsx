@@ -1,25 +1,20 @@
 /**
  * INPUT: tool block、精确匹配请求、execution terminal fallback 与只读交互原因。
- * OUTPUT: 可由 stopped/error 收口的只读工具执行证据；结构化问答与权限操作统一由 Composer 持有。
+ * OUTPUT: 工具状态与只读执行证据；结构化问答与权限操作统一由 Composer 持有。
  * POS: StructuredContent 中禁止消息上下文重新挂载人工交互选项的工具展示边界。
  */
 import type { ReactNode } from "react";
 
 import { isGenerativeUIWidgetToolName } from "@/lib/conversation/conversation-events";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
-import type {
-  ToolResultContent,
-  ToolUseContent,
-} from "@/types/conversation/message/content";
+import type { ToolUseContent } from "@/types/conversation/message/content";
 
 import { GenerativeUIBlock } from "../../../blocks/tool/generative-ui-block";
 import { ToolBlock } from "../../../blocks/tool/tool-block";
-import { isRejectedToolResult } from "../../../tool-result-semantic-model";
 import type { UnresolvedToolStatus } from "./content-renderer-contract";
 import {
   resolveToolBlockStatus,
   type StructuredContentProjection,
-  type ToolUseProjection,
 } from "./content-renderer-model";
 
 interface ContentToolBlockContext {
@@ -36,12 +31,6 @@ interface ContentToolBlockContext {
   workspaceAgentId?: string | null;
 }
 
-interface ContentToolBlockState {
-  result?: ToolResultContent;
-  toolUse?: ToolUseProjection;
-  waitingForPermission: boolean;
-}
-
 export function ContentToolBlock({
   block,
   context,
@@ -49,30 +38,23 @@ export function ContentToolBlock({
   block: ToolUseContent;
   context: ContentToolBlockContext;
 }): ReactNode {
-  const state = resolveContentToolBlockState(
-    block,
-    context.pendingPermission,
-    context.projection,
+  const toolUse = context.projection.toolUseById.get(block.id);
+  const status = resolveToolBlockStatus(
+    toolUse,
+    Boolean(context.pendingPermission),
+    context.unresolvedToolStatus,
   );
-  const failed = state.result?.is_error
-    || (state.result ? isRejectedToolResult(state.result) : false);
-  if (isGenerativeUIWidgetToolName(block.name) && !failed) {
+  // A widget only renders a live preview or a confirmed result. Marking a partial widget
+  // complete would run its scripts.
+  if (isGenerativeUIWidgetToolName(block.name) && (status === "running" || status === "success")) {
     return (
       <GenerativeUIBlock
-        complete={Boolean(state.result)}
+        complete={status === "success"}
         toolUse={block}
         workspaceAgentId={context.workspaceAgentId}
       />
     );
   }
-  return renderStandardToolBlock(block, context, state);
-}
-
-function renderStandardToolBlock(
-  block: ToolUseContent,
-  context: ContentToolBlockContext,
-  state: ContentToolBlockState,
-) {
   return (
     <div className="min-w-0">
       <ToolBlock
@@ -81,28 +63,11 @@ function renderStandardToolBlock(
         liveProgress={context.projection.taskProgressByToolUseId.get(block.id) ?? null}
         onOpenSubagentTask={context.onOpenSubagentTask}
         onOpenWorkspaceFile={context.onOpenWorkspaceFile}
-        status={resolveToolBlockStatus(
-          state.toolUse,
-          state.waitingForPermission,
-          context.unresolvedToolStatus,
-        )}
-        toolResult={state.result}
+        status={status}
+        toolResult={toolUse?.result}
         toolUse={block}
         workspaceAgentId={context.workspaceAgentId}
       />
     </div>
   );
-}
-
-function resolveContentToolBlockState(
-  block: ToolUseContent,
-  pendingPermission: PendingPermission | undefined,
-  projection: StructuredContentProjection,
-): ContentToolBlockState {
-  const toolUse = projection.toolUseById.get(block.id);
-  return {
-    result: toolUse?.result,
-    toolUse,
-    waitingForPermission: Boolean(pendingPermission) && !toolUse?.result,
-  };
 }

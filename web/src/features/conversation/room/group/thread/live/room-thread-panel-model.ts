@@ -3,7 +3,7 @@
  * OUTPUT: 仅含目标 agent_round 的消息、权限、运行态和可读名称。
  * POS: Room Thread 实时切片到面板 Props 的纯投影。
  */
-import { getRoomAgentRoundEntry, isAgentRoundActive } from "../../round/round-agent-model";
+import { getRoomAgentRoundEntry, isAgentRoundActive, unresolvedRoomToolStatus } from "../../round/round-agent-model";
 import { getRoomThreadMessages } from "../../round/round-thread-model";
 import { getAgentDisplayName } from "@/lib/agent-helpers";
 import type { I18nContextValue } from "@/shared/i18n/i18n-context";
@@ -55,9 +55,7 @@ export function buildRoomThreadPanelModel(
       target.agentRoundId,
       source.pendingPermissionGroups.get(target.roundId) ?? [],
     ),
-    unresolvedToolStatus: entry?.status === "cancelled"
-      ? "stopped"
-      : entry?.status === "error" ? "error" : undefined,
+    unresolvedToolStatus: unresolvedRoomToolStatus(entry?.status),
   };
 }
 

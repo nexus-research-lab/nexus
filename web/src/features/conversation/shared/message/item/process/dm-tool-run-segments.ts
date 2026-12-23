@@ -9,6 +9,7 @@ import type {
 } from "@/types/conversation/message/content";
 
 import { ASK_USER_QUESTION_TOOL_NAME } from "../../message-content-model";
+import type { UnresolvedToolStatus } from "../../blocks/tool/tool-block-types";
 import {
   isRejectedToolResult,
   isInterruptedToolResult,
@@ -23,7 +24,7 @@ export type ToolRunPhase =
   | "active"
   | "complete"
   | "error"
-  | "stopped"
+  | UnresolvedToolStatus
   | "rejected"
   | "superseded";
 
@@ -56,6 +57,7 @@ interface ToolRunSegmentOptions {
   projection: ContentProjection;
   responseResumed: boolean;
   toolUseSummary: ToolUseSummaryProjection | null;
+  unresolvedToolStatus?: UnresolvedToolStatus;
 }
 
 interface PendingToolRun {
@@ -71,6 +73,7 @@ export function projectToolRunSegments({
   projection,
   responseResumed,
   toolUseSummary,
+  unresolvedToolStatus,
 }: ToolRunSegmentOptions): ToolProcessSegment[] {
   const supportIndexesByToolUseId = collectToolSupportIndexes(
     projection.content,
@@ -101,7 +104,9 @@ export function projectToolRunSegments({
       closed,
       live,
       projection,
+      resolvedToolUseIds,
       run: pendingToolRun,
+      unresolvedToolStatus,
     }));
     pendingToolRun = null;
   };
@@ -173,12 +178,16 @@ function buildToolRunSegment({
   closed,
   live,
   projection,
+  resolvedToolUseIds,
   run,
+  unresolvedToolStatus,
 }: {
   closed: boolean;
   live: boolean;
   projection: ContentProjection;
+  resolvedToolUseIds: ReadonlySet<string>;
   run: PendingToolRun;
+  unresolvedToolStatus?: UnresolvedToolStatus;
 }): ToolRunSegment {
   const toolUseIds = run.toolUses.map((block) => block.id);
   const errorCount = countToolRunErrors(run.indexes, projection.content);
@@ -190,18 +199,18 @@ function buildToolRunSegment({
     run.indexes,
     projection.content,
   );
-  const unresolvedToolUseCount = countUnresolvedToolUses(
-    toolUseIds,
-    run.indexes,
-    projection.content,
-  );
+  const unresolvedToolUseCount = toolUseIds.filter((id) => !resolvedToolUseIds.has(id)).length;
   const terminal = (
     closed
     && (!live || unresolvedToolUseCount === 0)
   );
-  const phase: ToolRunPhase = !terminal
-    ? "active"
-    : resolveTerminalToolRunPhase(run.indexes, projection.content);
+  const latestToolUse = run.toolUses.at(-1);
+  const latestToolStatus = latestToolUse && !resolvedToolUseIds.has(latestToolUse.id)
+    ? unresolvedToolStatus
+    : undefined;
+  const phase: ToolRunPhase = terminal
+    ? latestToolStatus ?? resolveTerminalToolRunPhase(run.indexes, projection.content)
+    : "active";
   return {
     errorCount,
     id: `tool-run:${toolUseIds[0]}`,
@@ -406,23 +415,6 @@ function settleRecoveredToolRuns(
       ? { ...segment, phase: "complete" }
       : segment
   ));
-}
-
-function countUnresolvedToolUses(
-  toolUseIds: readonly string[],
-  indexes: ReadonlySet<number>,
-  content: readonly ContentBlock[],
-): number {
-  const resolvedToolUseIds = new Set<string>();
-  indexes.forEach((index) => {
-    const block = content[index];
-    if (block?.type === "tool_result") {
-      resolvedToolUseIds.add(block.tool_use_id);
-    }
-  });
-  return toolUseIds.filter(
-    (toolUseId) => !resolvedToolUseIds.has(toolUseId),
-  ).length;
 }
 
 function countToolRunRejections(

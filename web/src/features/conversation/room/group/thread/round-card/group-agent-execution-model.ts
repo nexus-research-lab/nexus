@@ -22,6 +22,7 @@ import type {
   ToolUseContent,
 } from "@/types/conversation/message/content";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
+import { resultSummaryStatus } from "@/lib/conversation/round-outcome";
 
 import type { AgentRoundStatus } from "../../round/round-agent-model";
 import { isAgentRoundActive } from "../../round/round-agent-model";
@@ -314,11 +315,5 @@ function resolveTerminalStatus(
   if (status === "cancelled" || status === "done" || status === "error") {
     return status;
   }
-  if (!resultSummary) {
-    return null;
-  }
-  if (resultSummary.is_error || resultSummary.subtype === "error") {
-    return "error";
-  }
-  return resultSummary.subtype === "interrupted" ? "cancelled" : "done";
+  return resultSummary ? resultSummaryStatus(resultSummary) : null;
 }

@@ -8,6 +8,7 @@ import { useMemo } from "react";
 
 import { projectRoundTodos } from "@/features/conversation/shared/todos/todo-projection-model";
 import { useAssistantContentMerge } from "@/hooks/conversation/use-assistant-content-merge";
+import { findRoundOutcome, type RoundOutcome } from "@/lib/conversation/round-outcome";
 import type { AgentConversationRuntimePhase } from "@/types/agent/agent-conversation";
 import type {
   AssistantMessage,
@@ -19,6 +20,7 @@ import type {
 import type { ContentBlock, SystemEventContent } from "@/types/conversation/message/content";
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
+import type { UnresolvedToolStatus } from "../../../blocks/tool/tool-block-types";
 import { resolveLiveActivityState } from "../../activity/message-live-activity";
 import type { MessageActivityState } from "../../activity/message-activity-state";
 import {
@@ -56,6 +58,7 @@ interface MessageItemProjectionOptions {
   pendingPermissions: PendingPermission[];
   roundId: string;
   runtimePhase?: AgentConversationRuntimePhase | null;
+  unresolvedToolStatus?: UnresolvedToolStatus;
 }
 
 interface OrderedContentProjectionOptions {
@@ -79,6 +82,8 @@ interface AssistantIdentityProjection {
   streamStatus: string | null;
 }
 
+const NO_PENDING_PERMISSIONS: PendingPermission[] = [];
+
 export function useMessageItemProjection({
   activityState,
   assistantContentMode,
@@ -87,19 +92,34 @@ export function useMessageItemProjection({
   hideSystemEvents,
   hideThinking,
   isLastRound,
-  isLoading,
+  isLoading: reportedLoading,
   messages,
-  pendingPermissions,
+  pendingPermissions: reportedPermissions,
   roundId,
   runtimePhase,
+  unresolvedToolStatus,
 }: MessageItemProjectionOptions) {
+  const messageOutcome = useMemo(() => findRoundOutcome(messages), [messages]);
+  const outcome = messageOutcome && messageOutcome !== "unconfirmed" ? messageOutcome
+    : unresolvedToolStatus === "stopped" ? "stopped"
+    : unresolvedToolStatus === "round_failed" ? "error"
+    : messageOutcome;
+  // 合成中断摘要只说明历史缺少终态，不能推翻仍在运行的实时信号。
+  const isActive = isLastRound !== false
+    && (reportedLoading ?? reportedPermissions.length > 0)
+    && unresolvedToolStatus === undefined
+    && (outcome === undefined || outcome === "unconfirmed");
+  const toolStatus: UnresolvedToolStatus | undefined = outcome === "stopped" ? "stopped"
+    : outcome === "error" ? "round_failed"
+    : isActive ? undefined : "no_result";
+  const pendingPermissions = isActive ? reportedPermissions : NO_PENDING_PERMISSIONS;
   const orderedContent = useOrderedContentProjection({
     hiddenToolNames,
     hidePipelineTools,
     hideSystemEvents,
     hideThinking,
     isLastRound,
-    isLoading,
+    isLoading: isActive,
     messages,
   });
   const { contentMerge } = orderedContent;
@@ -109,6 +129,11 @@ export function useMessageItemProjection({
   const assistantIdentity = projectAssistantIdentity(
     contentMerge.assistantMessages,
     identityAssistant,
+  );
+  const streamStatus = resolveDisplayStreamStatus(
+    assistantIdentity.streamStatus,
+    outcome,
+    isActive,
   );
   const goalCompletionReceipt = resolveGoalCompletionReceipt(
     contentMerge.assistantMessages,
@@ -150,22 +175,22 @@ export function useMessageItemProjection({
     () => resolveLiveActivityState({
       activityState,
       isLastRound,
-      isLoading,
+      isLoading: isActive,
       mergedContent: contentMerge.mergedContent,
       pendingPermissions,
       runtimePhase,
-      streamStatus: assistantIdentity.streamStatus,
+      streamStatus,
       streamingBlockIndexes: contentMerge.streamingBlockIndexes,
     }),
     [
       activityState,
-      assistantIdentity.streamStatus,
       contentMerge.mergedContent,
       contentMerge.streamingBlockIndexes,
+      isActive,
       isLastRound,
-      isLoading,
       pendingPermissions,
       runtimePhase,
+      streamStatus,
     ],
   );
   const liveToolUseSummary = useMemo(
@@ -188,7 +213,10 @@ export function useMessageItemProjection({
     [contentMerge.mergedContent, hidePipelineTools],
   );
   // 计划清单在对话里原位显示，不浮在输入框上方。
-  const plan = useMemo(() => projectRoundTodos(messages), [messages]);
+  const plan = useMemo(
+    () => projectRoundTodos(messages, { settleActiveSteps: !isActive }),
+    [isActive, messages],
+  );
   const recalledMemories = useMemo(
     () => collectRecalledMemoryReferences(contentMerge.assistantMessages),
     [contentMerge.assistantMessages],
@@ -201,6 +229,9 @@ export function useMessageItemProjection({
     ...assistantIdentity,
     ...finalProjection,
     ...permissionMatch,
+    isActive,
+    streamStatus,
+    unresolvedToolStatus: toolStatus,
     userMessages: contentMerge.userMessages,
     liveActivityState,
     liveActivityLabel,
@@ -217,6 +248,20 @@ export function useMessageItemProjection({
       contentMerge.resultSummary,
     ),
   };
+}
+
+function resolveDisplayStreamStatus(
+  streamStatus: string | null,
+  outcome: RoundOutcome | undefined,
+  isActive: boolean,
+): string | null {
+  if (outcome === "stopped") return "cancelled";
+  if (outcome === "error") return "error";
+  if (outcome === "complete") return "done";
+  if (isActive) return streamStatus;
+  return outcome === "unconfirmed" || streamStatus === "streaming" || streamStatus === "pending"
+    ? null
+    : streamStatus;
 }
 
 const NO_THREAD_REFERENCES: ThreadReference[] = [];

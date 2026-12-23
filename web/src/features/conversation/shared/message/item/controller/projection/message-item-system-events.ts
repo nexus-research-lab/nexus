@@ -7,6 +7,8 @@ import type {
   SystemMessage,
 } from "@/types/conversation/message/entity";
 
+import { HOST_RUN_OUTCOME_SUBTYPE } from "@/lib/conversation/round-outcome";
+
 interface SystemMessageDisplayMeta {
   icon: SystemEventIcon;
   label: string;
@@ -17,9 +19,6 @@ interface SystemEventVisibilityContext {
   includeTransientEvents: boolean;
   message: SystemMessage & { content: string };
 }
-
-/** 主窗口宿主 run 没有回复时的结局记录（metadata.outcome = quiet / failed / stopped）；并进触发分隔条，不作为系统事件渲染。 */
-export const HOST_RUN_OUTCOME_SUBTYPE = "host_run_outcome";
 
 const DEFAULT_SYSTEM_MESSAGE_DISPLAY_META: SystemMessageDisplayMeta = {
   icon: "status",

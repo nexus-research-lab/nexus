@@ -83,6 +83,9 @@ transport retry、Provider retry、请求受理、Agent round 和工具过程是
 - 正向 ACK、durable `client_message_id`、input queue snapshot 或后续 round 事实只清除精确匹配的请求故障，不能清除其他 Session 的状态。
 - 客户端不得自动重发 prompt、工具调用或任何可能产生副作用的命令。
 - 精确停止目标已自然结束时，WebSocket 返回原请求与轮次身份的幂等成功 ACK，不扩大为停止后继轮次；其他中断错误仍返回失败。
+- 精确停止 ACK 只确认请求。Room 在尚未收到终态时补读订阅快照，停止显示以该执行轮的终态事件或已保存的结果为准。DM 重读到同轮已保存的终态时，也会清理这一轮的运行和审批状态。
+- 同一 Agent 在同一根轮次再次执行时，不据此推断上一次执行已被中断。迟到的执行回执只更新对应的 `agent_round_id`。Team 重连时，匹配当前执行的待审批请求可以先于执行槽快照到达，单条助手消息结束不能清除这类请求。
+- DM 恢复历史时，合成中断摘要可以阻止旧的流式消息重新激活已离线的轮次。已有同轮实时运行信号时，以实时信号为准。
 - 无 durable 终态的历史轮次，其合成 interrupted 结果携带 `terminal_reason=interrupted_by_host`。下一条显式输入的恢复上下文排除当前轮次，说明此前结果未知，要求先核对文件、消息和外部调用等副作用。明确成功或中断的终态不改写为崩溃。
 
 错误展示：
@@ -141,6 +144,7 @@ Thread 与 DM：
 - Thread 与 DM 复用同一 Thought 明细字号和滚动机制；嵌套在工具组内时由唯一外层滚动窗口跟随流式内容，用户上滑后暂停。
 - 失败、拒绝和替换的详细状态只属于可展开过程。
 - round 终态清除 summary 后，durable 工具只保留中性的“执行过程”审计入口；归档过程的外层思路、动作、异常与最近动作摘要在展开前后保持不变，避免与内层工具组标题重复。
+- 工具行以对应的 `tool_result` 为准。缺少回执时，只有活跃轮次才显示执行或等待审批；明确中断时显示「已停止」，轮次失败时显示「本轮执行失败」，其余提示「未收到工具结果」。实时对账按轮次或 Room Agent 执行轮身份处理。历史回放读取已保存的结果或宿主收尾事件，缺少终态的合成摘要不证明用户停止。
 
 工具标题：
 
@@ -327,7 +331,8 @@ summary 文案：
   - 淘汰以完整 root round 为单位。
   - around 请求必须保留目标锚点；实时、乐观与最新 round 优先于可再次分页取得的历史。
   - 单个不可拆 round 可独自超过字节预算，但不得因此保留更早的大 round。
-- canonical 历史保存完整 Tool result 与内联图片。读模型对单个 `>=256 KiB` 的 Tool result 或图片只在消息骨架里保存内容摘要、大小和 opaque detail ref，完整内容 gzip 后单独存放；同一条消息里的 Tool result 共用 256 KiB 内联预算，预算耗尽后保留步骤和详情引用，预览最多使用剩余额度。内容相同的多次快照只存一份。Tool 展开或图片实际渲染时读取完整 detail。
+- canonical 历史保存完整 Tool result 与内联图片。读模型对单个 `>=256 KiB` 的 Tool result 或图片只在消息骨架里保存内容摘要、大小和 opaque detail ref，完整内容 gzip 后单独存放；分页以整轮为单位，所以内联预算按根轮次计算：同一轮已落表的消息共用 1 MiB，耗尽后保留步骤和详情引用，预览最多使用剩余额度。`<=4 KiB` 的块总是内联，任务列表、线程卡等直接读取这些小结果。正文、thinking 与 Tool input 不拆分，但计入轮次占用。内容相同的多次快照只存一份。Tool 展开或图片实际渲染时读取完整 detail。
+- Tool result 的 `structured_output` 计入同一预算，超过 16 KiB 或额度不足时不进读模型（多为 Read/Edit/Write 携带的文件原文，界面不读取），canonical 仍保留完整副本。
 - detail 绑定会话 scope（含 owner）、消息、内容位置和 payload digest；scope 不匹配、已删除或数据损坏一律返回 unavailable，不回退猜测旧内容。
 - 图片 detail 只以受限 raster MIME 和 `nosniff` 响应；桌面客户端必须通过带会话令牌的 fetch 生成临时 Blob URL，不能把认证 URL 直接交给 `<img>`。
 - Feed 和定位只使用消息 round 页与读模型里的 `SessionRoundIndex`。`ConversationTurn`、`TurnPage` 与 turn-index HTTP 投影已删除，禁止恢复先全量读取再切片的第二套历史 API。

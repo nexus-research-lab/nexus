@@ -3,6 +3,8 @@
  * OUTPUT: 证据按 agent_round_id 聚合且顺序不变；历史消息不建活动态，live slot/interaction/lifecycle 仍保留 shell。
  * POS: Room feed 与 thread 共用的 Agent 执行轮次投影。
  */
+import { isUnconfirmedInterruption } from "@/lib/conversation/message-protocol";
+import { resultSummaryStatus } from "@/lib/conversation/round-outcome";
 import type {
   RoomAgentExecutionState,
   RoomPendingAgentSlotState,
@@ -57,11 +59,6 @@ const MESSAGE_STATUS_PRIORITY: readonly AgentRoundStatus[] = [
   "cancelled",
   "done",
 ];
-const RESULT_STATUS: Record<ResultSummary["subtype"], AgentRoundStatus> = {
-  error: "error",
-  interrupted: "cancelled",
-  success: "done",
-};
 const ACTIVE_STATUSES = new Set<AgentRoundStatus>(["pending", "streaming"]);
 const TERMINAL_SLOT_STATUSES = new Set<AgentRoundStatus>([
   "cancelled",
@@ -127,13 +124,16 @@ function buildMessageGroups(
 function getLatestResultSummary(
   messages: AssistantMessage[],
 ): ResultSummary | undefined {
+  let unconfirmed: ResultSummary | undefined;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message.result_summary) {
-      return message.result_summary;
+    const summary = messages[index].result_summary;
+    if (isUnconfirmedInterruption(summary)) {
+      unconfirmed ??= summary;
+    } else if (summary) {
+      return summary;
     }
   }
-  return undefined;
+  return unconfirmed;
 }
 
 function buildPendingSlots(slots: RoomPendingAgentSlotState[]): {
@@ -367,16 +367,20 @@ function getAgentRoundStatus(
   messages: AssistantMessage[],
   resultSummary?: ResultSummary,
   pendingSlot?: RoomPendingAgentSlotState,
-  continuingToolTurn: boolean = false,
+  hasPendingPermission: boolean = false,
 ): AgentRoundStatus {
-  const resultStatus = resolveResultStatus(resultSummary);
-  if (resultStatus) {
+  if (resultSummary) {
     // 终态 result 是同一 slot 的权威收口，不能被尚未清理的 pending slot 覆盖。
-    return resultStatus;
+    return resultSummaryStatus(resultSummary);
   }
   const messageStatus = resolveMessageStatus(messages);
+  // 重连时精确审批可能先于 slot 到达，单条工具消息结束并不等于执行结束。
+  if (hasPendingPermission && !pendingSlot && messageStatus === "done"
+    && !messages.some((message) => message.round_terminal_status)) {
+    return "pending";
+  }
   if (pendingSlot && ACTIVE_STATUSES.has(pendingSlot.status)) {
-    if (continuingToolTurn) {
+    if (messages.at(-1)?.stop_reason === "tool_use") {
       return pendingSlot.status;
     }
     if (TERMINAL_SLOT_STATUSES.has(messageStatus)) {
@@ -416,15 +420,6 @@ function boundStatusByExecutionLifecycle(
     : status;
 }
 
-function resolveResultStatus(
-  summary?: ResultSummary,
-): AgentRoundStatus | null {
-  if (!summary) {
-    return null;
-  }
-  return summary.is_error ? "error" : RESULT_STATUS[summary.subtype];
-}
-
 function resolveMessageStatus(
   messages: AssistantMessage[],
 ): AgentRoundStatus {
@@ -443,7 +438,7 @@ function resolveMessageStatus(
   }
   return (
     MESSAGE_STATUS_PRIORITY.find((status) => statuses.has(status)) ??
-    "cancelled"
+    "done"
   );
 }
 
@@ -483,8 +478,6 @@ function buildRoomAgentRoundEntry(
     index.messageGroups.get(entryId) ?? [],
   );
   const resultSummary = getLatestResultSummary(assistantMessages);
-  const continuingToolTurn = !resultSummary
-    && assistantMessages.at(-1)?.stop_reason === "tool_use";
   if (
     assistantMessages.length === 0
     && !resultSummary
@@ -512,13 +505,13 @@ function buildRoomAgentRoundEntry(
         assistantMessages,
         resultSummary,
         pendingSlot,
-        continuingToolTurn,
+        Boolean(permissionIdentity),
       )
     : executionState?.status ?? "pending";
   const status = boundStatusByExecutionLifecycle(
     projectedStatus,
     executionState,
-    Boolean(resultSummary),
+    Boolean(resultSummary) && !isUnconfirmedInterruption(resultSummary),
     Boolean(pendingSlot || permissionIdentity),
   );
   return {
@@ -550,6 +543,12 @@ export function isAgentRoundActive(status: AgentRoundStatus): boolean {
   return ACTIVE_STATUSES.has(status);
 }
 
+export function unresolvedRoomToolStatus(status?: AgentRoundStatus) {
+  if (status === "cancelled") return "stopped";
+  if (status === "error") return "round_failed";
+  return undefined;
+}
+
 export function buildRoomAgentRoundEntries(
   messages: Message[],
   pendingSlots: RoomPendingAgentSlotState[] = [],
@@ -562,40 +561,11 @@ export function buildRoomAgentRoundEntries(
     pendingPermissions,
     executionStates,
   );
-  const entries = Array.from(index.entryIds).flatMap((entryId) => {
+  // 同一 Agent 可以再次执行，后一次执行不能证明前一次已被中断。
+  return Array.from(index.entryIds).flatMap((entryId) => {
     const entry = buildRoomAgentRoundEntry(index, entryId);
     return entry ? [entry] : [];
   }).sort(compareAgentRoundDisplayOrder);
-  return settleSupersededToolTurns(entries);
-}
-
-function settleSupersededToolTurns(
-  entries: RoomAgentRoundEntry[],
-): RoomAgentRoundEntry[] {
-  const laterExecutions = new Set<string>();
-  let changed = false;
-  const next = [...entries];
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index];
-    const roundId = entry.pending_slot?.round_id
-      ?? entry.assistant_messages.at(-1)?.round_id;
-    if (!roundId) {
-      continue;
-    }
-    const key = `${roundId}\u001f${entry.agent_id}`;
-    const lastMessage = entry.assistant_messages.at(-1);
-    if (
-      laterExecutions.has(key)
-      && !entry.result_summary
-      && lastMessage?.stop_reason === "tool_use"
-      && entry.status !== "cancelled"
-    ) {
-      next[index] = { ...entry, status: "cancelled" };
-      changed = true;
-    }
-    laterExecutions.add(key);
-  }
-  return changed ? next : entries;
 }
 
 export function getRoomAgentRoundEntry(

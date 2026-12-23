@@ -11,7 +11,7 @@ import {
   readStringFromSet,
   type UnknownRecord,
 } from "@/lib/unknown-value";
-import type { Message } from "@/types/conversation/message/entity";
+import type { Message, ResultSummary } from "@/types/conversation/message/entity";
 import type { StreamMessage } from "@/types/conversation/message/event";
 import type { ContentBlock } from "@/types/conversation/message/content";
 
@@ -47,6 +47,11 @@ const MESSAGE_IDENTITY_STRING_FIELDS = [
   "round_id",
 ] as const;
 const MESSAGE_TIMESTAMP_FIELDS = ["timestamp"] as const;
+
+/** 历史恢复确认原轮次已不在线，合成的中断摘要不包含实际执行结果。 */
+export function isUnconfirmedInterruption(summary: ResultSummary | undefined): boolean {
+  return summary?.subtype === "interrupted" && summary.terminal_reason === "interrupted_by_host";
+}
 
 interface MessageEnvelopeProjection {
   deliveryMode?: string;

@@ -100,9 +100,7 @@ export function useAgentSessionSnapshots({
 
     // 调用方刚同步提交了 baseMessages；在此显式合并，避免从可能被
     // React 延迟执行的 updater 中读取结果，导致对账拿到未合并的快照。
-    const restoredMessages = boundLoadedMessages(
-      mergeLoadedMessages(snapshot.messages, baseMessages),
-    );
+    const restoredMessages = mergeLoadedMessages(snapshot.messages, baseMessages);
     setMessages(restoredMessages);
     setPendingAgentSlots((currentSlots) => (
       mergePendingAgentSlots(snapshot.pending_agent_slots, currentSlots)

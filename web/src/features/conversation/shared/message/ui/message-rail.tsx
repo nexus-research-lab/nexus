@@ -137,9 +137,10 @@ function MessageDetailScrollRoot({
   // 让明细滚动在生成期间出现额外的时序抖动。
   }, [followContent, updateLayout]);
 
+  // Keep absolutely positioned tool status labels inside the detail scrollport.
   return (
     <div
-      className="min-w-0 max-h-[17.5rem] overflow-auto overscroll-contain custom-scrollbar"
+      className="relative min-w-0 max-h-[17.5rem] overflow-auto overscroll-contain custom-scrollbar"
       data-message-detail-fade={fade}
       data-message-detail-follow={followContent || undefined}
       data-message-detail-scroll

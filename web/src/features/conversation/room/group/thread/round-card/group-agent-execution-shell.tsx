@@ -22,7 +22,7 @@ import type {
 import type { PendingPermission } from "@/types/conversation/interaction/permission";
 
 import type { AgentRoundStatus } from "../../round/round-agent-model";
-import { isAgentRoundActive } from "../../round/round-agent-model";
+import { isAgentRoundActive, unresolvedRoomToolStatus } from "../../round/round-agent-model";
 import {
   hasRoomAgentExecutionDetails,
   hasRoomAgentTerminalEvidence,
@@ -53,7 +53,7 @@ export interface RoomAgentResultCardProps {
   pendingPermissions?: PendingPermission[];
   replyTarget?: { name: string; avatar?: string | null; message?: string };
   roundId: string;
-  unresolvedToolStatus?: "stopped" | "error";
+  unresolvedToolStatus?: ComponentProps<typeof MessageItem>["unresolvedToolStatus"];
   workspaceAgentId?: string;
 }
 
@@ -255,9 +255,7 @@ function GroupAgentExecutionShellInner({
         onOpenWorkspaceFile={onOpenWorkspaceFile}
         pendingPermissions={pendingPermissions}
         roundId={roundId}
-        unresolvedToolStatus={status === "cancelled"
-          ? "stopped"
-          : status === "error" ? "error" : undefined}
+        unresolvedToolStatus={unresolvedRoomToolStatus(status)}
         workspaceAgentId={agentId}
       />
     </div>

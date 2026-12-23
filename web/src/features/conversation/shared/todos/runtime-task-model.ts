@@ -139,6 +139,7 @@ function upsertRuntimeTask(
 /**
  * Runtime 任务只给同一轮计划里同名的条目收口状态，不追加成新的计划步骤：一次性的后台命令或子智能体
  * （`task_started` / `task_notification`）不是用户计划，混进去会变成「第 1 / 1 步」这类无意义的胶囊。
+ * 任务失败或停止只说明这次尝试没成，不能撤销计划里已标记的完成。
  */
 export function mergeTodoPlanWithRuntimeTasks(
   plan: TodoItem[],
@@ -152,7 +153,8 @@ export function mergeTodoPlanWithRuntimeTasks(
   );
   return plan.map((todo) => {
     const runtimeTask = runtimeByContent.get(normalizeTodoContent(todo.content));
-    return runtimeTask
+    const undoesCompletion = todo.status === "completed" && runtimeTask?.status === "pending";
+    return runtimeTask && !undoesCompletion
       ? {
           ...todo,
           active_form: runtimeTask.active_form ?? todo.active_form,

@@ -10,10 +10,13 @@ import {
   type RefObject,
 } from "react";
 
-import type { AgentConversationIdentity } from "@/types/agent/agent-conversation";
+import type {
+  AgentConversationIdentity,
+  HistoryWindowExtension,
+} from "@/types/agent/agent-conversation";
 
 import type { LoadedMessageWindow } from "../message/message-window-model";
-import type { MessageWindowUpdater } from "../message/use-agent-message-collection";
+import type { UpdateMessageWindow } from "../message/use-agent-message-collection";
 import {
   loadAgentConversationMessagesAroundRound,
   loadNewerAgentConversationMessages,
@@ -25,7 +28,7 @@ import type { AgentConversationHistoryCursor } from "./conversation-history-mode
 interface UseAgentConversationHistoryParams {
   activeSessionKeyRef: RefObject<string | null>;
   identity: AgentConversationIdentity | null;
-  updateMessageWindow: (updater: MessageWindowUpdater) => void;
+  updateMessageWindow: UpdateMessageWindow;
   windowRef: RefObject<LoadedMessageWindow>;
 }
 
@@ -113,7 +116,7 @@ export function useAgentConversationHistory({
     setResolvedHistoryRoundIds([]);
   }, [commitHistoryCursor, setHistoryLoading]);
 
-  const loadOlderMessages = useCallback(async (): Promise<boolean> => {
+  const loadOlderMessages = useCallback(async (): Promise<HistoryWindowExtension> => {
     const controller = new AbortController();
     requestControllersRef.current.add(controller);
     try {
@@ -169,7 +172,7 @@ export function useAgentConversationHistory({
     windowRef,
   ]);
 
-  const loadNewerMessages = useCallback(async (): Promise<boolean> => {
+  const loadNewerMessages = useCallback(async (): Promise<HistoryWindowExtension> => {
     const controller = new AbortController();
     requestControllersRef.current.add(controller);
     try {
@@ -194,7 +197,7 @@ export function useAgentConversationHistory({
     windowRef,
   ]);
 
-  const returnToLatestMessages = useCallback(async (): Promise<boolean> => {
+  const returnToLatestMessages = useCallback(async (): Promise<HistoryWindowExtension> => {
     const controller = new AbortController();
     requestControllersRef.current.add(controller);
     try {

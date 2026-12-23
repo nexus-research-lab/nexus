@@ -18,8 +18,12 @@ export type ToolBlockStatus =
   | "rejected"
   | "superseded"
   | "error"
+  | "round_failed"
   | "stopped"
+  | "no_result"
   | "waiting_permission";
+
+export type UnresolvedToolStatus = Extract<ToolBlockStatus, "round_failed" | "stopped" | "no_result">;
 
 export interface ToolBlockProps {
   toolUse: ToolUseContent;

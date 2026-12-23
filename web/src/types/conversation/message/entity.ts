@@ -127,6 +127,8 @@ export type AssistantMessageStatus =
   | "cancelled"
   | "error";
 
+export type TerminalRoundStatus = "finished" | "interrupted" | "error";
+
 export interface GoalCompletionReceipt {
   /** 仅用于宿主精确绑定和历史合并，界面不得展示。 */
   goal_id: string;
@@ -157,6 +159,8 @@ export interface AssistantMessage extends BaseMessage {
   metadata?: Record<string, unknown>;
   /** 前端流式状态，不属于后端持久化消息字段。 */
   stream_status?: AssistantMessageStatus;
+  /** 仅由当前轮次的生命周期事件设置，与单条消息的流式状态独立。 */
+  round_terminal_status?: TerminalRoundStatus;
 }
 
 interface SystemMessageMetadata extends Record<string, unknown> {

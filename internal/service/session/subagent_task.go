@@ -14,6 +14,7 @@ import (
 
 	"github.com/nexus-research-lab/nexus/internal/infra/authctx"
 	"github.com/nexus-research-lab/nexus/internal/infra/confinedfs"
+	messageutil "github.com/nexus-research-lab/nexus/internal/message"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
 	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
@@ -36,13 +37,6 @@ const (
 	subagentRuntimeMixed   = "mixed"
 	subagentRuntimeUnknown = "unknown"
 )
-
-var subagentTaskMessageSubtypes = map[string]struct{}{
-	"task_started":      {},
-	"task_progress":     {},
-	"task_notification": {},
-	"task_updated":      {},
-}
 
 // SubagentTaskCapabilities 描述当前 runtime 对 subagent task 暴露的能力。
 type SubagentTaskCapabilities struct {
@@ -117,7 +111,7 @@ func (s *Service) ListSubagentTasks(ctx context.Context, rawSessionKey string) (
 	if err != nil {
 		return nil, err
 	}
-	messages, err := s.GetSessionMessages(ctx, sessionKey)
+	messages, err := s.subagentTaskHistory(ctx, sessionKey, parsed)
 	if err != nil {
 		return nil, err
 	}
@@ -130,6 +124,23 @@ func (s *Service) ListSubagentTasks(ctx context.Context, rawSessionKey string) (
 		Capabilities: capabilities,
 		Items:        items,
 	}, nil
+}
+
+// subagentTaskHistory 只取含任务事件的轮次：任务面板会反复刷新，不能每次重读整段会话。
+func (s *Service) subagentTaskHistory(
+	ctx context.Context,
+	sessionKey string,
+	parsed protocol.SessionKey,
+) ([]protocol.Message, error) {
+	active := s.activeRoundIDs(sessionKey)
+	if parsed.Kind == protocol.SessionKeyKindRoom {
+		return s.roomHistory.ReadTaskMessagesContext(ctx, authctx.OwnerUserID(ctx), parsed.ConversationID, active)
+	}
+	sessionValue, workspacePath, err := s.loadAgentHistorySession(ctx, parsed, sessionKey)
+	if err != nil {
+		return nil, err
+	}
+	return s.ownerHistory(ctx).ReadTaskMessagesContext(ctx, workspacePath, *sessionValue, active)
 }
 
 // GetSubagentTaskMessages 读取指定 subagent task 的 transcript 和 output 摘要。
@@ -531,7 +542,7 @@ func (p *subagentTaskProjection) acceptMessage(message protocol.Message) {
 func (p *subagentTaskProjection) acceptMetadata(message protocol.Message) {
 	metadata := subagentTaskMetadata(message)
 	subtype := stringFromAny(metadata["subtype"])
-	if _, supported := subagentTaskMessageSubtypes[subtype]; !supported {
+	if !messageutil.IsSubagentTaskSubtype(subtype) {
 		return
 	}
 	task := p.task(stringFromAny(metadata["task_id"]), metadataIdentifiesSubagentTask(metadata))

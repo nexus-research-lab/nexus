@@ -4,6 +4,7 @@
  * POS: Conversation Todo/Task 工具到对话清单与 WorkGraph 步骤的唯一纯投影入口。
  */
 import { areEquivalentSessionKeys } from "@/lib/conversation/session-key";
+import { findRoundOutcome, readMessageRoundOutcome, type RoundOutcome } from "@/lib/conversation/round-outcome";
 import type {
   AssistantMessage,
   Message,
@@ -16,21 +17,14 @@ import {
   upsertSystemRuntimeTask,
 } from "./runtime-task-model";
 import { projectTaskListToolTodos } from "./task-list-tool-model";
+import { settleActivePlanSteps } from "./todo-status-model";
 
 interface MutableTodoRound {
   plan: TodoItem[] | null;
   planMessageIndex: number;
   runtimeTasksById: Map<string, TodoItem>;
   latestTaskEventIndex: number;
-  latestSummary: {isError: boolean} | null;
-}
-
-type TodoRoundProjectionKind = "hidden" | "plan";
-
-interface TodoRoundProjection {
-  kind: TodoRoundProjectionKind;
-  plan: TodoItem[];
-  runtimeTasks: TodoItem[];
+  outcome?: RoundOutcome;
 }
 
 export interface ConversationTaskRun {
@@ -45,22 +39,12 @@ interface ConversationTodoProjection {
   todos: TodoItem[];
 }
 
-const TODO_ROUND_PROJECTORS: Record<
-  TodoRoundProjectionKind,
-  (projection: TodoRoundProjection) => TodoItem[]
-> = {
-  hidden: () => [],
-  plan: ({ plan, runtimeTasks }) =>
-    mergeTodoPlanWithRuntimeTasks(plan, runtimeTasks),
-};
-
 function createTodoRound(): MutableTodoRound {
   return {
     plan: null,
     planMessageIndex: -1,
     runtimeTasksById: new Map(),
     latestTaskEventIndex: -1,
-    latestSummary: null,
   };
 }
 
@@ -164,9 +148,6 @@ function indexAssistantMessage(
       }
     }
   }
-  if (message.result_summary) {
-    round.latestSummary = {isError: Boolean(message.result_summary.is_error)};
-  }
 }
 
 function buildTodoRoundIndex(
@@ -180,6 +161,10 @@ function buildTodoRoundIndex(
     }
     const round = rounds.get(message.round_id) ?? createTodoRound();
     rounds.set(message.round_id, round);
+    const outcome = readMessageRoundOutcome(message);
+    if (outcome && (outcome !== "unconfirmed" || !round.outcome)) {
+      round.outcome = outcome;
+    }
 
     if (message.role === "assistant") {
       indexAssistantMessage(round, message, messageIndex);
@@ -228,43 +213,39 @@ function buildTodoRoundProjection(
   sessionKey: string,
   roundId: string,
   round: MutableTodoRound,
-): TodoRoundProjection {
-  const runtimeTasks = [...round.runtimeTasksById.values()];
-  // 没有计划的轮次只有一次性后台任务，不成 WorkGraph 节点步骤。
-  if (!round.plan) {
-    return { kind: "hidden", plan: [], runtimeTasks };
+): TodoItem[] {
+  if (
+    !round.plan?.length
+    || round.outcome === "error"
+    || hasLaterConversationRound(messages, sessionKey, round.planMessageIndex, roundId)
+  ) {
+    return [];
   }
+  const plan = mergeTodoPlanWithRuntimeTasks(round.plan, [...round.runtimeTasksById.values()]);
+  if (!round.outcome) return plan;
+  // 节点上的已完成计划退场，对话留原位清单。
+  return plan.every((todo) => todo.status === "completed") ? [] : settleActivePlanSteps(plan);
+}
 
-  const plan = mergeTodoPlanWithRuntimeTasks(round.plan, runtimeTasks);
-  // 轮次已收口且全部步骤完成：节点步骤退场（对话里的清单另由 projectRoundTodos 保留）。
-  const settled = round.latestSummary !== null
-    && plan.every((todo) => todo.status === "completed");
-  const shouldHidePlan =
-    round.plan.length === 0 ||
-    settled ||
-    round.latestSummary?.isError === true ||
-    hasLaterConversationRound(
-      messages,
-      sessionKey,
-      round.planMessageIndex,
-      roundId,
-    );
-  return {
-    kind: shouldHidePlan ? "hidden" : "plan",
-    plan: round.plan,
-    runtimeTasks,
-  };
+export interface ProjectRoundTodosOptions {
+  /** 调用方已根据当前运行事实决定是否收口。 */
+  settleActiveSteps?: boolean;
 }
 
 /**
  * 一个根轮次自己的计划，供对话里原位显示：Task 列表工具优先，否则取本轮最新 TodoWrite
  * 并入本轮后台任务进度。完成或出错后照常保留，作为这一轮的记录；没有计划时为空。
+ * 轮次已终态或调用方声明已停时，把残留的 in_progress 收成 pending，避免假转圈。
  */
-export function projectRoundTodos(messages: Message[]): TodoItem[] {
+export function projectRoundTodos(
+  messages: Message[],
+  options: ProjectRoundTodosOptions = {},
+): TodoItem[] {
   const sessionKey = messages.find((message) => message.session_key)?.session_key ?? "";
+  const settle = options.settleActiveSteps ?? findRoundOutcome(messages) !== undefined;
   const taskList = projectTaskListToolTodos(messages, sessionKey);
   if (taskList.observed) {
-    return taskList.todos;
+    return settle ? settleActivePlanSteps(taskList.todos) : taskList.todos;
   }
   const round = createTodoRound();
   messages.forEach((message, messageIndex) => {
@@ -274,9 +255,14 @@ export function projectRoundTodos(messages: Message[]): TodoItem[] {
       upsertSystemRuntimeTask(round.runtimeTasksById, message);
     }
   });
-  return round.plan?.length
-    ? mergeTodoPlanWithRuntimeTasks(round.plan, [...round.runtimeTasksById.values()])
-    : [];
+  if (!round.plan?.length) {
+    return [];
+  }
+  const plan = mergeTodoPlanWithRuntimeTasks(
+    round.plan,
+    [...round.runtimeTasksById.values()],
+  );
+  return settle ? settleActivePlanSteps(plan) : plan;
 }
 
 /**
@@ -414,9 +400,13 @@ function projectConversationTodoProjection(
 
   const taskListProjection = projectTaskListToolTodos(messages, sessionKey);
   if (taskListProjection.observed) {
+    const roundId = messages[taskListProjection.latestTaskEventIndex]?.round_id;
+    const outcome = roundId && findRoundOutcome(messages.filter((message) => (
+      message.round_id === roundId && isSameSessionMessage(message, sessionKey)
+    )));
     return {
       latestTaskEventIndex: taskListProjection.latestTaskEventIndex,
-      todos: taskListProjection.todos,
+      todos: outcome ? settleActivePlanSteps(taskListProjection.todos) : taskListProjection.todos,
     };
   }
 
@@ -430,15 +420,9 @@ function projectConversationTodoProjection(
   }
 
   const [roundId, activeRound] = activeRoundEntry;
-  const projection = buildTodoRoundProjection(
-    messages,
-    sessionKey,
-    roundId,
-    activeRound,
-  );
   return {
     latestTaskEventIndex: activeRound.latestTaskEventIndex,
-    todos: TODO_ROUND_PROJECTORS[projection.kind](projection),
+    todos: buildTodoRoundProjection(messages, sessionKey, roundId, activeRound),
   };
 }
 

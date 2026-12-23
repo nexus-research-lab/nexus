@@ -1,5 +1,5 @@
 // INPUT: Room 公区游标、目标 Agent 与同源分页读模型。
-// OUTPUT: 包含游标之后消息和目标 Agent 最近终态的完整正文历史。
+// OUTPUT: 包含游标之后消息和目标 Agent 最近终态的完整正文历史；过大的 tool_result.structured_output 副本不在其中。
 // POS: runtime 公区输入读取；不使用 UI 页大小或截断的 detail 预览。
 package workspace
 
