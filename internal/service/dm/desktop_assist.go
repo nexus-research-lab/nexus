@@ -15,7 +15,7 @@ import (
 	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
-	workspacestore "github.com/nexus-research-lab/nexus/internal/storage/workspace"
+	inboxstore "github.com/nexus-research-lab/nexus/internal/storage/inbox"
 )
 
 const desktopAssistStateTimeout = 3 * time.Second
@@ -59,7 +59,7 @@ func (s *Service) SetDesktopAssistLook(look func(context.Context, DesktopAssistT
 var desktopAssistDeniedTools = []string{"Agent", "Bash", "PowerShell", "Skill", "mcp__nexus__browser"}
 
 const desktopAssistWriteDenial = "Files outside your own workspace are written through the app on screen, not behind its back: the app may not notice, or may overwrite them. " +
-	"Use act: put the cursor where the text belongs and send all of it in one type step. It is pasted in one piece, so line breaks and indentation stay exactly as written, whatever happened earlier in this conversation."
+	"Use act: put the cursor where the text belongs and send all of it in one type step. It is pasted in one piece, so line breaks and indentation stay exactly as written, whatever earlier turns or your memory notes say. If a memory note tells you to write such files directly, correct that note."
 
 // withDesktopAssistWriteGuard 让助手只能直接写自己的工作区（含记忆）；用户应用里的内容必须在应用中输入。
 func withDesktopAssistWriteGuard(options agentclient.Options, workspace string) agentclient.Options {
@@ -122,7 +122,7 @@ func (r *roundRunner) desktopAssistScreen(ctx context.Context, logger *slog.Logg
 	started := time.Now()
 	screen, err := r.service.desktopAssistLook(ctx, DesktopAssistTurn{
 		OwnerUserID: r.ownerUserID, SessionKey: r.sessionKey, RoundID: r.roundID,
-		Redirected: r.service.redirectedDuring(r.agent, r.sessionKey, r.roundID),
+		Redirected: r.service.redirectedDuring(r.sessionKey),
 	})
 	// 画面和控件内容不进日志，只记录耗时与是否取得。
 	logger.Info("读取桌面助手开场画面", "elapsed_ms", time.Since(started).Milliseconds(), "has_image", len(screen.Image) > 0, "err", err)
@@ -145,31 +145,31 @@ func (c *dmClientStart) redirected() func() bool {
 	if !c.desktopAssist() {
 		return nil
 	}
-	return c.s.redirectedDuring(c.agent, c.sessionKey, c.request.RoundID)
+	return c.s.redirectedDuring(c.sessionKey)
 }
 
-// redirectedDuring 报告本轮期间新到的引导消息。每条只报告一次：随后由 PostToolUse 引导交给模型。
-func (s *Service) redirectedDuring(agent *protocol.Agent, sessionKey, roundID string) func() bool {
-	location := workspacestore.InputQueueLocation{
-		OwnerUserID: agent.OwnerUserID, Scope: protocol.InputQueueScopeDM,
-		WorkspacePath: agent.WorkspacePath, SessionKey: sessionKey,
+// redirectedDuring 报告本轮期间用户新发来的消息；助手对话是常驻会话，输入都进 inbox。
+// 起轮时已在 inbox 里的不算，之后每条只报告一次，内容由运行中输入或 PostToolUse 引导交给模型。
+func (s *Service) redirectedDuring(sessionKey string) func() bool {
+	if s.inbox == nil {
+		return nil
 	}
 	seen := map[string]bool{}
-	return func() bool {
-		if s.InputQueue == nil {
-			return false
-		}
-		items, err := s.InputQueue.SnapshotGuidance(location, roundID)
+	fresh := func() bool {
+		events, err := s.inbox.ListOpen(context.Background(), sessionKey, time.Now().UTC())
 		if err != nil {
 			return false
 		}
-		fresh := false
-		for _, item := range items {
-			fresh = fresh || !seen[item.ID]
-			seen[item.ID] = true
+		found := false
+		for _, event := range events {
+			if event.Kind == inboxstore.KindUserMessage && !seen[event.EventID] {
+				seen[event.EventID], found = true, true
+			}
 		}
-		return fresh
+		return found
 	}
+	fresh()
+	return fresh
 }
 
 func desktopAssistStatePrompt(state DesktopAssistState, err error) string {

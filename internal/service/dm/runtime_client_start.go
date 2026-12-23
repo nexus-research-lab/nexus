@@ -502,14 +502,15 @@ func (c *dmClientStart) stablePrompt() string {
 // withGuidanceHook 给运行中输入挂 PostToolUse 引导：常驻会话取 inbox，其余 DM 取 JSONL 待发送队列。
 // 前厅（主窗口与项目协调者）另挂工具边界：Bash / PowerShell 不能在后台跑，长活走 start_thread。
 func (c *dmClientStart) withGuidanceHook(options agentclient.Options) agentclient.Options {
+	// 桌面助手对话也是常驻会话，必须在下面的分支之前挂上。
+	if c.desktopAssist() {
+		options = withDesktopAssistWriteGuard(options, c.agent.WorkspacePath)
+	}
 	if c.resident != nil {
 		if c.resident.isCoordinator() {
 			options = runtimectx.WithPreToolUseGuard(options, mainWindowBackgroundGuard)
 		}
 		return runtimectx.WithPostToolUseGuidanceHook(options, c.s.mainInboxGuidanceHook(*c.resident))
-	}
-	if c.desktopAssist() {
-		options = withDesktopAssistWriteGuard(options, c.agent.WorkspacePath)
 	}
 	return c.s.withInputQueueGuidanceHook(options, c.sessionKey, workspacestore.InputQueueLocation{
 		OwnerUserID:   c.agent.OwnerUserID,

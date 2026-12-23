@@ -6,10 +6,10 @@ package dm
 import (
 	"context"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	agentclient "github.com/nexus-research-lab/nexus-agent-sdk-bridge/client"
 	sdkhook "github.com/nexus-research-lab/nexus-agent-sdk-bridge/hook"
 	sdkpermission "github.com/nexus-research-lab/nexus-agent-sdk-bridge/permission"
 	"github.com/nexus-research-lab/nexus/internal/protocol"
@@ -104,23 +104,49 @@ func TestDesktopAssistStartsWithTheScreen(t *testing.T) {
 }
 
 func TestDesktopAssistWritesOnlyItsOwnFilesDirectly(t *testing.T) {
-	options := withDesktopAssistWriteGuard(agentclient.Options{}, "/home/me/workspace")
-	matchers := options.Hooks.Matchers[sdkhook.EventPreToolUse]
-	if len(matchers) != 1 || matchers[0].Matcher != "Write|Edit|NotebookEdit" {
-		t.Fatalf("matchers = %+v", matchers)
-	}
+	// 走完整启动流程：助手对话同时是常驻会话，守卫曾因此没有挂上。
+	f := newMainInboxFixture(t, "desktop-assist-0adc")
+	f.send(t, "写一个脚本", "client-1")
+	waitForEvent(t, f.sender.events, protocol.EventTypeRoundStatus, "running")
+	workspace := f.target(t).agent.WorkspacePath
+	matchers := f.factory.OptionAt(0).Hooks.Matchers[sdkhook.EventPreToolUse]
 	for path, denied := range map[string]bool{
-		"/home/me/workspace/memory/likes.md": false,
-		"MEMORY.md":                          false,
-		"/home/me/Library/scratch_1.py":      true,
-		"/home/me/workspace-other/a.py":      true,
-		"../a.py":                            true,
+		filepath.Join(workspace, "memory", "likes.md"): false,
+		"MEMORY.md":                   false,
+		"/home/me/Library/scratch.py": true,
+		workspace + "-other/a.py":     true,
+		"../a.py":                     true,
 	} {
-		output, err := matchers[0].Hooks[0](context.Background(), sdkhook.Input{
-			ToolName: "Write", ToolInput: map[string]any{"file_path": path},
-		}, "")
-		if err != nil || (output.SpecificOutput != nil) != denied {
-			t.Errorf("%s denied = %v, want %v (%v)", path, output.SpecificOutput != nil, denied, err)
+		got := false
+		for _, matcher := range matchers {
+			if matcher.Matcher != "Write|Edit|NotebookEdit" {
+				continue
+			}
+			output, err := matcher.Hooks[0](context.Background(), sdkhook.Input{
+				ToolName: "Write", ToolInput: map[string]any{"file_path": path},
+			}, "")
+			got = got || err != nil || output.SpecificOutput != nil
+		}
+		if got != denied {
+			t.Errorf("%s denied = %v, want %v", path, got, denied)
 		}
 	}
+	f.finishRound("desktop-assist-0adc")
+}
+
+func TestDesktopAssistNoticesANewInstructionOnce(t *testing.T) {
+	f := newMainInboxFixture(t, "desktop-assist-0adc")
+	f.client.runningInput = true
+	f.send(t, "打开备忘录", "client-1")
+	waitForEvent(t, f.sender.events, protocol.EventTypeRoundStatus, "running")
+	redirected := f.service.redirectedDuring(f.sessionKey)
+	if redirected() {
+		t.Fatal("the instruction that started the round is not a redirect")
+	}
+	f.send(t, "标题改成新年快乐", "client-2")
+	f.waitRunningInputs(t, 1)
+	if !redirected() || redirected() {
+		t.Fatal("a new instruction must be reported exactly once")
+	}
+	f.finishRound("desktop-assist-0adc")
 }
