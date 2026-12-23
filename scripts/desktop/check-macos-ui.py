@@ -414,6 +414,12 @@ def run_assist_case(client: NativeClient, theme: str, locale: str, width: int) -
     # Keep observing through the child handshake and deferred history reads.
     time.sleep(2)
     require(pid.isdigit() and child() == pid, "Repeated launch did not reuse the companion")
+    client.wait(f"({launch}).getAttribute('aria-pressed') === 'true'", "assistant shown state")
+    client.evaluate(f"({launch}).click()")
+    client.wait(f"({launch}).getAttribute('aria-pressed') === 'false'", "assistant hidden state")
+    client.evaluate(f"({launch}).click()")
+    client.wait(f"({launch}).getAttribute('aria-pressed') === 'true'", "assistant shown again")
+    require(child() == pid, "Hiding the panel must keep its process")
     require(client.evaluate("window.qaErrors") == [], "Unexpected Assist browser error")
     client.command("route", query=urlencode({"qa_case": "assist-detached"}))
     eventually(lambda: not child(), "companion teardown on document replacement")

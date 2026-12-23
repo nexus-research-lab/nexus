@@ -44,6 +44,7 @@ type dmClientPreparation struct {
 	subagentCommandAuthority *bool
 	permissionMode           sdkpermission.Mode
 	connectorContext         string
+	vision                   bool
 }
 
 // trustedDMGoalContinuationAuthority verifies the host-only capability before

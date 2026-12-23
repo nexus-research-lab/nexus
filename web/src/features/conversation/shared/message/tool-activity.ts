@@ -52,7 +52,10 @@ const TOOL_TITLE_MAP: Record<string, string> = {
   select_target: "选择应用",
   list_windows: "列出窗口",
   observe: "观察窗口",
+  point_to: "标出位置",
+  annotate: "标注屏幕",
   perform_action: "操作电脑",
+  act: "操作电脑",
   verify_state: "验证状态",
   close_target: "关闭目标",
 };
@@ -97,7 +100,10 @@ const TOOL_TITLE_KEY_MAP: Readonly<Record<string, TranslationKey>> = {
   select_target: "message.tool_computer_select_target",
   list_windows: "message.tool_computer_list_windows",
   observe: "message.tool_computer_observe",
+  point_to: "message.tool_computer_point_to",
+  annotate: "message.tool_computer_annotate",
   perform_action: "message.tool_computer_perform_action",
+  act: "message.tool_computer_perform_action",
   verify_state: "message.tool_computer_verify_state",
   close_target: "message.tool_computer_close_target",
   deliver_files: "message.tool_deliver_files",
@@ -145,6 +151,7 @@ const PERSONAL_PIPELINE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 const INPUT_SUMMARY_KEYS = [
+  "say",
   "file_path",
   "path",
   "url",

@@ -59,6 +59,7 @@ func (r *Round) LaunchApplication(ctx context.Context, requestID string, input n
 	}
 	r.mutationMu.Lock()
 	defer r.mutationMu.Unlock()
+	r.endGuide(true)
 	r.mu.Lock()
 	if err := r.ensureOpenLocked(); err != nil {
 		r.mu.Unlock()

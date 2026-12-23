@@ -50,6 +50,8 @@ BUNDLE_NXS_RUNTIME="${NEXUS_DESKTOP_BUNDLE_NXS_RUNTIME:-0}"
 NXS_RUNTIME_PATH="${NEXUS_DESKTOP_NXS_RUNTIME_PATH:-}"
 BUNDLE_CUA_RUNTIME="${NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME:-${NEXUS_DESKTOP_ENABLE_ASSIST:-1}}"
 CUA_RUNTIME_PATH="${NEXUS_DESKTOP_CUA_RUNTIME_PATH:-}"
+# Optional pointer and annotation helper built from nexus-cua (make stage).
+CUA_STAGE_PATH="${NEXUS_DESKTOP_CUA_STAGE_PATH:-}"
 HOST_ARCH="$(uname -m)"
 
 case "${NEXUS_DESKTOP_TARGET_ARCH:-${HOST_ARCH}}" in
@@ -272,6 +274,17 @@ if is_enabled "${BUNDLE_CUA_RUNTIME}"; then
   if [[ -d "${cua_package_dir}/licenses" ]]; then
     rsync -a "${cua_package_dir}/licenses/" "${cua_notice_dir}/dependencies/"
   fi
+  # The app bundle can be reused between builds. Never keep a helper that was not requested.
+  rm -f "${RESOURCES_DIR}/bin/nexuscua-stage"
+  if [[ -n "${CUA_STAGE_PATH}" ]]; then
+    if [[ ! -x "${CUA_STAGE_PATH}" ]]; then
+      echo "missing CUA stage helper: ${CUA_STAGE_PATH}" >&2
+      exit 1
+    fi
+    cp "${CUA_STAGE_PATH}" "${RESOURCES_DIR}/bin/nexuscua-stage"
+    chmod 0755 "${RESOURCES_DIR}/bin/nexuscua-stage"
+    require_macho_architecture "${RESOURCES_DIR}/bin/nexuscua-stage"
+  fi
 fi
 
 require_macho_architecture "${MACOS_CONTENTS_DIR}/${EXECUTABLE_NAME}"
@@ -372,6 +385,9 @@ if [[ "${NEXUS_DESKTOP_SKIP_CODESIGN:-0}" != "1" ]] && command -v codesign >/dev
     else
       codesign_target "${RESOURCES_DIR}/bin/nexuscua"
     fi
+  fi
+  if [[ -x "${RESOURCES_DIR}/bin/nexuscua-stage" ]]; then
+    codesign_target "${RESOURCES_DIR}/bin/nexuscua-stage"
   fi
   codesign_target "${MACOS_CONTENTS_DIR}/${EXECUTABLE_NAME}"
   codesign_target "${APP_BUNDLE}"

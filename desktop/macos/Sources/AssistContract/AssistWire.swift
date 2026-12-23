@@ -6,7 +6,7 @@ import Darwin
 
 public struct AssistFrame: Codable, Equatable {
   public enum Kind: String, Codable {
-    case hello, ready, restore, show, submit, stop, review, progress, result, failure
+    case hello, ready, restore, show, hide, submit, redirect, stop, review, progress, result, failure
   }
   public let version: Int
   public let kind: Kind

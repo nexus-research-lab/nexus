@@ -132,8 +132,8 @@ func TestPinnedCUAVersionMatchesGoModule(t *testing.T) {
 	if match == nil {
 		t.Fatal("go.mod does not require the nexus-cua Go SDK")
 	}
-	if string(match[1]) != pinnedCUAVersion {
-		t.Fatalf("pinnedCUAVersion = %q, go.mod SDK = %q; bump them together", pinnedCUAVersion, match[1])
+	if string(match[1]) != pinnedCUASDKVersion {
+		t.Fatalf("pinnedCUASDKVersion = %q, go.mod SDK = %q; bump them together", pinnedCUASDKVersion, match[1])
 	}
 	for name, digest := range pinnedCUAArchiveSHA256 {
 		if !strings.Contains(name, "-"+pinnedCUAVersion+"-") || !sha256Pattern.MatchString(digest) {

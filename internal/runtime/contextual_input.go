@@ -83,6 +83,7 @@ const (
 	ContextualInputNameThreads            = "threads"
 	ContextualInputNameAutomation         = "automation"
 	ContextualInputNameAutomationDelivery = "automation_delivery"
+	ContextualInputNameComputerUse        = "computer_use"
 
 	ContextualInputPriorityExecution          = 600
 	ContextualInputPriorityTransport          = 500

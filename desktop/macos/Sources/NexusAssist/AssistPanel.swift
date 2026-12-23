@@ -40,30 +40,22 @@ struct AssistPanel: View {
             }.contentShape(Rectangle())
           }.help("展开")
         } else {
-          logo.overlay {
-            Menu {
-              Text(model.recipient)
-              Button("在 Nexus 中查看", action: model.review)
-              Button("收起助手") { model.resize(small: true) }
-              Button("关闭助手") { NSApp.terminate(nil) }.disabled(model.pending != nil)
-            } label: {
-              Color.clear
-            }.menuStyle(.borderlessButton).menuIndicator(.hidden)
-              .accessibilityLabel("更多操作").help("更多操作")
-          }
-          DraftEditor(text: $model.draft, focus: editorFocus, submit: model.submit)
+          logo
+          DraftEditor(text: $model.draft, placeholder: model.dedicated ? "想在电脑上做什么？" : "发给 " + model.agent + "…",
+                      focus: editorFocus, submit: model.submit)
             .frame(height: model.editorHeight)
-            .help(model.pending == nil ? "回车发送，Shift + 回车换行" : "可以继续输入，等本轮结束后再发送")
-            .overlay(alignment: .leading) {
-              if model.draft.isEmpty {
-                Text(model.agent.hasPrefix("Nexus Assist · ") ? "想在电脑上做什么？" : "发给 " + model.agent + "…")
-                  .font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1).allowsHitTesting(false)
-              }
-            }
+            .help(model.pending == nil ? "回车发送，Shift + 回车换行" : model.dedicated ? "回车发送，立即改变接下来的操作" : "可以继续输入，等本轮结束后再发送")
+          Menu {
+            Button("查看会话记录", action: model.review)
+            Button("关闭助手") { NSApp.terminate(nil) }.disabled(model.pending != nil)
+          } label: {
+            Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium))
+          }
+          .menuStyle(.button).menuIndicator(.hidden).buttonStyle(HoverIcon(width: 28, height: 32))
+          .fixedSize().accessibilityLabel("更多操作").help("更多操作")
           Button { model.resize(small: true) } label: {
             Image(systemName: "minus").font(.system(size: 13, weight: .medium))
-              .frame(width: 28, height: 32).contentShape(Rectangle())
-          }.accessibilityLabel("收起助手").help("收起助手")
+          }.buttonStyle(HoverIcon(width: 28, height: 32)).accessibilityLabel("收起助手").help("收起助手")
         }
         if model.pending != nil {
           Button(action: model.stop) {
@@ -71,8 +63,9 @@ struct AssistPanel: View {
               .foregroundStyle(paper)
               .frame(width: model.collapsed ? 30 : 36, height: model.collapsed ? 30 : 36).background(ink, in: Circle())
           }.help("停止生成").accessibilityLabel("停止生成")
-        } else if !model.collapsed {
-          let empty = model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let empty = model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if !model.collapsed && (model.pending == nil || model.dedicated && !empty) {
           Button(action: model.submit) {
             Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold))
               .foregroundStyle(.white)
@@ -112,17 +105,26 @@ struct AssistPanel: View {
         Spacer()
         Button(action: model.review) {
           HStack(spacing: 4) {
-            Text("Nexus 会话")
+            Text("会话记录")
             Image(systemName: "arrow.up.right")
           }
         }.foregroundStyle(accent)
         Button(action: model.dismissReply) {
-          Image(systemName: "xmark").frame(width: 24, height: 24).contentShape(Rectangle())
-        }.foregroundStyle(.secondary).help("关闭卡片").accessibilityLabel("关闭卡片")
+          Image(systemName: "xmark")
+        }.buttonStyle(HoverIcon(width: 24, height: 24)).foregroundStyle(.secondary).help("关闭卡片").accessibilityLabel("关闭卡片")
       }.font(.system(size: 12, weight: .medium)).frame(height: 49)
       ScrollView {
-        Text(model.reply).font(.system(size: 14)).foregroundStyle(ink).textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading)
+        ReplyText(model.reply).foregroundStyle(ink)
+          .padding(.bottom, model.replyOverflows ? 18 : 0)
+      }
+      .scrollIndicators(model.replyOverflows ? .automatic : .never)
+      .mask {
+        // Longer replies fade out, so the edge reads as "scroll for more".
+        VStack(spacing: 0) {
+          Color.black
+          LinearGradient(colors: [.black, model.replyOverflows ? .clear : .black], startPoint: .top, endPoint: .bottom)
+            .frame(height: 22)
+        }
       }
       if model.offersFollowUp {
         HStack(spacing: 8) {
@@ -174,6 +176,27 @@ struct AssistPanel: View {
   }
 }
 
+private struct HoverIcon: ButtonStyle {
+  let width: CGFloat
+  let height: CGFloat
+  func makeBody(configuration: Configuration) -> some View {
+    Surface(configuration: configuration, width: width, height: height)
+  }
+
+  private struct Surface: View {
+    let configuration: Configuration
+    let width: CGFloat
+    let height: CGFloat
+    @State private var hovering = false
+    var body: some View {
+      configuration.label.frame(width: width, height: height).contentShape(Rectangle())
+        .background(Color.primary.opacity(configuration.isPressed ? 0.16 : hovering ? 0.09 : 0),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onHover { hovering = $0 }
+    }
+  }
+}
+
 private struct ThinkingIndicator: View {
   let tint: Color
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -190,52 +213,5 @@ private struct ThinkingIndicator: View {
     }
     .accessibilityElement(children: .ignore).accessibilityLabel("正在思考")
     .onAppear { raised = true }
-  }
-}
-
-private struct DraftEditor: NSViewRepresentable {
-  @Binding var text: String
-  let focus: Int
-  let submit: () -> Void
-  func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-  func makeNSView(context: Context) -> NSScrollView {
-    let scroll = NSTextView.scrollableTextView()
-    let editor = scroll.documentView as! NSTextView
-    editor.isRichText = false
-    editor.isAutomaticQuoteSubstitutionEnabled = false
-    editor.drawsBackground = false
-    editor.font = .systemFont(ofSize: 15)
-    editor.setAccessibilityLabel("给 Nexus 发消息")
-    editor.textContainerInset = NSSize(width: 0, height: 1)
-    editor.textContainer?.lineFragmentPadding = 0
-    editor.delegate = context.coordinator
-    scroll.drawsBackground = false
-    DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) }
-    return scroll
-  }
-
-  func updateNSView(_ view: NSScrollView, context: Context) {
-    guard let editor = view.documentView as? NSTextView, !editor.hasMarkedText() else { return }
-    if editor.string != text { editor.string = text }
-    if context.coordinator.owner.focus != focus {
-      editor.window?.makeFirstResponder(editor)
-      editor.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
-    }
-    context.coordinator.owner = self
-  }
-
-  final class Coordinator: NSObject, NSTextViewDelegate {
-    var owner: DraftEditor
-    init(_ owner: DraftEditor) { self.owner = owner }
-    func textDidChange(_ notification: Notification) {
-      if let editor = notification.object as? NSTextView { owner.text = editor.string }
-    }
-    func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-      guard selector == #selector(NSResponder.insertNewline(_:)), !textView.hasMarkedText(),
-            NSApp.currentEvent?.modifierFlags.contains(.shift) != true else { return false }
-      owner.submit()
-      return true
-    }
   }
 }

@@ -26,26 +26,26 @@ async function wake(command: AssistCommand) {
   await act(async () => { window.dispatchEvent(new Event("nexus-assist-wake")); });
 }
 
-async function setup(enabled = true, agentId = "agent", missingDefault = false) {
+async function setup(enabled = true, agentId = "agent", missingDefault = false, dedicated = false) {
   invoke.mockResolvedValue({ enabled });
   if (enabled) unregister = registerAssistHost("host", vi.fn());
   const auth = { status: { authenticated: true, user_id: "u" } } as AuthContextValue;
   const send = vi.fn(async (_, options) => { options.onPrepared("client"); });
   const stop = vi.fn();
   const enqueue = vi.fn(async (...args: unknown[]) => {
-    (args[5] as (id: string) => void)("client");
+    (args[5] as (id: string) => void)(args[1] === "guide" ? "redirect" : "client");
   });
   const hook = renderHook(({ key, messages, connected = true }: { key: string; messages: unknown[]; connected?: boolean }) => {
     useDesktopAssist(key, { agent_id: agentId, name: "A" }, {
       live_round_ids: [], pending_permissions: [], session_key: key, ws_state: connected ? "connected" : "reconnecting",
       send_message: send, enqueue_input_queue_message: enqueue, stop_generation: stop, messages, input_queue_items: [],
-    } as unknown as Parameters<typeof useDesktopAssist>[2], false, missingDefault);
+    } as unknown as Parameters<typeof useDesktopAssist>[2], dedicated, missingDefault);
   }, {
     initialProps: { key: "dm", messages: [] } as { key: string; messages: unknown[]; connected?: boolean },
     wrapper: ({ children }: { children: ReactNode }) =>
       <AUTH_CONTEXT.Provider value={auth}>{children}</AUTH_CONTEXT.Provider>,
   });
-  await act(async () => { await launchAssist(false); });
+  await act(async () => { await launchAssist(dedicated); });
   return { ...hook, enqueue, send, stop };
 }
 
@@ -157,4 +157,35 @@ it("ends silent and unconfirmed stop waits without replay", async () => {
   await vi.advanceTimersByTimeAsync(10000);
   expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "failure", id: "2" }));
   expect(send).toHaveBeenCalledTimes(2);
+});
+
+it("sends a new instruction into the running round and shows the current move", async () => {
+  const { rerender, enqueue, send } = await setup(true, "agent", false, true);
+  await wake({ op: "submit", id: "1", text: "hello" });
+  const move = { type: "tool_use", id: "t", name: "mcp__nexus__act", input: { say: "打开 PyCharm", steps: [{ do: "open" }] } };
+  rerender({ key: "dm", messages: [user, { ...answer, content: [...answer.content, move], stop_reason: "tool_use" }] });
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "progress", text: "打开 PyCharm" }));
+  await wake({ op: "redirect", id: "1", text: "换成 Python" });
+  expect(enqueue).toHaveBeenCalledWith("换成 Python", "guide", [], [], false, expect.any(Function));
+  expect(send).toHaveBeenCalledOnce();
+  const done = { ...answer, stream_status: "done", stop_reason: "end_turn" };
+  invoke.mockClear();
+  rerender({ key: "dm", messages: [user, done] });
+  expect(invoke).not.toHaveBeenCalledWith("app.assist", expect.objectContaining({ state: "result" }));
+  // The round ended before it was read, so the answer belongs to the new round.
+  const next = { ...user, client_message_id: "redirect", round_id: "round-2" };
+  rerender({ key: "dm", messages: [user, done, next, { ...done, round_id: "round-2", content: [{ type: "text", text: "换好了" }] }] });
+  expect(invoke).toHaveBeenLastCalledWith("app.assist", expect.objectContaining({ state: "result", text: "换好了" }));
+});
+
+it("keeps the start of a long result within the panel's limit", async () => {
+  const { rerender } = await setup();
+  await wake({ op: "submit", id: "1", text: "hello" });
+  const text = "```html\n" + "字".repeat(4000);
+  rerender({ key: "dm", messages: [user, { ...answer, content: [{ type: "text", text }], stream_status: "done", stop_reason: "end_turn" }] });
+  const sent = invoke.mock.lastCall?.[1] as { state: string; text: string };
+  expect(sent.state).toBe("result");
+  expect(sent.text.startsWith("```html\n字")).toBe(true);
+  expect(sent.text.endsWith("字\n\n…完整内容见会话记录")).toBe(true);
+  expect(new TextEncoder().encode(sent.text).length).toBeLessThan(8192);
 });

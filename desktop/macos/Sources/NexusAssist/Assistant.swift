@@ -19,17 +19,21 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
   @Published private(set) var failed = false
   @Published private(set) var editorHeight: CGFloat = 22
   var recipient: String { agent.lowercased() == "nexus assist · nexus" ? "Nexus Assist" : agent }
+  var dedicated: Bool { agent.hasPrefix("Nexus Assist · ") }
   var thinking: Bool { pending != nil && reply.isEmpty && !hiddenProgress }
-  var offersFollowUp: Bool { pending == nil && !failed && !reply.isEmpty && draft.isEmpty }
+  var offersFollowUp: Bool { !dedicated && pending == nil && !failed && !reply.isEmpty && draft.isEmpty }
   var barHeight: CGFloat { collapsed ? 44 : 34 + editorHeight }
   @Published var pending: UUID?
+  @Published private(set) var replyOverflows = false
+  private var measured = (text: "", width: CGFloat(0), height: CGFloat(0))
   private var hiddenProgress = false
   private var lastEscape: TimeInterval?
+  private var redirected: (text: String, at: TimeInterval)?
   private var connection: UUID?
   private var reader: Task<Void, Never>?
   private lazy var panel = FloatingPanel(
     contentRect: NSRect(x: 0, y: 0, width: 480, height: 56),
-    styleMask: [.borderless], backing: .buffered, defer: false)
+    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
 
   static func main() {
     let app = NSApplication.shared
@@ -92,12 +96,21 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
       reply = frame.text
       layoutPanel()
     case .show where frame.id == connection: show()
+    // A running turn continues. Showing the panel again brings back its state.
+    case .hide where frame.id == connection: panel.orderOut(nil)
     case .progress, .result, .failure:
       guard pending == frame.id else { return }
       if frame.kind == .progress && hiddenProgress { return }
       reply = frame.text
       failed = frame.kind == .failure
-      if frame.kind != .progress { pending = nil }
+      if frame.kind != .progress {
+        pending = nil
+        // An instruction sent as the turn ended was not picked up. Give it back.
+        if let last = redirected, ProcessInfo.processInfo.systemUptime - last.at < 1, draft.isEmpty {
+          draft = last.text
+        }
+        redirected = nil
+      }
       layoutPanel()
     default: throw AssistFrame.Failure.invalid
     }
@@ -111,8 +124,15 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
         panel.setFrameTopLeftPoint(NSPoint(x: area.midX - panel.frame.width / 2, y: area.maxY - 18))
       }
     }
-    NSApp.activate(ignoringOtherApps: true)
+    // The user's app stays active, so the assistant sees and works in that app.
     panel.makeKeyAndOrderFront(nil)
+  }
+
+  // Keystrokes reach the app being operated only while its own window has the keyboard.
+  private func returnKeyboard() {
+    guard dedicated, panel.isKeyWindow else { return }
+    panel.orderOut(nil)
+    panel.orderFrontRegardless()
   }
 
   func resize(small: Bool) {
@@ -130,7 +150,12 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     }
     let lines = height(draft.hasSuffix("\n") ? draft + " " : draft, font: 15, inset: 144)
     editorHeight = min(76, max(22, lines + 3))
-    let card = 79 + min(130, max(24, height(reply, font: 14, inset: 52) + 6)) + (offersFollowUp ? 42 : 0)
+    if measured.text != reply || measured.width != width {
+      measured = (reply, width, reply.isEmpty ? 0 : ReplyText.height(reply, width: width - 46))
+    }
+    let room = max(130, min(320, (screen?.visibleFrame.height ?? 900) * 0.4))
+    replyOverflows = measured.height > room
+    let card = 79 + min(room, max(24, measured.height)) + (offersFollowUp ? 42 : 0)
     let extra: CGFloat = thinking ? 38 : reply.isEmpty ? 0 : card
     let size = NSSize(width: width, height: barHeight + (collapsed ? 0 : extra))
     let old = panel.frame
@@ -147,21 +172,31 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
 
   func submit() {
     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard pending == nil, !text.isEmpty else { return }
+    guard !text.isEmpty, pending == nil || dedicated else { return }
     guard text.utf8.count <= 4096 else {
       failed = true
       reply = "消息过长，请分段发送"
       layoutPanel()
       return
     }
+    if let pending {
+      redirected = (text, ProcessInfo.processInfo.systemUptime)
+      hiddenProgress = false
+      send(.init(.redirect, id: pending, text: text))
+      draft = ""
+      returnKeyboard()
+      return
+    }
     let id = UUID()
     lastEscape = nil
+    redirected = nil
     hiddenProgress = false
     pending = id
     failed = false
     reply = ""
     send(.init(.submit, id: id, text: text))
     draft = ""
+    returnKeyboard()
   }
 
   func stop() {

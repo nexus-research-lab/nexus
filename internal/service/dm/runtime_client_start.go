@@ -17,6 +17,7 @@ import (
 	"github.com/nexus-research-lab/nexus/internal/protocol"
 	runtimectx "github.com/nexus-research-lab/nexus/internal/runtime"
 	"github.com/nexus-research-lab/nexus/internal/runtime/clientopts"
+	agentsvc "github.com/nexus-research-lab/nexus/internal/service/agent"
 	goalsvc "github.com/nexus-research-lab/nexus/internal/service/goal"
 	"github.com/nexus-research-lab/nexus/internal/service/orchestration"
 	"github.com/nexus-research-lab/nexus/internal/service/runtimehost"
@@ -77,6 +78,7 @@ type dmClientStart struct {
 	selection              runtimeselectionsvc.Selection
 	options                agentclient.Options
 	runtimeProvider        string
+	vision                 bool
 	toolSurfaceFingerprint string
 	toolSurfaceComplete    bool
 }
@@ -201,6 +203,9 @@ func (c *dmClientStart) resolvePermission() error {
 	if sessionMode == "" && c.resident != nil && c.resident.isThread() {
 		sessionMode = c.s.coordinatorPermissionMode(c.ctx, c.resident)
 	}
+	if sessionMode == "" {
+		sessionMode = desktopAssistPermissionMode(c.agent, c.sessionKey, c.request)
+	}
 	c.permissionMode = resolvePermissionMode(
 		c.request.PermissionMode,
 		sessionMode,
@@ -218,6 +223,11 @@ func (c *dmClientStart) resolvePermission() error {
 	return nil
 }
 
+// desktopAssist 表示主智能体的桌面助手私聊：直接操作、低思考强度，不分派后台工作。
+func (c *dmClientStart) desktopAssist() bool {
+	return isDesktopAssist(c.agent, c.sessionKey)
+}
+
 func (c *dmClientStart) resolvePrompts() error {
 	var err error
 	if !c.scopedPolicyActive || !c.scopedPolicy.DisableSkills {
@@ -226,7 +236,9 @@ func (c *dmClientStart) resolvePrompts() error {
 			return err
 		}
 	}
-	if resident := c.resident.residentPrompt(); resident != nil {
+	if c.desktopAssist() {
+		c.dynamicPrompt, err = c.s.Agents.BuildResidentPrompt(c.ctx, c.agent, agentsvc.ResidentPrompt{Kind: agentsvc.ResidentDesktopAssist})
+	} else if resident := c.resident.residentPrompt(); resident != nil {
 		c.dynamicPrompt, err = c.s.Agents.BuildResidentPrompt(c.ctx, c.agent, *resident)
 	} else {
 		c.dynamicPrompt, err = c.s.Agents.BuildRuntimePrompt(c.ctx, c.agent)
@@ -385,6 +397,7 @@ func (c *dmClientStart) resolveTools() error {
 			WorkbenchRoomID:    textutil.PointerValue(c.session.RoomID),
 			WorkspacePath:      workspacePath,
 			CommandContext:     c.commandContext, CommandReceipts: c.commandReceipts,
+			Redirected: c.redirected(),
 		})
 		if err != nil {
 			return err
@@ -409,6 +422,9 @@ func (c *dmClientStart) buildOptions() error {
 	}
 	if strings.TrimSpace(c.selection.Effort) == "" {
 		c.selection.Effort = c.resident.defaultEffort()
+		if c.desktopAssist() {
+			c.selection.Effort = "low"
+		}
 	}
 	if err = c.s.Agents.EnsureRuntimeVisionSettingsProjection(*c.agent, c.selection.VisionProvider, c.selection.VisionModel); err != nil {
 		return err
@@ -418,7 +434,11 @@ func (c *dmClientStart) buildOptions() error {
 		toolPolicy = &c.scopedPolicy.ToolPolicy
 	}
 	allowedTools, disallowedTools := resolveDMRuntimeToolPolicy(c.agent.Options, toolPolicy, c.s.RuntimeImagegenDefaultEnabled(c.ctx))
-	if denied := c.resident.deniedTools(); len(denied) > 0 {
+	denied, basePrompt := c.resident.deniedTools(), c.resident.basePrompt()
+	if c.desktopAssist() {
+		denied, basePrompt = desktopAssistDeniedTools, agentsvc.DesktopAssistBasePrompt()
+	}
+	if len(denied) > 0 {
 		allowedTools = slices.DeleteFunc(allowedTools, func(tool string) bool { return slices.Contains(denied, tool) })
 		disallowedTools = append(disallowedTools, denied...)
 	}
@@ -434,7 +454,7 @@ func (c *dmClientStart) buildOptions() error {
 		DisabledSkillIDs:      c.disabledSkillNames,
 		AdditionalDirectories: scopedSessionAdditionalDirectories(c.session, c.scopedPolicyActive),
 		SessionWorkspace:      c.sessionWorkspace,
-		BasePrompt:            c.resident.basePrompt(),
+		BasePrompt:            basePrompt,
 		StablePrompt:          c.stablePrompt(),
 		DynamicPrompt:         c.dynamicPrompt,
 		ResumeSessionID:       textutil.FirstNonEmpty(c.forkSourceSessionID, textutil.PointerValue(c.session.SessionID)),
@@ -451,6 +471,7 @@ func (c *dmClientStart) buildOptions() error {
 	)
 	resolvedProvider := c.selection.Provider
 	if runtimeConfig != nil {
+		c.vision = runtimeConfig.Vision
 		resolvedProvider = textutil.FirstNonEmpty(runtimeConfig.Provider, resolvedProvider)
 	}
 	c.runtimeProvider = clientopts.ResolvedRuntimeProvider(resolvedProvider, c.options)
@@ -470,7 +491,7 @@ func (c *dmClientStart) buildOptions() error {
 // 主智能体的常驻对话（主窗口、项目协调者与各自后台线程）统一走线程协作，不带 Goal/Execution 编排，
 // 只有已绑定旧 Goal 的续跑轮次保留，旧会话的 Goal 能收尾。
 func (c *dmClientStart) stablePrompt() string {
-	if c.resident != nil {
+	if c.resident != nil || c.desktopAssist() {
 		if _, bound := c.goalAuthority.Load(); !bound {
 			return ""
 		}
@@ -612,6 +633,7 @@ func (c *dmClientStart) connect() (dmClientPreparation, error) {
 		subagentCommandAuthority: c.subagentCommandAuthority,
 		permissionMode:           c.permissionMode,
 		connectorContext:         c.connectorContext,
+		vision:                   c.vision,
 	}, nil
 }
 

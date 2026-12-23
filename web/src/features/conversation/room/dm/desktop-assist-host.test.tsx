@@ -18,6 +18,9 @@ vi.mock("@/config/runtime-options", () => ({
 vi.mock("./desktop-assist-session", () => ({
   default: ({ sessionKey }: { sessionKey: string }) => <output>{sessionKey}</output>,
 }));
+vi.mock("./desktop-assist-readiness", () => ({
+  default: ({ openings }: { openings: number }) => <p>ready {openings}</p>,
+}));
 
 function layout(owner?: string) {
   const auth = { status: { authenticated: Boolean(owner), user_id: owner } } as AuthContextValue;
@@ -52,4 +55,13 @@ it("opens the dedicated session on an explicit Assist startup", async () => {
   invoke.mockResolvedValue({ enabled: true, launch: true });
   render(layout("owner"));
   expect((await screen.findByRole("status")).textContent).toContain("desktop-assist-");
+});
+
+it("prepares Computer Use once the assistant is opened", async () => {
+  invoke.mockResolvedValue({ enabled: true });
+  render(layout("owner"));
+  await waitFor(() => expect(canLaunchAssist()).toBe(true));
+  expect(screen.queryByText(/^ready/)).toBeNull();
+  window.dispatchEvent(new Event("nexus-assist-launch"));
+  await screen.findByText("ready 1");
 });

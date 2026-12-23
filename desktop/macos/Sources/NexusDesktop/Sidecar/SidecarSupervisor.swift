@@ -322,6 +322,10 @@ final class SidecarSupervisor {
     if let mode = DesktopKeychainMode(environmentValue: environment["NEXUS_DESKTOP_KEYCHAIN_MODE"]) {
       return mode
     }
+    // 自带独立数据目录的预览包只用自己的密钥文件，不读取正式版的 Keychain 条目。
+    if Bundle.main.object(forInfoDictionaryKey: "NexusDefaultStateRoot") != nil {
+      return .file
+    }
     if locator.projectRoot != nil {
       return .file
     }

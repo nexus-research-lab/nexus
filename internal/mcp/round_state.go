@@ -30,6 +30,8 @@ type RoundContext struct {
 	CommandReceipts *CommandReceiptState
 	CommandAttempts *CommandAttemptState
 	SubagentControl runtimectx.SubagentControl
+	// Redirected 报告本轮是否收到了尚未交给模型的新指示；仅桌面助手提供，用于中止连续操作。
+	Redirected func() bool
 }
 
 // CommandAttemptState 保存一次 physical round 内的有界传输失败计数。

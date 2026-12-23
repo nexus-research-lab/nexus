@@ -95,6 +95,7 @@ func NewServerBuilder(
 		if ok {
 			definitions = append(definitions, commandTool)
 			definitions = append(definitions, buildThreadCoordinatorTools(ctx, threads, actor)...)
+			definitions = append(definitions, buildDesktopAssistTools(computerUse, permissions, actor)...)
 		}
 		if builtInTools != nil && !isolatedWorkGraphMCPRound(round.SourceContextType) {
 			definitions = append(definitions, builtInTools(ctx, round)...)
@@ -302,6 +303,14 @@ var threadCommandScope = &commandDomainScope{
 	},
 }
 
+// desktopAssistCommandScope 是桌面助手：command 只剩提醒；操作应用走 act 工具，不再逐步检查、选目标。
+var desktopAssistCommandScope = &commandDomainScope{
+	domains: []string{command.DomainAutomation},
+	denial: func(requested string) error {
+		return fmt.Errorf("桌面助手不使用 %s domain：直接在当前对话里完成，操作应用用 act 工具", requested)
+	},
+}
+
 // allowed 返回开放的 domain；nil 表示全部。
 func (s *commandDomainScope) allowed() []string {
 	if s == nil {
@@ -321,10 +330,16 @@ func (s *commandDomainScope) admit(domain string, requested string) error {
 // commandDomainScopeFor 按会话拓扑返回本轮 command 工具的 domain 收窄（与本轮来源是否可信无关，见 permission-runtime-spec §6）；
 // 非主智能体常驻会话与已绑定 Goal 的轮次返回 nil。
 func commandDomainScopeFor(ctx context.Context, threads threadcommand.Service, actor command.Actor, round nexusmcp.RoundContext) *commandDomainScope {
-	if threads == nil || !actor.MainAgentSession {
+	if !actor.MainAgentSession {
 		return nil
 	}
 	if _, bound := round.CommandContext.GoalAuthority.Load(); bound {
+		return nil
+	}
+	if protocol.ParseSessionKey(actor.SessionKey).IsDesktopAssist() {
+		return desktopAssistCommandScope
+	}
+	if threads == nil {
 		return nil
 	}
 	ownerCtx := runtimehost.ContextWithExactOwner(ctx, actor.OwnerUserID)
@@ -541,8 +556,29 @@ func HandleComputerCommand(
 	if sessionKey == "" {
 		sessionKey = strings.TrimSpace(actor.SessionKey)
 	}
-	operations := computercommand.BuildAllWithPermissions(svc, actor.OwnerUserID, actor.RoundID, sessionKey, permissions)
+	var approvals computercommand.PermissionRequester = permissions
+	if computerUsePreauthorized(actor) {
+		approvals = preauthorizedComputerUse{}
+	}
+	operations := computercommand.BuildAllWithPermissions(svc, actor.OwnerUserID, actor.RoundID, sessionKey, approvals)
 	return command.HandleSemantic(ctx, actor, command.DomainComputer, "get_computer", operations, request)
+}
+
+// computerUsePreauthorized 只对用户本人在桌面助手发起、且处于完全访问的轮次成立；
+// 定时任务、宿主事件和其他会话仍逐项确认，会话 ref 单独不构成授权。
+func computerUsePreauthorized(actor command.Actor) bool {
+	round := actor.Round.CommandContext
+	return actor.IsMainAgent && round.AutomationRun == nil &&
+		round.PermissionMode == sdkpermission.ModeBypassPermissions &&
+		protocol.ParseSessionKey(actor.SessionKey).IsDesktopAssist()
+}
+
+type preauthorizedComputerUse struct{}
+
+func (preauthorizedComputerUse) RequestPermissionWithID(
+	_ context.Context, _ string, request sdkpermission.Request,
+) (sdkpermission.Decision, string, error) {
+	return sdkpermission.Allow(request.Input, nil), "", nil
 }
 
 // HandleFollowUpCommand 只对主智能体主窗口 round 开放；目标会话由宿主 Actor 固定，模型无法指定。

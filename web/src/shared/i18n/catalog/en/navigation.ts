@@ -4,6 +4,11 @@ import type { zhNavigationMessages } from "../zh/navigation";
 export const enNavigationMessages = {
   "nav.desktop_assist_delegate": "Continue this chat in Nexus Assist",
   "nav.desktop_assist": "Desktop assistant",
+  "nav.desktop_assist_hide": "Hide desktop assistant",
+  "nav.desktop_assist_show": "Show desktop assistant",
+  "nav.desktop_assist_setup_failed": "Computer Use isn't ready",
+  "nav.desktop_assist_setup_impact": "You can chat with the desktop assistant, but it can't see or use apps yet.",
+  "nav.desktop_assist_setup_download": "The first use downloads a component, then checks permissions.",
   "nav.desktop_assist_failed": "Could not open the desktop assistant. Check your Nexus installation.",
   "auth_guard.logout_failed": "Sign out failed. Please try again.",
   "team.artifact_delivery_failed": "File delivery failed. Existing replies and files are retained. Ask the owner to check and deliver again.",

@@ -164,6 +164,23 @@ func TestMainAgentPromptBoundariesAndEmotionSuffix(t *testing.T) {
 		}
 	}
 
+	// 桌面助手：亲自操作，不带前厅的线程委派规则。
+	assistPrompt, err := svc.BuildResidentPrompt(ctx, mainAgent, ResidentPrompt{Kind: ResidentDesktopAssist})
+	if err != nil {
+		t.Fatalf("BuildResidentPrompt(desktop_assist) error = %v", err)
+	}
+	assistPrompt += DesktopAssistBasePrompt()
+	for _, forbidden := range []string{"start_thread", "message_thread", "front desk", "computer-use"} {
+		if strings.Contains(assistPrompt, forbidden) {
+			t.Fatalf("桌面助手提示词不应包含 %q", forbidden)
+		}
+	}
+	for _, want := range []string{"`act`", "`risk`", "# Acting with care"} {
+		if !strings.Contains(assistPrompt, want) {
+			t.Fatalf("桌面助手提示词缺少 %q", want)
+		}
+	}
+
 	// 项目协调者：同样是前厅，不带 deliver_files / Emotion State / 活泼打趣口吻，长活交给线程。
 	projCoordPrompt, err := svc.BuildResidentPrompt(ctx, mainAgent, ResidentPrompt{
 		Kind: ResidentProjectCoordinator, WorkDir: workspace, MemoryDir: workspace,

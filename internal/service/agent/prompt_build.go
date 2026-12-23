@@ -49,6 +49,11 @@ var projectCoordinatorPrompt string
 //go:embed prompt_project_thread.md
 var projectThreadPrompt string
 
+// 桌面助手直接在用户眼前操作应用，不分派后台线程。
+//
+//go:embed prompt_desktop_assist.md
+var desktopAssistPrompt string
+
 var defaultWorkspacePromptFiles = []string{
 	"USER.md",
 	"SOUL.md",
@@ -73,6 +78,8 @@ const (
 	ResidentMainThread         ResidentKind = "main_thread"
 	ResidentProjectCoordinator ResidentKind = "project_coordinator"
 	ResidentProjectThread      ResidentKind = "project_thread"
+	// ResidentDesktopAssist 是桌面助手专用私聊，只借用提示词装配，不进入常驻会话的 inbox。
+	ResidentDesktopAssist ResidentKind = "desktop_assist"
 )
 
 // ResidentPrompt 是常驻对话提示词需要的语境；随对话稳定，不随轮次变化，不破坏 prompt cache。
@@ -98,6 +105,12 @@ func (s *Service) BuildRuntimePrompt(ctx context.Context, agentValue *protocol.A
 // MainWindowBasePrompt 是主窗口与项目协调者共用的前厅底座提示词，替换 runtime 内置编码型底座；后台线程仍用内置底座。
 func MainWindowBasePrompt() string {
 	return strings.TrimSpace(mainWindowBasePrompt)
+}
+
+// DesktopAssistBasePrompt 沿用前厅底座的系统、谨慎与工具规则，只把“交给后台”的身份换成亲自操作。
+func DesktopAssistBasePrompt() string {
+	_, rules, _ := strings.Cut(mainWindowBasePrompt, "\n\n")
+	return "You help the user live on their own desktop. You carry out what they ask yourself, in the apps on their screen.\n\n" + strings.TrimSpace(rules)
 }
 
 // BuildResidentPrompt 构建主窗口以外常驻对话的附加提示词：主智能体人设加对话语境，项目对话的工作目录换成项目目录。
@@ -202,6 +215,8 @@ func (scope promptBuildScope) conversationPrompt() string {
 		return mainWindowPrompt
 	}
 	switch scope.resident.Kind {
+	case ResidentDesktopAssist:
+		return desktopAssistPrompt
 	case ResidentMainThread:
 		return strings.TrimSpace(mainThreadPrompt) + "\n\n" + strings.TrimSpace(threadCommonPrompt)
 	case ResidentProjectThread:

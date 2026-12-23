@@ -16,6 +16,8 @@ type TargetOptions struct {
 	Actions              []nexuscua.ActionKind `json:"allowed_actions"`
 	AllowForegroundInput bool                  `json:"allow_foreground_input"`
 	TTLSeconds           uint32                `json:"ttl_seconds"`
+	// ReadOnly permits observation and guidance only. It cannot carry actions.
+	ReadOnly bool `json:"read_only"`
 }
 
 // TargetGrant is immutable approval input. The resulting session cannot exceed it.
@@ -25,12 +27,23 @@ type TargetGrant struct {
 	AllowForegroundInput bool                           `json:"allow_foreground_input"`
 	TTLSeconds           uint32                         `json:"ttl_seconds"`
 	ExpiresAt            time.Time                      `json:"expires_at"`
+	ReadOnly             bool                           `json:"read_only"`
+}
+
+func (g TargetGrant) mode() nexuscua.PermissionMode {
+	if g.ReadOnly {
+		return nexuscua.PermissionReadOnly
+	}
+	return nexuscua.PermissionBounded
 }
 
 func (r *Round) targetGrant(app nexuscua.DiscoveredApplication, caps nexuscua.DriverCapabilities, options TargetOptions) (TargetGrant, error) {
+	if options.ReadOnly && (len(options.Actions) > 0 || options.AllowForegroundInput) {
+		return TargetGrant{}, errors.New("Computer Use 只读授权不能包含动作或前台输入")
+	}
 	available := supportedRoundActions(caps.Actions)
 	requested := options.Actions
-	if len(requested) == 0 {
+	if len(requested) == 0 && !options.ReadOnly {
 		requested = available
 	}
 	allowed := make(map[nexuscua.ActionKind]bool, len(available))
@@ -69,5 +82,5 @@ func (r *Round) targetGrant(app nexuscua.DiscoveredApplication, caps nexuscua.Dr
 		return TargetGrant{}, errors.New("Computer Use 回合授权时限已到，请开始新回合")
 	}
 	return TargetGrant{Application: app, Actions: actions, AllowForegroundInput: options.AllowForegroundInput,
-		TTLSeconds: uint32(time.Until(expires) / time.Second), ExpiresAt: expires}, nil
+		TTLSeconds: uint32(time.Until(expires) / time.Second), ExpiresAt: expires, ReadOnly: options.ReadOnly}, nil
 }

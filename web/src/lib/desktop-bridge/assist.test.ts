@@ -19,6 +19,9 @@ afterEach(() => {
 it("separates global launch from explicit DM delegation", async () => {
   invoke.mockResolvedValue({ enabled: true });
   const prepare = vi.fn();
+  const opening = vi.fn();
+  window.addEventListener("nexus-assist-opening", opening);
+  cleanups.push(() => window.removeEventListener("nexus-assist-opening", opening));
   cleanups.push(registerAssistHost("host", prepare));
   cleanups.push(registerAssistTarget("dm", { agent: "agent", dedicated: false }));
   expect(hasAssistDelegate()).toBe(true);
@@ -27,6 +30,7 @@ it("separates global launch from explicit DM delegation", async () => {
   expect(invoke).not.toHaveBeenCalled();
   cleanups.push(registerAssistTarget("private", { agent: "main", dedicated: true }));
   await vi.waitFor(() => expect(isAssistSelected("private")).toBe(true));
+  expect(opening).toHaveBeenCalledOnce();
   await launchAssist(false);
   expect(isAssistSelected("dm")).toBe(true);
   expect(isAssistSelected("private")).toBe(false);

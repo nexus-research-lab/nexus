@@ -31,7 +31,16 @@ const READS = new Map([
     background_items: [], image_items: [], vision_items: [] }],
 ]);
 
+// Opening Assist checks Computer Use. A ready component keeps setup out of these suites.
+const COMPUTER_USE = "/nexus/v1/settings/runtime/computer-use";
+const COMPUTER_USE_READY = { installed: true, enabled: true, permissions: {
+  screen_capture: "granted", accessibility: "granted", input_control: "granted" } };
+
 export function appShellRead(method, pathname) {
+  if (method === "GET" && pathname === COMPUTER_USE ||
+      method === "POST" && pathname === COMPUTER_USE + "/permissions/check") {
+    return { data: COMPUTER_USE_READY };
+  }
   // getAuthStatus() unconditionally probes deployment multiplayer capability since 91877a042.
   // Default to disabled; suites that need multiplayer override this route explicitly.
   if (method === "GET" && pathname === "/nexus/v1/team/capabilities") {

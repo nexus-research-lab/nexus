@@ -26,7 +26,7 @@ import {
   SettingsDetailSection,
 } from "../shared/settings-detail-page";
 import { SETTINGS_CARD_CLASS_NAME, SETTINGS_CONTENT_BODY_CLASS_NAME } from "../shared/settings-panel-ui";
-import { PERMISSION_ORDER, useComputerUseSettingsController } from "./use-computer-use-settings-controller";
+import { requiredPermissions, useComputerUseSettingsController } from "@/hooks/settings/use-computer-use-settings-controller";
 
 type ComputerUseSettings = ReturnType<typeof useComputerUseSettingsController>;
 
@@ -48,8 +48,6 @@ const UNKNOWN_PERMISSION_STATE: PermissionStateView = {
   icon: <CircleDashed className={ICON_CLASS_NAME} />, labelKey: "settings.computer_use.permission_unknown", tone: "warning",
 };
 
-const SATISFIED_PERMISSIONS = new Set(["granted", "not_applicable"]);
-
 const ERROR_KEYS = {
   component: "settings.computer_use.failed",
   check: "settings.computer_use.check_failed",
@@ -64,7 +62,7 @@ const EXAMPLE_KEYS = [
 
 const MUTED_CLASS_NAME = getUiTypographyClassName({ role: "supporting", tone: "muted" });
 
-function PermissionRow({ name, value }: { name: (typeof PERMISSION_ORDER)[number]; value?: string }) {
+function PermissionRow({ name, state: value }: ReturnType<typeof requiredPermissions>[number]) {
   const { t } = useI18n();
   const state = PERMISSION_STATES[value ?? ""] ?? UNKNOWN_PERMISSION_STATE;
   return (
@@ -85,9 +83,9 @@ function PermissionRow({ name, value }: { name: (typeof PERMISSION_ORDER)[number
 
 function PermissionSection({ settings }: { settings: ComputerUseSettings }) {
   const { t } = useI18n();
-  const permissions = settings.status?.permissions;
-  const notRequired = PERMISSION_ORDER.every((key) => permissions?.[key] === "not_applicable");
-  const missing = PERMISSION_ORDER.filter((key) => !SATISFIED_PERMISSIONS.has(permissions?.[key] ?? ""));
+  const permissions = requiredPermissions(settings.status);
+  const notRequired = permissions.every((permission) => permission.state === "not_applicable");
+  const missing = permissions.filter((permission) => !permission.satisfied);
   const canSetup = !notRequired && missing.length > 0 && getDesktopPlatform() === "macos";
   const meta = notRequired ? null : (
     <span
@@ -119,7 +117,7 @@ function PermissionSection({ settings }: { settings: ComputerUseSettings }) {
         <p className={MUTED_CLASS_NAME} role="status">{t("settings.computer_use.permissions_not_required")}</p>
       ) : (
         <ul aria-label={t("settings.computer_use.permissions_title")} className={cn(SETTINGS_CARD_CLASS_NAME, "[&>li+li]:border-t [&>li+li]:border-(--divider-subtle-color)")}>
-          {PERMISSION_ORDER.map((key) => <PermissionRow key={key} name={key} value={permissions?.[key]} />)}
+          {permissions.map((permission) => <PermissionRow key={permission.name} {...permission} />)}
         </ul>
       )}
     </SettingsDetailSection>

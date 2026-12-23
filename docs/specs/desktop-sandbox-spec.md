@@ -329,7 +329,7 @@ These are internal fixes in the jointly released Nexus/nxs pair, not a new capab
 
 ### Full Access
 
-- Full Access is an explicit user choice to access local files available to the current OS account, including the host app directory, with **no sandbox isolation guarantee**.
+- Full Access is an explicit user choice, or the default for user-started turns in the dedicated desktop assistant session, to access local files available to the current OS account, including the host app directory, with **no sandbox isolation guarantee**.
 - It grants no administrator rights and does not bypass Nexus domain authorization. Remaining nxs safety checks are not a promise of isolation.
 - No separate OS identity is required solely to isolate Full Access tasks.
 - Leftover capability handshakes or lifecycle receipts must not be treated as isolation evidence.

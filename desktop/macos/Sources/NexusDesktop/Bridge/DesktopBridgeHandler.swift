@@ -28,6 +28,9 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
       self?.evaluate("window.dispatchEvent(new Event('nexus-assist-review'))")
       NSApp.activate(ignoringOtherApps: true)
       self?.webView?.window?.makeKeyAndOrderFront(nil)
+    },
+    changed: { [weak self] in
+      self?.evaluate("window.dispatchEvent(new CustomEvent('nexus-assist-panel', {detail: '\($0.rawValue)'}))")
     })
   private var permissionWizard: ComputerUsePermissionWizard?
 
@@ -143,6 +146,7 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
                                    agent: request.stringPayload("agent"))
         initialAssist = false
         didOpenAssist = true
+      case "hide": try assist.hide(host: key)
       case "take": return assist.take(key)
       case "update":
         try assist.update(key, id: request.stringPayload("id"),

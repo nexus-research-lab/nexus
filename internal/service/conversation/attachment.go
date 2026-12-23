@@ -127,6 +127,24 @@ func (c RuntimeContent) AppendText(suffix string) RuntimeContent {
 	return c
 }
 
+// AppendImage 追加一张宿主直接提供的图片；PlainText 不变，图片不进入用户消息的文本投影。
+func (c RuntimeContent) AppendImage(mimeType string, data []byte) RuntimeContent {
+	if len(data) == 0 || base64.StdEncoding.EncodedLen(len(data)) > runtimeImageMaxBase64Size {
+		return c
+	}
+	blocks := cloneRuntimeBlocks(c.blocks)
+	if len(blocks) == 0 && strings.TrimSpace(c.text) != "" {
+		blocks = append(blocks, map[string]any{"type": "text", "text": strings.TrimSpace(c.text)})
+	}
+	c.blocks = append(blocks, map[string]any{
+		"type": "image",
+		"source": map[string]any{
+			"type": "base64", "media_type": mimeType, "data": base64.StdEncoding.EncodeToString(data),
+		},
+	})
+	return c
+}
+
 // RenderRuntimeContentWithAttachments 将结构化附件渲染成 SDK runtime 可消费的输入。
 func RenderRuntimeContentWithAttachments(
 	ctx context.Context,

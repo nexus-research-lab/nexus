@@ -1,5 +1,5 @@
 // INPUT: committed private conversation state and origin-checked desktop wakeups.
-// OUTPUT: one correlated response projection, no transcript or tool payloads.
+// OUTPUT: one correlated response projection with the assistant's own progress note, no transcript or tool payloads.
 // POS: macOS text companion transport adapter for the existing DM runtime.
 import { useContext, useLayoutEffect, useRef } from "react";
 
@@ -24,6 +24,29 @@ interface Pending {
   last?: string;
   stop: boolean;
   interrupted?: boolean;
+  /** Client id of the latest instruction sent into the running round. */
+  redirect?: string;
+}
+
+const ACT_TOOL = "mcp__nexus__act";
+
+/** The words the assistant wrote about its current move. Steps and coordinates stay private. */
+function progressNote(content: { type: string; name?: string | null; input?: unknown }[]): string {
+  const last = content.findLast((c) => c.type === "tool_use" || c.type === "text");
+  if (last?.type !== "tool_use" || last.name !== ACT_TOOL) return "";
+  const say = (last.input as { say?: unknown } | null | undefined)?.say;
+  return typeof say === "string" ? say.trim() : "";
+}
+
+const RESULT_BYTES = 6000;
+
+/** Progress shows the newest words. A result reads from its start, within the panel's frame limit. */
+function excerptOf(state: "progress" | "result" | "failure", text: string): string {
+  if (state !== "result") return Array.from(text).slice(-1200).join("");
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= RESULT_BYTES) return text;
+  const head = new TextDecoder().decode(bytes.slice(0, RESULT_BYTES), { stream: true });
+  return head + "\n\n…完整内容见会话记录";
 }
 
 export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_id" | "name">, chat: Chat, dedicated = false, missingDefault = false) {
@@ -67,7 +90,7 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
     const publish = (state: "progress" | "result" | "failure", text: string) => {
       if (!pending || !active) return;
       const id = pending.id;
-      const excerpt = Array.from(text).slice(-1200).join("");
+      const excerpt = excerptOf(state, text);
       if (state === "progress" && pending.last === excerpt) return;
       pending.last = excerpt;
       if (state !== "progress") { pending = undefined; clearTimeout(deadline); }
@@ -82,9 +105,18 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
         publish("progress", "连接中断，正在等待原会话结果，请勿重发");
         return;
       }
-      const user = current.messages.find((m) => m.role === "user" && m.session_key === key &&
-        m.client_message_id === pending?.message);
+      const sent = (id?: string) => id ? current.messages.find((m) => m.role === "user" && m.session_key === key &&
+        m.client_message_id === id) : undefined;
+      let user = sent(pending.message);
       if (!user || !user.round_id || user.round_id === pending.message) return;
+      const redirect = sent(pending.redirect);
+      if (redirect?.round_id && redirect.round_id !== pending.redirect &&
+          !current.input_queue_items.some((item) => item.client_message_id === pending?.redirect)) {
+        // Usually it joins this round. If the round ended first it started its own, so follow that one.
+        pending.message = pending.redirect;
+        pending.redirect = undefined;
+        user = redirect;
+      }
       const answer = current.messages.findLast((m) => m.role === "assistant" &&
         m.session_key === key && m.round_id === user.round_id && !m.parent_tool_use_id);
       if (answer?.role === "assistant") {
@@ -97,12 +129,14 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
         // A completed assistant message may only announce the next tool call.
         const finished = answer.stop_reason !== "tool_use" && !current.live_round_ids.includes(user.round_id) &&
           (status === "done" || (answer.is_complete && answer.stop_reason === "end_turn"));
+        if ((answer.result_summary || finished) && pending.redirect) return;
         if (answer.result_summary || finished) {
           if (text.trim()) publish("result", text);
           else publish("failure", "本轮没有返回文字，请在 Nexus 核对执行结果");
           return;
         }
-        if (text && !pending.stop && !current.pending_permissions.length) publish("progress", text);
+        const shown = progressNote(answer.content) || text;
+        if (shown && !pending.stop && !current.pending_permissions.length) publish("progress", shown);
       }
       if (current.pending_permissions.length && !pending.stop) {
         publish("progress", "需要确认，请在 Nexus 中查看并决定");
@@ -124,6 +158,18 @@ export function useDesktopAssist(key: string | null, agent: Pick<Agent, "agent_i
         pending.stop = true;
         watch(pending, 10000);
         project();
+        return;
+      }
+      if (op === "redirect" && pending?.id === id && text?.trim()) {
+        const request = pending;
+        if (request.stop || !dedicated) return;
+        try {
+          await latest.current.enqueue_input_queue_message(text, "guide", [], [], false,
+            (message) => { request.redirect = message; });
+        } catch {
+          request.redirect = undefined;
+          if (active && pending === request) publish("progress", "新的指示没有送达，请再发一次");
+        }
         return;
       }
       if (op !== "submit" || !text?.trim()) return;

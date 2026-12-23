@@ -21,12 +21,23 @@ final class AssistController {
   private var turn = AssistTurn()
   private var accepted = Set<UUID>()
   private var command: AssistFrame?
+  // New instructions for the running turn, in order.
+  private var redirects: [AssistFrame] = []
   private var shortcut: GlobalShortcutMonitor?
   private let launch: () -> Void
   private let wake: () -> Void
   private let review: () -> Void
+  private let changed: (Panel) -> Void
 
-  init(launch: @escaping () -> Void, wake: @escaping () -> Void, review: @escaping () -> Void) {
+  /// What the sidebar entry reflects. A hidden panel keeps its chat and any running turn.
+  enum Panel: String { case visible, hidden, closed }
+  private(set) var panel = Panel.closed {
+    didSet { if panel != oldValue { changed(panel) } }
+  }
+
+  init(launch: @escaping () -> Void, wake: @escaping () -> Void, review: @escaping () -> Void,
+       changed: @escaping (Panel) -> Void) {
+    self.changed = changed
     self.launch = launch
     self.wake = wake
     self.review = review
@@ -80,6 +91,7 @@ final class AssistController {
     label = String(agent.prefix(80))
     if child != nil {
       if ready { try write(.init(.show, id: connection)) }
+      panel = .visible
       return
     }
     guard let bundle = Bundle(url: BundlePair.companion(in: .main)),
@@ -111,6 +123,14 @@ final class AssistController {
       if self?.child === process && self?.ready == false { self?.close() }
     }
     try write(.init(.hello, id: connection, text: label))
+    panel = .visible
+  }
+
+  func hide(host id: String) throws {
+    guard host == id, child != nil else { return }
+    // Before the handshake ends, receive(_:) hides the panel once it is up.
+    if ready { try write(.init(.hide, id: connection)) }
+    panel = .hidden
   }
 
   private func receive(_ frame: AssistFrame) throws {
@@ -119,6 +139,7 @@ final class AssistController {
       ready = true
       handshake?.cancel()
       for snapshot in turn.recovery { try write(snapshot) }
+      if panel == .hidden { try write(.init(.hide, id: connection)) }
       return
     }
     switch frame.kind {
@@ -130,6 +151,7 @@ final class AssistController {
         throw AssistFrame.Failure.invalid
       }
       turn.begin(frame.id)
+      redirects.removeAll()
       stopping = false
       if let url = AssistLaunch.resolve(frame.text) {
         let id = frame.id
@@ -146,9 +168,17 @@ final class AssistController {
         return
       }
       watch(frame.id, seconds: 6)
+    case .redirect:
+      // The turn may have ended while this was on its way. The panel keeps the text.
+      guard turn.id == frame.id, opening == nil, !stopping, !frame.text.isEmpty,
+            frame.text.utf8.count <= 4096, redirects.count < 16 else { return }
+      redirects.append(frame)
+      if command == nil { wake() }
+      return
     case .stop where turn.id == frame.id:
       guard !stopping else { return }
       stopping = true
+      redirects.removeAll()
       if opening == frame.id {
         try write(.init(.progress, id: frame.id, text: "打开请求已交给系统，无法撤回"))
         return
@@ -169,8 +199,15 @@ final class AssistController {
   }
 
   func take(_ key: String) -> [String: Any] {
-    guard binding == key, let command else { return [:] }
+    guard binding == key else { return [:] }
+    guard let command else {
+      guard !redirects.isEmpty, turn.id != nil else { return [:] }
+      let next = redirects.removeFirst()
+      if !redirects.isEmpty { wake() }
+      return ["op":next.kind.rawValue, "id":next.id.uuidString, "text":next.text]
+    }
     self.command = nil
+    if !redirects.isEmpty { wake() }
     if command.kind == .submit { watch(command.id, seconds: 35) }
     return ["op":command.kind.rawValue, "id":command.id.uuidString, "text":command.text]
   }
@@ -180,6 +217,7 @@ final class AssistController {
     if turn.id == nil {
       watchdog?.cancel()
       command = nil
+      redirects.removeAll()
       opening = nil
     } else if !stopping {
       watch(frame.id, seconds: 185)
@@ -217,5 +255,6 @@ final class AssistController {
     writer = nil
     ready = false
     command = nil
+    panel = .closed
   }
 }
