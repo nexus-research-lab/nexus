@@ -163,6 +163,16 @@ it("does not show a stopped command for a synthetic interruption in recovered hi
   expect(screen.queryByText("Stopped")).toBeNull();
 });
 
+it("trusts the live signal over a synthetic interruption merged from history", () => {
+  const messages = [assistant, incompleteHistory];
+  const { rerender } = render(round({ messages }));
+  expect(screen.getByText("Running")).toBeTruthy();
+  expect(screen.queryByText("No tool result received")).toBeNull();
+
+  rerender(round({ messages, pendingPermissions: [pendingPermission] }));
+  expect(screen.getAllByText("Waiting for approval").length).toBeGreaterThan(0);
+});
+
 it("keeps a confirmed stop when stale recovery history is merged ahead of its receipt", () => {
   const messages = applyTerminalRoundMessageStatus([assistant], ROUND_ID, "interrupted", "dm");
   render(round({ messages: [...messages, incompleteHistory] }));

@@ -104,10 +104,11 @@ export function useMessageItemProjection({
     : unresolvedToolStatus === "stopped" ? "stopped"
     : unresolvedToolStatus === "round_failed" ? "error"
     : messageOutcome;
+  // 合成中断摘要只说明历史缺少终态，不能推翻仍在运行的实时信号。
   const isActive = isLastRound !== false
     && (reportedLoading ?? reportedPermissions.length > 0)
     && unresolvedToolStatus === undefined
-    && outcome === undefined;
+    && (outcome === undefined || outcome === "unconfirmed");
   const toolStatus: UnresolvedToolStatus | undefined = outcome === "stopped" ? "stopped"
     : outcome === "error" ? "round_failed"
     : isActive ? undefined : "no_result";
@@ -257,9 +258,10 @@ function resolveDisplayStreamStatus(
   if (outcome === "stopped") return "cancelled";
   if (outcome === "error") return "error";
   if (outcome === "complete") return "done";
-  if (outcome === "unconfirmed") return null;
-  if (!isActive && (streamStatus === "streaming" || streamStatus === "pending")) return null;
-  return streamStatus;
+  if (isActive) return streamStatus;
+  return outcome === "unconfirmed" || streamStatus === "streaming" || streamStatus === "pending"
+    ? null
+    : streamStatus;
 }
 
 const NO_THREAD_REFERENCES: ThreadReference[] = [];

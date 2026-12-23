@@ -116,6 +116,25 @@ it("settles leftover in_progress steps after an interrupted result summary", () 
   ]);
 });
 
+it("keeps a step the plan marked completed after its background task failed", () => {
+  const failedTask: Message = {
+    message_id: "task-failed",
+    session_key: SESSION,
+    agent_id: "alice",
+    round_id: "root-1",
+    agent_round_id: "ar-1",
+    timestamp: 0,
+    role: "system",
+    content: "",
+    metadata: { subtype: "task_notification", task_id: "task-1", description: "Run checks", status: "failed" },
+  };
+  const running = todoWrite("a1", "alice", "ar-1", [{ content: "Run checks", status: "in_progress" }]);
+  const completed = todoWrite("a2", "alice", "ar-1", [{ content: "Run checks", status: "completed" }]);
+
+  expect(projectRoundTodos([running, failedTask])).toEqual([{ content: "Run checks", status: "pending" }]);
+  expect(projectRoundTodos([running, failedTask, completed])).toEqual([{ content: "Run checks", status: "completed" }]);
+});
+
 it("settles native TaskList steps only in the affected Room agent's checklist", () => {
   function taskList(id: string, agentRoundId: string): AssistantMessage {
     return {
