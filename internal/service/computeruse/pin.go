@@ -1,10 +1,15 @@
-// INPUT: the nexus-cua SDK version pinned in go.mod.
-// OUTPUT: the only runtime release and archive digests this host accepts.
-// POS: Computer Use supply-chain pin; bump together with the SDK in go.mod.
+// INPUT: the nexus-cua SDK version in go.mod and the released runtime version.
+// OUTPUT: the only SDK revision, runtime release and archive digests this host accepts.
+// POS: Computer Use supply-chain pin; bump the runtime and its digests together.
 package computeruse
 
-// pinnedCUAVersion must equal the github.com/nexus-research-lab/nexus-cua/sdk/go
+// pinnedCUASDKVersion must equal the github.com/nexus-research-lab/nexus-cua/sdk/go
 // version in go.mod. TestPinnedCUAVersionMatchesGoModule enforces this.
+// It is a pushed commit after v0.2.0 because no release contains sdk/go/live
+// yet. Set it back to pinnedCUAVersion when bumping to the first such release.
+const pinnedCUASDKVersion = "0.2.1-0.20261223065124-05bbc93d534e"
+
+// pinnedCUAVersion is the runtime release this host installs and admits.
 const pinnedCUAVersion = "0.2.0"
 
 // pinnedCUAArchiveSHA256 binds each installable release asset to a digest

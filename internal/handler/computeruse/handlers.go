@@ -18,7 +18,13 @@ func New(api *handlershared.API, service *computerusesvc.Service) *Handlers {
 
 type statusResponse struct {
 	computerusesvc.CUAInstallationStatus
-	Permissions *permissionResponse `json:"permissions,omitempty"`
+	// ProtectionOverride 表示本机由一项系统权限同时管理控件与键鼠（macOS 27.3+）。
+	ProtectionOverride bool                `json:"protection_override,omitempty"`
+	Permissions        *permissionResponse `json:"permissions,omitempty"`
+}
+
+func newStatusResponse(status computerusesvc.CUAInstallationStatus) statusResponse {
+	return statusResponse{CUAInstallationStatus: status, ProtectionOverride: computerusesvc.UsesProtectionOverride()}
 }
 
 type permissionResponse struct {
@@ -40,7 +46,7 @@ func (h *Handlers) HandleStatus(writer http.ResponseWriter, _ *http.Request) {
 	if !h.requireService(writer) {
 		return
 	}
-	h.api.WriteSuccess(writer, statusResponse{CUAInstallationStatus: h.service.InstallationStatus()})
+	h.api.WriteSuccess(writer, newStatusResponse(h.service.InstallationStatus()))
 }
 
 func (h *Handlers) HandleInstall(writer http.ResponseWriter, request *http.Request) {
@@ -52,7 +58,7 @@ func (h *Handlers) HandleInstall(writer http.ResponseWriter, request *http.Reque
 		h.writeServiceError(writer, err)
 		return
 	}
-	h.api.WriteSuccess(writer, statusResponse{CUAInstallationStatus: status})
+	h.api.WriteSuccess(writer, newStatusResponse(status))
 }
 
 func (h *Handlers) HandleEnable(writer http.ResponseWriter, request *http.Request) {
@@ -71,7 +77,7 @@ func (h *Handlers) handleSetEnabled(writer http.ResponseWriter, request *http.Re
 		h.writeServiceError(writer, err)
 		return
 	}
-	h.api.WriteSuccess(writer, statusResponse{CUAInstallationStatus: h.service.InstallationStatus()})
+	h.api.WriteSuccess(writer, newStatusResponse(h.service.InstallationStatus()))
 }
 
 func (h *Handlers) HandleCheckPermissions(writer http.ResponseWriter, request *http.Request) {
@@ -83,14 +89,13 @@ func (h *Handlers) HandleCheckPermissions(writer http.ResponseWriter, request *h
 		h.writeServiceError(writer, err)
 		return
 	}
-	h.api.WriteSuccess(writer, statusResponse{
-		CUAInstallationStatus: h.service.InstallationStatus(),
-		Permissions: &permissionResponse{
-			ScreenCapture: string(permissions.ScreenCapture),
-			Accessibility: string(permissions.Accessibility),
-			InputControl:  string(permissions.InputControl),
-		},
-	})
+	response := newStatusResponse(h.service.InstallationStatus())
+	response.Permissions = &permissionResponse{
+		ScreenCapture: string(permissions.ScreenCapture),
+		Accessibility: string(permissions.Accessibility),
+		InputControl:  string(permissions.InputControl),
+	}
+	h.api.WriteSuccess(writer, response)
 }
 
 var computerUseErrorRules = []handlershared.ErrorRule{

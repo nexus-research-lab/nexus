@@ -80,6 +80,19 @@ func TestCommandDomainsNarrowResidentMainAgentSessions(t *testing.T) {
 		}
 	}
 
+	// 桌面助手：操作电脑走 act 工具，不能把工作分派出去。
+	assistActor := actor
+	assistActor.SessionKey = "agent:nexus:ws:dm:desktop-assist-0adc"
+	assist := commandDomainScopeFor(context.Background(), scopeOnlyThreads{}, assistActor, nexusmcp.RoundContext{})
+	if err := assist.admit(command.DomainAutomation, command.DomainAutomation); err != nil {
+		t.Fatalf("assist admit(automation) = %v", err)
+	}
+	for _, denied := range []string{command.DomainComputer, command.DomainThread, command.DomainSubagent, command.DomainFollowUp} {
+		if err := assist.admit(denied, denied); err == nil || strings.Contains(err.Error(), "start_thread") {
+			t.Fatalf("assist admit(%s) = %v, want a denial that keeps the work here", denied, err)
+		}
+	}
+
 	// 其余 DM 与已绑定 Goal 的续跑轮次不收窄。
 	other := commandDomainScopeFor(context.Background(), scopeOnlyThreads{}, actor, nexusmcp.RoundContext{})
 	if other != nil || other.allowed() != nil || other.admit(command.DomainGoal, command.DomainGoal) != nil {

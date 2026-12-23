@@ -48,8 +48,10 @@ SIDECAR_BUILD_PATH="${SIDECAR_BUILD_DIR}/nexus-server"
 SWIFT_PRODUCT="NexusDesktop"
 BUNDLE_NXS_RUNTIME="${NEXUS_DESKTOP_BUNDLE_NXS_RUNTIME:-0}"
 NXS_RUNTIME_PATH="${NEXUS_DESKTOP_NXS_RUNTIME_PATH:-}"
-BUNDLE_CUA_RUNTIME="${NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME:-0}"
+BUNDLE_CUA_RUNTIME="${NEXUS_DESKTOP_BUNDLE_CUA_RUNTIME:-${NEXUS_DESKTOP_ENABLE_ASSIST:-1}}"
 CUA_RUNTIME_PATH="${NEXUS_DESKTOP_CUA_RUNTIME_PATH:-}"
+# Optional pointer and annotation helper built from nexus-cua (make stage).
+CUA_STAGE_PATH="${NEXUS_DESKTOP_CUA_STAGE_PATH:-}"
 HOST_ARCH="$(uname -m)"
 
 case "${NEXUS_DESKTOP_TARGET_ARCH:-${HOST_ARCH}}" in
@@ -145,6 +147,15 @@ run_pnpm() {
   fi
 }
 
+if is_enabled "${NEXUS_DESKTOP_ENABLE_ASSIST:-1}" && ! is_enabled "$BUNDLE_CUA_RUNTIME"; then
+  echo "Assist requires bundled CUA. Disable both for a minimal build." >&2
+  exit 1
+fi
+if is_enabled "$BUNDLE_CUA_RUNTIME" && [[ -z "$CUA_RUNTIME_PATH" ]]; then
+  CUA_RUNTIME_PATH="$(python3 "$ROOT_DIR/scripts/desktop/prepare-macos-cua.py" "$TARGET_ARCH" "$SIDECAR_BUILD_DIR/cua-$TARGET_ARCH")"
+  NEXUS_DESKTOP_PRESERVE_CUA_SIGNATURE=1
+fi
+
 if is_enabled "${NEXUS_DESKTOP_SKIP_WEB_BUILD:-0}"; then
   echo "==> Reusing prebuilt web/dist"
   if [[ ! -f "${ROOT_DIR}/web/dist/index.html" ]]; then
@@ -161,7 +172,7 @@ fi
 mkdir -p "${SIDECAR_BUILD_DIR}"
 cd "${ROOT_DIR}"
 CACHED_SWIFT_BIN_DIR="${MACOS_DIR}/.build/${TARGET_ARCH}-apple-macosx/release"
-if is_enabled "${NEXUS_DESKTOP_REUSE_CACHED_SWIFT:-0}" && [[ -x "${CACHED_SWIFT_BIN_DIR}/${SWIFT_PRODUCT}" ]]; then
+if is_enabled "${NEXUS_DESKTOP_REUSE_CACHED_SWIFT:-0}" && [[ -x "${CACHED_SWIFT_BIN_DIR}/${SWIFT_PRODUCT}" && -x "${CACHED_SWIFT_BIN_DIR}/NexusAssist" ]]; then
   echo "==> Reusing cached Swift shell (${TARGET_ARCH}) and building Go sidecar"
   GOWORK="${NEXUS_DESKTOP_GO_WORK:-off}" CGO_ENABLED="${BUILD_CGO_ENABLED}" GOOS=darwin GOARCH="${TARGET_GOARCH}" go build \
     -trimpath \
@@ -202,6 +213,9 @@ rm -f "${APP_BUILD_DIR}/nexus-server" "${APP_BUILD_DIR}/.DS_Store"
 mkdir -p "${MACOS_CONTENTS_DIR}" "${RESOURCES_DIR}/bin"
 
 cp "${SWIFT_BIN_PATH}/${SWIFT_PRODUCT}" "${MACOS_CONTENTS_DIR}/${EXECUTABLE_NAME}"
+ASSIST_BUNDLE="${CONTENTS_DIR}/Helpers/Nexus Assist.app"
+NEXUS_DESKTOP_BUNDLE_IDENTIFIER="$BUNDLE_IDENTIFIER" NEXUS_DESKTOP_VERSION="$APP_VERSION" NEXUS_DESKTOP_BUILD_NUMBER="$BUILD_NUMBER" \
+  "$ROOT_DIR/scripts/desktop/build-macos-assist.sh" "$ASSIST_BUNDLE" "$SWIFT_BIN_PATH"
 cp "${SIDECAR_BUILD_PATH}" "${MACOS_CONTENTS_DIR}/nexus-server"
 # nexusctl / nexuscfg 复用 Contents/MacOS/nexus-server 的 multi-call 入口，避免打包三份完整 Go 二进制。
 ln -sf "../../MacOS/nexus-server" "${RESOURCES_DIR}/bin/nexusctl"
@@ -259,6 +273,17 @@ if is_enabled "${BUNDLE_CUA_RUNTIME}"; then
   done
   if [[ -d "${cua_package_dir}/licenses" ]]; then
     rsync -a "${cua_package_dir}/licenses/" "${cua_notice_dir}/dependencies/"
+  fi
+  # The app bundle can be reused between builds. Never keep a helper that was not requested.
+  rm -f "${RESOURCES_DIR}/bin/nexuscua-stage"
+  if [[ -n "${CUA_STAGE_PATH}" ]]; then
+    if [[ ! -x "${CUA_STAGE_PATH}" ]]; then
+      echo "missing CUA stage helper: ${CUA_STAGE_PATH}" >&2
+      exit 1
+    fi
+    cp "${CUA_STAGE_PATH}" "${RESOURCES_DIR}/bin/nexuscua-stage"
+    chmod 0755 "${RESOURCES_DIR}/bin/nexuscua-stage"
+    require_macho_architecture "${RESOURCES_DIR}/bin/nexuscua-stage"
   fi
 fi
 
@@ -331,12 +356,21 @@ fi
 
 printf 'APPL????' > "${CONTENTS_DIR}/PkgInfo"
 
+if is_enabled "${NEXUS_DESKTOP_ENABLE_ASSIST:-1}"; then
+  /usr/libexec/PlistBuddy -c 'Add :NexusAssistEnabled bool true' "${CONTENTS_DIR}/Info.plist"
+  if is_enabled "${NEXUS_DESKTOP_START_IN_ASSIST:-0}"; then
+    /usr/libexec/PlistBuddy -c 'Add :NexusStartInAssist bool true' "${CONTENTS_DIR}/Info.plist"
+  fi
+fi
+
 if [[ "${NEXUS_DESKTOP_SKIP_CODESIGN:-0}" != "1" ]] && command -v codesign >/dev/null 2>&1; then
   if [[ "${CODESIGN_SIGN_VALUE}" == "-" ]]; then
     echo "==> Applying ad-hoc signature"
   else
     echo "==> Applying code signature: ${CODESIGN_IDENTITY}"
   fi
+  codesign_target "$ASSIST_BUNDLE"
+  codesign --verify --strict "$ASSIST_BUNDLE"
   codesign_target "${MACOS_CONTENTS_DIR}/nexus-server"
   if [[ -x "${RESOURCES_DIR}/bin/nxs" ]]; then
     codesign_target "${RESOURCES_DIR}/bin/nxs"
@@ -351,6 +385,9 @@ if [[ "${NEXUS_DESKTOP_SKIP_CODESIGN:-0}" != "1" ]] && command -v codesign >/dev
     else
       codesign_target "${RESOURCES_DIR}/bin/nexuscua"
     fi
+  fi
+  if [[ -x "${RESOURCES_DIR}/bin/nexuscua-stage" ]]; then
+    codesign_target "${RESOURCES_DIR}/bin/nexuscua-stage"
   fi
   codesign_target "${MACOS_CONTENTS_DIR}/${EXECUTABLE_NAME}"
   codesign_target "${APP_BUNDLE}"

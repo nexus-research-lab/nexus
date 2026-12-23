@@ -198,6 +198,15 @@ func RequireStructuredSessionKey(raw string) (string, error) {
 	return strings.TrimSpace(raw), nil
 }
 
+// desktopAssistRefPrefix 由桌面端按组织、账号和主智能体派生，见 desktop-assist-host.tsx。
+const desktopAssistRefPrefix = "desktop-assist-"
+
+// IsDesktopAssist 表示桌面助手的专用私聊：智能体在用户眼前直接操作，不是分派工作的前厅。
+func (k SessionKey) IsDesktopAssist() bool {
+	return k.IsStructured && k.Kind == SessionKeyKindAgent && k.Channel == SessionChannelWebSocketSegment &&
+		k.ChatType == RoomTypeDM && strings.HasPrefix(k.Ref, desktopAssistRefPrefix)
+}
+
 // ParseSessionKey 解析 session_key。
 func ParseSessionKey(raw string) SessionKey {
 	normalized := strings.TrimSpace(raw)

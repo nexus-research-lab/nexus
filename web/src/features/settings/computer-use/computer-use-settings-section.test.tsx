@@ -8,7 +8,7 @@ import { zhSettingsMessages } from "@/shared/i18n/catalog/zh/settings";
 import { ComputerUseSettingsSection } from "./computer-use-settings-section";
 
 const useController = vi.hoisted(() => vi.fn());
-vi.mock(import("./use-computer-use-settings-controller"), async (original) => ({
+vi.mock(import("@/hooks/settings/use-computer-use-settings-controller"), async (original) => ({
   ...await original(),
   useComputerUseSettingsController: useController,
 }));
@@ -137,4 +137,21 @@ it("shows a complete permission result without a next-step action", () => {
   expect(within(screen.getByRole("list", { name: "系统权限" })).getAllByText("已开启")).toHaveLength(3);
   expect(screen.queryByRole("button", { name: "设置权限" })).toBeNull();
   expect(screen.getByRole("button", { name: "重新检查权限" })).toBeTruthy();
+});
+
+it("shows two permissions on macOS 27.3 and explains the required choice", () => {
+  useController.mockReturnValue({
+    busy: false, error: false, onChange: vi.fn(), onCheckPermissions: vi.fn(), onOpenPermissions: vi.fn(),
+    status: {
+      installed: true, enabled: true, protection_override: true,
+      permissions: { screen_capture: "granted", accessibility: "granted", input_control: "denied" },
+    },
+  });
+  renderSettings();
+  const list = within(screen.getByRole("list", { name: "系统权限" }));
+  expect(list.getAllByRole("listitem")).toHaveLength(2);
+  expect(list.getByText("系统与App保护覆盖")).toBeTruthy();
+  expect(list.getByText("未开启")).toBeTruthy();
+  expect(list.queryByText("输入控制")).toBeNull();
+  expect(screen.getByRole("button", { name: "设置权限" })).toBeTruthy();
 });

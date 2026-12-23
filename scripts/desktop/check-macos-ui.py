@@ -25,7 +25,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def build(output: Path) -> dict:
+def build(output: Path, assist: bool = False) -> dict:
     if platform.system() != "Darwin":
         raise RuntimeError("The native UI harness requires macOS with an active graphical session")
     run_id = uuid.uuid4().hex
@@ -45,17 +45,35 @@ def build(output: Path) -> dict:
                      if path.name != "EntryPoint.swift")
     sources.append(ROOT / "desktop/macos/UITests/FrontendHarness.swift")
     sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
+    contract = sorted((ROOT / "desktop/macos/Sources/AssistContract").glob("*.swift"))
+    contract_object = run / "AssistContract.o"
+    subprocess.run(["xcrun", "swiftc", "-parse-as-library", "-module-name", "AssistContract",
+                    "-target", platform.machine() + "-apple-macosx14.2", "-sdk", sdk,
+                    "-whole-module-optimization", "-emit-module", "-emit-object",
+                    "-emit-module-path", str(run / "AssistContract.swiftmodule"),
+                    "-o", str(contract_object), *map(str, contract)], check=True)
     command = ["xcrun", "swiftc", "-swift-version", "5", "-parse-as-library", "-module-name", "NexusFrontendQA",
+               "-I", str(run), str(contract_object),
                "-target", platform.machine() + "-apple-macosx14.2", "-sdk", sdk,
                "-module-cache-path", str(output / "module-cache"), "-o", str(executable), *map(str, sources)]
     with (run / "build.log").open("w") as log:
         result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT)
     if result.returncode:
         raise RuntimeError(f"Native harness compilation failed; inspect {run / 'build.log'}")
+    if assist:
+        info = contents / "Info.plist"
+        metadata = plistlib.loads(info.read_bytes())
+        metadata["NexusAssistEnabled"] = True
+        info.write_bytes(plistlib.dumps(metadata))
+        helper = contents / "Helpers/Nexus Assist.app"
+        subprocess.run([ROOT / "scripts/desktop/build-macos-assist.sh", helper], check=True,
+                       env={**os.environ, "NEXUS_DESKTOP_BUNDLE_IDENTIFIER": bundle_id,
+                            "NEXUS_DESKTOP_VERSION": "0.0.0", "NEXUS_DESKTOP_BUILD_NUMBER": "1"})
+        subprocess.run(["codesign", "--force", "--sign", "-", helper], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", str(contents.parent)], check=True, capture_output=True)
     # Record both compiled native sources and the frontend served by Vite. This
     # evidence is for the working tree, which can differ from the current commit.
-    inputs = sources + sorted((ROOT / "web/src").rglob("*")) + sorted((ROOT / "web/browser-tests").glob("native-ui-*")) + [
+    inputs = sources + contract + sorted((ROOT / "web/src").rglob("*")) + sorted((ROOT / "web/browser-tests").glob("native-ui-*")) + [
         Path(__file__).resolve(), ROOT / "web/app.html",
         ROOT / "web/vite.config.ts", ROOT / "web/pnpm-lock.yaml",
         ROOT / "web/package.json", ROOT / "web/ui-gallery.html",
@@ -379,6 +397,35 @@ def run_app_shell_case(client: NativeClient, theme: str, locale: str, width: int
             "zoom_sizes": [before_zoom, zoomed, restored], "native_events": events, "passed": True}
 
 
+def run_assist_case(client: NativeClient, theme: str, locale: str, width: int) -> dict:
+    """WKWebView DOM launch and native process reuse, without global input injection."""
+    client.command("resize", width=width, height=820)
+    launch = button("Desktop assistant")
+    client.wait(f"!!({launch})", "assistant sidebar entry")
+
+    def child():
+        return subprocess.run(["pgrep", "-P", str(client.process.pid), "-x", "NexusAssist"],
+                              capture_output=True, text=True).stdout.strip()
+
+    require(not child(), "Assist started before launch")
+    client.evaluate(f"({launch}).click()")
+    pid = eventually(child, "signed companion launch")
+    client.evaluate("window.dispatchEvent(new Event('nexus-assist-launch'))")
+    # Keep observing through the child handshake and deferred history reads.
+    time.sleep(2)
+    require(pid.isdigit() and child() == pid, "Repeated launch did not reuse the companion")
+    client.wait(f"({launch}).getAttribute('aria-pressed') === 'true'", "assistant shown state")
+    client.evaluate(f"({launch}).click()")
+    client.wait(f"({launch}).getAttribute('aria-pressed') === 'false'", "assistant hidden state")
+    client.evaluate(f"({launch}).click()")
+    client.wait(f"({launch}).getAttribute('aria-pressed') === 'true'", "assistant shown again")
+    require(child() == pid, "Hiding the panel must keep its process")
+    require(client.evaluate("window.qaErrors") == [], "Unexpected Assist browser error")
+    client.command("route", query=urlencode({"qa_case": "assist-detached"}))
+    eventually(lambda: not child(), "companion teardown on document replacement")
+    return {"case": "assist-sidebar-and-reopen", "passed": True}
+
+
 def verify(settings: dict, suite: str = "foundation", smoke: bool = False) -> None:
     run = Path(settings["output"])
     with socket.socket() as candidate:
@@ -390,7 +437,7 @@ def verify(settings: dict, suite: str = "foundation", smoke: bool = False) -> No
                        NEXUS_DESKTOP_STATE_ROOT=settings["state_root"],
                        NEXUS_DESKTOP_PREFERENCES_SUITE=settings["bundle_id"] + ".bootstrap",
                        NEXUS_DESKTOP_DISABLE_UPDATE_CHECK="1")
-    environment["NEXUS_UI_TEST_SURFACE"] = suite
+    environment["NEXUS_UI_TEST_SURFACE"] = "app-shell" if suite == "assist" else suite
     report = {"scope": f"Current WindowManager/WKWebView with {suite}; no AppDelegate or sidecar",
               "platform": platform.platform(), "cases": []}
     client = None
@@ -409,7 +456,9 @@ def verify(settings: dict, suite: str = "foundation", smoke: bool = False) -> No
             ready = eventually(health, "fixture server readiness")
             require(ready["kind"] == "nexus-native-ui-fixture" and ready["port"] == port, "Wrong fixture server")
             client = NativeClient(settings, environment)
-            runner = run_app_shell_case if suite == "app-shell" else run_case
+            runner = {"app-shell": run_app_shell_case, "assist": run_assist_case, "foundation": run_case}[suite]
+            if suite == "assist":
+                smoke = True
             for theme in (["light"] if smoke else ["light", "dark", "rain"]):
                 for locale in (["en"] if smoke else ["en", "zh"]):
                     for width in ([1280] if smoke else [1280, 360]):
@@ -421,6 +470,8 @@ def verify(settings: dict, suite: str = "foundation", smoke: bool = False) -> No
             report["transport"] = health()
             require(report["transport"]["rejectedBusinessRequests"] == 0, "UI attempted an unsupported business request")
             require(report["transport"]["rejected"] == [], "Unexpected fixture request or command")
+            if suite == "assist":
+                require("bind_session" in report["transport"]["socketMessages"], "Missing private DM binding")
             if suite == "app-shell":
                 require(report["transport"]["socketConnections"] > 0, "App event transport was not exercised")
             report["passed"] = True
@@ -450,10 +501,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("/tmp/nexus-native-ui"))
     parser.add_argument("--build-only", action="store_true", help="Compile the isolated app without opening a window")
-    parser.add_argument("--suite", choices=["foundation", "app-shell"], default="foundation")
+    parser.add_argument("--suite", choices=["foundation", "app-shell", "assist"], default="foundation")
     parser.add_argument("--smoke", action="store_true", help="Run only the light English desktop case")
     args = parser.parse_args()
-    settings = build(args.output.resolve())
+    settings = build(args.output.resolve(), assist=args.suite == "assist")
     print(json.dumps(settings, indent=2), flush=True)
     if not args.build_only:
         verify(settings, args.suite, args.smoke)

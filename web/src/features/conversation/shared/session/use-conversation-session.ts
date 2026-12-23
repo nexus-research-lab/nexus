@@ -130,7 +130,10 @@ export function useConversationSession({
     session_key: sessionKey,
   });
 
-  const roundIndexResource = useSessionRoundIndex(sessionKey);
+  const roundIndexResource = useSessionRoundIndex(
+    sessionKey,
+    liveLayoutActive ? null : visibleMessages.at(-1)?.round_id ?? null,
+  );
   const timeline = useConversationTimeline({
     chat_type: chatType,
     live_round_ids: conversation.live_round_ids,

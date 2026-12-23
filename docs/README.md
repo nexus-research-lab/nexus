@@ -12,6 +12,7 @@
 | 模块边界 | [Internal 模块边界](./specs/internal-boundaries.md) |
 | 前端 | [工程与设计系统治理](./specs/frontend-engineering-spec.md) · [视觉与交互](../design.md) · [Agent 入口](../web/AGENTS.md) |
 | 权限与沙箱 | [桌面沙箱与一次性审批](./guides/desktop-sandbox.md) · [桌面沙箱规范](./specs/desktop-sandbox-spec.md) |
+| Nexus Assist | [macOS 桌面助手联调与验收](./testing/desktop-assist.md) |
 | Computer Use | [能力规范](./specs/computer-use-spec.md) · [macOS 接入](./guides/computer-use.md) |
 | Room Skill 编写 | [中文](./guides/room-skill-authoring.md) · [英文](./guides/room-skill-authoring.en.md) |
 | WorkGraph | [执行编排规范](./specs/execution-orchestration-spec.md) · [执行图规范](./specs/execution-graph-spec.md) · [方法论模板](./guides/workgraph-methodology-templates.zh-CN.md) |

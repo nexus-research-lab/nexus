@@ -9,9 +9,10 @@ enum ComputerUsePrivacyPane: String {
   case accessibility = "Privacy_Accessibility"
   case inputMonitoring = "Privacy_ListenEvent"
   case postEvents
+  case protectionOverride
 
   var url: URL {
-    let anchor = self == .postEvents ? Self.accessibility.rawValue : rawValue
+    let anchor = self == .postEvents || self == .protectionOverride ? Self.accessibility.rawValue : rawValue
     return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!
   }
 
@@ -21,6 +22,7 @@ enum ComputerUsePrivacyPane: String {
     case .accessibility: return AXIsProcessTrusted()
     case .inputMonitoring: return CGPreflightListenEventAccess()
     case .postEvents: return CGPreflightPostEventAccess()
+    case .protectionOverride: return ComputerUseProtectionOverride.allowsAllApplications
     }
   }
 
@@ -30,6 +32,7 @@ enum ComputerUsePrivacyPane: String {
     case .accessibility: _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
     case .inputMonitoring: _ = CGRequestListenEventAccess()
     case .postEvents: _ = CGRequestPostEventAccess()
+    case .protectionOverride: ComputerUseProtectionOverride.request()
     }
   }
 }
@@ -181,13 +184,17 @@ final class ComputerUsePermissionGuide: NSPanel {
   }
 
   func layout(near target: ComputerUseSettingsTarget, visible: NSRect) -> NSRect {
-    let toggling = target.toggle != nil
+    // 27.3 的保护覆盖列表不接受拖放，只能用列表下方的 + 添加。
+    let adding = pane == .protectionOverride
+    let toggling = adding || target.toggle != nil
     if item.isHidden != toggling {
       (toggling ? backAtChip : backAtHeadline)?.isActive = false
       item.isHidden = toggling
       (toggling ? backAtHeadline : backAtChip)?.isActive = true
     }
-    let message = toggling
+    let message = adding
+      ? (chinese ? "点 + 添加「\(appName)」，然后选「覆盖系统保护」" : "Click + to add \(appName), then choose Override System Protections")
+      : toggling
       ? (chinese ? "打开「\(appName)」的开关" : "Turn on \(appName) in the list")
       : (chinese ? "将 \(appName) 拖入权限列表" : "Drag \(appName) into the permission list")
     instruction.stringValue = message

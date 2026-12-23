@@ -1,11 +1,12 @@
 /**
- * INPUT: 当前 session_key 与只读 round index API。
+ * INPUT: 当前 session_key、最近一个已结束的轮次与只读 round index API。
  * OUTPUT: 按 exact session 隔离、失败时保留最后成功索引并提供显式重试的资源状态。
- * POS: Conversation 历史模式选择前的可靠性边界；不自动重试，也不把读取失败投影成空索引。
+ * POS: Conversation 历史模式选择前的可靠性边界；会话尚未创建不算失败，首轮结束后补读一次，其他失败不自动重试。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getSessionRoundIndexApi } from "@/lib/api/conversation/session-api";
+import { ApiRequestError } from "@/lib/api/core/http-error";
 import {
   getResourceFailure,
   type ResourceAccessFailure,
@@ -45,6 +46,7 @@ function createSnapshot(scopeKey: string): SessionRoundIndexSnapshot {
 
 export function useSessionRoundIndex(
   sessionKey: string | null,
+  settledRoundId: string | null = null,
 ): SessionRoundIndexResource {
   const scopeKey = sessionKey?.trim() ?? "";
   const [snapshot, setSnapshot] = useState<SessionRoundIndexSnapshot>(() => (
@@ -95,6 +97,10 @@ export function useSessionRoundIndex(
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
+        if (error instanceof ApiRequestError && error.status === 404) {
+          setSnapshot({ ...createSnapshot(scopeKey), loading: false });
+          return;
+        }
         console.error("[useSessionRoundIndex] 加载 session round 索引失败:", error);
         const failure = getResourceFailure(error, "更早消息索引暂时无法更新");
         setSnapshot((current) => {
@@ -116,6 +122,16 @@ export function useSessionRoundIndex(
       });
     return () => controller.abort();
   }, [refreshVersion, scopeKey]);
+
+  const notCreated = Boolean(scopeKey) && !visibleSnapshot.loading
+    && !visibleSnapshot.error && !visibleSnapshot.hasSuccessfulSnapshot;
+  const readAfterRound = useRef<string | null>(null);
+  useEffect(() => {
+    const round = settledRoundId ? `${scopeKey}:${settledRoundId}` : null;
+    if (!notCreated || !round || readAfterRound.current === round) return;
+    readAfterRound.current = round;
+    retry();
+  }, [notCreated, retry, scopeKey, settledRoundId]);
 
   return {
     access: visibleSnapshot.access,

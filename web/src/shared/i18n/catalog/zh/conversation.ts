@@ -981,6 +981,8 @@ export const zhConversationMessages = {
   "message.tool_computer_select_target": "选择应用",
   "message.tool_computer_list_windows": "列出窗口",
   "message.tool_computer_observe": "观察窗口",
+  "message.tool_computer_point_to": "标出位置",
+  "message.tool_computer_annotate": "标注屏幕",
   "message.tool_computer_perform_action": "操作电脑",
   "message.tool_computer_verify_state": "验证状态",
   "message.tool_computer_close_target": "关闭目标",

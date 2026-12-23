@@ -8,6 +8,7 @@
 import { Suspense, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
+import { DesktopAssistHost } from "@/features/conversation/room/dm/desktop-assist-host";
 import { useWorkbenchBrowserRelay } from "@/features/conversation/shared/browser/use-workbench-browser-relay";
 import { useChatCompletionNotifications } from "@/features/home/notifications/use-chat-completion-notifications";
 import { SidebarWidePanel } from "@/features/navigation/sidebar/sidebar-wide-panel";
@@ -47,6 +48,7 @@ export function AppLayout() {
 
   return (
     <main className="desktop-window-frame relative flex h-dvh w-full overflow-hidden bg-transparent text-foreground">
+      <DesktopAssistHost />
       {!isMobileAppLayout || isMobileDirectory ? (
         <SidebarWidePanel
           fillAvailableWidth={isMobileDirectory}

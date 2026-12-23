@@ -18,7 +18,20 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
   private let globalShortcutAcceleratorResetter: () -> [String: Any]
   private let updateStarter: () -> String
   private let browserPaneManager = BrowserPaneManager()
+  var initialAssist = false
+  private(set) var didOpenAssist = false
   private var pendingAttentionCount = 0
+  @MainActor private lazy var assist = AssistController(
+    launch: { [weak self] in self?.evaluate("window.dispatchEvent(new Event('nexus-assist-launch'))") },
+    wake: { [weak self] in self?.evaluate("window.dispatchEvent(new Event('nexus-assist-wake'))") },
+    review: { [weak self] in
+      self?.evaluate("window.dispatchEvent(new Event('nexus-assist-review'))")
+      NSApp.activate(ignoringOtherApps: true)
+      self?.webView?.window?.makeKeyAndOrderFront(nil)
+    },
+    changed: { [weak self] in
+      self?.evaluate("window.dispatchEvent(new CustomEvent('nexus-assist-panel', {detail: '\($0.rawValue)'}))")
+    })
   private var permissionWizard: ComputerUsePermissionWizard?
 
   init(
@@ -50,7 +63,8 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
     }
   }
 
-  func destroyBrowserPanes() {
+  @MainActor func destroyBrowserPanes() {
+    assist.unregister()
     browserPaneManager.destroyAll()
   }
 
@@ -66,7 +80,7 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
     NSApp.dockTile.badgeLabel = pendingAttentionCount > 0 && background ? String(pendingAttentionCount) : nil
   }
 
-  func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+  @MainActor func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
     if let reason = DesktopWebOriginPolicy.rejectionReason(message: message, runtime: runtime) {
       var metadata = DesktopWebOriginPolicy.metadata(message: message, runtime: runtime)
       metadata["reason"] = reason
@@ -116,8 +130,30 @@ final class DesktopBridgeHandler: NSObject, WKScriptMessageHandler {
     }
   }
 
-  private func handle(_ request: DesktopBridgeRequest) throws -> [String: Any] {
+  @MainActor private func handle(_ request: DesktopBridgeRequest) throws -> [String: Any] {
     switch request.kind {
+    case "app.assist":
+      guard Bundle.main.object(forInfoDictionaryKey: "NexusAssistEnabled") as? Bool == true
+      else { return ["enabled": false] }
+      let key = request.stringPayload("binding")
+      switch request.stringPayload("op") {
+      case "register":
+        try assist.register(key)
+        return ["enabled": true, "launch": initialAssist]
+      case "unregister": assist.unregister(key)
+      case "detach": assist.detach(key)
+      case "open": try assist.open(host: request.stringPayload("host"), binding: key,
+                                   agent: request.stringPayload("agent"))
+        initialAssist = false
+        didOpenAssist = true
+      case "hide": try assist.hide(host: key)
+      case "take": return assist.take(key)
+      case "update":
+        try assist.update(key, id: request.stringPayload("id"),
+                          state: request.stringPayload("state"), text: request.stringPayload("text"))
+      default: throw DesktopBridgeError.unsupportedKind(request.kind)
+      }
+      return ["enabled": true]
     case "app.get_app_version":
       return [
         "app_mode": runtime.appMode,

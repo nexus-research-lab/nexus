@@ -98,4 +98,28 @@ final class ComputerUsePermissionGuideTests: XCTestCase {
     XCTAssertNil(ComputerUseSettingsLocator.unobstructedWindow([main.insetBy(dx: 40, dy: 40), main]))
     XCTAssertNil(ComputerUseSettingsLocator.unobstructedWindow([]))
   }
+
+  func testPermissionsFollowTheSystemVersion() {
+    XCTAssertEqual(ComputerUsePermission.required(protectionOverride: false), [.accessibility, .screenCapture, .inputControl])
+    XCTAssertEqual(ComputerUsePermission.required(protectionOverride: true), [.accessibility, .screenCapture])
+    let chosenApps = ["accessibility": "granted", "screen_capture": "granted", "input_control": "denied"]
+    XCTAssertTrue(ComputerUsePermission.accessibility.granted(in: chosenApps, protectionOverride: false))
+    XCTAssertFalse(ComputerUsePermission.accessibility.granted(in: chosenApps, protectionOverride: true))
+    XCTAssertEqual(ComputerUsePermission.accessibility.pane(protectionOverride: false), .accessibility)
+    XCTAssertEqual(ComputerUsePrivacyPane.protectionOverride.url, ComputerUsePrivacyPane.accessibility.url)
+  }
+
+  func testOverrideStripExplainsAddingInsteadOfOfferingADrag() throws {
+    _ = NSApplication.shared
+    let strip = ComputerUsePermissionGuide(appURL: URL(fileURLWithPath: "/Applications/Nexus.app"),
+                                          pane: .protectionOverride, chinese: true, back: {})
+    let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+    let frame = strip.layout(near: ComputerUseSettingsTarget(window: screen.insetBy(dx: 160, dy: 110)), visible: screen)
+    let body = try XCTUnwrap(strip.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
+    XCTAssertTrue(try XCTUnwrap(body.arrangedSubviews.compactMap { $0 as? ApplicationDragSource }.first).isHidden)
+    XCTAssertTrue(screen.contains(frame))
+    let headline = try XCTUnwrap(body.arrangedSubviews.compactMap { $0 as? NSStackView }.first { !($0 is ApplicationDragSource) })
+    let text = try XCTUnwrap(headline.arrangedSubviews.compactMap { $0 as? NSTextField }.first)
+    XCTAssertTrue(text.stringValue.contains("覆盖系统保护"))
+  }
 }

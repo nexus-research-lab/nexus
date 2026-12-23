@@ -79,6 +79,7 @@ type roundRunner struct {
 	subagentPostRoundDispatched bool
 	postRoundDispatchHook       func()
 	permissionMode              sdkpermission.Mode
+	vision                      bool
 	permissionHandler           sdkpermission.Handler
 	deferredRuntimeMessageUUIDs []string
 	// runtimeWake 非空表示本轮承接 runtime 自行开启的 turn，不发送 query。
@@ -209,6 +210,10 @@ func (r *roundRunner) executeRound(
 	ctx context.Context,
 	logger *slog.Logger,
 ) (exec.RoundExecutionResult, error) {
+	contextualInputs := r.contextualInputs()
+	if screen := r.desktopAssistScreen(ctx, logger); screen != nil {
+		contextualInputs = append(contextualInputs, *screen)
+	}
 	return r.service.ExecuteAgentRound(ctx, runtimehost.AgentRound{
 		Actor:             r.orchestrationActor,
 		RuntimeSessionKey: r.sessionKey,
@@ -218,7 +223,7 @@ func (r *roundRunner) executeRound(
 		Mapper:            runtimehost.RoundMapper{EventMapper: r.mapper.EventMapper},
 		Content:           r.runtimeContent.Payload(),
 		AtomicInput:       r.atomicInput,
-		ContextualInputs:  r.contextualInputs(),
+		ContextualInputs:  contextualInputs,
 		InputOptions:      r.runtimeInputOptions(),
 		ResumeRuntimeTurn: r.runtimeWake != nil,
 		InitialMessages:   r.runtimeWakeInitialMessages(),
@@ -678,6 +683,7 @@ func (r *roundRunner) contextualInputs() []runtimectx.ContextualInputBlock {
 	inputs := r.transportContextualInputs()
 	inputs = append(inputs, r.connectorContextualInputs()...)
 	inputs = append(inputs, r.residentContextualInputs()...)
+	inputs = append(inputs, r.desktopAssistContextualInputs()...)
 	inputs = append(inputs, r.followUpContextualInputs()...)
 	inputs = append(inputs, runtimectx.AutomationRunContextualInputs(r.automationRun)...)
 	inputs = append(inputs, runtimectx.GoalContextualInputs(r.Context, r.IDForUsage, r.sessionKey)...)

@@ -15,7 +15,7 @@ Computer Use 只通过当前回合的 `nexus.command` 使用。先读取固定�
 {"domain":"computer","action":"inspect"}
 ```
 
-如果返回错误，说明能力未启用、宿主权限不足或 sidecar 不可用；把这个事实告诉用户，不要猜 endpoint、token、CLI 参数，也不要尝试重放动作。
+如果返回错误，说明能力未启用、宿主权限不足或 sidecar 不可用；把这个事实告诉用户，不要猜 endpoint、token、CLI 参数，也不要尝试重放动作。用户要求的是操作应用界面时，不要悄悄改用 shell 或直接改文件来代替。先说明原因，由用户决定是否换一种做法。
 
 ## 标准流程
 
@@ -36,7 +36,12 @@ Computer Use 只通过当前回合的 `nexus.command` 使用。先读取固定�
 5. 动作使用 `perform_action`，把业务输入放在 contract 允许的 closed object 中；顶层生成新的 `request_id`。如果结果未知，复用同一个 request_id 重试以完成对账，不能换 ID 重放。
 6. 动作返回 `observation` 时直接读取它；未返回时重新 `observe`。`observation_error` 只代表后续读取失败，不能据此重做动作。缓存结果标记 `fresh_observation_required` 时重新观察。需要确认业务状态时调用 `verify_state`。
    普通 `observe` 的 `observation_id` 和 `elements` 在结果顶层；`perform_action` 的新观察在 `observation` 内。截图是单独的图片内容，不要把它当作文本分页读取。
-7. 任务结束调用 `close_target`，丢弃本轮的 session、observation、element 和 pending mutation 状态。
+7. 用户问「在哪里」「怎么做」时，先指给他看，不要代为点击。用 `select_target` 传 `read_only=true` 并 `observe`：
+   - 控件有名称时，把该元素精确的 `role` 和 `name` 传给 `point_to`。它会使原观察失效，执行动作前重新 `observe`。
+   - 画布、图表、图片或没有控件信息的应用用 `annotate`，坐标是最近截图的 `0..1000`。多步讲解可在 `text` 中写序号，一次最多 6 个标记。
+   - 标记会自动过期，因此始终同时用文字说明位置。返回错误时重新观察或只用文字说明。
+   执行动作时指针由宿主自动显示，不需要先标注再点击。
+8. 任务结束调用 `close_target`，丢弃本轮的 session、observation、element 和 pending mutation 状态。
 
 ## 安全边界
 
@@ -53,4 +58,4 @@ Computer Use 只通过当前回合的 `nexus.command` 使用。先读取固定�
 - session 过期重新 select_target；回合授权上限到达后开始新回合，不静默续期。
 - `indeterminate` 只用原 request_id 对账一次；仍未知就停止并报告，不通过新 ID、重开 target 或 launch_application 绕过待对账状态。
 - 每个 mutation 只对应一个稳定 request_id；目标、动作或输入改变时必须换 ID。
-- 不要自动点击系统权限弹窗。Screen Capture、Accessibility 或 Input Control 未授予时，说明用户需要在系统设置中授权后再试。
+- 不要自动点击系统权限弹窗。Screen Capture、Accessibility 或 Input Control 未授予时，说明用户需要在系统设置中授权后再试。macOS 27.3 及以后，后两项都由「系统与App保护覆盖」管理，须选「覆盖系统保护」；更早的系统在「辅助功能」与「输入监控」中设置。

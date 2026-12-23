@@ -246,7 +246,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let handledURL = handleApplicationURLs(urls)
     if !showSettings && !handledURL {
-      manager.showMainWindow()
+      if Bundle.main.object(forInfoDictionaryKey: "NexusStartInAssist") as? Bool == true {
+        manager.startAssist()
+      } else {
+        manager.showMainWindow()
+      }
     }
   }
 

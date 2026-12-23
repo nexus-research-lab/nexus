@@ -1,4 +1,5 @@
 type DesktopBridgeKind =
+  | "app.assist"
   | "app.get_app_version"
   | "app.get_system_fonts"
   | "app.set_attention"

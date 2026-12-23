@@ -10,6 +10,8 @@ final class WebViewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
   private let surfaceName: String
   private let startupTimeline: DesktopStartupTimeline?
   private let bridgeHandler: DesktopBridgeHandler
+  func requestInitialAssist() { bridgeHandler.initialAssist = true }
+  var didOpenAssist: Bool { bridgeHandler.didOpenAssist }
   private let lifecycleHandler: DesktopLifecycleHandler
   private let windowInteractionHandler: DesktopWindowInteractionHandler
   private var lastRequestedURL: URL?

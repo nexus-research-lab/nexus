@@ -1,5 +1,5 @@
 // INPUT: Nexus round identity, bounded application queries, and the pinned typed nexus-cua client.
-// OUTPUT: owner-scoped Computer Use sessions, exact-window continuity, distinct observation readiness, best-effort window state, bounded observations, and one-shot mutation reconciliation.
+// OUTPUT: active runtime installation status, owner-scoped Computer Use sessions, exact-window continuity, distinct observation readiness, best-effort window state, bounded observations, and one-shot mutation reconciliation.
 // POS: Nexus' only Computer Use service boundary; transport credentials and sidecar process details stay below this package.
 package computeruse
 
@@ -23,6 +23,7 @@ import (
 	"time"
 
 	nexuscua "github.com/nexus-research-lab/nexus-cua/sdk/go"
+	"github.com/nexus-research-lab/nexus-cua/sdk/go/assist/operate"
 	"github.com/nexus-research-lab/nexus/internal/config"
 	"github.com/nexus-research-lab/nexus/internal/infra/confinedfs"
 )
@@ -87,6 +88,10 @@ type Service struct {
 	rounds               map[string]*Round
 	installer            *CUAInstaller
 	configuredBinaryPath string
+	stage                *stageHost
+	protectionOverride   bool
+	// present is replaceable in tests. Nil means nothing is ever drawn.
+	present func(context.Context) (Presenter, error)
 }
 
 // NewService constructs a fail-closed service. ComputerUseEnabled is false by
@@ -102,13 +107,17 @@ func NewService(cfg config.Config) *Service {
 	if state.Enabled && isExecutableRegularFile(binaryPath) {
 		enabled = true
 	}
-	return &Service{
+	service := &Service{
 		enabled:              enabled,
 		supervisor:           NewProcessSupervisorWithBinaryPath(cfg, binaryPath),
 		rounds:               make(map[string]*Round),
 		installer:            installer,
 		configuredBinaryPath: binaryPath,
+		protectionOverride:   UsesProtectionOverride(),
 	}
+	service.stage = &stageHost{path: service.stagePath}
+	service.present = service.stage.presenter
+	return service
 }
 
 // SetLogger supplies the host logger used for bounded sidecar lifecycle
@@ -116,6 +125,9 @@ func NewService(cfg config.Config) *Service {
 func (s *Service) SetLogger(logger *slog.Logger) {
 	if configured, ok := s.supervisor.(interface{ SetLogger(*slog.Logger) }); ok {
 		configured.SetLogger(logger)
+	}
+	if s.stage != nil {
+		s.stage.logger = logger
 	}
 }
 
@@ -150,10 +162,13 @@ func (s *Service) InstallationStatus() CUAInstallationStatus {
 	status.Enabled = s.enabled
 	configured := s.configuredBinaryPath
 	s.mu.Unlock()
-	if !status.Installed && isExecutableRegularFile(configured) {
-		status.Installed = true
-		status.Source = "configured"
-		status.Message = ""
+	// A bundled runtime takes precedence over an older on-disk installation.
+	// Its version is checked at handshake, never inferred from installer state.
+	if isExecutableRegularFile(configured) && configured != s.installer.InstalledBinaryPath() {
+		return CUAInstallationStatus{
+			Installed: true, Enabled: status.Enabled, Source: "configured",
+			Architecture: currentCUAArchitecture(), RequiredVersion: status.RequiredVersion,
+		}
 	}
 	return status
 }
@@ -166,21 +181,36 @@ func (s *Service) CheckPermissions(ctx context.Context) (nexuscua.PermissionStat
 		s.mu.Unlock()
 		return nexuscua.PermissionStatus{}, ErrDisabled
 	}
-	client := s.client
+	previous := s.client
 	s.mu.Unlock()
+	client := previous
 	if s.supervisor != nil {
 		started, err := s.supervisor.Start(ctx)
 		if err != nil {
 			return nexuscua.PermissionStatus{}, err
 		}
 		client = started
-		s.mu.Lock()
-		s.client = client
-		s.mu.Unlock()
 	}
 	if client == nil {
 		return nexuscua.PermissionStatus{}, ErrNotReady
 	}
+	s.mu.Lock()
+	s.client = client
+	idle := len(s.rounds) == 0
+	s.mu.Unlock()
+	status, err := client.GetPermissionStatus(ctx, defaultCommandTimeout)
+	// 运行中的进程会沿用授权前的辅助功能结果。没有回合使用它时，换新进程再读一次。
+	if err != nil || !s.protectionOverride || s.supervisor == nil || client != previous || !idle ||
+		len(missingPermissions(status, true)) == 0 {
+		return status, err
+	}
+	client, err = s.supervisor.Restart(ctx)
+	if err != nil {
+		return nexuscua.PermissionStatus{}, err
+	}
+	s.mu.Lock()
+	s.client = client
+	s.mu.Unlock()
 	return client.GetPermissionStatus(ctx, defaultCommandTimeout)
 }
 
@@ -407,6 +437,9 @@ func (s *Service) closeRoundsAndStop(ctx context.Context, rounds []*Round) error
 	if s.supervisor != nil {
 		joined = errors.Join(joined, s.supervisor.Stop(ctx))
 	}
+	if s.stage != nil {
+		s.stage.close()
+	}
 	return joined
 }
 
@@ -434,14 +467,22 @@ type Round struct {
 	pending               map[string]*nexuscua.ActionRequest
 	completed             map[string]ActionResult
 	completedIDs          []string
+	guide                 *activeGuide
+	scene                 *scene
+	annotated             Presenter
+	operator              *operate.Operator
+	pointer               [2]float64
+	marks                 int
 }
 
 // invalidate is used when the supervised sidecar epoch ends unexpectedly.
 // Its session and all opaque refs belong to the dead process and cannot be
 // carried into the replacement epoch.
 func (r *Round) invalidate() {
+	_ = r.closeOperator()
 	r.mutationMu.Lock()
 	defer r.mutationMu.Unlock()
+	r.endGuide(true)
 	r.mu.Lock()
 	r.closed = true
 	r.sessionID = ""
@@ -557,6 +598,7 @@ func supportedRoundActions(available []nexuscua.ActionKind) []nexuscua.ActionKin
 func (r *Round) SelectTarget(ctx context.Context, selector string, options TargetOptions, approve func(TargetGrant) error) (map[string]any, error) {
 	r.mutationMu.Lock()
 	defer r.mutationMu.Unlock()
+	r.endGuide(true)
 	r.mu.Lock()
 	if err := r.ensureOpenLocked(); err != nil {
 		r.mu.Unlock()
@@ -635,7 +677,7 @@ func (r *Round) SelectTarget(ctx context.Context, selector string, options Targe
 	}
 	ttl := uint32(remaining / time.Second)
 	session, err := r.client.OpenSession(ctx, nexuscua.OpenSessionInput{Manifest: nexuscua.CapabilityManifest{
-		Mode: nexuscua.PermissionBounded, ApplicationRefs: []nexuscua.DiscoveryRef{selected.DiscoveryRef},
+		Mode: grant.mode(), ApplicationRefs: []nexuscua.DiscoveryRef{selected.DiscoveryRef},
 		AllowedActions: grant.Actions, AllowForegroundInput: grant.AllowForegroundInput, TTLSeconds: ttl,
 	}}, defaultCommandTimeout)
 	if err != nil {
@@ -664,6 +706,7 @@ func (r *Round) SelectTarget(ctx context.Context, selector string, options Targe
 		"foreground": selected.Foreground, "session_active": true,
 		"ttl_seconds": ttl, "expires_at": session.ExpiresAt,
 		"allowed_actions": grant.Actions, "allow_foreground_input": grant.AllowForegroundInput,
+		"read_only": grant.ReadOnly,
 	}, nil
 }
 
@@ -716,6 +759,7 @@ type Observation struct {
 func (r *Round) Observe(ctx context.Context, input ObserveInput) (Observation, error) {
 	r.mutationMu.Lock()
 	defer r.mutationMu.Unlock()
+	r.endGuide(false)
 	r.mu.Lock()
 	if err := r.ensureOpenLocked(); err != nil {
 		r.mu.Unlock()
@@ -798,6 +842,7 @@ func (r *Round) Observe(ctx context.Context, input ObserveInput) (Observation, e
 		return Observation{}, ErrRoundClosed
 	}
 	r.window = window
+	r.scene = sceneOf(value)
 	r.observationID = value.ObservationID
 	r.observationOptions = &nexuscua.ObserveAfterOptions{
 		IncludeScreenshot: input.IncludeScreenshot, Accessibility: accessibility,
@@ -868,6 +913,7 @@ func (r *Round) performAction(ctx context.Context, requestID string, input Actio
 	}
 	r.mutationMu.Lock()
 	defer r.mutationMu.Unlock()
+	r.endGuide(true)
 	r.mu.Lock()
 	if err := r.ensureOpenLocked(); err != nil {
 		r.mu.Unlock()
@@ -939,7 +985,9 @@ func (r *Round) performAction(ctx context.Context, requestID string, input Actio
 			return ActionResult{}, err
 		}
 	}
+	r.presentAction(ctx, input)
 	r.prepareForeground(ctx)
+	r.followDrag(ctx, input)
 	output, actionRequest, err := r.client.PerformAction(ctx, nexuscua.PerformActionInput{
 		SessionID: sessionID, WindowRef: windowRef, ObservationID: observationID, Action: action, ObserveAfter: after,
 	}, defaultCommandTimeout)
@@ -985,6 +1033,7 @@ func (r *Round) acceptActionOutput(output nexuscua.ActionOutput) ActionResult {
 	r.mu.Lock()
 	if !r.closed {
 		r.observationID = output.Observation.ObservationID
+		r.scene = sceneOf(*output.Observation)
 	}
 	r.mu.Unlock()
 	result.Data["observation"] = observed.Data
@@ -1054,9 +1103,15 @@ func (r *Round) Close(ctx context.Context) error {
 	}
 	r.closed = true
 	sessionID := r.sessionID
+	if r.guide != nil {
+		// Only stop further reads. The displayed marker expires by itself, so an
+		// answer that ends the round does not hide what it just pointed to.
+		r.guide.cancel()
+	}
 	r.mu.Unlock()
 	// Revocation must reach the runtime while an input action still owns
 	// mutationMu. Waiting for that lock first lets a held input run to completion.
+	operatorErr := r.closeOperator()
 	var closeErr error
 	if sessionID != "" {
 		closeErr = r.client.CloseSession(ctx, sessionID, defaultCommandTimeout)
@@ -1077,7 +1132,7 @@ func (r *Round) Close(ctx context.Context) error {
 	r.completed = make(map[string]ActionResult)
 	r.completedIDs = nil
 	r.mu.Unlock()
-	return closeErr
+	return errors.Join(operatorErr, closeErr)
 }
 
 func (r *Round) HasSession() bool {
@@ -1382,11 +1437,12 @@ type ProcessSupervisor struct {
 }
 
 type managedProcess struct {
-	cmd         *exec.Cmd
-	done        chan struct{}
-	err         error
-	stdoutStats *sidecarOutputStats
-	stderrStats *sidecarOutputStats
+	releaseEndpoint func()
+	cmd             *exec.Cmd
+	done            chan struct{}
+	err             error
+	stdoutStats     *sidecarOutputStats
+	stderrStats     *sidecarOutputStats
 }
 
 // sidecarOutputStats records only bounded counters. Sidecar output may contain
@@ -1529,10 +1585,16 @@ func (s *ProcessSupervisor) Start(ctx context.Context) (Client, error) {
 	if err := os.Chmod(stateRoot, 0o700); err != nil {
 		return nil, err
 	}
-	endpoint := filepath.Join(stateRoot, "service.sock")
-	if runtime.GOOS == "windows" {
-		endpoint = `\\.\pipe\nexus-cua-` + randomSuffix()
+	endpoint, releaseEndpoint, err := sidecarEndpoint(stateRoot)
+	if err != nil {
+		return nil, err
 	}
+	started := false
+	defer func() {
+		if !started {
+			releaseEndpoint()
+		}
+	}()
 	tokenFile := filepath.Join(stateRoot, "token")
 	artifactRoot := filepath.Join(stateRoot, "artifacts")
 	_ = os.Remove(endpoint)
@@ -1550,7 +1612,9 @@ func (s *ProcessSupervisor) Start(ctx context.Context) (Client, error) {
 	if err := os.WriteFile(tokenFile, []byte(hex.EncodeToString(token)), 0o600); err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(binaryPath, "serve", "--endpoint", endpoint, "--token-file", tokenFile, "--artifact-root", artifactRoot)
+	cmd := exec.Command(binaryPath, "serve", "--endpoint", endpoint, "--token-file", tokenFile, "--artifact-root", artifactRoot,
+		// Text in a picture of the whole display stays legible, also after cropping it to one app.
+		"--max-image-edge", "1920")
 	prepareNativeProcess(cmd)
 	stdoutStats := &sidecarOutputStats{}
 	stderrStats := &sidecarOutputStats{}
@@ -1559,8 +1623,9 @@ func (s *ProcessSupervisor) Start(ctx context.Context) (Client, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	started = true
 	process := &managedProcess{
-		cmd: cmd, done: make(chan struct{}),
+		cmd: cmd, done: make(chan struct{}), releaseEndpoint: releaseEndpoint,
 		stdoutStats: stdoutStats, stderrStats: stderrStats,
 	}
 	s.mu.Lock()
@@ -1580,7 +1645,20 @@ func (s *ProcessSupervisor) Start(ctx context.Context) (Client, error) {
 		_ = s.stopManagedProcessWithTimeout(process, 2*time.Second)
 		return nil, err
 	}
-	if err := waitUntilReady(ctx, client, runtimeVersion); err != nil {
+	// A process that has already exited cannot become ready.
+	readyCtx, cancelReady := context.WithCancel(ctx)
+	defer cancelReady()
+	go func() {
+		select {
+		case <-process.done:
+			cancelReady()
+		case <-readyCtx.Done():
+		}
+	}()
+	if err := waitUntilReady(readyCtx, client, runtimeVersion); err != nil {
+		if ctx.Err() == nil && readyCtx.Err() != nil {
+			err = ErrNotReady
+		}
 		_ = s.stopManagedProcessWithTimeout(process, 2*time.Second)
 		return nil, err
 	}
@@ -1641,6 +1719,7 @@ func waitUntilReady(ctx context.Context, client Client, runtimeVersion string) e
 
 func (s *ProcessSupervisor) waitProcess(process *managedProcess) {
 	err := process.cmd.Wait()
+	process.releaseEndpoint()
 	s.mu.Lock()
 	process.err = normalizeProcessExit(err)
 	logger := s.logger

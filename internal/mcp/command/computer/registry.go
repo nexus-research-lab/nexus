@@ -67,6 +67,8 @@ func buildAll(service Service, owner, roundID, sessionKey string, permissions Pe
 		r.selectTarget(),
 		r.listWindows(),
 		r.observe(),
+		r.pointTo(),
+		r.annotate(),
 		r.performAction(),
 		r.verifyState(),
 		r.closeTarget(),
@@ -188,6 +190,7 @@ func (r registry) selectTarget() command.Operation {
 			"selector":               stringProperty("Exact application name or stable application id returned by list_applications.", 1, 256),
 			"allowed_actions":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Requested authorization kinds from get_computer.actions; restore_window requires the set_window_minimized grant. Omitted means all exposed actions shown for approval."},
 			"allow_foreground_input": map[string]any{"type": "boolean", "description": "Explicit foreground-input authority; defaults to false."},
+			"read_only":              map[string]any{"type": "boolean", "description": "Request observation, point_to and annotate only. Cannot be combined with allowed_actions or allow_foreground_input. Prefer it when the user only asks where something is."},
 			"ttl_seconds":            map[string]any{"type": "integer", "minimum": 1, "description": "Upper bound, capped by the round and runtime limits."},
 		}, "selector"),
 		Idempotent: true,
@@ -313,11 +316,15 @@ func (r registry) requestTargetApproval(ctx context.Context, grant computeruse.T
 	if r.permissions == nil || r.sessionKey == "" {
 		return errors.New("Computer Use select_target 缺少宿主授权通道或 session identity")
 	}
+	title, description := "授权桌面应用操作", "授权当前回合在指定应用中执行所列动作；前台输入和有效期以本次请求为限。"
+	if grant.ReadOnly {
+		title, description = "授权查看桌面应用", "授权当前回合读取指定应用的窗口内容并标出控件位置，不能点击、输入或修改。"
+	}
 	decision, _, err := r.permissions.RequestPermissionWithID(ctx, r.sessionKey, sdkpermission.Request{
-		ToolName: "nexus_computer_use_session", Title: "授权桌面应用操作", DisplayName: "Nexus Computer Use",
-		Description: "授权当前回合在指定应用中执行所列动作；前台输入和有效期以本次请求为限。",
+		ToolName: "nexus_computer_use_session", Title: title, DisplayName: "Nexus Computer Use",
+		Description: description,
 		Input: map[string]any{"application": grant.Application, "allowed_actions": grant.Actions,
-			"allow_foreground_input": grant.AllowForegroundInput, "ttl_seconds": grant.TTLSeconds, "expires_at": grant.ExpiresAt},
+			"allow_foreground_input": grant.AllowForegroundInput, "ttl_seconds": grant.TTLSeconds, "expires_at": grant.ExpiresAt, "read_only": grant.ReadOnly},
 	})
 	if err != nil {
 		return err

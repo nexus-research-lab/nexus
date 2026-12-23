@@ -3,7 +3,7 @@
 // POS: Regression for the dead external-URL permission button; rendering stays in the section test.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useComputerUseSettingsController } from "./use-computer-use-settings-controller";
+import { nextMissingPermission, requiredPermissions, useComputerUseSettingsController } from "./use-computer-use-settings-controller";
 
 const mocks = vi.hoisted(() => ({
   status: vi.fn(),
@@ -59,6 +59,44 @@ it("installs the required version before enabling an already installed legacy co
   expect(mocks.install).toHaveBeenCalledOnce();
   expect(mocks.install.mock.invocationCallOrder[0]).toBeLessThan(mocks.setEnabled.mock.invocationCallOrder[0]);
   expect(result.current.status?.version).toBe("0.2.0");
+});
+
+it("makes a fresh installation ready from one assistant click", async () => {
+  const missing = { installed: true, enabled: true, permissions: { accessibility: "denied" } };
+  mocks.status.mockResolvedValue({ installed: false, enabled: false });
+  mocks.install.mockResolvedValue({ installed: true, enabled: false });
+  mocks.setEnabled.mockResolvedValue({ installed: true, enabled: true });
+  mocks.checkPermissions.mockResolvedValue(missing);
+  const { result } = renderHook(() => useComputerUseSettingsController("zh", { readOnMount: false }));
+  expect(mocks.status).not.toHaveBeenCalled();
+  await act(() => result.current.ensureReady());
+  expect(mocks.install).toHaveBeenCalledOnce();
+  expect(mocks.setEnabled).toHaveBeenCalledWith(true);
+  expect(mocks.permissionSetup).toHaveBeenCalledWith("zh", missing.permissions);
+});
+
+it("stays quiet when Computer Use is already ready", async () => {
+  const ready = { installed: true, enabled: true,
+    permissions: { accessibility: "granted", screen_capture: "granted", input_control: "granted" } };
+  mocks.status.mockResolvedValue(ready);
+  mocks.checkPermissions.mockResolvedValue(ready);
+  const { result } = renderHook(() => useComputerUseSettingsController("zh", { readOnMount: false }));
+  await act(() => result.current.ensureReady());
+  expect(mocks.install).not.toHaveBeenCalled();
+  expect(mocks.setEnabled).not.toHaveBeenCalled();
+  expect(mocks.permissionSetup).not.toHaveBeenCalled();
+});
+
+it.each([
+  { name: "chosen apps only", accessibility: "granted", input_control: "denied", missing: "protection_override" },
+  { name: "nothing granted", accessibility: "denied", input_control: "denied", missing: "protection_override" },
+  { name: "full override", accessibility: "granted", input_control: "granted", missing: undefined },
+])("needs one control permission on macOS 27.3: $name", ({ accessibility, input_control, missing }) => {
+  const status = { installed: true, enabled: true, permissions: { accessibility, screen_capture: "granted", input_control } };
+  expect(nextMissingPermission({ ...status, protection_override: true })).toBe(missing);
+  expect(requiredPermissions({ ...status, protection_override: true })).toHaveLength(2);
+  expect(requiredPermissions(status).map((permission) => permission.name))
+    .toEqual(["accessibility", "screen_capture", "input_control"]);
 });
 
 it("rechecks after returning from the system permission page", async () => {

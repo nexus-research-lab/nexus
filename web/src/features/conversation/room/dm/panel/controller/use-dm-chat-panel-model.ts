@@ -17,10 +17,11 @@ import {
   type DmChatPanelViewModel,
 } from "../view/dm-chat-panel-view-model";
 import { buildDmChatPanelViewModel } from "./dm-chat-panel-projection";
+import { useDesktopAssist } from "./use-desktop-assist";
 import { useDmChatComposerModel } from "./use-dm-chat-composer-model";
 
 export function useDmChatPanelModel({
-  currentAgent, embeddedEditor, executionResource, initialDraft, introduction,
+  currentAgent, desktopAssist, embeddedEditor, executionResource, initialDraft, introduction,
   layout, onBusyChange, onConversationSnapshotChange, onExecutionTaskRunsChange,
   onInitialDraftConsumed, onOpenAgentContact, onOpenSubagentTask, onOpenWorkGraph,
   onOpenWorkspaceFile, onRoomEvent, runtimeKind, sessionIdentity,
@@ -57,6 +58,14 @@ export function useDmChatPanelModel({
     onRoomEvent,
     visibleAfterUnixMilli: embeddedEditor?.visibleAfterUnixMilli,
   });
+
+  // Project coordinators, resident threads, external sessions and embedded editors
+  // may share this component but cannot receive a sidebar delegation.
+  const eligible = desktopAssist || (!embeddedEditor && sessionIdentity?.room_id &&
+    sessionIdentity.room_session_id && sessionIdentity.chat_type === "dm" &&
+    sessionIdentity.agent_id === currentAgent.agent_id);
+  useDesktopAssist(eligible ? sessionKey : null, currentAgent, session.conversation, desktopAssist,
+    environment.providerWarningVisible && !currentAgent.options?.model);
 
   useEffect(() => { onBusyChange?.(session.conversation.is_loading); }, [onBusyChange, session.conversation.is_loading]);
   useEffect(() => { onExecutionTaskRunsChange?.(session.taskRuns); }, [onExecutionTaskRunsChange, session.taskRuns]);

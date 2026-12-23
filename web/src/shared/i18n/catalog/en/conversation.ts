@@ -984,6 +984,8 @@ export const enConversationMessages = {
   "message.tool_computer_select_target": "Select application",
   "message.tool_computer_list_windows": "List windows",
   "message.tool_computer_observe": "Observe window",
+  "message.tool_computer_point_to": "Point to control",
+  "message.tool_computer_annotate": "Annotate the screen",
   "message.tool_computer_perform_action": "Control computer",
   "message.tool_computer_verify_state": "Verify state",
   "message.tool_computer_close_target": "Close target",

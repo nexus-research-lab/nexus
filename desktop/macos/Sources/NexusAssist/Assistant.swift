@@ -1,0 +1,228 @@
+// INPUT: private host frames, local draft and form actions.
+// OUTPUT: a single floating text panel bound to one Nexus conversation.
+// POS: companion entry point. This process has no network or CUA client.
+import AppKit
+import AssistContract
+import SwiftUI
+
+private final class FloatingPanel: EditingPanel {
+  override var canBecomeKey: Bool { true }
+}
+
+@main
+@MainActor
+final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
+  @Published var draft = "" { didSet { if draft != oldValue { layoutPanel() } } }
+  @Published var reply = ""
+  @Published var agent = ""
+  @Published private(set) var collapsed = false
+  @Published private(set) var failed = false
+  @Published private(set) var editorHeight: CGFloat = 22
+  var recipient: String { agent.lowercased() == "nexus assist · nexus" ? "Nexus Assist" : agent }
+  var dedicated: Bool { agent.hasPrefix("Nexus Assist · ") }
+  var thinking: Bool { pending != nil && reply.isEmpty && !hiddenProgress }
+  /// While the assistant works, its bar stays small so that it does not cover what it has to click.
+  var status: String? {
+    guard dedicated, pending != nil, !reply.isEmpty else { return nil }
+    return reply.split(whereSeparator: \.isNewline).last.map(String.init)
+  }
+  var offersFollowUp: Bool { !dedicated && pending == nil && !failed && !reply.isEmpty && draft.isEmpty }
+  var barHeight: CGFloat { collapsed ? 44 : 34 + editorHeight }
+  @Published var pending: UUID?
+  @Published private(set) var replyOverflows = false
+  private var measured = (text: "", width: CGFloat(0), height: CGFloat(0))
+  private var hiddenProgress = false
+  private var lastEscape: TimeInterval?
+  private var redirected: (text: String, at: TimeInterval)?
+  private var connection: UUID?
+  private var reader: Task<Void, Never>?
+  private lazy var panel = FloatingPanel(
+    contentRect: NSRect(x: 0, y: 0, width: 480, height: 56),
+    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+
+  static func main() {
+    let app = NSApplication.shared
+    let controller = Assistant()
+    app.delegate = controller
+    app.setActivationPolicy(.accessory)
+    withExtendedLifetime(controller) { app.run() }
+  }
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    let url = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    guard let host = Bundle(url: url),
+          let parent = NSRunningApplication(processIdentifier: getppid()),
+          parent.executableURL?.resolvingSymlinksInPath() == host.executableURL?.resolvingSymlinksInPath(),
+          (try? BundlePair.verify(host: host, assist: .main)) != nil else { exit(1) }
+    NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let self, self.pending != nil, event.keyCode == 53, !event.isARepeat,
+            (self.panel.firstResponder as? NSTextView)?.hasMarkedText() != true
+      else { self?.lastEscape = nil; return event }
+      if let previous = self.lastEscape, event.timestamp - previous <= 1 {
+        self.lastEscape = nil
+        self.stop()
+      } else {
+        self.lastEscape = event.timestamp
+      }
+      return nil
+    }
+    panel.backgroundColor = .clear
+    panel.isOpaque = false
+    panel.hasShadow = true
+    panel.isMovableByWindowBackground = true
+    panel.hidesOnDeactivate = false
+    panel.isReleasedWhenClosed = false
+    panel.isFloatingPanel = true
+    panel.level = .floating
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    let content = NSHostingView(rootView: AssistPanel(model: self))
+    content.sizingOptions = []
+    panel.contentView = content
+    Task {
+      try? await Task.sleep(for: .seconds(8))
+      if connection == nil { exit(1) }
+    }
+    reader = Task {
+      do { try await AssistFrame.read(.standardInput, receive: receive) }
+      catch { exit(1) }
+      NSApp.terminate(nil)
+    }
+  }
+
+  private func receive(_ frame: AssistFrame) throws {
+    switch frame.kind {
+    case .hello where connection == nil:
+      connection = frame.id
+      agent = frame.text
+      send(.init(.ready, id: frame.id))
+      show()
+    case .restore where connection != nil && pending == nil:
+      pending = frame.id
+      reply = frame.text
+      layoutPanel()
+    case .show where frame.id == connection: show()
+    // A running turn continues. Showing the panel again brings back its state.
+    case .hide where frame.id == connection: panel.orderOut(nil)
+    case .progress, .result, .failure:
+      guard pending == frame.id else { return }
+      if frame.kind == .progress && hiddenProgress { return }
+      reply = frame.text
+      failed = frame.kind == .failure
+      if frame.kind != .progress {
+        pending = nil
+        // An instruction sent as the turn ended was not picked up. Give it back.
+        if let last = redirected, ProcessInfo.processInfo.systemUptime - last.at < 1, draft.isEmpty {
+          draft = last.text
+        }
+        redirected = nil
+      }
+      layoutPanel()
+    default: throw AssistFrame.Failure.invalid
+    }
+  }
+
+  private func show() {
+    resize(small: false)
+    if !panel.isVisible {
+      let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+      if let area = screen?.visibleFrame {
+        panel.setFrameTopLeftPoint(NSPoint(x: area.midX - panel.frame.width / 2, y: area.maxY - 18))
+      }
+    }
+    // The user's app stays active, so the assistant sees and works in that app.
+    panel.makeKeyAndOrderFront(nil)
+  }
+
+  // Keystrokes reach the app being operated only while its own window has the keyboard.
+  private func returnKeyboard() {
+    guard dedicated, panel.isKeyWindow else { return }
+    panel.orderOut(nil)
+    panel.orderFrontRegardless()
+  }
+
+  func resize(small: Bool) {
+    collapsed = small
+    layoutPanel()
+  }
+
+  private func layoutPanel() {
+    let screen = panel.screen ?? NSScreen.main
+    let width = min(collapsed ? 208.0 : 480.0, screen?.visibleFrame.width ?? 480)
+    func height(_ text: String, font: CGFloat, inset: CGFloat) -> CGFloat {
+      let size = NSSize(width: max(1, width - inset), height: .greatestFiniteMagnitude)
+      return ceil((text as NSString).boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading],
+        attributes: [.font: NSFont.systemFont(ofSize: font)]).height)
+    }
+    let lines = height(draft.hasSuffix("\n") ? draft + " " : draft, font: 15, inset: 144)
+    editorHeight = min(76, max(22, lines + 3))
+    if measured.text != reply || measured.width != width {
+      measured = (reply, width, reply.isEmpty ? 0 : ReplyText.height(reply, width: width - 46))
+    }
+    let room = max(130, min(320, (screen?.visibleFrame.height ?? 900) * 0.4))
+    replyOverflows = measured.height > room
+    let card = 79 + min(room, max(24, measured.height)) + (offersFollowUp ? 42 : 0)
+    let extra: CGFloat = thinking || status != nil ? 38 : reply.isEmpty ? 0 : card
+    let size = NSSize(width: width, height: barHeight + (collapsed ? 0 : extra))
+    let old = panel.frame
+    guard old.size != size else { return }
+    var rect = NSRect(x: old.midX - size.width/2, y: old.maxY - size.height,
+                      width: size.width, height: size.height)
+    if let area = screen?.visibleFrame {
+      rect.origin.x = max(area.minX, min(rect.minX, area.maxX - rect.width))
+      rect.origin.y = max(area.minY, min(rect.minY, area.maxY - rect.height))
+    }
+    panel.setFrame(rect, display: true)
+    panel.invalidateShadow()
+  }
+
+  func submit() {
+    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty, pending == nil || dedicated else { return }
+    guard text.utf8.count <= 4096 else {
+      failed = true
+      reply = "消息过长，请分段发送"
+      layoutPanel()
+      return
+    }
+    if let pending {
+      redirected = (text, ProcessInfo.processInfo.systemUptime)
+      hiddenProgress = false
+      send(.init(.redirect, id: pending, text: text))
+      draft = ""
+      returnKeyboard()
+      return
+    }
+    let id = UUID()
+    lastEscape = nil
+    redirected = nil
+    hiddenProgress = false
+    pending = id
+    failed = false
+    reply = ""
+    send(.init(.submit, id: id, text: text))
+    draft = ""
+    returnKeyboard()
+  }
+
+  func stop() {
+    guard let pending else { return }
+    reply = "已请求停止，等待会话确认"
+    resize(small: false)
+    send(.init(.stop, id: pending))
+  }
+
+  func dismissReply() {
+    hiddenProgress = pending != nil
+    reply = ""
+    failed = false
+    layoutPanel()
+  }
+
+  func review() {
+    if let connection { send(.init(.review, id: connection)) }
+  }
+
+  private func send(_ frame: AssistFrame) {
+    do { try frame.write(.standardOutput) } catch { exit(1) }
+  }
+}

@@ -56,6 +56,8 @@ export interface CUAInstallationStatus {
   source?: string;
   release_url?: string;
   message?: string;
+  /** macOS 27.3+ 用一项系统权限同时管理控件与键鼠。 */
+  protection_override?: boolean;
   permissions?: CUAInstallationPermissions;
 }
 

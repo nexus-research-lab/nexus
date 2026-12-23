@@ -337,12 +337,10 @@ export function useAgentConversationActions({
       content: string,
       options: AgentConversationSendOptions = {},
     ): Promise<void> => sendDurableSubmission(
-      (request) => sendSessionMessage(
-        content,
-        actionContextRef.current,
-        options,
-        request,
-      ),
+      (request) => {
+        options.onPrepared?.(request.client_message_id);
+        return sendSessionMessage(content, actionContextRef.current, options, request);
+      },
       (request, error) => settleChatAckWaitFailure(
         request.client_request_id,
         request.client_message_id,
@@ -400,6 +398,7 @@ export function useAgentConversationActions({
       attachments: AgentConversationSendOptions["attachments"] = [],
       targetAgentIDs: string[] = [],
       optimistic = false,
+      onPrepared?: (messageId: string) => void,
     ): Promise<void> => {
       const fingerprint = createInputQueueDraftFingerprint(
         content,
@@ -417,6 +416,7 @@ export function useAgentConversationActions({
         inputQueueClientMessageIDs,
         scopedFingerprint,
       );
+      onPrepared?.(clientMessageId);
       await sendDurableSubmission(
         (request) => enqueueInputQueueMessage(
           content,

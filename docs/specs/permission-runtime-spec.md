@@ -65,6 +65,7 @@
 - 输入文本与 `set_value` 只以脱敏摘要进入敏感动作审批事件。原始内容不进入普通日志。
 - 启动应用有独立的一次授权，只允许已发现的 launch_ref 和确认的前台激活开关，不授予后续输入权限。
 - 同一 request_id 的已完成结果或未知动作只返回缓存/对账，不重复审批或新发动作。授权不形成跨回合白名单。
+- 桌面助手中用户本人发起、处于完全访问的轮次预先批准以上请求，但发送、付款和删除类步骤仍逐次确认，范围与例外见 computer-use-spec「桌面助手的对话角色」。
 - sidecar 进程退出会结束本轮所有 session、observation、element ref 与待对账
   mutation；下一次 Computer Use 调用只能在新的 sidecar epoch 中重新发现、选择
   和观察目标，不能复用旧的 opaque state。

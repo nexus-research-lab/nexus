@@ -8,8 +8,21 @@ enum ComputerUsePermission: String, CaseIterable {
   case screenCapture = "screen_capture"
   case inputControl = "input_control"
 
-  func labels(chinese: Bool) -> (name: String, detail: String, symbol: String) {
+  // 27.3 起一项「系统与App保护覆盖」同时管理控件与键鼠；更早的系统保留三项。
+  static func required(protectionOverride: Bool) -> [Self] {
+    protectionOverride ? [.accessibility, .screenCapture] : allCases
+  }
+
+  func granted(in facts: [String: String], protectionOverride: Bool) -> Bool {
+    let keys = protectionOverride && self == .accessibility ? [self, .inputControl] : [self]
+    return keys.allSatisfy { ["granted", "not_applicable"].contains(facts[$0.rawValue]) }
+  }
+
+  func labels(chinese: Bool, protectionOverride: Bool) -> (name: String, detail: String, symbol: String) {
     switch self {
+    case .accessibility where protectionOverride:
+      return (chinese ? "系统与App保护覆盖" : "System & App Protection Override",
+              chinese ? "操作应用与键鼠，在你接管时暂停" : "Control apps and input until you take over", "accessibility.fill")
     case .accessibility:
       return (chinese ? "辅助功能" : "Accessibility", chinese ? "读取和操作界面控件" : "Access buttons, menus and controls", "accessibility.fill")
     case .screenCapture:
@@ -19,8 +32,12 @@ enum ComputerUsePermission: String, CaseIterable {
     }
   }
 
-  var pane: ComputerUsePrivacyPane {
+  func pane(protectionOverride: Bool) -> ComputerUsePrivacyPane {
     switch self {
+    case .accessibility where protectionOverride:
+      // 完整授权后仍被单独拒绝监听时，才需要用户处理「输入监控」。
+      return ComputerUseProtectionOverride.allowsAllApplications && !CGPreflightListenEventAccess()
+        ? .inputMonitoring : .protectionOverride
     case .accessibility: return .accessibility
     case .screenCapture: return .screenRecording
     case .inputControl: return CGPreflightPostEventAccess() ? .inputMonitoring : .postEvents
@@ -31,6 +48,8 @@ enum ComputerUsePermission: String, CaseIterable {
 final class ComputerUsePermissionWizard: NSObject, NSWindowDelegate {
   private let window: NSWindow
   private let chinese: Bool
+  private let protectionOverride: Bool
+  private let permissions: [ComputerUsePermission]
   private let requestCheck: () -> Void
   private let onClose: () -> Void
   private let cards = NSStackView()
@@ -41,12 +60,15 @@ final class ComputerUsePermissionWizard: NSObject, NSWindowDelegate {
   private var strip: ComputerUsePermissionGuide?
   private var rows: [ComputerUsePermission: NSView] = [:]
 
-  init(locale: String, facts: [String: String], requestCheck: @escaping () -> Void, onClose: @escaping () -> Void) {
+  init(locale: String, facts: [String: String], protectionOverride: Bool = ComputerUseProtectionOverride.isAvailable,
+       requestCheck: @escaping () -> Void, onClose: @escaping () -> Void) {
     chinese = locale == "zh"
+    self.protectionOverride = protectionOverride
+    permissions = ComputerUsePermission.required(protectionOverride: protectionOverride)
     self.facts = facts
     self.requestCheck = requestCheck
     self.onClose = onClose
-    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 420),
+    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: protectionOverride ? 350 : 420),
                       styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     retry = NSButton(title: chinese ? "权限读取失败 · 重试" : "Couldn’t check permissions · Retry", target: nil, action: nil)
     super.init()
@@ -61,8 +83,9 @@ final class ComputerUsePermissionWizard: NSObject, NSWindowDelegate {
     background.material = .windowBackground
     background.blendingMode = .behindWindow
     window.contentView = background
-    let icon = NSImageView(image: NSApp.applicationIconImage)
-    icon.imageScaling = .scaleProportionallyUpOrDown
+    let icon = NSImageView(image: NSImage(systemSymbolName: "gearshape.fill", accessibilityDescription: nil)!)
+    icon.symbolConfiguration = .init(pointSize: 46, weight: .regular)
+    icon.contentTintColor = .secondaryLabelColor
     icon.widthAnchor.constraint(equalToConstant: 60).isActive = true
     icon.heightAnchor.constraint(equalTo: icon.widthAnchor).isActive = true
     let title = NSTextField(labelWithString: window.title)
@@ -111,7 +134,7 @@ final class ComputerUsePermissionWizard: NSObject, NSWindowDelegate {
   func update(facts: [String: String]?, failed: Bool) {
     retry.isHidden = !failed
     if let facts { self.facts = facts }
-    if !failed && ComputerUsePermission.allCases.allSatisfy(done) { close(); return }
+    if !failed && permissions.allSatisfy(done) { close(); return }
     if let waiting, done(waiting) { endStep() }
     drawSteps()
   }
@@ -131,19 +154,18 @@ final class ComputerUsePermissionWizard: NSObject, NSWindowDelegate {
   }
 
   private func done(_ permission: ComputerUsePermission) -> Bool {
-    let state = facts[permission.rawValue]
-    return state == "granted" || state == "not_applicable"
+    permission.granted(in: facts, protectionOverride: protectionOverride)
   }
 
   private func drawSteps() {
     cards.arrangedSubviews.forEach { $0.removeFromSuperview() }
     rows.removeAll()
-    let all = ComputerUsePermission.allCases
+    let all = permissions
     let granted = all.filter(done).count
     progress.stringValue = chinese ? "已开启 \(granted)/\(all.count) 项" : "\(granted) of \(all.count) enabled"
     // 只有下一项待开启的权限使用主按钮，其余保持次要，用户一眼知道从哪里继续。
     let nextPermission = waiting == nil ? all.first { !done($0) } : nil
-    for permission in ComputerUsePermission.allCases {
+    for permission in permissions {
       let isWaiting = permission == waiting
       let card = isWaiting ? PendingPermissionCard() : NSBox()
       card.boxType = .custom
@@ -168,8 +190,8 @@ final class ComputerUsePermissionWizard: NSObject, NSWindowDelegate {
   }
 
   private func permissionRow(_ permission: ComputerUsePermission, waiting: Bool, primary: Bool) -> NSView {
-    let copy = permission.labels(chinese: chinese)
-    // 三项权限用同一尺寸与中性色的图标，状态只由右侧表达。
+    let copy = permission.labels(chinese: chinese, protectionOverride: protectionOverride)
+    // 各项权限用同一尺寸与中性色的图标，状态只由右侧表达。
     let icon = NSImageView()
     icon.image = NSImage(systemSymbolName: copy.symbol, accessibilityDescription: nil)
     icon.symbolConfiguration = .init(pointSize: 22, weight: .regular)
@@ -238,13 +260,13 @@ final class ComputerUsePermissionWizard: NSObject, NSWindowDelegate {
       image.addRepresentation(bitmap)
       return image
     }
-    let pane = permission.pane
+    let pane = permission.pane(protectionOverride: protectionOverride)
     endStep()
     waiting = permission
     drawSteps()
-    // 应用包通过真实文件拖放进入系统列表；开发态裸进程没有可拖对象，使用系统请求。
+    // 先由系统把应用登记到列表，通常只需打开开关；未登记时仍可拖放应用包。
     let appURL = Bundle.main.bundleURL
-    if appURL.pathExtension.lowercased() != "app" { pane.requestAccess() }
+    pane.requestAccess()
     guard NSWorkspace.shared.open(pane.url) else {
       waiting = nil
       drawSteps()

@@ -225,6 +225,8 @@ type Service struct {
 	titles                    titleScheduler
 	replies                   ExternalReplyDispatcher
 	connectorRuntimeStates    ConnectorRuntimeStateLoader
+	desktopAssistState        func(context.Context) (DesktopAssistState, error)
+	desktopAssistLook         func(context.Context, DesktopAssistTurn) (DesktopAssistScreen, error)
 	connectorPreparationMu    sync.Mutex
 	connectorPreparations     map[string]*connectorRuntimePreparation
 	connectorPreparationDelay time.Duration

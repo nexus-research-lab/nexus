@@ -140,6 +140,7 @@ export interface UseAgentConversationReturn {
     targetAgentIDs?: string[],
     /** 发出即在对话里显示本地用户行，等服务端用户行带同一 client_message_id 原位收口。 */
     optimistic?: boolean,
+    onPrepared?: (messageId: string) => void,
   ) => Promise<void>;
   guide_input_queue_message: (itemId: string) => Promise<void>;
   bind_session_key: (key: string | null) => void;
@@ -211,6 +212,8 @@ export interface InputQueueEventPayload {
 }
 
 export interface AgentConversationSendOptions {
+  /** Local correlation only. Never serialized into chat. */
+  onPrepared?: (messageId: string) => void;
   delivery_policy?: AgentConversationDeliveryPolicy;
   attachments?: MessageAttachment[];
   /** Composer 已选中的 Room 目标；服务端仍会再次校验当前成员归属。 */

@@ -20,6 +20,7 @@ import {
 } from "@/features/conversation/shared/use-conversation-snapshot-reporter";
 import { CONVERSATION_TOUR_ANCHORS } from "@/features/onboarding/tours/conversation-tour";
 import { coalescePendingPermissions } from "@/lib/conversation/pending-permission-match";
+import { parseSessionKey } from "@/lib/conversation/session-key";
 import type { Agent } from "@/types/agent/agent";
 import type {
   AgentConversationDefaultDeliveryPolicy,
@@ -160,7 +161,9 @@ export function buildComposerSessionSettingTarget(agent: Agent, sessionKey: stri
     avatar: agent.avatar,
     defaultConnectorIds: agent.options.connector_ids,
     defaultModel: agent.options.model,
-    defaultPermissionMode: agent.options.permission_mode,
+    // 与宿主默认一致：桌面助手由用户当面使用，未另选时为完全访问。
+    defaultPermissionMode: parseSessionKey(sessionKey).ref?.startsWith("desktop-assist-")
+      ? "bypassPermissions" : agent.options.permission_mode,
     defaultProvider: agent.options.provider,
     name: agent.name,
     sessionKey,

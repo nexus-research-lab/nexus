@@ -73,6 +73,15 @@ func TestCUAInstallerDownloadsVerifiesAndPersistsRelease(t *testing.T) {
 	if status := reloaded.Status(); !status.UpdateRequired || status.RequiredVersion != pinnedCUAVersion || status.Version != "0.1.0" {
 		t.Fatalf("legacy installation did not expose the required upgrade: %#v", status)
 	}
+	bundled := filepath.Join(t.TempDir(), currentCUABinaryName())
+	if err := os.WriteFile(bundled, binary, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(config.Config{ComputerUseStateDir: installer.root, ComputerUseBinaryPath: bundled})
+	if status := service.InstallationStatus(); !status.Installed || !status.Enabled || status.UpdateRequired ||
+		status.Source != "configured" || status.Version != "" {
+		t.Fatalf("stale installation shadowed bundled runtime: %#v", status)
+	}
 	if installer.Status().UpdateRequired {
 		t.Fatal("matching installed version must not require an upgrade")
 	}
@@ -123,8 +132,8 @@ func TestPinnedCUAVersionMatchesGoModule(t *testing.T) {
 	if match == nil {
 		t.Fatal("go.mod does not require the nexus-cua Go SDK")
 	}
-	if string(match[1]) != pinnedCUAVersion {
-		t.Fatalf("pinnedCUAVersion = %q, go.mod SDK = %q; bump them together", pinnedCUAVersion, match[1])
+	if string(match[1]) != pinnedCUASDKVersion {
+		t.Fatalf("pinnedCUASDKVersion = %q, go.mod SDK = %q; bump them together", pinnedCUASDKVersion, match[1])
 	}
 	for name, digest := range pinnedCUAArchiveSHA256 {
 		if !strings.Contains(name, "-"+pinnedCUAVersion+"-") || !sha256Pattern.MatchString(digest) {

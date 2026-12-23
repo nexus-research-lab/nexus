@@ -549,6 +549,7 @@ func (r *roundRunner) bindRuntime(preparation dmRuntimePreparation) {
 	r.UsageStartedAt = time.Now()
 	r.UsageScopeConsumed = preparation.goalIDForUsage != ""
 	r.permissionMode = preparation.permissionMode
+	r.vision = preparation.vision
 }
 
 func (e *dmChatExecution) applyHistoryRewrite(runtimeCtx context.Context, client runtimectx.Client) error {

@@ -342,6 +342,17 @@ func NewAppServicesWithDB(cfg config.Config, db *sql.DB, logger *slog.Logger) *A
 		}
 		return states, nil
 	})
+	dmService.SetDesktopAssistState(func(ctx context.Context) (dmsvc.DesktopAssistState, error) {
+		if !computerUseService.Enabled() {
+			return dmsvc.DesktopAssistState{}, nil
+		}
+		permissions, err := computerUseService.CheckPermissions(ctx)
+		if err != nil {
+			return dmsvc.DesktopAssistState{}, err
+		}
+		return dmsvc.DesktopAssistState{Enabled: true, Missing: computerusesvc.MissingPermissions(permissions)}, nil
+	})
+	dmService.SetDesktopAssistLook(appruntime.NewDesktopAssistLook(computerUseService, permission))
 	dmService.SetUsageRecorder(usageService)
 	dmService.SetQuotaChecker(subscriptionService)
 	dmService.SetGoalContextProvider(goalService)

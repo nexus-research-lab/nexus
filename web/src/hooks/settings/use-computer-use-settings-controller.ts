@@ -1,6 +1,6 @@
-// INPUT: 电脑操控安装状态、运行时权限检测与用户主动发起的授权操作。
-// OUTPUT: 设置开关、可恢复的 macOS 权限向导和按真实检测结果推进的步骤。
-// POS: 设置域管理引导生命周期，系统授权由桌面宿主与用户完成。
+// INPUT: 电脑操控安装状态、运行时权限检测，以及设置页或桌面助手入口主动发起的启用操作。
+// OUTPUT: 设置开关、一次完成的准备流程、可恢复的 macOS 权限向导和按真实检测结果推进的步骤。
+// POS: 设置页与桌面助手共用的引导生命周期，系统授权由桌面宿主与用户完成。
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getDesktopPlatform } from "@/config/desktop-runtime";
@@ -12,19 +12,30 @@ import {
 } from "@/lib/api/settings/runtime-api";
 import { startDesktopComputerUsePermissionSetup, updateDesktopComputerUsePermissionSetup } from "@/lib/desktop-bridge/desktop-bridge";
 import type { Locale } from "@/shared/i18n/messages";
-import type { CUAInstallationStatus } from "@/types/settings/preferences";
+import type { CUAInstallationPermissionKey, CUAInstallationStatus } from "@/types/settings/preferences";
 
-export const PERMISSION_ORDER = ["accessibility", "screen_capture", "input_control"] as const;
+type PermissionName = CUAInstallationPermissionKey | "protection_override";
+
+const SATISFIED = new Set<string | undefined>(["granted", "not_applicable"]);
+
+/** 用户要处理的系统权限。27.3 起控件与键鼠合为一项，更早的系统保留三项。 */
+export function requiredPermissions(status: CUAInstallationStatus | null): { name: PermissionName; state?: string; satisfied: boolean }[] {
+  const facts = status?.permissions;
+  const row = (name: PermissionName, state?: string) => ({ name, state, satisfied: SATISFIED.has(state) });
+  if (!status?.protection_override) {
+    return (["accessibility", "screen_capture", "input_control"] as const).map((name) => row(name, facts?.[name]));
+  }
+  // 只允许控制部分 App 时辅助功能已通过，键鼠仍会被拒绝，因此以未通过的一项为准。
+  const control = SATISFIED.has(facts?.accessibility) ? facts?.input_control : facts?.accessibility;
+  return [row("protection_override", control), row("screen_capture", facts?.screen_capture)];
+}
 
 export function nextMissingPermission(status: CUAInstallationStatus | null) {
   if (!status?.enabled || status.update_required) return;
-  return PERMISSION_ORDER.find((key) => {
-    const state = status.permissions?.[key];
-    return state !== "granted" && state !== "not_applicable";
-  });
+  return requiredPermissions(status).find((permission) => !permission.satisfied)?.name;
 }
 
-export function useComputerUseSettingsController(locale: Locale) {
+export function useComputerUseSettingsController(locale: Locale, { readOnMount = true } = {}) {
   const [status, setStatus] = useState<CUAInstallationStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<"component" | "check" | "setup" | null>(null);
@@ -94,12 +105,12 @@ export function useComputerUseSettingsController(locale: Locale) {
 
   useEffect(() => {
     mounted.current = true;
-    void runRequest(refresh);
+    if (readOnMount) void runRequest(refresh);
     return () => {
       mounted.current = false;
       dismissGuide();
     };
-  }, [dismissGuide, refresh, runRequest]);
+  }, [dismissGuide, readOnMount, refresh, runRequest]);
 
   const onChange = (enabled: boolean) => runRequest(async () => {
     dismissGuide();
@@ -119,6 +130,20 @@ export function useComputerUseSettingsController(locale: Locale) {
       setError("component");
     }
   });
+
+  // 用户点击桌面助手即表示要使用电脑操控：安装、启用、检查一次做完，已就绪时不打扰。
+  const ensureReady = useCallback(() => runRequest(async () => {
+    try {
+      let next = await getComputerUseStatusApi();
+      setStatus(next);
+      if (!next.installed || next.update_required) next = await installComputerUseApi();
+      if (!next.enabled) next = await setComputerUseEnabledApi(true);
+      setStatus(next);
+      await openGuide(await checkPermissions() ?? null);
+    } catch {
+      setError("component");
+    }
+  }), [checkPermissions, openGuide, runRequest]);
 
   const onUpdate = () => runRequest(async () => {
     try {
@@ -153,6 +178,7 @@ export function useComputerUseSettingsController(locale: Locale) {
 
   return {
     busy,
+    ensureReady,
     error,
     onChange,
     onCheckPermissions,
