@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/nexus-research-lab/nexus-cua/sdk/go/assist/operate"
@@ -74,6 +75,9 @@ func BuildTools(operator func(context.Context) (Operator, error)) []sdktool.Tool
 				return result("", frame), nil
 			}
 			report, err := target.Do(ctx, steps)
+			// Outcomes only: never the steps, which can hold typed text.
+			slog.Info("桌面助手执行一批操作", "outcome", report.Outcome, "completed", report.Completed,
+				"total", len(steps), "borrowed_pointer", report.Borrowed)
 			if err != nil {
 				if report.Completed > 0 {
 					err = fmt.Errorf("%d of %d steps were done, then: %w", report.Completed, len(steps), err)
