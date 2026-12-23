@@ -328,8 +328,9 @@ func TestPrepareDreamSessionsDirCountsOnlyChangesSinceConsolidation(t *testing.T
 	if err != nil {
 		t.Fatalf("PrepareDreamSessionsDir after reply: %v", err)
 	}
-	// 文件系统 mtime 精度可能低于测试间隔：把标记挪回去，只验证摘要正文已经更新。
-	if err = os.Chtimes(marker, before.ModTime(), before.ModTime()); err != nil {
+	// 文件系统 mtime 精度可能低于测试间隔，新旧摘要的 mtime 会相同：把标记挪到旧摘要之前，只验证摘要正文已经更新。
+	consolidatedAt = before.ModTime().Add(-time.Second)
+	if err = os.Chtimes(marker, consolidatedAt, consolidatedAt); err != nil {
 		t.Fatal(err)
 	}
 	inputs, err = svc.PrepareDreamSessionsDir(ctx, ownerID, proj.ProjectID, mainWorkspace, nil, []ThreadDreamSummary{thread})
