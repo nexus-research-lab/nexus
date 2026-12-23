@@ -15,6 +15,9 @@ build="${NEXUS_DESKTOP_BUILD_NUMBER:-$(git -C "$root" rev-list --count HEAD)}"
 mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
 install -m 755 "$bin/NexusAssist" "$out/Contents/MacOS/NexusAssist"
 cp "$mac/Resources/AppIcon.icns" "$out/Contents/Resources/"
+for pose in front-wave right-profile; do
+  cp "$root/web/public/nexus/nexus-mascot-$pose.png" "$out/Contents/Resources/"
+done
 python3 - "$out/Contents/Info.plist" "$id" "$version" "$build" <<'PY'
 import plistlib,sys
 path,identifier,version,build=sys.argv[1:]

@@ -5,20 +5,30 @@ import AppKit
 import AssistContract
 import SwiftUI
 
+private final class FloatingPanel: NSPanel {
+  override var canBecomeKey: Bool { true }
+}
+
 @main
 @MainActor
 final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
-  @Published var draft = ""
+  @Published var draft = "" { didSet { if draft != oldValue { layoutPanel() } } }
   @Published var reply = ""
   @Published var agent = ""
-  @Published var collapsed = false
+  @Published private(set) var collapsed = false
+  @Published private(set) var failed = false
+  @Published private(set) var editorHeight: CGFloat = 22
+  var recipient: String { agent == "Nexus Assist · Nexus" ? "Nexus Assist" : agent }
+  var thinking: Bool { pending != nil && reply.isEmpty }
+  var offersFollowUp: Bool { pending == nil && !failed && !reply.isEmpty && draft.isEmpty }
+  var barHeight: CGFloat { collapsed ? 44 : 34 + editorHeight }
   @Published var pending: UUID?
   private var lastEscape: TimeInterval?
   private var connection: UUID?
   private var reader: Task<Void, Never>?
-  private lazy var panel = NSPanel(
-    contentRect: NSRect(x: 0, y: 0, width: 492, height: 170),
-    styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+  private lazy var panel = FloatingPanel(
+    contentRect: NSRect(x: 0, y: 0, width: 480, height: 56),
+    styleMask: [.borderless], backing: .buffered, defer: false)
 
   static func main() {
     let app = NSApplication.shared
@@ -46,15 +56,18 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
       }
       return nil
     }
-    panel.titleVisibility = .hidden
-    panel.titlebarAppearsTransparent = true
+    panel.backgroundColor = .clear
+    panel.isOpaque = false
+    panel.hasShadow = true
     panel.isMovableByWindowBackground = true
     panel.hidesOnDeactivate = false
     panel.isReleasedWhenClosed = false
     panel.isFloatingPanel = true
     panel.level = .floating
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    panel.contentView = NSHostingView(rootView: AssistPanel(model: self))
+    let content = NSHostingView(rootView: AssistPanel(model: self))
+    content.sizingOptions = []
+    panel.contentView = content
     Task {
       try? await Task.sleep(for: .seconds(8))
       if connection == nil { exit(1) }
@@ -71,17 +84,19 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     case .hello where connection == nil:
       connection = frame.id
       agent = frame.text
-      reply = "消息将发送到当前 Nexus 私聊"
       send(.init(.ready, id: frame.id))
       show()
     case .restore where connection != nil && pending == nil:
       pending = frame.id
       reply = frame.text
+      layoutPanel()
     case .show where frame.id == connection: show()
     case .progress, .result, .failure:
       guard pending == frame.id else { return }
       reply = frame.text
+      failed = frame.kind == .failure
       if frame.kind != .progress { pending = nil }
+      layoutPanel()
     default: throw AssistFrame.Failure.invalid
     }
   }
@@ -99,29 +114,65 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
   }
 
   func resize(small: Bool) {
-    let old = panel.frame
     collapsed = small
-    let size = small ? NSSize(width: 232, height: 58) : NSSize(width: 492, height: 170)
-    let rect = NSRect(x: old.midX - size.width/2, y: old.maxY - size.height, width: size.width, height: size.height)
-    panel.setFrame(panel.constrainFrameRect(rect, to: panel.screen), display: true)
+    layoutPanel()
+  }
+
+  private func layoutPanel() {
+    let screen = panel.screen ?? NSScreen.main
+    let width = min(collapsed ? 208.0 : 480.0, screen?.visibleFrame.width ?? 480)
+    func height(_ text: String, font: CGFloat, inset: CGFloat) -> CGFloat {
+      let size = NSSize(width: max(1, width - inset), height: .greatestFiniteMagnitude)
+      return ceil((text as NSString).boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading],
+        attributes: [.font: NSFont.systemFont(ofSize: font)]).height)
+    }
+    let lines = height(draft.hasSuffix("\n") ? draft + " " : draft, font: 15, inset: 144)
+    editorHeight = min(76, max(22, lines + 3))
+    let card = 79 + min(130, max(24, height(reply, font: 14, inset: 52) + 6)) + (offersFollowUp ? 42 : 0)
+    let extra: CGFloat = thinking ? 38 : reply.isEmpty ? 0 : card
+    let size = NSSize(width: width, height: barHeight + (collapsed ? 0 : extra))
+    let old = panel.frame
+    guard old.size != size else { return }
+    var rect = NSRect(x: old.midX - size.width/2, y: old.maxY - size.height,
+                      width: size.width, height: size.height)
+    if let area = screen?.visibleFrame {
+      rect.origin.x = max(area.minX, min(rect.minX, area.maxX - rect.width))
+      rect.origin.y = max(area.minY, min(rect.minY, area.maxY - rect.height))
+    }
+    panel.setFrame(rect, display: true)
+    panel.invalidateShadow()
   }
 
   func submit() {
     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard pending == nil, !text.isEmpty else { return }
-    guard text.utf8.count <= 4096 else { reply = "消息过长，请分段发送"; return }
+    guard text.utf8.count <= 4096 else {
+      failed = true
+      reply = "消息过长，请分段发送"
+      layoutPanel()
+      return
+    }
     let id = UUID()
     lastEscape = nil
     pending = id
-    reply = "正在等待 Nexus 受理…"
+    failed = false
+    reply = ""
     send(.init(.submit, id: id, text: text))
     draft = ""
   }
 
   func stop() {
     guard let pending else { return }
-    reply = "正在请求停止，请以会话结果为准"
+    reply = "已请求停止，等待会话确认"
+    resize(small: false)
     send(.init(.stop, id: pending))
+  }
+
+  func dismissReply() {
+    guard pending == nil else { return }
+    reply = ""
+    failed = false
+    layoutPanel()
   }
 
   func review() {
