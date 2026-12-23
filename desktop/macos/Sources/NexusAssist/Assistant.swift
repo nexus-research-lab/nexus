@@ -21,6 +21,11 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
   var recipient: String { agent.lowercased() == "nexus assist · nexus" ? "Nexus Assist" : agent }
   var dedicated: Bool { agent.hasPrefix("Nexus Assist · ") }
   var thinking: Bool { pending != nil && reply.isEmpty && !hiddenProgress }
+  /// While the assistant works, its bar stays small so that it does not cover what it has to click.
+  var status: String? {
+    guard dedicated, pending != nil, !reply.isEmpty else { return nil }
+    return reply.split(whereSeparator: \.isNewline).last.map(String.init)
+  }
   var offersFollowUp: Bool { !dedicated && pending == nil && !failed && !reply.isEmpty && draft.isEmpty }
   var barHeight: CGFloat { collapsed ? 44 : 34 + editorHeight }
   @Published var pending: UUID?
@@ -156,7 +161,7 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     let room = max(130, min(320, (screen?.visibleFrame.height ?? 900) * 0.4))
     replyOverflows = measured.height > room
     let card = 79 + min(room, max(24, measured.height)) + (offersFollowUp ? 42 : 0)
-    let extra: CGFloat = thinking ? 38 : reply.isEmpty ? 0 : card
+    let extra: CGFloat = thinking || status != nil ? 38 : reply.isEmpty ? 0 : card
     let size = NSSize(width: width, height: barHeight + (collapsed ? 0 : extra))
     let old = panel.frame
     guard old.size != size else { return }

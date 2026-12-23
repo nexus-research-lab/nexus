@@ -1612,7 +1612,9 @@ func (s *ProcessSupervisor) Start(ctx context.Context) (Client, error) {
 	if err := os.WriteFile(tokenFile, []byte(hex.EncodeToString(token)), 0o600); err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(binaryPath, "serve", "--endpoint", endpoint, "--token-file", tokenFile, "--artifact-root", artifactRoot)
+	cmd := exec.Command(binaryPath, "serve", "--endpoint", endpoint, "--token-file", tokenFile, "--artifact-root", artifactRoot,
+		// Text in a picture of the whole display stays legible, also after cropping it to one app.
+		"--max-image-edge", "1920")
 	prepareNativeProcess(cmd)
 	stdoutStats := &sidecarOutputStats{}
 	stderrStats := &sidecarOutputStats{}

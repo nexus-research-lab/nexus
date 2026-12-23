@@ -86,6 +86,13 @@ struct AssistPanel: View {
             .background(paper, in: Capsule())
             .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.18)))
             .padding(.top, 10)
+        } else if let status = model.status {
+          Text(status).font(.system(size: 12, weight: .medium)).foregroundStyle(ink)
+            .lineLimit(1).truncationMode(.tail)
+            .padding(.horizontal, 12).frame(height: 28)
+            .background(paper, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.18)))
+            .padding(.horizontal, 12).padding(.top, 10)
         } else if !model.reply.isEmpty {
           replyCard.padding(.horizontal, 5).padding(.top, 14)
         }

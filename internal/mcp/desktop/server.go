@@ -29,7 +29,7 @@ const description = `Operate the Mac the user is looking at. Steps run back to b
 
 Send every step you are already sure of in one call: usually 2 to 6, ending where the next move depends on what appears. The run stops by itself when the screen is not what you planned for, when the user takes the mouse, or when they give a new instruction. x and y are pixels in the latest picture.
 
-Steps: open (text = app name; starts it or brings it to the front, always the way to switch apps), click, double_click, right_click, hover, drag (to_x, to_y), scroll (text = up/down/left/right, amount = notches), type (text goes to the focused field; send code or long text whole, it is pasted), key (text = "cmd+s", or several in a row: "down down enter"), wait (amount = seconds), point (text = note; marks a place, or the area up to to_x, to_y, for the user without touching it). An empty steps list only looks.`
+Steps: open (text = app name; starts it or brings it to the front, always the way to switch apps), click, double_click, right_click, hover, drag (to_x, to_y), scroll (text = up/down/left/right, amount = notches), type (text goes to the focused field; send code or long text whole, it is pasted), key (text = "cmd+s", or several in a row: "down down enter", or a double tap: "shift shift"), wait (amount = seconds; the new screen is taken once it is still, so use this only between steps when something must open first, or for something that is loading), point (text = note; marks a place, or the area up to to_x, to_y, for the user without touching it). An empty steps list only looks.`
 
 // BuildTools 构建绑定当前轮次的 act 工具；operator 在首次调用时取得，不提前启动 Computer Use。
 func BuildTools(operator func(context.Context) (Operator, error)) []sdktool.Tool {
