@@ -7,7 +7,7 @@ package computeruse
 // version in go.mod. TestPinnedCUAVersionMatchesGoModule enforces this.
 // It is a pushed commit after v0.2.0 because no release contains sdk/go/live
 // yet. Set it back to pinnedCUAVersion when bumping to the first such release.
-const pinnedCUASDKVersion = "0.2.1-0.20261222083446-5424cf606464"
+const pinnedCUASDKVersion = "0.2.1-0.20261223065124-05bbc93d534e"
 
 // pinnedCUAVersion is the runtime release this host installs and admits.
 const pinnedCUAVersion = "0.2.0"
