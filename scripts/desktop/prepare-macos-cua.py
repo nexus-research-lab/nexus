@@ -55,7 +55,16 @@ with tempfile.TemporaryDirectory(dir=cache) as folder:
             or manifest["platform"] != "macos" or manifest["release_state"] != "published"
             or sha(binary) != manifest["files"]["runtime"]["sha256"]):
         raise SystemExit("CUA runtime manifest mismatch")
-    subprocess.run(["codesign", "--verify", "--strict", binary], check=True)
+    signed = [binary]
+    # Releases from 0.3.0 also ship the pointer and annotation helper.
+    helper = manifest["files"].get("stage")
+    if helper:
+        stage = work / name / "nexuscua-stage"
+        if helper["path"] != stage.name or sha(stage) != helper["sha256"]:
+            raise SystemExit("CUA stage helper manifest mismatch")
+        signed.append(stage)
+    for path in signed:
+        subprocess.run(["codesign", "--verify", "--strict", path], check=True)
     destination = pathlib.Path(sys.argv[2])
     destination.mkdir(parents=True, exist_ok=True)
     subprocess.run(["rsync", "-a", str(work / name) + "/", destination], check=True)

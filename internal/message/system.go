@@ -249,11 +249,24 @@ func (p *Processor) projectPermissionReviewSystemMessage(message sdkprotocol.Sys
 	if rationale == "" || toolID == "" {
 		return nil
 	}
-	title := "需要你批准："
-	if textutil.AnyString(review["status"]) == "approved" {
-		title = "已自动批准："
-	}
 	metadata := cloneMapOrEmpty(message.Data)
 	metadata["subtype"] = "permission_review"
+	title := permissionReviewTitle(textutil.AnyString(review["status"]))
 	return p.buildSystemEventMessage("permission_review_"+p.ctx.RoundID+"_"+toolID, title+rationale, metadata)
+}
+
+// permissionReviewTitle 只在运行时确实等待用户时提示批准；拦截和审核失败都不会弹出权限卡。
+func permissionReviewTitle(status string) string {
+	switch status {
+	case "approved":
+		return "已自动批准："
+	case "needs_approval":
+		return "需要你批准："
+	case "denied":
+		return "已自动拦截："
+	case "unavailable":
+		return "审核未完成，已拦截："
+	default:
+		return "自动审核："
+	}
 }

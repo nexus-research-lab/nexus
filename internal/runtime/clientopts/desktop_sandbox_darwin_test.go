@@ -610,6 +610,10 @@ func TestDesktopSandboxRuntimeUpgradeAndRollback(t *testing.T) {
 	}
 	payloads := make(chan map[string]json.RawMessage, 16)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// nxs 会先发送无正文的预连接请求，它不是模型调用。
+		if r.Method == http.MethodHead {
+			return
+		}
 		var payload map[string]json.RawMessage
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 			t.Error(err)
