@@ -13,14 +13,7 @@ final class ClickThrough {
   private var release: Task<Void, Never>?
   /// Every movement by the user, also outside the panel and between tasks.
   var moved: (NSPoint) -> Void = { _ in }
-  /// The user stopped pointing at the panel during a task.
-  var released: () -> Void = {}
-  private(set) var pointed = false {
-    didSet {
-      update()
-      if oldValue && !pointed && working { released() }
-    }
-  }
+  private(set) var pointed = false { didSet { update() } }
   var working = false {
     didSet {
       guard working != oldValue else { return }

@@ -32,15 +32,12 @@ struct ClickThroughCheck {
     through.working = true
     hit = await top()
     precondition(hit == below.windowNumber, "the working panel must let clicks through")
-    var releases = 0
-    through.released = { releases += 1 }
     through.pointerMoved(to: center)
     hit = await top()
     precondition(hit == bar.windowNumber, "pointing at the panel must make it usable")
     through.pointerMoved(to: away)
     hit = await top()
     precondition(hit == below.windowNumber, "leaving the panel must release it")
-    precondition(releases == 1, "leaving the panel must be reported once")
     pressed = true
     through.pointerMoved(to: center)
     try? await Task.sleep(for: .milliseconds(900))

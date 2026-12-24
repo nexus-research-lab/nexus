@@ -28,16 +28,9 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
   }
   var offersFollowUp: Bool { !dedicated && pending == nil && !failed && !reply.isEmpty && draft.isEmpty }
   var barHeight: CGFloat { collapsed ? 44 : 34 + editorHeight }
-  @Published var pending: UUID? {
-    didSet {
-      guard working != clickThrough.working else { return }
-      clickThrough.working = working
-      if working { shrink() } else if shrunk { shrunk = false; collapsed = false }
-    }
-  }
+  /// During a task the panel keeps its size, but clicks pass through it to the app below.
+  @Published var pending: UUID? { didSet { clickThrough.working = working } }
   var working: Bool { dedicated && pending != nil }
-  /// The bar became small for the task, not because the user collapsed it.
-  private var shrunk = false
   @Published private(set) var replyOverflows = false
   private var measured = (text: "", width: CGFloat(0), height: CGFloat(0))
   private var hiddenProgress = false
@@ -102,7 +95,6 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     let content = NSHostingView(rootView: AssistPanel(model: self))
     content.sizingOptions = []
     panel.contentView = content
-    clickThrough.released = { [weak self] in self?.shrinkIfIdle() }
     screenFollow.held = { [weak self] in
       guard let self else { return true }
       return self.panel.isKeyWindow && !self.draft.isEmpty
@@ -110,9 +102,6 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     screenFollow.move = { [weak self] in self?.place(on: $0) }
     clickThrough.moved = { [weak self] in self?.screenFollow.pointerMoved(to: $0) }
     clickThrough.watch()
-    NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
-      MainActor.assumeIsolated { self?.shrinkIfIdle() }
-    }
     Task {
       try? await Task.sleep(for: .seconds(8))
       if connection == nil { exit(1) }
@@ -160,7 +149,7 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     if !panel.isVisible {
       if let screen = ScreenFollow.screen(at: NSEvent.mouseLocation) ?? NSScreen.main { place(on: screen) }
     }
-    if !working { resize(small: false) }
+    resize(small: false)
     // The user's app stays active, so the assistant sees and works in that app.
     panel.makeKeyAndOrderFront(nil)
   }
@@ -184,21 +173,7 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
 
   func resize(small: Bool) {
     collapsed = small
-    // Expanding during a task is temporary. Collapsing by hand outlasts the task.
-    shrunk = working && !small
     layoutPanel()
-  }
-
-  /// During a task the bar is only a small status, so that it covers little of the app being operated.
-  private func shrink() {
-    if !collapsed { shrunk = true }
-    collapsed = true
-    layoutPanel()
-  }
-
-  private func shrinkIfIdle() {
-    guard working, !collapsed, draft.isEmpty, !clickThrough.pointed, !panel.isKeyWindow else { return }
-    shrink()
   }
 
   private func layoutPanel() {
@@ -242,7 +217,6 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
       send(.init(.redirect, id: pending, text: text))
       draft = ""
       returnKeyboard()
-      shrink()
       return
     }
     let id = UUID()
