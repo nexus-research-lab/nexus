@@ -21,14 +21,16 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
   var recipient: String { agent.lowercased() == "nexus assist · nexus" ? "Nexus Assist" : agent }
   var dedicated: Bool { agent.hasPrefix("Nexus Assist · ") }
   var thinking: Bool { pending != nil && reply.isEmpty && !hiddenProgress }
-  /// While the assistant works, its bar stays small so that it does not cover what it has to click.
+  /// What the assistant is doing now, in one line.
   var status: String? {
-    guard dedicated, pending != nil, !reply.isEmpty else { return nil }
+    guard working, !reply.isEmpty else { return nil }
     return reply.split(whereSeparator: \.isNewline).last.map(String.init)
   }
   var offersFollowUp: Bool { !dedicated && pending == nil && !failed && !reply.isEmpty && draft.isEmpty }
   var barHeight: CGFloat { collapsed ? 44 : 34 + editorHeight }
-  @Published var pending: UUID?
+  /// During a task the panel keeps its size, but clicks pass through it to the app below.
+  @Published var pending: UUID? { didSet { clickThrough.working = working } }
+  var working: Bool { dedicated && pending != nil }
   @Published private(set) var replyOverflows = false
   private var measured = (text: "", width: CGFloat(0), height: CGFloat(0))
   private var hiddenProgress = false
@@ -42,6 +44,8 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
   private lazy var panel = FloatingPanel(
     contentRect: NSRect(x: 0, y: 0, width: 480, height: 56),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+  private lazy var clickThrough = ClickThrough(panel: panel)
+  private lazy var screenFollow = ScreenFollow(panel: panel)
 
   static func main() {
     let app = NSApplication.shared
@@ -91,6 +95,13 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
     let content = NSHostingView(rootView: AssistPanel(model: self))
     content.sizingOptions = []
     panel.contentView = content
+    screenFollow.held = { [weak self] in
+      guard let self else { return true }
+      return self.panel.isKeyWindow && !self.draft.isEmpty
+    }
+    screenFollow.move = { [weak self] in self?.place(on: $0) }
+    clickThrough.moved = { [weak self] in self?.screenFollow.pointerMoved(to: $0) }
+    clickThrough.watch()
     Task {
       try? await Task.sleep(for: .seconds(8))
       if connection == nil { exit(1) }
@@ -136,17 +147,21 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
 
   private func show() {
     if !panel.isVisible {
-      let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
-      if let area = screen?.visibleFrame {
-        let saved = UserDefaults.standard.string(forKey: Self.positionKey).map(NSSizeFromString)
-        let anchor = PanelPlacement.anchor(saved ?? NSSize(width: 0, height: 18), in: area)
-        self.anchor = anchor
-        panel.setFrame(PanelPlacement.frame(panel.frame.size, at: anchor, in: area), display: false)
-      }
+      if let screen = ScreenFollow.screen(at: NSEvent.mouseLocation) ?? NSScreen.main { place(on: screen) }
     }
     resize(small: false)
     // The user's app stays active, so the assistant sees and works in that app.
     panel.makeKeyAndOrderFront(nil)
+  }
+
+  /// Every display uses the same position relative to its top center.
+  private func place(on screen: NSScreen) {
+    let area = screen.visibleFrame
+    let saved = UserDefaults.standard.string(forKey: Self.positionKey).map(NSSizeFromString)
+    let anchor = PanelPlacement.anchor(saved ?? NSSize(width: 0, height: 18), in: area)
+    self.anchor = anchor
+    panel.setFrame(PanelPlacement.frame(panel.frame.size, at: anchor, in: area), display: panel.isVisible)
+    layoutPanel()
   }
 
   // Keystrokes reach the app being operated only while its own window has the keyboard.
@@ -163,7 +178,7 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
 
   private func layoutPanel() {
     let screen = panel.screen ?? NSScreen.main
-    let width = min(collapsed ? 208.0 : 480.0, screen?.visibleFrame.width ?? 480)
+    let width = min(collapsed ? working ? 236.0 : 208.0 : 480.0, screen?.visibleFrame.width ?? 480)
     func height(_ text: String, font: CGFloat, inset: CGFloat) -> CGFloat {
       let size = NSSize(width: max(1, width - inset), height: .greatestFiniteMagnitude)
       return ceil((text as NSString).boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading],
@@ -218,8 +233,8 @@ final class Assistant: NSObject, NSApplicationDelegate, ObservableObject {
 
   func stop() {
     guard let pending else { return }
-    reply = "已请求停止，等待会话确认"
-    resize(small: false)
+    reply = working ? "正在停止…" : "已请求停止，等待会话确认"
+    if working { layoutPanel() } else { resize(small: false) }
     send(.init(.stop, id: pending))
   }
 

@@ -30,15 +30,18 @@ struct AssistPanel: View {
     VStack(spacing: 0) {
       HStack(spacing: 8) {
         if model.collapsed {
-          Button { model.resize(small: false) } label: {
+          Button {
+            model.resize(small: false)
+            editorFocus += 1
+          } label: {
             HStack(spacing: 8) {
               logo
-              Text(model.pending != nil ? "正在回复…" : model.reply.isEmpty ? "Nexus Assist" : "查看回复")
-                .font(.system(size: 13, weight: .medium)).lineLimit(1)
+              Text(model.working ? model.status ?? "正在思考…" : model.pending != nil ? "正在回复…" : model.reply.isEmpty ? "Nexus Assist" : "查看回复")
+                .font(.system(size: 13, weight: .medium)).foregroundStyle(ink).lineLimit(1).truncationMode(.tail)
               Spacer(minLength: 0)
-              Image(systemName: "chevron.down").foregroundStyle(.secondary)
+              if !model.working { Image(systemName: "chevron.down").foregroundStyle(.secondary) }
             }.contentShape(Rectangle())
-          }.help("展开")
+          }.help(model.working ? "点击可输入新的指示" : "展开")
         } else {
           logo.help("按住可拖动")
           DraftEditor(text: $model.draft, placeholder: model.dedicated ? "想在电脑上做什么？" : "发给 " + model.agent + "…",

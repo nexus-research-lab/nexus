@@ -8,16 +8,16 @@ package computeruse
 const pinnedCUASDKVersion = pinnedCUAVersion
 
 // pinnedCUAVersion is the runtime release this host installs and admits.
-const pinnedCUAVersion = "0.3.0"
+const pinnedCUAVersion = "0.3.1"
 
 // pinnedCUAArchiveSHA256 binds each installable release asset to a digest
 // reviewed in source. The release's own .sha256 file only proves transport
 // integrity; this map proves the asset is the one this build was tested with.
 // Copy values from the release's SHA256SUMS when bumping pinnedCUAVersion.
 var pinnedCUAArchiveSHA256 = map[string]string{
-	"nexuscua-0.3.0-macos-arm64.tar.gz":  "6c4220d2a37414326a946de1a4947294c4f202f35fad1aabacbffbcbecd142d3",
-	"nexuscua-0.3.0-macos-x86_64.tar.gz": "e9b2d4c45eab4190f3ca27adc7659fcae22ac2f2d68f1aa0889d60df8e182409",
-	"nexuscua-0.3.0-windows-x86_64.zip":  "ba459960ef59539aa65ebffd06e20724a8137cc8cb7014e72a273c3492fb0753",
+	"nexuscua-0.3.1-macos-arm64.tar.gz":  "426774d26a42fb13ce01fe4a5834b463984830f041444b3d4adbc3fdae876a55",
+	"nexuscua-0.3.1-macos-x86_64.tar.gz": "566ecf89b11a002d9b0923d6ddef81d5978df465ebe484e18702cd270599ef95",
+	"nexuscua-0.3.1-windows-x86_64.zip":  "db6a76b72895bcac1beb096f88b3a2044c5cf7947f64dd746ae036f5db3b1aea",
 }
 
 func pinnedCUAReleaseAPIURL() string {
