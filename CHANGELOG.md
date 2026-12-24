@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-24
+
 ### Added
 
 - 使用多块屏幕时，桌面助手浮窗会跟随鼠标移到当前屏幕，并保持相同的相对位置。正在输入时留在原处。
@@ -14,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - 修复桌面助手浮窗挡住目标按钮时点击失败的问题。任务运行时浮窗保持展开，照常显示输入框和当前步骤，助手的点击会穿过它到达下面的应用。把鼠标移到浮窗上，就可以输入新指示或停止任务。
+- 修复桌面助手在 macOS 打开和保存对话框里无法输入文件名、点击按钮没有反应的问题。
+- 修复未启动的应用只能用安装包名打开的问题。现在可以用系统显示的名称打开，例如「WPS Office」。
+
+### Changed
+
+- **配套运行时**：随包 `nexus-cua` 升级至 `v0.3.1`。
 
 ## [0.4.0] - 2026-12-23
 
