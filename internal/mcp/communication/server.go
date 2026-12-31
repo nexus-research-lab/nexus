@@ -389,7 +389,7 @@ func sendMessageSchema(currentRoomAvailable bool) map[string]any {
 			"description": destinationDescription,
 		},
 		"target_id": map[string]any{
-			"type": "string", "description": "contact 的 agent_id、room 的 room_id，或 external_session 的 session_key",
+			"type": "string", "description": "contact 的 agent_id、room 的 room_id、external_session 的 session_key 或 delivery_source 的 delivery_id；除 current_room 外必填",
 		},
 		"conversation_id": map[string]any{
 			"type": "string", "description": "仅跨 Room 指定 conversation；当前 Room 由宿主固定",
@@ -397,20 +397,14 @@ func sendMessageSchema(currentRoomAvailable bool) map[string]any {
 		"content":                    map[string]any{"type": "string", "minLength": 1},
 		"content_source_message_ids": map[string]any{"type": "array", "minItems": 1, "maxItems": 10, "items": map[string]any{"type": "string", "minLength": 1}, "description": "仅 delivery_source：反馈原文所在的当前 IM 人类消息 ID，默认本轮人类消息"},
 	}
-	alternatives := []any{
-		messageSchemaAlternative("delivery_source", []string{"destination", "target_id", "content"}),
-		messageSchemaAlternative(destinationContact, []string{"destination", "target_id", "content"}),
-		messageSchemaAlternative(destinationRoom, []string{"destination", "target_id", "content"}),
-		messageSchemaAlternative(destinationExternalDM, []string{"destination", "target_id", "content"}),
-	}
 	if currentRoomAvailable {
 		properties["visibility"] = map[string]any{
 			"type": "string", "enum": []string{visibilityPrivate, visibilityPublic},
-			"description": "仅 current_room 使用",
+			"description": "仅 current_room 使用且必填",
 		}
 		properties["recipients"] = map[string]any{
 			"type": "array", "items": map[string]any{"type": "string"},
-			"description": "当前 Room 私域消息的可见成员 agent_id",
+			"description": "当前 Room 私域消息的可见成员 agent_id；current_room 且 visibility=private 时必填",
 		}
 		properties["wake_targets"] = map[string]any{
 			"type": "array", "items": map[string]any{"type": "string"},
@@ -424,42 +418,12 @@ func sendMessageSchema(currentRoomAvailable bool) map[string]any {
 		properties["correlation_id"] = map[string]any{
 			"type": "string", "description": "可选，仅用于日志/UI 关联",
 		}
-		alternatives = append([]any{
-			currentRoomMessageSchemaAlternative(
-				visibilityPrivate,
-				[]string{"destination", "visibility", "recipients", "content"},
-			),
-			currentRoomMessageSchemaAlternative(
-				visibilityPublic,
-				[]string{"destination", "visibility", "content"},
-			),
-		}, alternatives...)
 	}
 	return map[string]any{
 		"type":                 "object",
 		"properties":           properties,
 		"required":             []string{"destination", "content"},
-		"anyOf":                alternatives,
 		"additionalProperties": false,
-	}
-}
-
-func messageSchemaAlternative(destination string, required []string) map[string]any {
-	return map[string]any{
-		"properties": map[string]any{
-			"destination": map[string]any{"enum": []string{destination}},
-		},
-		"required": required,
-	}
-}
-
-func currentRoomMessageSchemaAlternative(visibility string, required []string) map[string]any {
-	return map[string]any{
-		"properties": map[string]any{
-			"destination": map[string]any{"enum": []string{destinationCurrentRoom}},
-			"visibility":  map[string]any{"enum": []string{visibility}},
-		},
-		"required": required,
 	}
 }
 

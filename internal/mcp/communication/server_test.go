@@ -134,6 +134,23 @@ func TestSendMessageDoesNotBypassCurrentRoomPolicyThroughRoomTarget(t *testing.T
 	}
 }
 
+func TestSendMessageSchemaOmitsTopLevelCombinators(t *testing.T) {
+	for _, currentRoomAvailable := range []bool{false, true} {
+		schema := sendMessageSchema(currentRoomAvailable)
+		if schema["type"] != "object" {
+			t.Fatalf("currentRoomAvailable=%v: schema type = %v, want object", currentRoomAvailable, schema["type"])
+		}
+		for _, key := range []string{"oneOf", "allOf", "anyOf"} {
+			if _, exists := schema[key]; exists {
+				t.Fatalf("currentRoomAvailable=%v: top-level schema must not contain %s", currentRoomAvailable, key)
+			}
+		}
+		if schema["additionalProperties"] != false {
+			t.Fatalf("currentRoomAvailable=%v: additionalProperties = %v, want false", currentRoomAvailable, schema["additionalProperties"])
+		}
+	}
+}
+
 func roomRuntimeContext() RuntimeContext {
 	return RuntimeContext{
 		Actor: communicationsvc.Actor{
